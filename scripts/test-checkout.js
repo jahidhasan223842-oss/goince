@@ -307,11 +307,19 @@ const checkoutLocals = {
   // section-8 render check below still asserts the exact label
   // and input), so this source check now asserts the conditional
   // structure instead of the old literal.
+  // HONEST UPDATE (feat/checkout-village-dropdown): the Village
+  // input is now wrapped in a .search-picker container (the JS
+  // picker attaches its suggestion listbox there) and its
+  // placeholder invites searching ("Type to search villages, or
+  // type your own") instead of the old "e.g. Rampura Village".
+  // The input itself — id, name, value, required-when-required —
+  // is unchanged, and the hidden-mode gate still wraps the whole
+  // block.
   check('village view: a separate Village field sits under the house/road line — label says Village, optional, pre-fills from the form local',
     checkoutEjs.indexOf('id="address_line"') < checkoutEjs.indexOf('id="village"')
     && checkoutEjs.includes("<% if (_villageMode !== 'hidden') { %>")
     && /<label for="village">Village<% if \(_villageMode === 'optional'\) \{ %> <span class="field-optional">\(optional\)<\/span><% \} %><\/label>/.test(checkoutEjs)
-    && /<input type="text" id="village" name="village" value="<%= _fv\('village'\) %>" placeholder="e\.g\. Rampura Village"<%= _villageMode === 'required' \? ' required' : '' %>>/.test(checkoutEjs)
+    && /<div class="search-picker village-picker" data-picker-field="village">\s*<input type="text" id="village" name="village" value="<%= _fv\('village'\) %>" placeholder="Type to search villages, or type your own"<%= _villageMode === 'required' \? ' required' : '' %>>/.test(checkoutEjs)
     && checkoutEjs.includes('id="village-msg"'));
   check('picker view: district + area selects are wrapped in .search-picker, native selects keep name/id/required (no-JS fallback)',
     checkoutEjs.includes('<div class="search-picker" data-picker-field="district">')
@@ -750,6 +758,44 @@ const checkoutLocals = {
       && poDistrict.body.includes('order-success-tick'));
     check('e2e checkout POST: the session remembers the order id for the E9 gate',
       testSession.lastOrderId === 42);
+    // --- 9e. GET /api/villages (feat/checkout-village-dropdown):
+    // the REAL route on the stubbed app, serving OUR OWN seed data.
+    const vilChu = await reqRaw(port, 'GET', '/api/villages?district=Chuadanga&area=Chuadanga%20Sadar&q=Beg', null, true);
+    let jVilChu = null;
+    try { jVilChu = JSON.parse(vilChu.body); } catch (e) { /* checked below */ }
+    check('e2e villages API: Chuadanga Sadar + q=Beg returns 200 JSON with real dataset villages (Begampur…) and matchedArea true',
+      vilChu.status === 200 && vilChu.headers['content-type'] && vilChu.headers['content-type'].includes('application/json')
+      && !!jVilChu && jVilChu.matchedArea === true && Array.isArray(jVilChu.villages)
+      && jVilChu.villages.includes('Begampur Bagulapara')
+      && jVilChu.villages.every((v) => v.toLowerCase().includes('beg')));
+    const vilAll = await reqRaw(port, 'GET', '/api/villages?district=Chuadanga&area=Chuadanga%20Sadar', null, true);
+    let jVilAll = null;
+    try { jVilAll = JSON.parse(vilAll.body); } catch (e) { /* checked below */ }
+    check('e2e villages API: no query returns the first 20 of 143 Chuadanga Sadar villages (limited, total reported)',
+      vilAll.status === 200 && !!jVilAll && jVilAll.total === 143 && jVilAll.villages.length === 20
+      && jVilAll.villages.includes('Akundabaria'));
+    const vilDha = await reqRaw(port, 'GET', '/api/villages?district=Dhaka&area=Dhanmondi&q=Ram', null, true);
+    let jVilDha = null;
+    try { jVilDha = JSON.parse(vilDha.body); } catch (e) { /* checked below */ }
+    check('e2e villages API: unmatched area (Dhaka / Dhanmondi, a city thana) still returns 200 with an empty list + matchedArea false (free-text fallback)',
+      vilDha.status === 200 && !!jVilDha && jVilDha.matchedArea === false && jVilDha.villages.length === 0);
+    const vilBad = await reqRaw(port, 'GET', '/api/villages?district=Nowhere&area=X&q=a', null, true);
+    let jVilBad = null;
+    try { jVilBad = JSON.parse(vilBad.body); } catch (e) { /* checked below */ }
+    check('e2e villages API: unknown district returns 200 with an empty list (never a 4xx — the picker just lets the customer type)',
+      vilBad.status === 200 && !!jVilBad && jVilBad.matchedArea === false && jVilBad.villages.length === 0);
+    // --- 9f. POST /checkout with a PICKED village: it composes into
+    // the stored address exactly like a typed one.
+    orderInserts.length = 0;
+    testSession.cart = [Object.assign({}, freeItem)];
+    const poPickedVillage = await reqRaw(port, 'POST', '/checkout', enc({
+      _csrf: CSRF_TOKEN, customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896',
+      district: 'Chuadanga', area: 'Chuadanga Sadar', address_line: 'House 12, Road 5', village: 'Begampur Bagulapara',
+      payment_method: 'Cash on Delivery', delivery_area: 'outside_dhaka',
+    }), false);
+    check('e2e checkout POST: a picked village composes into the stored address ("House 12, Road 5, Begampur Bagulapara, Chuadanga Sadar, Chuadanga")',
+      poPickedVillage.status === 200 && orderInserts.length === 1
+      && orderInserts[0][4] === 'House 12, Road 5, Begampur Bagulapara, Chuadanga Sadar, Chuadanga');
     // --- 9d2. POST /checkout with a village: the village composes
     // into the ONE stored address (house-line, village, area,
     // district) — this is what the order page, invoice and admin

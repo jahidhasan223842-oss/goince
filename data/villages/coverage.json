@@ -1,0 +1,926 @@
+{
+ "generatedFrom": "montasim/bangladesh-location-registry data-2026.08.04",
+ "totalVillages": 90049,
+ "totalAreas": 511,
+ "matchedAreas": 482,
+ "unmatchedAreas": [
+  [
+   "Chattogram",
+   "Agrabad"
+  ],
+  [
+   "Chattogram",
+   "Halishahar"
+  ],
+  [
+   "Chattogram",
+   "Kotwali"
+  ],
+  [
+   "Chattogram",
+   "Pahartali"
+  ],
+  [
+   "Chattogram",
+   "Chandgaon"
+  ],
+  [
+   "Chattogram",
+   "Bakalia"
+  ],
+  [
+   "Dhaka",
+   "Dhanmondi"
+  ],
+  [
+   "Dhaka",
+   "Gulshan"
+  ],
+  [
+   "Dhaka",
+   "Banani"
+  ],
+  [
+   "Dhaka",
+   "Mirpur"
+  ],
+  [
+   "Dhaka",
+   "Uttara"
+  ],
+  [
+   "Dhaka",
+   "Mohammadpur"
+  ],
+  [
+   "Dhaka",
+   "Motijheel"
+  ],
+  [
+   "Dhaka",
+   "Tejgaon"
+  ],
+  [
+   "Dhaka",
+   "Wari"
+  ],
+  [
+   "Dhaka",
+   "Jatrabari"
+  ],
+  [
+   "Dhaka",
+   "Badda"
+  ],
+  [
+   "Dhaka",
+   "Khilgaon"
+  ],
+  [
+   "Dhaka",
+   "Lalbagh"
+  ],
+  [
+   "Dhaka",
+   "Ramna"
+  ],
+  [
+   "Dhaka",
+   "Pallabi"
+  ],
+  [
+   "Dhaka",
+   "Bashundhara"
+  ],
+  [
+   "Gazipur",
+   "Tongi"
+  ],
+  [
+   "Khulna",
+   "Khulna Sadar"
+  ],
+  [
+   "Khulna",
+   "Sonadanga"
+  ],
+  [
+   "Khulna",
+   "Khalishpur"
+  ],
+  [
+   "Kurigram",
+   "Char Rajibpur"
+  ],
+  [
+   "Rajshahi",
+   "Rajshahi Sadar"
+  ],
+  [
+   "Shariatpur",
+   "Zanjira"
+  ]
+ ],
+ "villagesUnderMatchedAreas": 88284,
+ "villagesUnderUnmatchedUpazilas": 1765,
+ "upazilasWithNoMatchingArea": [
+  [
+   "Chattogram",
+   "Karnaphuli"
+  ],
+  [
+   "Cox's Bazar",
+   "Eidgaon"
+  ],
+  [
+   "Cumilla",
+   "Lalmai"
+  ],
+  [
+   "Cumilla",
+   "Sadar Dakkhin"
+  ],
+  [
+   "Dhaka",
+   "Dohar"
+  ],
+  [
+   "Habiganj",
+   "Shayestaganj"
+  ],
+  [
+   "Khagrachhari",
+   "Guimara"
+  ],
+  [
+   "Kurigram",
+   "Roumari"
+  ],
+  [
+   "Madaripur",
+   "Dasar"
+  ],
+  [
+   "Mymensingh",
+   "Tarakanda"
+  ],
+  [
+   "Natore",
+   "Naldanga"
+  ],
+  [
+   "Sunamganj",
+   "Madhyanagar"
+  ],
+  [
+   "Sunamganj",
+   "Shantiganj"
+  ]
+ ],
+ "aliasesApplied": [
+  [
+   "Bagerhat",
+   "Morelganj",
+   "Morrelganj"
+  ],
+  [
+   "Bagerhat",
+   "Sharankhola",
+   "Sarankhola"
+  ],
+  [
+   "Bandarban",
+   "Naikkhongchhari",
+   "Naikhongchhari"
+  ],
+  [
+   "Barishal",
+   "Hijla",
+   "Hizla"
+  ],
+  [
+   "Barishal",
+   "Ujirpur",
+   "Wazirpur"
+  ],
+  [
+   "Bhola",
+   "Borhanuddin",
+   "Burhanuddin"
+  ],
+  [
+   "Bhola",
+   "Charfasson",
+   "Char Fasson"
+  ],
+  [
+   "Bhola",
+   "Monpura",
+   "Manpura"
+  ],
+  [
+   "Bogura",
+   "Dupchachia",
+   "Dupchanchia"
+  ],
+  [
+   "Brahmanbaria",
+   "Banchharampur",
+   "Bancharampur"
+  ],
+  [
+   "Chandpur",
+   "Matlab Dakkhin",
+   "Matlab South"
+  ],
+  [
+   "Cox's Bazar",
+   "Coxs Bazar Sadar",
+   "Cox's Bazar Sadar"
+  ],
+  [
+   "Cumilla",
+   "Adarsha Sadar",
+   "Cumilla Sadar"
+  ],
+  [
+   "Cumilla",
+   "Manoharganj",
+   "Monoharganj"
+  ],
+  [
+   "Dinajpur",
+   "Birol",
+   "Biral"
+  ],
+  [
+   "Dinajpur",
+   "Nababganj",
+   "Nawabganj"
+  ],
+  [
+   "Faridpur",
+   "Char Bhadrasan",
+   "Charbhadrasan"
+  ],
+  [
+   "Feni",
+   "Parashuram",
+   "Parshuram"
+  ],
+  [
+   "Jashore",
+   "Bagharpara",
+   "Bagherpara"
+  ],
+  [
+   "Jhalokati",
+   "Jhalokathi Sadar",
+   "Jhalokati Sadar"
+  ],
+  [
+   "Jhalokati",
+   "Kanthalia",
+   "Kathalia"
+  ],
+  [
+   "Jhalokati",
+   "Nalchhity",
+   "Nalchity"
+  ],
+  [
+   "Jhenaidah",
+   "Harinakundu",
+   "Harinakunda"
+  ],
+  [
+   "Khagrachhari",
+   "Lakkhichhari",
+   "Laxmichhari"
+  ],
+  [
+   "Khulna",
+   "Rupsa",
+   "Rupsha"
+  ],
+  [
+   "Kishoreganj",
+   "Mithamain",
+   "Mithamoin"
+  ],
+  [
+   "Manikganj",
+   "Shibalay",
+   "Shibalaya"
+  ],
+  [
+   "Moulvibazar",
+   "Baralekha",
+   "Barlekha"
+  ],
+  [
+   "Munshiganj",
+   "Louhajang",
+   "Lohajang"
+  ],
+  [
+   "Mymensingh",
+   "Fulpur",
+   "Phulpur"
+  ],
+  [
+   "Mymensingh",
+   "Gafargaon",
+   "Gaffargaon"
+  ],
+  [
+   "Mymensingh",
+   "Gouripur",
+   "Gauripur"
+  ],
+  [
+   "Naogaon",
+   "Mahadebpur",
+   "Mohadevpur"
+  ],
+  [
+   "Narsingdi",
+   "Manohardi",
+   "Monohardi"
+  ],
+  [
+   "Netrakona",
+   "Netrakona Sadar",
+   "Netrokona Sadar"
+  ],
+  [
+   "Noakhali",
+   "Senbag",
+   "Senbagh"
+  ],
+  [
+   "Panchagarh",
+   "Atowari",
+   "Atwari"
+  ],
+  [
+   "Panchagarh",
+   "Tentulia",
+   "Tetulia"
+  ],
+  [
+   "Pirojpur",
+   "Indurkani",
+   "Zianagar"
+  ],
+  [
+   "Rangamati",
+   "Baghaichhari",
+   "Bagaichhari"
+  ],
+  [
+   "Rangamati",
+   "Jurachhari",
+   "Juraichhari"
+  ],
+  [
+   "Satkhira",
+   "Ashashuni",
+   "Assasuni"
+  ],
+  [
+   "Shariatpur",
+   "Zajira",
+   "Jajira"
+  ],
+  [
+   "Sirajganj",
+   "Chouhali",
+   "Chauhali"
+  ],
+  [
+   "Sirajganj",
+   "Rayganj",
+   "Raiganj"
+  ],
+  [
+   "Sirajganj",
+   "Ullapara",
+   "Ullahpara"
+  ],
+  [
+   "Sunamganj",
+   "Dharmapasha",
+   "Dharampasha"
+  ],
+  [
+   "Sylhet",
+   "Dakkhin Surma",
+   "Dakshin Surma"
+  ],
+  [
+   "Sylhet",
+   "Jaintapur",
+   "Jaintiapur"
+  ],
+  [
+   "Sylhet",
+   "Osmaninagar",
+   "Osmani Nagar"
+  ],
+  [
+   "Tangail",
+   "Bhuanpur",
+   "Bhuapur"
+  ],
+  [
+   "Thakurgaon",
+   "Ranishankail",
+   "Ranisankail"
+  ]
+ ],
+ "matchedAreaCounts": {
+  "Bagerhat / Bagerhat Sadar": 193,
+  "Bagerhat / Chitalmari": 127,
+  "Bagerhat / Fakirhat": 86,
+  "Bagerhat / Kachua": 105,
+  "Bagerhat / Mollahat": 109,
+  "Bagerhat / Mongla": 86,
+  "Bagerhat / Morrelganj": 180,
+  "Bagerhat / Rampal": 134,
+  "Bagerhat / Sarankhola": 56,
+  "Bandarban / Alikadam": 364,
+  "Bandarban / Bandarban Sadar": 305,
+  "Bandarban / Lama": 530,
+  "Bandarban / Naikhongchhari": 271,
+  "Bandarban / Rowangchhari": 177,
+  "Bandarban / Ruma": 251,
+  "Bandarban / Thanchi": 241,
+  "Barguna / Amtali": 102,
+  "Barguna / Bamna": 59,
+  "Barguna / Barguna Sadar": 201,
+  "Barguna / Betagi": 73,
+  "Barguna / Patharghata": 82,
+  "Barguna / Taltali": 81,
+  "Barishal / Agailjhara": 107,
+  "Barishal / Babuganj": 91,
+  "Barishal / Bakerganj": 171,
+  "Barishal / Banaripara": 76,
+  "Barishal / Barishal Sadar": 106,
+  "Barishal / Gaurnadi": 121,
+  "Barishal / Hizla": 100,
+  "Barishal / Mehendiganj": 142,
+  "Barishal / Muladi": 103,
+  "Barishal / Wazirpur": 118,
+  "Bhola / Bhola Sadar": 105,
+  "Bhola / Burhanuddin": 44,
+  "Bhola / Char Fasson": 90,
+  "Bhola / Daulatkhan": 27,
+  "Bhola / Lalmohan": 75,
+  "Bhola / Manpura": 26,
+  "Bhola / Tazumuddin": 69,
+  "Bogura / Adamdighi": 179,
+  "Bogura / Bogura Sadar": 127,
+  "Bogura / Dhunat": 209,
+  "Bogura / Dupchanchia": 198,
+  "Bogura / Gabtali": 215,
+  "Bogura / Kahaloo": 260,
+  "Bogura / Nandigram": 228,
+  "Bogura / Sariakandi": 178,
+  "Bogura / Shajahanpur": 168,
+  "Bogura / Sherpur": 326,
+  "Bogura / Shibganj": 444,
+  "Bogura / Sonatala": 126,
+  "Brahmanbaria / Akhaura": 113,
+  "Brahmanbaria / Ashuganj": 42,
+  "Brahmanbaria / Bancharampur": 113,
+  "Brahmanbaria / Bijoynagar": 219,
+  "Brahmanbaria / Brahmanbaria Sadar": 147,
+  "Brahmanbaria / Kasba": 212,
+  "Brahmanbaria / Nabinagar": 200,
+  "Brahmanbaria / Nasirnagar": 138,
+  "Brahmanbaria / Sarail": 115,
+  "Chandpur / Chandpur Sadar": 119,
+  "Chandpur / Faridganj": 162,
+  "Chandpur / Haimchar": 85,
+  "Chandpur / Hajiganj": 150,
+  "Chandpur / Kachua": 231,
+  "Chandpur / Matlab North": 261,
+  "Chandpur / Matlab South": 109,
+  "Chandpur / Shahrasti": 156,
+  "Chapainawabganj / Bholahat": 113,
+  "Chapainawabganj / Chapainawabganj Sadar": 247,
+  "Chapainawabganj / Gomastapur": 277,
+  "Chapainawabganj / Nachole": 214,
+  "Chapainawabganj / Shibganj": 425,
+  "Chattogram / Anwara": 79,
+  "Chattogram / Banshkhali": 81,
+  "Chattogram / Boalkhali": 29,
+  "Chattogram / Chandanaish": 45,
+  "Chattogram / Fatikchhari": 192,
+  "Chattogram / Hathazari": 49,
+  "Chattogram / Lohagara": 43,
+  "Chattogram / Mirsarai": 219,
+  "Chattogram / Patiya": 105,
+  "Chattogram / Rangunia": 147,
+  "Chattogram / Raozan": 81,
+  "Chattogram / Sandwip": 33,
+  "Chattogram / Satkania": 84,
+  "Chattogram / Sitakunda": 97,
+  "Chuadanga / Alamdanga": 202,
+  "Chuadanga / Chuadanga Sadar": 147,
+  "Chuadanga / Damurhuda": 113,
+  "Chuadanga / Jibannagar": 122,
+  "Cox's Bazar / Chakaria": 222,
+  "Cox's Bazar / Cox's Bazar Sadar": 83,
+  "Cox's Bazar / Kutubdia": 54,
+  "Cox's Bazar / Maheshkhali": 157,
+  "Cox's Bazar / Pekua": 130,
+  "Cox's Bazar / Ramu": 248,
+  "Cox's Bazar / Teknaf": 175,
+  "Cox's Bazar / Ukhia": 118,
+  "Cumilla / Barura": 317,
+  "Cumilla / Brahmanpara": 65,
+  "Cumilla / Burichang": 172,
+  "Cumilla / Chandina": 223,
+  "Cumilla / Chauddagram": 398,
+  "Cumilla / Cumilla Sadar": 197,
+  "Cumilla / Daudkandi": 267,
+  "Cumilla / Debidwar": 193,
+  "Cumilla / Homna": 155,
+  "Cumilla / Laksam": 161,
+  "Cumilla / Meghna": 102,
+  "Cumilla / Monoharganj": 180,
+  "Cumilla / Muradnagar": 299,
+  "Cumilla / Nangalkot": 270,
+  "Cumilla / Titas": 138,
+  "Dhaka / Dhamrai": 415,
+  "Dhaka / Keraniganj": 421,
+  "Dhaka / Nawabganj": 343,
+  "Dhaka / Savar": 403,
+  "Dinajpur / Biral": 236,
+  "Dinajpur / Birampur": 169,
+  "Dinajpur / Birganj": 187,
+  "Dinajpur / Bochaganj": 141,
+  "Dinajpur / Chirirbandar": 148,
+  "Dinajpur / Dinajpur Sadar": 207,
+  "Dinajpur / Fulbari": 151,
+  "Dinajpur / Ghoraghat": 101,
+  "Dinajpur / Hakimpur": 83,
+  "Dinajpur / Kaharole": 153,
+  "Dinajpur / Khansama": 57,
+  "Dinajpur / Nawabganj": 273,
+  "Dinajpur / Parbatipur": 226,
+  "Faridpur / Alfadanga": 107,
+  "Faridpur / Bhanga": 221,
+  "Faridpur / Boalmari": 237,
+  "Faridpur / Charbhadrasan": 80,
+  "Faridpur / Faridpur Sadar": 317,
+  "Faridpur / Madhukhali": 233,
+  "Faridpur / Nagarkanda": 169,
+  "Faridpur / Sadarpur": 313,
+  "Faridpur / Saltha": 159,
+  "Feni / Chhagalnaiya": 66,
+  "Feni / Daganbhuiyan": 118,
+  "Feni / Feni Sadar": 136,
+  "Feni / Fulgazi": 87,
+  "Feni / Parshuram": 71,
+  "Feni / Sonagazi": 99,
+  "Gaibandha / Fulchhari": 71,
+  "Gaibandha / Gaibandha Sadar": 143,
+  "Gaibandha / Gobindaganj": 375,
+  "Gaibandha / Palashbari": 136,
+  "Gaibandha / Sadullapur": 173,
+  "Gaibandha / Saghata": 136,
+  "Gaibandha / Sundarganj": 190,
+  "Gazipur / Gazipur Sadar": 99,
+  "Gazipur / Kaliakair": 271,
+  "Gazipur / Kaliganj": 172,
+  "Gazipur / Kapasia": 230,
+  "Gazipur / Sreepur": 173,
+  "Gopalganj / Gopalganj Sadar": 191,
+  "Gopalganj / Kashiani": 167,
+  "Gopalganj / Kotalipara": 195,
+  "Gopalganj / Muksudpur": 255,
+  "Gopalganj / Tungipara": 67,
+  "Habiganj / Ajmiriganj": 141,
+  "Habiganj / Bahubal": 341,
+  "Habiganj / Baniachong": 368,
+  "Habiganj / Chunarughat": 374,
+  "Habiganj / Habiganj Sadar": 201,
+  "Habiganj / Lakhai": 67,
+  "Habiganj / Madhabpur": 272,
+  "Habiganj / Nabiganj": 358,
+  "Jamalpur / Bakshiganj": 174,
+  "Jamalpur / Dewanganj": 188,
+  "Jamalpur / Islampur": 158,
+  "Jamalpur / Jamalpur Sadar": 364,
+  "Jamalpur / Madarganj": 139,
+  "Jamalpur / Melandaha": 196,
+  "Jamalpur / Sarishabari": 187,
+  "Jashore / Abhaynagar": 107,
+  "Jashore / Bagherpara": 195,
+  "Jashore / Chaugachha": 154,
+  "Jashore / Jashore Sadar": 270,
+  "Jashore / Jhikargachha": 173,
+  "Jashore / Keshabpur": 137,
+  "Jashore / Manirampur": 244,
+  "Jashore / Sharsha": 174,
+  "Jhalokati / Jhalokati Sadar": 193,
+  "Jhalokati / Kathalia": 53,
+  "Jhalokati / Nalchity": 142,
+  "Jhalokati / Rajapur": 75,
+  "Jhenaidah / Harinakunda": 124,
+  "Jhenaidah / Jhenaidah Sadar": 286,
+  "Jhenaidah / Kaliganj": 199,
+  "Jhenaidah / Kotchandpur": 80,
+  "Jhenaidah / Maheshpur": 249,
+  "Jhenaidah / Shailkupa": 274,
+  "Joypurhat / Akkelpur": 147,
+  "Joypurhat / Joypurhat Sadar": 192,
+  "Joypurhat / Kalai": 150,
+  "Joypurhat / Khetlal": 131,
+  "Joypurhat / Panchbibi": 245,
+  "Khagrachhari / Dighinala": 292,
+  "Khagrachhari / Khagrachhari Sadar": 269,
+  "Khagrachhari / Laxmichhari": 137,
+  "Khagrachhari / Mahalchhari": 170,
+  "Khagrachhari / Manikchhari": 159,
+  "Khagrachhari / Matiranga": 309,
+  "Khagrachhari / Panchhari": 253,
+  "Khagrachhari / Ramgarh": 98,
+  "Khulna / Batiaghata": 168,
+  "Khulna / Dacope": 104,
+  "Khulna / Dighalia": 53,
+  "Khulna / Dumuria": 245,
+  "Khulna / Koyra": 132,
+  "Khulna / Paikgachha": 215,
+  "Khulna / Phultala": 38,
+  "Khulna / Rupsha": 77,
+  "Khulna / Terokhada": 99,
+  "Kishoreganj / Austagram": 73,
+  "Kishoreganj / Bajitpur": 192,
+  "Kishoreganj / Bhairab": 88,
+  "Kishoreganj / Hossainpur": 90,
+  "Kishoreganj / Itna": 118,
+  "Kishoreganj / Karimganj": 184,
+  "Kishoreganj / Katiadi": 160,
+  "Kishoreganj / Kishoreganj Sadar": 209,
+  "Kishoreganj / Kuliarchar": 95,
+  "Kishoreganj / Mithamoin": 138,
+  "Kishoreganj / Nikli": 57,
+  "Kishoreganj / Pakundia": 149,
+  "Kishoreganj / Tarail": 121,
+  "Kurigram / Bhurungamari": 126,
+  "Kurigram / Chilmari": 215,
+  "Kurigram / Kurigram Sadar": 416,
+  "Kurigram / Nageshwari": 363,
+  "Kurigram / Phulbari": 247,
+  "Kurigram / Rajarhat": 181,
+  "Kurigram / Rajibpur": 92,
+  "Kurigram / Ulipur": 565,
+  "Kushtia / Bheramara": 90,
+  "Kushtia / Daulatpur": 235,
+  "Kushtia / Khoksa": 100,
+  "Kushtia / Kumarkhali": 221,
+  "Kushtia / Kushtia Sadar": 149,
+  "Kushtia / Mirpur": 189,
+  "Lakshmipur / Kamalnagar": 25,
+  "Lakshmipur / Lakshmipur Sadar": 264,
+  "Lakshmipur / Raipur": 53,
+  "Lakshmipur / Ramganj": 145,
+  "Lakshmipur / Ramgati": 35,
+  "Lalmonirhat / Aditmari": 107,
+  "Lalmonirhat / Hatibandha": 63,
+  "Lalmonirhat / Kaliganj": 111,
+  "Lalmonirhat / Lalmonirhat Sadar": 157,
+  "Lalmonirhat / Patgram": 45,
+  "Madaripur / Kalkini": 138,
+  "Madaripur / Madaripur Sadar": 189,
+  "Madaripur / Rajoir": 184,
+  "Madaripur / Shibchar": 452,
+  "Magura / Magura Sadar": 242,
+  "Magura / Mohammadpur": 191,
+  "Magura / Shalikha": 118,
+  "Magura / Sreepur": 165,
+  "Manikganj / Daulatpur": 185,
+  "Manikganj / Ghior": 189,
+  "Manikganj / Harirampur": 243,
+  "Manikganj / Manikganj Sadar": 311,
+  "Manikganj / Saturia": 227,
+  "Manikganj / Shibalaya": 247,
+  "Manikganj / Singair": 238,
+  "Meherpur / Gangni": 138,
+  "Meherpur / Meherpur Sadar": 101,
+  "Meherpur / Mujibnagar": 33,
+  "Moulvibazar / Barlekha": 293,
+  "Moulvibazar / Juri": 144,
+  "Moulvibazar / Kamalganj": 260,
+  "Moulvibazar / Kulaura": 443,
+  "Moulvibazar / Moulvibazar Sadar": 429,
+  "Moulvibazar / Rajnagar": 269,
+  "Moulvibazar / Sreemangal": 207,
+  "Munshiganj / Gazaria": 140,
+  "Munshiganj / Lohajang": 107,
+  "Munshiganj / Munshiganj Sadar": 192,
+  "Munshiganj / Sirajdikhan": 179,
+  "Munshiganj / Sreenagar": 150,
+  "Munshiganj / Tongibari": 157,
+  "Mymensingh / Bhaluka": 110,
+  "Mymensingh / Dhobaura": 165,
+  "Mymensingh / Fulbaria": 116,
+  "Mymensingh / Gaffargaon": 222,
+  "Mymensingh / Gauripur": 288,
+  "Mymensingh / Haluaghat": 210,
+  "Mymensingh / Ishwarganj": 296,
+  "Mymensingh / Muktagachha": 278,
+  "Mymensingh / Mymensingh Sadar": 141,
+  "Mymensingh / Nandail": 267,
+  "Mymensingh / Phulpur": 217,
+  "Mymensingh / Trishal": 161,
+  "Naogaon / Atrai": 204,
+  "Naogaon / Badalgachhi": 239,
+  "Naogaon / Dhamoirhat": 242,
+  "Naogaon / Manda": 299,
+  "Naogaon / Mohadevpur": 301,
+  "Naogaon / Naogaon Sadar": 211,
+  "Naogaon / Niamatpur": 344,
+  "Naogaon / Patnitala": 298,
+  "Naogaon / Porsha": 246,
+  "Naogaon / Raninagar": 176,
+  "Naogaon / Sapahar": 233,
+  "Narail / Kalia": 189,
+  "Narail / Lohagara": 217,
+  "Narail / Narail Sadar": 232,
+  "Narayanganj / Araihazar": 268,
+  "Narayanganj / Bandar": 159,
+  "Narayanganj / Narayanganj Sadar": 121,
+  "Narayanganj / Rupganj": 219,
+  "Narayanganj / Sonargaon": 405,
+  "Narsingdi / Belabo": 107,
+  "Narsingdi / Monohardi": 170,
+  "Narsingdi / Narsingdi Sadar": 265,
+  "Narsingdi / Palash": 75,
+  "Narsingdi / Raipura": 245,
+  "Narsingdi / Shibpur": 197,
+  "Natore / Bagatipara": 138,
+  "Natore / Baraigram": 190,
+  "Natore / Gurudaspur": 109,
+  "Natore / Lalpur": 219,
+  "Natore / Natore Sadar": 199,
+  "Natore / Singra": 411,
+  "Netrokona / Atpara": 186,
+  "Netrokona / Barhatta": 238,
+  "Netrokona / Durgapur": 207,
+  "Netrokona / Kalmakanda": 348,
+  "Netrokona / Kendua": 290,
+  "Netrokona / Khaliajuri": 89,
+  "Netrokona / Madan": 114,
+  "Netrokona / Mohanganj": 165,
+  "Netrokona / Netrokona Sadar": 336,
+  "Netrokona / Purbadhala": 334,
+  "Nilphamari / Dimla": 53,
+  "Nilphamari / Domar": 94,
+  "Nilphamari / Jaldhaka": 61,
+  "Nilphamari / Kishoreganj": 53,
+  "Nilphamari / Nilphamari Sadar": 114,
+  "Nilphamari / Saidpur": 41,
+  "Noakhali / Begumganj": 184,
+  "Noakhali / Chatkhil": 136,
+  "Noakhali / Companiganj": 48,
+  "Noakhali / Hatiya": 77,
+  "Noakhali / Kabirhat": 67,
+  "Noakhali / Noakhali Sadar": 172,
+  "Noakhali / Senbagh": 105,
+  "Noakhali / Sonaimuri": 148,
+  "Noakhali / Subarnachar": 54,
+  "Pabna / Atgharia": 123,
+  "Pabna / Bera": 158,
+  "Pabna / Bhangura": 125,
+  "Pabna / Chatmohar": 239,
+  "Pabna / Faridpur": 89,
+  "Pabna / Ishwardi": 124,
+  "Pabna / Pabna Sadar": 289,
+  "Pabna / Santhia": 231,
+  "Pabna / Sujanagar": 183,
+  "Panchagarh / Atwari": 97,
+  "Panchagarh / Boda": 289,
+  "Panchagarh / Debiganj": 290,
+  "Panchagarh / Panchagarh Sadar": 349,
+  "Panchagarh / Tetulia": 247,
+  "Patuakhali / Bauphal": 139,
+  "Patuakhali / Dashmina": 50,
+  "Patuakhali / Dumki": 26,
+  "Patuakhali / Galachipa": 138,
+  "Patuakhali / Kalapara": 253,
+  "Patuakhali / Mirzaganj": 75,
+  "Patuakhali / Patuakhali Sadar": 125,
+  "Patuakhali / Rangabali": 84,
+  "Pirojpur / Bhandaria": 38,
+  "Pirojpur / Kawkhali": 59,
+  "Pirojpur / Mathbaria": 93,
+  "Pirojpur / Nazirpur": 171,
+  "Pirojpur / Nesarabad": 132,
+  "Pirojpur / Pirojpur Sadar": 97,
+  "Pirojpur / Zianagar": 49,
+  "Rajbari / Baliakandi": 253,
+  "Rajbari / Goalanda": 139,
+  "Rajbari / Kalukhali": 161,
+  "Rajbari / Pangsha": 196,
+  "Rajbari / Rajbari Sadar": 207,
+  "Rajshahi / Bagha": 75,
+  "Rajshahi / Bagmara": 319,
+  "Rajshahi / Charghat": 121,
+  "Rajshahi / Durgapur": 108,
+  "Rajshahi / Godagari": 400,
+  "Rajshahi / Mohanpur": 139,
+  "Rajshahi / Paba": 211,
+  "Rajshahi / Puthia": 183,
+  "Rajshahi / Tanore": 169,
+  "Rangamati / Bagaichhari": 391,
+  "Rangamati / Barkal": 204,
+  "Rangamati / Belaichhari": 96,
+  "Rangamati / Juraichhari": 155,
+  "Rangamati / Kaptai": 250,
+  "Rangamati / Kawkhali": 192,
+  "Rangamati / Langadu": 259,
+  "Rangamati / Naniarchar": 187,
+  "Rangamati / Rajasthali": 124,
+  "Rangamati / Rangamati Sadar": 199,
+  "Rangpur / Badarganj": 120,
+  "Rangpur / Gangachara": 108,
+  "Rangpur / Kaunia": 79,
+  "Rangpur / Mithapukur": 315,
+  "Rangpur / Pirgachha": 168,
+  "Rangpur / Pirganj": 320,
+  "Rangpur / Rangpur Sadar": 149,
+  "Rangpur / Taraganj": 42,
+  "Satkhira / Assasuni": 248,
+  "Satkhira / Debhata": 127,
+  "Satkhira / Kalaroa": 141,
+  "Satkhira / Kaliganj": 269,
+  "Satkhira / Satkhira Sadar": 238,
+  "Satkhira / Shyamnagar": 235,
+  "Satkhira / Tala": 230,
+  "Shariatpur / Bhedarganj": 383,
+  "Shariatpur / Damudya": 121,
+  "Shariatpur / Gosairhat": 173,
+  "Shariatpur / Jajira": 241,
+  "Shariatpur / Naria": 189,
+  "Shariatpur / Shariatpur Sadar": 159,
+  "Sherpur / Jhenaigati": 118,
+  "Sherpur / Nakla": 113,
+  "Sherpur / Nalitabari": 172,
+  "Sherpur / Sherpur Sadar": 238,
+  "Sherpur / Sreebardi": 194,
+  "Sirajganj / Belkuchi": 136,
+  "Sirajganj / Chauhali": 86,
+  "Sirajganj / Kamarkhanda": 95,
+  "Sirajganj / Kazipur": 161,
+  "Sirajganj / Raiganj": 343,
+  "Sirajganj / Shahjadpur": 286,
+  "Sirajganj / Sirajganj Sadar": 305,
+  "Sirajganj / Tarash": 206,
+  "Sirajganj / Ullahpara": 416,
+  "Sunamganj / Bishwambharpur": 189,
+  "Sunamganj / Chhatak": 533,
+  "Sunamganj / Derai": 241,
+  "Sunamganj / Dharampasha": 180,
+  "Sunamganj / Dowarabazar": 325,
+  "Sunamganj / Jagannathpur": 332,
+  "Sunamganj / Jamalganj": 200,
+  "Sunamganj / Shalla": 121,
+  "Sunamganj / Sunamganj Sadar": 273,
+  "Sunamganj / Tahirpur": 246,
+  "Sylhet / Balaganj": 177,
+  "Sylhet / Beanibazar": 215,
+  "Sylhet / Bishwanath": 349,
+  "Sylhet / Companiganj": 145,
+  "Sylhet / Dakshin Surma": 327,
+  "Sylhet / Fenchuganj": 119,
+  "Sylhet / Golapganj": 253,
+  "Sylhet / Gowainghat": 313,
+  "Sylhet / Jaintiapur": 195,
+  "Sylhet / Kanaighat": 263,
+  "Sylhet / Osmani Nagar": 297,
+  "Sylhet / Sylhet Sadar": 376,
+  "Sylhet / Zakiganj": 289,
+  "Tangail / Basail": 99,
+  "Tangail / Bhuapur": 118,
+  "Tangail / Delduar": 166,
+  "Tangail / Dhanbari": 133,
+  "Tangail / Ghatail": 417,
+  "Tangail / Gopalpur": 158,
+  "Tangail / Kalihati": 264,
+  "Tangail / Madhupur": 269,
+  "Tangail / Mirzapur": 241,
+  "Tangail / Nagarpur": 243,
+  "Tangail / Sakhipur": 144,
+  "Tangail / Tangail Sadar": 271,
+  "Thakurgaon / Baliadangi": 78,
+  "Thakurgaon / Haripur": 74,
+  "Thakurgaon / Pirganj": 168,
+  "Thakurgaon / Ranisankail": 124,
+  "Thakurgaon / Thakurgaon Sadar": 200
+ }
+}
