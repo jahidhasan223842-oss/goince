@@ -65,6 +65,16 @@ function check(name, ok, detail) {
   if (ok) { passes.push(name); console.log(`  PASS  ${name}`); }
   else { failures.push(name); console.log(`  FAIL  ${name}${detail ? ' — ' + detail : ''}`); }
 }
+// HONEST UPDATE (feat/login-signup-success-animations): the header
+// (logged-out) now carries its OWN 14-piece signup confetti
+// (.order-confetti.account-success-confetti, header.ejs), so a
+// whole-page <i></i> count is 28, not 14. Count only the pieces
+// inside the order-success page's own confetti container
+// (class="order-confetti" with no extra class); -1 if absent.
+function orderConfettiPieces(html) {
+  const m = html.match(/<div class="order-confetti"[^>]*>([\s\S]*?)<\/div>/);
+  return m ? (m[1].match(/<i><\/i>/g) || []).length : -1;
+}
 
 const baseLocals = {
   siteName: 'Goince', siteSettings: {}, shopPhone: '+8801814697896', paymentMethods: [],
@@ -398,7 +408,7 @@ const checkoutLocals = {
   } catch (e) { check('render: guest order-success renders (EJS)', false, String(e && e.message)); }
   if (successGuestHtml) {
     check('render success guest: tick + confetti + heading kept, E9 box + upsell box both show',
-      successGuestHtml.includes('order-success-tick') && (successGuestHtml.match(/<i><\/i>/g) || []).length === 14
+      successGuestHtml.includes('order-success-tick') && orderConfettiPieces(successGuestHtml) === 14
       && successGuestHtml.includes('<h1>Order Placed Successfully!</h1>')
       && successGuestHtml.includes('Save your details for next time')
       && successGuestHtml.includes('action="/checkout/create-account"')
