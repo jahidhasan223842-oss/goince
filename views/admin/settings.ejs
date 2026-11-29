@@ -241,6 +241,38 @@
   <p class="field-hint">Generate a VAPID key pair once with <code>npx web-push generate-vapid-keys</code> and paste both keys here. Until BOTH keys are saved and push is enabled, the customer subscribe prompt stays off and never errors. (The admin order push uses the .env VAPID keys — this is only for customers.)</p>
 
   <hr style="margin:20px 0;">
+  <h3>🛒 Checkout — Fields, Sections &amp; Rules</h3>
+  <p class="field-hint">Control what the checkout page shows and asks for. Every change here appears on the checkout page right away. <strong>Full Name, Phone Number, District, Delivery Area, Payment Method and Transaction ID are always required</strong> — they have no setting here, because the phone confirms the order, the district and delivery area set the delivery charge, and the Transaction ID verifies a manual payment.</p>
+  <% const _c = (typeof checkout !== 'undefined' && checkout) || {}; %>
+  <% const _cv = (k, fb) => (_c[k] !== undefined && _c[k] !== '' ? _c[k] : fb); %>
+  <% const _cm = (k, fb) => ['required', 'optional', 'hidden'].includes(_cv(k, fb)) ? _cv(k, fb) : fb; %>
+  <% const _copt = (k, fb) => ['required', 'optional', 'hidden'].map((m) => `<option value="${m}"${_cm(k, fb) === m ? ' selected' : ''}>${m.charAt(0).toUpperCase() + m.slice(1)}</option>`).join(''); %>
+  <h4 style="margin-top:14px;">Checkout Fields — Required / Optional / Hidden</h4>
+  <label>Email (today: Optional — only the format is checked when typed)</label>
+  <select name="checkout_email_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_email_mode', 'optional') %></select>
+  <label>Village (today: Optional)</label>
+  <select name="checkout_village_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_village_mode', 'optional') %></select>
+  <label>Area / Thana (today: Required once a district is chosen)</label>
+  <select name="checkout_area_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_area_mode', 'required') %></select>
+  <label>House / Road / Landmark (today: Required once a district is chosen)</label>
+  <select name="checkout_address_line_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_address_line_mode', 'required') %></select>
+  <p class="field-hint">Hidden means the field is not shown at all — and is never required, even for customers without JavaScript. Optional means the customer may leave it blank.</p>
+
+  <h4 style="margin-top:14px;">Checkout Sections — Show / Hide</h4>
+  <label><input type="checkbox" name="checkout_show_order_summary" value="1" <%= _cv('checkout_show_order_summary', '1') === '1' ? 'checked' : '' %>> Show the Order Summary box (items, subtotal, delivery charge, total)</label>
+  <label><input type="checkbox" name="checkout_show_reassurance" value="1" <%= _cv('checkout_show_reassurance', '1') === '1' ? 'checked' : '' %>> Show the reassurance lines (Cash on Delivery available / fast delivery / 24h return)</label>
+  <label><input type="checkbox" name="checkout_show_review" value="1" <%= _cv('checkout_show_review', '1') === '1' ? 'checked' : '' %>> Show the "Review Your Order" section (step 5)</label>
+  <label><input type="checkbox" name="checkout_show_prefill_note" value="1" <%= _cv('checkout_show_prefill_note', '1') === '1' ? 'checked' : '' %>> Show the "Signed in as…" note for logged-in customers</label>
+  <label><input type="checkbox" name="checkout_loyalty_visible" value="1" <%= _cv('checkout_loyalty_visible', '1') === '1' ? 'checked' : '' %>> Show the Loyalty Points redeem box at checkout (logged-in customers with points; the points rules stay under Retention above)</label>
+
+  <h4 style="margin-top:14px;">Checkout Rules</h4>
+  <label><input type="checkbox" name="checkout_guest_allowed" value="1" <%= _cv('checkout_guest_allowed', '1') === '1' ? 'checked' : '' %>> Allow guest checkout (when OFF, guests reaching checkout are sent to the login page)</label>
+  <label><input type="checkbox" name="checkout_cod_allowed" value="1" <%= _cv('checkout_cod_allowed', '1') === '1' ? 'checked' : '' %>> Allow Cash on Delivery (when OFF, COD is hidden even for products that allow it — per-product COD still applies when this is ON)</label>
+  <label>Minimum order amount (৳, 0 = no minimum — checked when the page loads AND when the order is placed)</label>
+  <input type="number" name="checkout_min_order_amount" min="0" max="1000000" value="<%= _cv('checkout_min_order_amount', '0') %>">
+  <label><input type="checkbox" name="checkout_order_notes_enabled" value="1" <%= _cv('checkout_order_notes_enabled', '0') === '1' ? 'checked' : '' %>> Show an Order Notes field at checkout (optional for the customer; the note is stored with the order and shown on the admin order page)</label>
+
+  <hr style="margin:20px 0;">
   <h3>🔐 Admin Ops — Customer Login Lockout</h3>
   <p class="field-hint">After this many failed login attempts, a customer account locks for this long. A successful login resets the counter. This never locks admins out — customer login only.</p>
   <% const _ao = (typeof adminOps !== 'undefined' && adminOps) || {}; %>

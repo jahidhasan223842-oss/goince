@@ -11,6 +11,7 @@ const pp = require('../lib/product-page');
 const disc = require('../lib/discovery');
 const { DISTRICTS, AREAS } = require('../lib/bd-districts');
 const { composeAddress, parseStoredAddress, validateCheckoutFields } = require('../lib/checkout');
+const cs = require('../lib/checkout-settings');
 const { marked } = require('marked');
 const { sendOrderConfirmation, sendMail } = require('../config/email');
 const { notifyAdmins } = require('../config/push');
@@ -1532,7 +1533,7 @@ async function getCartShippingFlags(cart) {
 // house-line-e vag kore deya hoy (E5 picker-e boshe). Pre-fill
 // kokhono checkout atkabe na: user na pele ba query fail korle
 // khali form ase — guest checkout ager motoi cholbe.
-const EMPTY_CHECKOUT_FORM = { customer_name: '', email: '', phone: '', district: '', area: '', address_line: '', village: '' };
+const EMPTY_CHECKOUT_FORM = { customer_name: '', email: '', phone: '', district: '', area: '', address_line: '', village: '', order_notes: '' };
 async function loadCheckoutPrefill(req) {
   if (!req.session.userId) return { prefill: null, form: Object.assign({}, EMPTY_CHECKOUT_FORM) };
   try {
@@ -1599,6 +1600,14 @@ async function getUpsellProducts(orderedIds) {
 router.get('/checkout', async (req, res) => {
   const cart = req.session.cart || [];
   if (cart.length === 0) return res.redirect('/cart');
+  // feat/checkout-admin-controls: guest checkout can be turned
+  // off in Admin > Settings > Checkout — guests are then sent to
+  // the login page instead of seeing the form. Default ON.
+  let checkoutSettings = cs.CHECKOUT_DEFAULTS;
+  try { checkoutSettings = await cs.getCheckoutSettings(db); } catch (e) { /* defaults stand */ }
+  if (!cs.isOn(checkoutSettings, 'checkout_guest_allowed') && !req.session.userId) {
+    return res.redirect('/login');
+  }
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const coupon = req.session.coupon || null;
   const discount = coupon ? (subtotal * coupon.discount_percent / 100) : 0;
@@ -1632,13 +1641,25 @@ router.get('/checkout', async (req, res) => {
   } catch (e) { /* retention never blocks checkout */ }
   const loyaltyEnabled = ret.isOn(retentionSettings, 'loyalty_enabled');
   const pointsValue = loyaltyEnabled ? ret.redeemValueForPoints(pointsBalance, retentionSettings.loyalty_redeem_points, retentionSettings.loyalty_redeem_taka) : 0;
-  res.render('checkout', { cart, subtotal, coupon, discount, deliveryCharges, deliveryZones, deliveryCharge, total, paymentMethods, gateway, expressGateway: req.query.pay === 'gateway', allFreeShipping: flags.allFreeShipping, codAllowed: flags.codAllowed, error: null, prefill, form, bdDistricts: { districts: DISTRICTS, areas: AREAS }, isLoggedIn: !!req.session.userId, siteName: 'Goince', pointsBalance, pointsValue, pointsDiscount: 0, loyaltyEnabled, pointsRedeemPoints: retentionSettings.loyalty_redeem_points, pointsRedeemTaka: retentionSettings.loyalty_redeem_taka, pointsMaxRedeem: retentionSettings.loyalty_max_redeem_taka });
+  // feat/checkout-admin-controls: COD shows only when the global
+  // switch is ON *and* every product in the cart allows COD.
+  const codAllowed = flags.codAllowed && cs.isOn(checkoutSettings, 'checkout_cod_allowed');
+  res.render('checkout', { cart, subtotal, coupon, discount, deliveryCharges, deliveryZones, deliveryCharge, total, paymentMethods, gateway, expressGateway: req.query.pay === 'gateway', allFreeShipping: flags.allFreeShipping, codAllowed, error: null, prefill, form, bdDistricts: { districts: DISTRICTS, areas: AREAS }, isLoggedIn: !!req.session.userId, siteName: 'Goince', pointsBalance, pointsValue, pointsDiscount: 0, loyaltyEnabled, pointsRedeemPoints: retentionSettings.loyalty_redeem_points, pointsRedeemTaka: retentionSettings.loyalty_redeem_taka, pointsMaxRedeem: retentionSettings.loyalty_max_redeem_taka, checkoutSettings: cs.viewModel(checkoutSettings) });
 });
 
 // ---------- PLACE ORDER ----------
 router.post('/checkout', async (req, res) => {
   const cart = req.session.cart || [];
   if (cart.length === 0) return res.redirect('/cart');
+
+  // feat/checkout-admin-controls: settings load once for the
+  // whole POST — guest gate, min order, COD switch, field modes,
+  // order notes. Defaults stand when a key was never saved.
+  let checkoutSettings = cs.CHECKOUT_DEFAULTS;
+  try { checkoutSettings = await cs.getCheckoutSettings(db); } catch (e) { /* defaults stand */ }
+  if (!cs.isOn(checkoutSettings, 'checkout_guest_allowed') && !req.session.userId) {
+    return res.redirect('/login');
+  }
 
   const { customer_name, email, phone, address, payment_method, transaction_id, delivery_area, district, area, address_line, village } = req.body;
   const deliveryZones = await getDeliveryZones();
@@ -1680,8 +1701,12 @@ router.post('/checkout', async (req, res) => {
     const _form = {
       customer_name: customer_name || '', email: email || '', phone: phone || '',
       district: district || '', area: area || '', address_line: address_line || '', village: village || '',
+      order_notes: req.body.order_notes || '',
     };
-    return res.render('checkout', { cart, subtotal: _sub0, coupon: _coupon, discount: _disc0, deliveryCharges, deliveryZones, deliveryCharge: errorDeliveryCharge, total: _sub0 - _disc0 + errorDeliveryCharge, paymentMethods, gateway, expressGateway: req.query.pay === 'gateway', allFreeShipping: flags.allFreeShipping, codAllowed: flags.codAllowed, error: msg, prefill, form: _form, bdDistricts: { districts: DISTRICTS, areas: AREAS }, isLoggedIn: !!req.session.userId, siteName: 'Goince', pointsBalance, pointsValue, pointsDiscount: 0, loyaltyEnabled, redeemPointsInput: Math.max(0, parseInt(req.body.redeem_points, 10) || 0), pointsRedeemPoints: retentionSettings.loyalty_redeem_points, pointsRedeemTaka: retentionSettings.loyalty_redeem_taka, pointsMaxRedeem: retentionSettings.loyalty_max_redeem_taka });
+    // feat/checkout-admin-controls: COD shows only when the global
+    // switch is ON *and* every product in the cart allows COD.
+    const _codAllowed = flags.codAllowed && cs.isOn(checkoutSettings, 'checkout_cod_allowed');
+    return res.render('checkout', { cart, subtotal: _sub0, coupon: _coupon, discount: _disc0, deliveryCharges, deliveryZones, deliveryCharge: errorDeliveryCharge, total: _sub0 - _disc0 + errorDeliveryCharge, paymentMethods, gateway, expressGateway: req.query.pay === 'gateway', allFreeShipping: flags.allFreeShipping, codAllowed: _codAllowed, error: msg, prefill, form: _form, bdDistricts: { districts: DISTRICTS, areas: AREAS }, isLoggedIn: !!req.session.userId, siteName: 'Goince', pointsBalance, pointsValue, pointsDiscount: 0, loyaltyEnabled, redeemPointsInput: Math.max(0, parseInt(req.body.redeem_points, 10) || 0), pointsRedeemPoints: retentionSettings.loyalty_redeem_points, pointsRedeemTaka: retentionSettings.loyalty_redeem_taka, pointsMaxRedeem: retentionSettings.loyalty_max_redeem_taka, checkoutSettings: cs.viewModel(checkoutSettings) });
   };
   // Gateway option: sudhu jodi gateway enable + configure kora thake
   const gatewayMethodName = 'Online Payment (Gateway)';
@@ -1702,11 +1727,22 @@ router.post('/checkout', async (req, res) => {
   // E4/E5 server mirror: naam + thikana (district thakle house-line
   // soho) + BD phone — client-er inline validation-er motoi niyom.
   // Ochena district (list-er baire) grohon kora hoy na.
-  const fieldErrors = validateCheckoutFields({ customer_name, email, phone, district, area, address_line, village, address: fullAddress });
+  // feat/checkout-admin-controls: the field modes come from the
+  // admin settings — a hidden field is never required, an
+  // optional one is never required, a required one is.
+  const fieldErrors = validateCheckoutFields({ customer_name, email, phone, district, area, address_line, village, address: fullAddress }, checkoutSettings);
   if (!customer_name || !fullAddress || !isValidBdPhone(phone) || !fieldErrors.ok) {
     return renderCheckoutError('Sothik naam, thikana ar Bangladeshi mobile number (01XXXXXXXXX) dao.');
   }
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  // feat/checkout-admin-controls: minimum order amount — checked
+  // at ORDER TIME too (the GET only shows the notice + disables
+  // the button, which a crafted POST could skip). Compared against
+  // the subtotal (goods total, before discount and delivery).
+  const minCheck = cs.meetsMinOrder(subtotal, checkoutSettings);
+  if (!minCheck.ok) {
+    return renderCheckoutError(`Minimum order amount is ৳${minCheck.min} — add ৳${minCheck.shortBy} more to place this order.`);
+  }
   let coupon = req.session.coupon || null;
   let discount = coupon ? (subtotal * coupon.discount_percent / 100) : 0;
   // I5 (feat/admin-ops): re-validate the coupon at order time — a
@@ -1743,6 +1779,12 @@ router.post('/checkout', async (req, res) => {
   if (selectedMethod === 'Cash on Delivery' && !flags.codAllowed) {
     return renderCheckoutError('Cash on Delivery is not available for one or more products in your cart — please pay online or by bKash/Nagad.');
   }
+  // feat/checkout-admin-controls: the global COD switch
+  // (Admin > Settings > Checkout) hides COD even when every
+  // product in the cart allows it.
+  if (selectedMethod === 'Cash on Delivery' && !cs.isOn(checkoutSettings, 'checkout_cod_allowed')) {
+    return renderCheckoutError('Cash on Delivery is currently turned off — please pay by bKash/Nagad or online.');
+  }
   const normalizedPhone = normalizeBdPhone(phone);
   const total = subtotal - discount - pointsDiscount + deliveryCharge;
   const userId = req.session.userId || null;
@@ -1758,10 +1800,16 @@ router.post('/checkout', async (req, res) => {
   try {
     await connection.beginTransaction();
 
+    // feat/checkout-admin-controls: the Order Notes field is
+    // stored with the order ONLY when enabled in Admin > Settings
+    // > Checkout — a posted note while it is off is dropped, and
+    // the column is auto-created on boot (server.js), never a
+    // manual ALTER. Shown on the admin order page.
+    const orderNotes = cs.cleanOrderNotes(req.body.order_notes, checkoutSettings);
     const [orderResult] = await connection.query(
-      `INSERT INTO orders (user_id, customer_name, email, phone, address, payment_method, transaction_id, delivery_zone, delivery_charge, coupon_code, discount_amount, total_amount, points_redeemed, points_discount)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, customer_name, email || null, normalizedPhone, fullAddress, payment_method || 'Cash on Delivery', transaction_id || null, zone ? zone.name : null, deliveryCharge, coupon ? coupon.code : null, discount, total, pointsRedeem.points, pointsDiscount]
+      `INSERT INTO orders (user_id, customer_name, email, phone, address, payment_method, transaction_id, delivery_zone, delivery_charge, coupon_code, discount_amount, total_amount, points_redeemed, points_discount, customer_notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, customer_name, email || null, normalizedPhone, fullAddress, payment_method || 'Cash on Delivery', transaction_id || null, zone ? zone.name : null, deliveryCharge, coupon ? coupon.code : null, discount, total, pointsRedeem.points, pointsDiscount, orderNotes || null]
     );
     const orderId = orderResult.insertId;
 

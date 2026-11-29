@@ -577,6 +577,9 @@ const SITE_SETTING_DEFAULTS = {
       ['points_earned', 'INT NOT NULL DEFAULT 0'],
       ['points_redeemed', 'INT NOT NULL DEFAULT 0'],
       ['points_discount', 'DECIMAL(10,2) NOT NULL DEFAULT 0'],
+      // Checkout admin controls (feat/checkout-admin-controls):
+      // the customer's Order Notes, stored with the order.
+      ['customer_notes', 'TEXT DEFAULT NULL'],
     ]) if (!oNames2.has(col)) await db.query(`ALTER TABLE orders ADD COLUMN ${col} ${def}`);
   } catch (err) {
     console.error('Retention tables skip holo:', err.message);

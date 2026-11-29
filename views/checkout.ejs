@@ -9,11 +9,28 @@
 <% const _fv = (k) => (_f[k] == null ? '' : _f[k]); %>
 <% const _districts = (typeof bdDistricts !== 'undefined' && bdDistricts && bdDistricts.districts) || ['Dhaka']; %>
 <% const _areas = (_fv('district') && typeof bdDistricts !== 'undefined' && bdDistricts && bdDistricts.areas && bdDistricts.areas[_fv('district')]) || []; %>
+<% /* feat/checkout-admin-controls: the admin panel (Admin >
+     Settings > Checkout) decides which fields are Required /
+     Optional / Hidden and which sections show. `_cs` is the
+     view model from lib/checkout-settings.js; when a render
+     passes no checkoutSettings (old locals), every fallback
+     below is today's behaviour — nothing disappears. */ %>
+<% const _cs = (typeof checkoutSettings !== 'undefined' && checkoutSettings) || {}; %>
+<% const _csMode = (k, d) => (typeof _cs[k] === 'string' && _cs[k] ? _cs[k] : d); %>
+<% const _csBool = (k, d) => (typeof _cs[k] !== 'undefined' ? !!_cs[k] : d); %>
+<% const _emailMode = _csMode('emailMode', 'optional'); %>
+<% const _villageMode = _csMode('villageMode', 'optional'); %>
+<% const _areaMode = _csMode('areaMode', 'required'); %>
+<% const _addressLineMode = _csMode('addressLineMode', 'required'); %>
+<% const _minOrder = Number(_cs.minOrderAmount || 0); %>
+<% const _belowMin = _minOrder > 0 && (typeof subtotal !== 'undefined' ? subtotal : 0) < _minOrder; %>
+<% const _csJson = JSON.stringify({ emailMode: _emailMode, villageMode: _villageMode, areaMode: _areaMode, addressLineMode: _addressLineMode, minOrderAmount: _minOrder, subtotal: (typeof subtotal !== 'undefined' ? subtotal : 0) }); %>
 
 <h1 class="page-title">Checkout</h1>
 <%- include('partials/checkout-steps', { step: 2 }) %>
 
 <div class="checkout-wrap">
+  <% if (_csBool('showOrderSummary', true)) { %>
   <div class="checkout-summary">
     <h3>📋 Order Summary</h3>
     <ul>
@@ -31,12 +48,15 @@
       <p><span>Delivery Charge</span><span><% if (typeof allFreeShipping !== 'undefined' && allFreeShipping) { %>FREE 🚚<% } else { %><span id="delivery-display"><%= _tk(deliveryCharge) %></span><% } %></span></p>
     </div>
     <h3 class="summary-grand-total"><span>Total</span><span><span id="total-display"><%= _tk(total) %></span></span></h3>
+    <% if (_csBool('showReassurance', true)) { %>
     <div class="checkout-reassure">
       <p>✅ Cash on Delivery available</p>
       <p>🚚 Fast delivery — 1–2 days inside Dhaka, 3–5 days outside</p>
       <p>🔄 24h return for defective or wrong products</p>
     </div>
+    <% } %>
   </div>
+  <% } %>
 
   <% /* E2 — ONE-PAGE checkout: contact + address + delivery +
        payment + review on ONE scrollable page, in a SINGLE form
@@ -49,7 +69,7 @@
     <% if (typeof error !== 'undefined' && error) { %>
       <p class="error-msg"><%= error %></p>
     <% } %>
-    <% if (typeof prefill !== 'undefined' && prefill) { %>
+    <% if (typeof prefill !== 'undefined' && prefill && _csBool('showPrefillNote', true)) { %>
       <p class="checkout-prefill-note">Signed in as <strong><%= prefill.name %></strong> — your details are filled in from your <a href="/account/profile">profile</a>. You can edit anything below.</p>
     <% } %>
 
@@ -60,9 +80,14 @@
       <input type="text" id="customer_name" name="customer_name" value="<%= _fv('customer_name') %>" required>
       <span class="field-msg" id="customer_name-msg" role="alert"></span>
 
+      <% /* feat/checkout-admin-controls: email mode comes from
+           Admin > Settings > Checkout — Required / Optional
+           (today) / Hidden. Hidden renders nothing at all. */ %>
+      <% if (_emailMode !== 'hidden') { %>
       <label for="email">Email <span class="field-optional">(to receive order confirmation)</span></label>
-      <input type="email" id="email" name="email" value="<%= _fv('email') %>" placeholder="you@example.com">
+      <input type="email" id="email" name="email" value="<%= _fv('email') %>" placeholder="you@example.com"<%= _emailMode === 'required' ? ' required' : '' %>>
       <span class="field-msg" id="email-msg" role="alert"></span>
+      <% } %>
 
       <label for="phone">Phone Number</label>
       <input type="tel" id="phone" name="phone" value="<%= _fv('phone') %>" required pattern="^(01[3-9][0-9]{8}|\+8801[3-9][0-9]{8})$" title="Bangladeshi mobile number dao — jemon 01XXXXXXXXX" placeholder="01XXXXXXXXX">
@@ -93,8 +118,12 @@
           </div>
           <span class="field-msg" id="district-msg" role="alert"></span>
         </div>
+        <% /* feat/checkout-admin-controls: area mode — Required
+             (today) / Optional / Hidden. Hidden renders no
+             field at all; the server never requires it then. */ %>
+        <% if (_areaMode !== 'hidden') { %>
         <div>
-          <label for="area">Area / Thana</label>
+          <label for="area">Area / Thana<% if (_areaMode === 'optional') { %> <span class="field-optional">(optional)</span><% } %></label>
           <div class="search-picker" data-picker-field="area">
             <select name="area" id="area" data-selected="<%= _fv('area') %>">
               <option value="">Select district first</option>
@@ -105,20 +134,29 @@
           </div>
           <span class="field-msg" id="area-msg" role="alert"></span>
         </div>
+        <% } %>
       </div>
 
-      <label for="address_line">House / Road / Landmark</label>
-      <input type="text" id="address_line" name="address_line" value="<%= _fv('address_line') %>" required placeholder="e.g. House 12, Road 5, Dhanmondi">
+      <% /* feat/checkout-admin-controls: house/road line mode —
+           Required (today) / Optional / Hidden. */ %>
+      <% if (_addressLineMode !== 'hidden') { %>
+      <label for="address_line">House / Road / Landmark<% if (_addressLineMode === 'optional') { %> <span class="field-optional">(optional)</span><% } %></label>
+      <input type="text" id="address_line" name="address_line" value="<%= _fv('address_line') %>"<%= _addressLineMode === 'required' ? ' required' : '' %> placeholder="e.g. House 12, Road 5, Dhanmondi">
       <span class="field-msg" id="address_line-msg" role="alert"></span>
+      <% } %>
 
       <% /* Village (feat/checkout-village-district-search): a
            separate OPTIONAL field under the house/road line, so
            customers know to write their village here. It composes
            into the saved address (lib/checkout.js) and shows on
-           the order page, invoice and admin orders list. */ %>
-      <label for="village">Village <span class="field-optional">(optional)</span></label>
-      <input type="text" id="village" name="village" value="<%= _fv('village') %>" placeholder="e.g. Rampura Village">
+           the order page, invoice and admin orders list.
+           feat/checkout-admin-controls: the admin panel can also
+           make it Required or Hidden. */ %>
+      <% if (_villageMode !== 'hidden') { %>
+      <label for="village">Village<% if (_villageMode === 'optional') { %> <span class="field-optional">(optional)</span><% } %></label>
+      <input type="text" id="village" name="village" value="<%= _fv('village') %>" placeholder="e.g. Rampura Village"<%= _villageMode === 'required' ? ' required' : '' %>>
       <span class="field-msg" id="village-msg" role="alert"></span>
+      <% } %>
     </div>
 
     <div class="checkout-section" id="checkout-section-delivery">
@@ -171,6 +209,9 @@
       </div>
     </div>
 
+    <% /* feat/checkout-admin-controls: the Review section can
+         be hidden from Admin > Settings > Checkout. */ %>
+    <% if (_csBool('showReview', true)) { %>
     <div class="checkout-section" id="checkout-section-review">
       <h4 class="checkout-section-title">5. Review Your Order</h4>
       <ul class="checkout-review-list">
@@ -190,12 +231,16 @@
       <h3 class="summary-grand-total"><span>Total</span><span id="review-total-display"><%= _tk(total) %></span></h3>
       <p class="field-hint">🔄 24h return for defective or wrong products.</p>
     </div>
+    <% } %>
 
     <% /* F4 (feat/retention): loyalty points redeem — logged-in
          customer with a balance can spend points here. The server
          clamps the value (balance / max-redeem cap / amount to pay),
-         so typing more than allowed is safe. */ %>
-    <% if (typeof isLoggedIn !== 'undefined' && isLoggedIn && typeof loyaltyEnabled !== 'undefined' && loyaltyEnabled && typeof pointsBalance !== 'undefined' && pointsBalance > 0) { %>
+         so typing more than allowed is safe.
+         feat/checkout-admin-controls: the admin panel can hide
+         this box (show/hide only — the points rules themselves
+         stay in Settings > Retention). */ %>
+    <% if (typeof isLoggedIn !== 'undefined' && isLoggedIn && typeof loyaltyEnabled !== 'undefined' && loyaltyEnabled && typeof pointsBalance !== 'undefined' && pointsBalance > 0 && _csBool('loyaltyVisible', true)) { %>
     <div class="checkout-section" id="checkout-section-points">
       <h4 class="checkout-section-title">🎁 Loyalty Points</h4>
       <p class="field-hint" style="margin:0 0 8px;">You have <strong><%= pointsBalance %> points</strong><% if (typeof pointsValue !== 'undefined' && pointsValue > 0) { %> — worth <strong><%= _tk(pointsValue) %></strong> off<% } %>. Points are earned on delivered orders.</p>
@@ -205,7 +250,27 @@
     </div>
     <% } %>
 
-    <button type="submit" class="btn-primary btn-place-order">Place Order — <span id="btn-total-display"><%= _tk(total) %></span></button>
+    <% /* feat/checkout-admin-controls: Order Notes — an optional
+         textarea, only when enabled in Admin > Settings >
+         Checkout. The note is stored with the order
+         (orders.customer_notes) and shown on the admin order page;
+         when the setting is off, a posted note is dropped. */ %>
+    <% if (_csBool('orderNotesEnabled', false)) { %>
+    <div class="checkout-section" id="checkout-section-notes">
+      <h4 class="checkout-section-title">Order Notes</h4>
+      <label for="order_notes">Anything we should know? <span class="field-optional">(optional)</span></label>
+      <textarea id="order_notes" name="order_notes" rows="3" maxlength="500" placeholder="e.g. Leave the parcel with the guard"><%= _fv('order_notes') %></textarea>
+    </div>
+    <% } %>
+
+    <% /* feat/checkout-admin-controls: minimum order amount —
+         when the subtotal is below it, the notice shows and Place
+         Order is disabled. The server re-checks at order time, so
+         a crafted POST cannot skip this. */ %>
+    <% if (_belowMin) { %>
+    <p class="error-msg">Minimum order amount is <%= _tk(_minOrder) %> — add <%= _tk(_minOrder - subtotal) %> more to place this order.</p>
+    <% } %>
+    <button type="submit" class="btn-primary btn-place-order"<%= _belowMin ? ' disabled' : '' %>>Place Order — <span id="btn-total-display"><%= _tk(total) %></span></button>
     <p class="field-hint" id="place-order-hint"></p>
   </form>
 </div>
@@ -213,6 +278,9 @@
 <script>
   // E5 data for public/js/checkout.js (district -> area lists).
   window.BD_DISTRICTS = <%- JSON.stringify((typeof bdDistricts !== 'undefined' && bdDistricts) || { districts: ['Dhaka'], areas: {} }) %>;
+  // feat/checkout-admin-controls: field modes + minimum order for
+  // public/js/checkout.js (client validation mirrors the server).
+  window.CHECKOUT_SETTINGS = <%- _csJson %>;
 </script>
 <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/checkout.js') : '/js/checkout.js' %>"></script>
 
@@ -291,7 +359,12 @@
     // statically read FREE, i.e. ৳0 — so the guard skips it.)
     const reviewDeliveryEl = document.getElementById('review-delivery-display');
     if (reviewDeliveryEl) reviewDeliveryEl.textContent = fmtTk(charge);
-    document.getElementById('total-display').textContent = fmtTk(total);
+    // feat/checkout-admin-controls: the Order Summary box can be
+    // hidden from the admin panel, so total-display may not exist
+    // — the button total below always does. (delivery-display
+    // above was already guarded; review-total-display below too.)
+    const totalEl = document.getElementById('total-display');
+    if (totalEl) totalEl.textContent = fmtTk(total);
     document.getElementById('btn-total-display').textContent = fmtTk(total);
     const reviewTotalEl = document.getElementById('review-total-display');
     if (reviewTotalEl) reviewTotalEl.textContent = fmtTk(total);

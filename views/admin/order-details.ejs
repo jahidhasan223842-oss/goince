@@ -65,6 +65,7 @@
         <p><a href="tel:<%= order.phone %>"><%= order.phone %></a></p>
         <% if (order.email) { %><p><%= order.email %></p><% } %>
         <p><%= order.address %></p>
+        <% if (order.customer_notes) { %><p><span>Order Notes</span><%= order.customer_notes %></p><% } %>
         <% if (order.delivery_zone) { %><p><span>Delivery Zone</span><%= order.delivery_zone %></p><% } %>
       </div>
       <div>
