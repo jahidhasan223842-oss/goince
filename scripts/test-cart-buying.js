@@ -173,13 +173,16 @@ const baseLocals = {
   // HONEST UPDATE (fix/product-page-buttons): donal explicitly
   // asked for a COLOURFUL Buy Now background — the sunset
   // gradient adds exactly three new hex stops (#ea580c, #dc2626,
-  // #be123c); the focus ring reuses #ea580c. No other new hex
-  // may appear in the batch block.
-  check('badge css: the batch CSS block introduces no new hex colour except the three Buy Now gradient stops',
+  // #be123c); the focus ring reuses #ea580c.
+  // HONEST UPDATE (fix/cart-green-custom-size-add): the green
+  // Add to Cart gradient adds three more stops (#16a34a,
+  // #15803d, #166534); the focus ring reuses #16a34a. No other
+  // new hex may appear in the batch block.
+  check('badge css: the batch CSS block introduces no new hex colour except the three Buy Now gradient stops + the three green Add to Cart stops',
     (() => {
       const block = cssNoComments.slice(cssNoComments.indexOf('.delivery-badge {')).replace(/#fff\b/g, '');
       const hexes = [...new Set((block.match(/#[0-9a-f]{3,8}/gi) || []).map(h => h.toLowerCase()))];
-      const allowed = ['#ea580c', '#dc2626', '#be123c'];
+      const allowed = ['#ea580c', '#dc2626', '#be123c', '#16a34a', '#15803d', '#166534'];
       return hexes.every(h => allowed.includes(h)) && allowed.every(h => hexes.includes(h));
     })());
 
@@ -298,14 +301,20 @@ const baseLocals = {
   check('buy now: express-gateway button still shares .btn-buy-now (same gradient) and stays gated on gateway.configured',
     /class="btn-buy-now" id="express-gateway-btn"/.test(productEjs)
     && /if \(typeof gateway !== 'undefined' && gateway && gateway\.configured\) \{\s*%>\s*<button type="submit" name="express_gateway"/.test(productEjs));
+  // HONEST UPDATE (fix/cart-green-custom-size-add): donal asked
+  // for a VISIBLE background by default — solid navy read as
+  // almost black/invisible in dark mode. .btn-add-cart is now a
+  // vivid GREEN gradient (#16a34a -> #15803d -> #166534; white
+  // bold text 3.30:1 / 5.02:1 / 7.13:1) with a lift + brighten
+  // hover instead of the old gold shift. Buy Now is untouched.
   // Product-page Add to Cart (fix/product-page-buttons): buy box
-  // + sticky bar — dujonei .btn-add-cart share kore (solid navy,
-  // hover-e sonali + lift). Global .btn-primary bodlano hoy ni.
-  check('add to cart css (product page): solid navy, white text, 13px/26px padding, 10px radius, soft shadow, .25s transition',
-    /\.btn-add-cart \{[^}]*background:\s*var\(--navy\)[^}]*color:\s*#fff[^}]*padding:\s*13px 26px[^}]*border-radius:\s*10px[^}]*box-shadow:[^}]*rgba\(26, 26, 46, \.25\)[^}]*transition:[^}]*\.25s/.test(cssNoComments));
-  check('add to cart css: hover lifts + gold shift, focus-visible ring, muted disabled, AJAX is-loading/is-success states',
-    /\.btn-add-cart:hover \{[^}]*background:\s*var\(--accent\)[^}]*color:\s*var\(--navy\)[^}]*transform:\s*translateY\(-2px\)/.test(cssNoComments)
-    && /\.btn-add-cart:focus-visible \{[^}]*outline:\s*3px solid var\(--accent\)/.test(cssNoComments)
+  // + sticky bar — dujonei .btn-add-cart share kore. Global
+  // .btn-primary bodlano hoy ni.
+  check('add to cart css (product page): vivid green gradient, white text, 13px/26px padding, 10px radius, soft shadow, .25s transition',
+    /\.btn-add-cart \{[^}]*background:\s*linear-gradient\(135deg, #16a34a 0%, #15803d 52%, #166534 100%\)[^}]*color:\s*#fff[^}]*padding:\s*13px 26px[^}]*border-radius:\s*10px[^}]*box-shadow:[^}]*rgba\(22, 163, 74, \.30\)[^}]*transition:[^}]*\.25s/.test(cssNoComments));
+  check('add to cart css: hover lifts + brightens on the green, focus-visible ring, muted disabled, AJAX is-loading/is-success states',
+    /\.btn-add-cart:hover \{[^}]*filter:\s*brightness\(1\.08\)[^}]*transform:\s*translateY\(-2px\)/.test(cssNoComments)
+    && /\.btn-add-cart:focus-visible \{[^}]*outline:\s*3px solid #16a34a/.test(cssNoComments)
     && /\.btn-add-cart:disabled \{[^}]*background:\s*var\(--border-strong\)[^}]*color:\s*var\(--text-muted\)[^}]*cursor:\s*not-allowed/.test(cssNoComments)
     && /\.btn-add-cart\.is-loading \{[^}]*cursor:\s*wait[^}]*opacity:\s*\.85/.test(cssNoComments)
     && /\.btn-add-cart\.is-success \{[^}]*background:\s*var\(--success\)[^}]*color:\s*#fff/.test(cssNoComments));
