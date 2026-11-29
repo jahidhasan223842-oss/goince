@@ -76,22 +76,33 @@
       <div class="checkout-district-row">
         <div>
           <label for="district">District</label>
-          <select name="district" id="district" required>
-            <option value="">Select district</option>
-            <% _districts.forEach(d => { %>
-              <option value="<%= d %>"<%= _fv('district') === d ? ' selected' : '' %>><%= d %></option>
-            <% }) %>
-          </select>
+          <% /* Searchable picker (feat/checkout-village-district-
+               search): public/js/checkout.js turns this native
+               <select> into a type-to-filter combobox (arrows +
+               Enter, Esc closes). The <select> itself STAYS in the
+               DOM with the same name/value — it is the no-JS
+               fallback and the submitted control; JS only hides
+               it visually while the picker input is shown. */ %>
+          <div class="search-picker" data-picker-field="district">
+            <select name="district" id="district" required>
+              <option value="">Select district</option>
+              <% _districts.forEach(d => { %>
+                <option value="<%= d %>"<%= _fv('district') === d ? ' selected' : '' %>><%= d %></option>
+              <% }) %>
+            </select>
+          </div>
           <span class="field-msg" id="district-msg" role="alert"></span>
         </div>
         <div>
           <label for="area">Area / Thana</label>
-          <select name="area" id="area" data-selected="<%= _fv('area') %>">
-            <option value="">Select district first</option>
-            <% _areas.forEach(a => { %>
-              <option value="<%= a %>"<%= _fv('area') === a ? ' selected' : '' %>><%= a %></option>
-            <% }) %>
-          </select>
+          <div class="search-picker" data-picker-field="area">
+            <select name="area" id="area" data-selected="<%= _fv('area') %>">
+              <option value="">Select district first</option>
+              <% _areas.forEach(a => { %>
+                <option value="<%= a %>"<%= _fv('area') === a ? ' selected' : '' %>><%= a %></option>
+              <% }) %>
+            </select>
+          </div>
           <span class="field-msg" id="area-msg" role="alert"></span>
         </div>
       </div>
@@ -99,6 +110,15 @@
       <label for="address_line">House / Road / Landmark</label>
       <input type="text" id="address_line" name="address_line" value="<%= _fv('address_line') %>" required placeholder="e.g. House 12, Road 5, Dhanmondi">
       <span class="field-msg" id="address_line-msg" role="alert"></span>
+
+      <% /* Village (feat/checkout-village-district-search): a
+           separate OPTIONAL field under the house/road line, so
+           customers know to write their village here. It composes
+           into the saved address (lib/checkout.js) and shows on
+           the order page, invoice and admin orders list. */ %>
+      <label for="village">Village <span class="field-optional">(optional)</span></label>
+      <input type="text" id="village" name="village" value="<%= _fv('village') %>" placeholder="e.g. Rampura Village">
+      <span class="field-msg" id="village-msg" role="alert"></span>
     </div>
 
     <div class="checkout-section" id="checkout-section-delivery">
