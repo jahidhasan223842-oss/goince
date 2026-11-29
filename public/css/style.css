@@ -3060,24 +3060,39 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 /* donal: header-er "My Account" chaple onno page-e na giye eki
    page-e login/signup panel khulbe. Backdrop + panel — duitai
    transition-e khole/bondho hoy (donal: "sundor transition hobe"):
-   backdrop .3s fade; panel halka niche theke uthe + scale/fade —
-   khola .32s PR #64-er spring ease cubic-bezier(.22, 1.25, .36, 1)
-   (mega menu / profile dropdown-er motoi), bondho .25s ease-e
-   ulto dike (base transition-e visibility delay .25s, tai bondho
-   howar age fade-out-ta shesh hoy). Tab bodol-e pane .25s-e halka
-   fade/slide hoy (account-modal-pane-in keyframes — hidden soralei
-   animation abar chole). Rong navy/gold shop palette-i — notun
-   kono page colour nei. z-index 1300: mini-cart drawer (1001),
-   cart toast (1100), side-cart tab (600), WhatsApp float (999),
-   sticky buy bar (450) ar header (500) — shobar UPORE boshe,
-   bondho hole shob ager motoi fire ashe. Mobile-e panel
-   viewport-er 16px vitore, 400px-er beshi chowra hoy na.
-   prefers-reduced-motion-e transition/animation none — nicher
-   reduced-motion block-e selector-gulo jog kora ache. */
-.account-modal { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 10, 30, 0.55); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .3s ease, visibility 0s linear .3s; }
-.account-modal.open { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .3s ease, visibility 0s; }
-.account-modal-panel { position: relative; width: 100%; max-width: 400px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); padding: 28px 28px 24px; opacity: 0; translate: 0 12px; scale: .96; transform-origin: center; transition: opacity .25s ease, translate .25s ease, scale .25s ease; }
-.account-modal.open .account-modal-panel { opacity: 1; translate: 0 0; scale: 1; transition: opacity .32s cubic-bezier(.22, 1.25, .36, 1), translate .32s cubic-bezier(.22, 1.25, .36, 1), scale .32s cubic-bezier(.22, 1.25, .36, 1); }
+   backdrop .38s fade; panel halka niche theke uthe + scale/fade —
+   feat/login-signup-success-animations-e khola aro smooth kora
+   holo (donal: "aro smoothly jeno ... open hoye"): PR #100-er
+   spring ease (.22, 1.25, .36, 1 — overshoot-e sheshe halka pop
+   hoto) bodle norom decelerating ease cubic-bezier(.16, 1, .3, 1),
+   .38s — snappy-i ache, slow noy; khola ekhon keyframe animation
+   (backwards fill — prothom frame-i from-state, final state-er
+   flash noy) ar JS-e open-er age reflow (void offsetWidth) jate
+   base state commit hoy; sudhu transform + opacity (GPU path,
+   layout-thrash nei), will-change deya. Bondho .25s ease-e ulto
+   dike (base transition-e visibility delay .25s, tai bondho howar
+   age fade-out-ta shesh hoy). Tab bodol-e pane .3s-e eki norom
+   ease-e halka fade/slide hoy (account-modal-pane-in keyframes —
+   hidden soralei animation abar chole, backwards fill). Rong
+   navy/gold shop palette-i — notun kono page colour nei. z-index
+   1300: mini-cart drawer (1001), cart toast (1100), side-cart tab
+   (600), WhatsApp float (999), sticky buy bar (450) ar header
+   (500) — shobar UPORE boshe, bondho hole shob ager motoi fire
+   ashe. Mobile-e panel viewport-er 16px vitore, 400px-er beshi
+   chowra hoy na. prefers-reduced-motion-e transition/animation
+   none — nicher reduced-motion block-e selector-gulo jog kora
+   ache.
+   Success celebrations (feat/login-signup-success-animations):
+   login-e shanto "Welcome back!" + sonali ring-e aka checkmark
+   (style A); signup-e ALADA "Congratulations!" + PR #81-er
+   order-confetti reuse + bouncy pop (style B) — niche
+   .account-success rules dekho. */
+.account-modal { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 10, 30, 0.55); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .38s cubic-bezier(.16, 1, .3, 1), visibility 0s linear .38s; }
+.account-modal.open { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .38s cubic-bezier(.16, 1, .3, 1), visibility 0s; }
+.account-modal-panel { position: relative; width: 100%; max-width: 400px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); padding: 28px 28px 24px; opacity: 0; transform: translateY(14px) scale(.965); transform-origin: center; will-change: transform, opacity; transition: opacity .25s ease, transform .25s ease; }
+.account-modal-panel[hidden] { display: none; }
+.account-modal.open .account-modal-panel { opacity: 1; transform: translateY(0) scale(1); animation: account-modal-panel-in .38s cubic-bezier(.16, 1, .3, 1) backwards; }
+@keyframes account-modal-panel-in { from { opacity: 0; transform: translateY(14px) scale(.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .account-modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border: none; border-radius: 50%; background: var(--bg-hover); color: var(--text); font-size: 15px; line-height: 1; cursor: pointer; transition: background .2s ease, transform .2s ease; }
 @media (hover: hover) {
   .account-modal-close:hover { background: var(--border); transform: scale(1.08); }
@@ -3089,8 +3104,40 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .account-modal-tab[aria-selected="true"] { color: var(--text-strong); border-bottom-color: var(--accent); }
 .account-modal-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .account-modal-pane[hidden] { display: none; }
-.account-modal-pane { animation: account-modal-pane-in .25s ease; }
-@keyframes account-modal-pane-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.account-modal-pane { animation: account-modal-pane-in .3s cubic-bezier(.16, 1, .3, 1) backwards; }
+@keyframes account-modal-pane-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+/* --- My Account success celebrations (feat/login-signup-success-animations) ---
+   Dui rokom, ichchha korei ALADA: LOGIN (style A, elegant/shanto) —
+   sonali ring-e navy checkmark nijeke eke othe (stroke-draw, PR #81-er
+   order-success tick-er motoi dasharray 151/40) + card halka fade/slide;
+   SIGNUP (style B, celebratory) — sonali tara bouncy pop-e ashe +
+   PR #81-er .order-confetti-i reuse (notun confetti pattern noy — eki
+   14 tukro, eki confetti-fall keyframes) + card overshoot bounce-e
+   (cubic-bezier(.34, 1.56, .64, 1)). Overlay dutoi modal-er vitore
+   panel-er jayga ney (panel hidden hoye jay); .show class dilei
+   animation chole — na dile tick/star adrishya (dashoffset / scale 0)
+   thake. Shob transform/opacity-only; rong navy/gold-i. */
+.account-success[hidden] { display: none; }
+.account-success { width: 100%; max-width: 400px; }
+.account-success-card { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); padding: 32px 28px 28px; text-align: center; }
+.account-success-title { margin: 0 0 8px; color: var(--text-strong); font-size: 22px; }
+.account-success-sub { margin: 0; color: var(--text-muted); }
+.account-success-tick { width: 72px; height: 72px; margin: 0 auto 16px; }
+.account-success-tick svg { width: 72px; height: 72px; display: block; }
+.account-success-tick circle { stroke: var(--accent); stroke-width: 3; fill: none; stroke-dasharray: 151; stroke-dashoffset: 151; }
+.account-success-tick path { stroke: var(--navy); stroke-width: 4; fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
+.account-success-login.show .account-success-card { animation: account-success-login-in .5s cubic-bezier(.16, 1, .3, 1) backwards; }
+@keyframes account-success-login-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.account-success-login.show .account-success-tick circle { animation: account-success-tick-circle .6s ease-out .1s forwards; }
+@keyframes account-success-tick-circle { to { stroke-dashoffset: 0; } }
+.account-success-login.show .account-success-tick path { animation: account-success-tick-check .35s ease-out .6s forwards; }
+@keyframes account-success-tick-check { to { stroke-dashoffset: 0; } }
+.account-success-star { width: 72px; height: 72px; margin: 0 auto 16px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.account-success-star svg { width: 36px; height: 36px; display: block; fill: var(--navy); }
+.account-success-signup.show .account-success-card { animation: account-success-signup-in .55s cubic-bezier(.34, 1.56, .64, 1) backwards; }
+@keyframes account-success-signup-in { from { opacity: 0; transform: translateY(16px) scale(.85); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.account-success-signup.show .account-success-star { animation: account-success-star-pop .5s cubic-bezier(.34, 1.56, .64, 1) .05s backwards; }
+@keyframes account-success-star-pop { from { opacity: 0; transform: scale(.4) rotate(-20deg); } to { opacity: 1; transform: scale(1) rotate(0deg); } }
 .account-modal-form { display: flex; flex-direction: column; gap: 12px; }
 .account-modal-form label { font-weight: 600; }
 .account-modal-form input { padding: 10px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
@@ -3200,8 +3247,16 @@ body.account-modal-open { overflow: hidden; }
   .mega-col.open .mega-col-list,
   .cat-pill-menu > ul > li { animation: none; }
   /* My Account modal (feat/my-account-modal): reduced-motion-e
-     khola/bondho ar tab fade instant — kono animation noy. */
+     khola/bondho ar tab fade instant — kono animation noy.
+     feat/login-signup-success-animations: panel-in keyframes,
+     success card/tick/star animation-o bondho; tick puropuri aka
+     thake (dashoffset 0), signup confetti lukano — JS-eo reduced-
+     motion hole animation na dekhiye shorashori reload kore. */
   .account-modal-pane { animation: none; }
+  .account-modal-panel, .account-success-card, .account-success-tick circle,
+  .account-success-tick path, .account-success-star { animation: none; }
+  .account-success-tick circle, .account-success-tick path { stroke-dashoffset: 0; }
+  .account-success-signup .order-confetti { display: none; }
   .mega-menu-panel a.mega-col-title:hover, .mega-menu-panel a.mega-col-title:focus-visible,
   .mega-menu-panel .mega-col-list a:hover, .mega-menu-panel .mega-col-list a:focus-visible,
   .mega-menu-panel .mega-sub-list a:hover, .mega-menu-panel .mega-sub-list a:focus-visible,

@@ -28,10 +28,30 @@
 // Drawer theke khulle drawer age bondho hoy.
 //
 // Transition (donal: "sundor transition hobe"): khola/bondho
-// CSS-e — backdrop fade + panel halka scale/fade, PR #64-er
-// spring ease (.22, 1.25, .36, 1), khola .32s / bondho .25s;
-// tab bodol-e pane halka fade/slide (.25s). prefers-reduced-
-// motion-e shob transition/animation none (style.css).
+// CSS-e — backdrop fade + panel halka scale/fade, khola .38s
+// norom ease cubic-bezier(.16, 1, .3, 1) keyframe animation
+// (backwards fill — prothom frame-i from-state; open-er age
+// reflow kore base state commit kora hoy), bondho .25s;
+// tab bodol-e pane halka fade/slide (.3s, eki norom ease).
+// prefers-reduced-motion-e shob transition/animation none
+// (style.css).
+//
+// Success celebrations (feat/login-signup-success-animations,
+// donal: login ar signup-e sundor ovinondon-er transition —
+// 2 jaygay 2 rokom): safal login-e shanto "Welcome back!" +
+// sonali ring-e aka checkmark (style A, ~1.5s), safal signup-e
+// ALADA "Congratulations!" + PR #81-er confetti reuse + bouncy
+// pop (style B, ~2.2s) — tarpor eki page reload hoy (header
+// logged-in pill hoye jay). Server JSON-e shudhu { ok: true }
+// dey, nam dey na — tai login-e nam dekhano hoy na ("Welcome
+// back!"-i); signup-e form-e lekha nam-ta (client-side) diye
+// "Welcome to Goince, <nam>" dekhano hoy. Reload-ta setTimeout-e
+// badha — animation-er CSS na cholleo timer thik-i reload kore;
+// animation-er jekono JS vul dhora pore shorashori reload hoy
+// (try/catch fallback) — animation kokhono reload atkate pare
+// na. prefers-reduced-motion hole animation skip kore shorashori
+// reload. Error ager motoi: modal-er vitore lal lekha, kono
+// animation/reload noy.
 (function () {
   var modal = document.getElementById('account-modal');
   if (!modal) return; // logged-in: modal markup-i nei
@@ -47,9 +67,17 @@
   var signupPane = document.getElementById('account-modal-pane-signup');
   var loginEmail = document.getElementById('account-modal-login-email');
   var signupName = document.getElementById('account-modal-signup-name');
+  var loginSuccess = document.getElementById('account-success-login');
+  var signupSuccess = document.getElementById('account-success-signup');
+  var signupNameSpan = document.getElementById('account-success-signup-name');
   if (!panel || !loginForm || !signupForm || !loginPane || !signupPane) return;
 
   var lastTrigger = null;
+  // Login ~1.5s (checkmark aka shesh + ek muhurto), signup ~2.2s
+  // (confetti ~2.6s-er vitorei reload — confetti shesh howar agei
+  // page bodle jay na, majhamajhi somoye reload hoy).
+  var LOGIN_SUCCESS_MS = 1500;
+  var SIGNUP_SUCCESS_MS = 2200;
 
   function showTab(tab) {
     var isLogin = tab !== 'signup';
@@ -70,6 +98,11 @@
       var drawerClose = document.getElementById('shop-drawer-close');
       if (drawerClose && drawerClose.click) drawerClose.click();
     }
+    // Reflow: .open jog korar age base state (opacity 0, niche +
+    // chhoto panel) commit hoye jay — prothom frame-i animation-er
+    // shuru, final state-er flash noy (joldi bondho kore abar
+    // khulleo eki).
+    void modal.offsetWidth;
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
     if (document.body && document.body.classList) document.body.classList.add('account-modal-open');
@@ -130,7 +163,51 @@
     }
   }
 
-  function bindForm(form, errorEl) {
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (err) {
+      return false;
+    }
+  }
+
+  // Safal login/signup: age success animation, tarpor reload.
+  // Reload-ta timer-e badha — CSS animation choluk ar na choluk,
+  // timer thik somoye reload korbei; ekhane jekono vul hole
+  // catch-e shorashori reload (animation kokhono reload atkay
+  // na). Modal bondho korleo (Esc/✕/backdrop) timer choltei
+  // thake — reload hobei.
+  function showSuccess(kind) {
+    try {
+      if (prefersReducedMotion()) { window.location.reload(); return; }
+      var isSignup = kind === 'signup';
+      var overlay = isSignup ? signupSuccess : loginSuccess;
+      var other = isSignup ? loginSuccess : signupSuccess;
+      if (!overlay) { window.location.reload(); return; }
+      // Signup-e form-e lekha prothom nam-ta shuveccha-y boshe
+      // (server nam pathay na — notun API noy, form-er value-i).
+      // textContent-e bosano — HTML hishebe noy, tai nirapod.
+      if (isSignup && signupNameSpan && signupName) {
+        var first = (signupName.value || '').trim().split(/\s+/)[0];
+        if (first) signupNameSpan.textContent = ', ' + first;
+      }
+      if (panel) panel.hidden = true;
+      if (other) other.hidden = true;
+      overlay.hidden = false;
+      if (overlay.classList) overlay.classList.add('show');
+      var delay = isSignup ? SIGNUP_SUCCESS_MS : LOGIN_SUCCESS_MS;
+      if (typeof setTimeout === 'function') {
+        setTimeout(function () { window.location.reload(); }, delay);
+      } else {
+        window.location.reload();
+      }
+    } catch (err) {
+      try { window.location.reload(); } catch (e2) { /* ignore */ }
+    }
+  }
+
+  function bindForm(form, errorEl, kind) {
     form.addEventListener('submit', function (e) {
       // fetch na thakle (khub purono browser): normal full-page
       // POST hobe — server ager motoi render/redirect korbe.
@@ -156,10 +233,14 @@
         });
       }).then(function (r) {
         if (r.ok && r.data && r.data.ok) {
-          // Safal login/signup: EKI page reload — header ekhon
-          // logged-in profile pill dekhabe, user jekhane chhilo
-          // sekhanei thakbe (/account-e navigate noy).
-          window.location.reload();
+          // Safal login/signup: age success animation (login-e
+          // "Welcome back!" checkmark, signup-e ALADA
+          // "Congratulations!" confetti), tarpor EKI page reload —
+          // header ekhon logged-in profile pill dekhabe, user
+          // jekhane chhilo sekhanei thakbe (/account-e navigate
+          // noy). showSuccess-er vitorei reload hoy (timer ba
+          // fallback).
+          showSuccess(kind);
           return;
         }
         showError(errorEl, (r.data && r.data.error) || 'Something went wrong, please try again.');
@@ -170,6 +251,6 @@
       });
     });
   }
-  bindForm(loginForm, loginError);
-  bindForm(signupForm, signupError);
+  bindForm(loginForm, loginError, 'login');
+  bindForm(signupForm, signupError, 'signup');
 })();

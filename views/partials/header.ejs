@@ -270,6 +270,31 @@
           </form>
         </div>
       </div>
+      <% /* ---------- Success celebrations (feat/login-signup-success-animations) ----------
+         donal: login korle ar signup korle sundor ovinondon-er transition
+         dibe — 2 jaygay 2 rokom. Login: shanto "Welcome back!" + sonali
+         ring-e aka checkmark (style A, elegant). Signup: ALADA —
+         "Congratulations!" + PR #81-er order-success confetti (reuse,
+         notun confetti noy) + bouncy pop (style B, celebratory).
+         Dutoi hidden thake jotokkhon na JS safal login/signup-e
+         dekhay (public/js/account-modal.js); tarpor reload hoy.
+         prefers-reduced-motion-e JS animation dekhay-i na, shorashori
+         reload kore — CSS-eo animation bondho (reduced-motion block). */ %>
+      <div class="account-success account-success-login" id="account-success-login" role="status" hidden>
+        <div class="account-success-card">
+          <div class="account-success-tick" aria-hidden="true"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="24" /><path d="M31 43 l8 8 l14 -16" /></svg></div>
+          <h3 class="account-success-title">Welcome back!</h3>
+          <p class="account-success-sub">You are signed in — taking you back to the shop…</p>
+        </div>
+      </div>
+      <div class="account-success account-success-signup" id="account-success-signup" role="status" hidden>
+        <div class="order-confetti account-success-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="account-success-card">
+          <div class="account-success-star" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z" /></svg></div>
+          <h3 class="account-success-title">Congratulations!</h3>
+          <p class="account-success-sub">Welcome to Goince<span id="account-success-signup-name"></span> — your account is ready.</p>
+        </div>
+      </div>
     </div>
   <% } %>
   <% /* ---------- Mobile shop drawer (≤768px) ----------

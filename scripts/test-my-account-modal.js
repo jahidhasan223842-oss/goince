@@ -5,17 +5,29 @@
 // ~0.3s spring ease, tab bodol-e halka fade/slide, reduced-motion-e
 // kono animation noy.
 //
+// feat/login-signup-success-animations: (1) safal login-e shanto
+// "Welcome back!" + sonali ring-e aka checkmark (style A, ~1.5s),
+// safal signup-e ALADA "Congratulations!" + PR #81-er confetti
+// reuse + bouncy pop (style B, ~2.2s) — tarpor reload; (2) khola
+// aro smooth — norom ease cubic-bezier(.16, 1, .3, 1), .38s
+// keyframe animation (backwards fill), JS reflow, sudhu
+// transform/opacity; tab switch-o eki ease-e .3s; (3) reduced-
+// motion-e animation skip + shorashori reload; (4) animation-er
+// jekono vul-e fallback reload — reload kokhono atkay na.
+//
 // Checks: EJS renders (logged-out modal markup + fields + CSRF,
 // logged-in: no modal, profile pill unchanged), CSS (z-index above
-// drawer/side-cart/WhatsApp, transition timing + spring, tab
-// keyframes, reduced-motion), the REAL account-modal.js IIFE in a
+// drawer/side-cart/WhatsApp, transition timing + soft ease, tab
+// keyframes, success overlay keyframes + confetti reuse,
+// reduced-motion), the REAL account-modal.js IIFE in a
 // stubbed DOM (vm sandbox — no jsdom in node_modules): open on
 // trigger click without navigating, tabs, close via x / Esc /
 // backdrop (but not panel click), fetch submit — error inline +
-// no navigation, success reloads the CURRENT page, button
-// disabled while pending, no-fetch fallback submits normally;
-// routes/auth.js JSON branches (login + signup) with the normal
-// form-POST behaviour intact; PR #76/#78 button label, hover
+// no navigation, success shows the RIGHT celebration overlay and
+// schedules the reload (not instant), reduced-motion reloads at
+// once, button disabled while pending, no-fetch fallback submits
+// normally; routes/auth.js JSON branches (login + signup) with the
+// normal form-POST behaviour intact; PR #76/#78 button label, hover
 // colours and theme-toggle placement untouched.
 //
 // Run:  node scripts/test-my-account-modal.js
@@ -143,6 +155,17 @@ function runScenario(opts) {
   const signupPane = makeStubEl('signupPane');
   const loginEmail = makeStubEl('loginEmail');
   const signupName = makeStubEl('signupName');
+  signupName.value = 'Rohim Uddin';
+  const loginSuccess = makeStubEl('loginSuccess');
+  const signupSuccess = makeStubEl('signupSuccess');
+  const signupNameSpan = makeStubEl('signupNameSpan');
+  const confettiEl = makeStubEl('confetti');
+  loginSuccess.hidden = true;
+  signupSuccess.hidden = true;
+  // Login overlay-te confetti nei (signup-er-ta) — querySelector
+  // null dey; signup overlay-te PR #81-er .order-confetti ache.
+  loginSuccess.querySelector = () => null;
+  signupSuccess.querySelector = (sel) => (String(sel).indexOf('confetti') >= 0 ? confettiEl : null);
   const drawer = makeStubEl('drawer');
   const drawerClose = makeStubEl('drawerClose');
   const bodyEl = makeStubEl('body');
@@ -191,6 +214,16 @@ function runScenario(opts) {
   let reloadCount = 0;
   let locationHref = 'https://goince.com/product/7';
   const docHandlers = {};
+  // Timers: asol setTimeout-er bodle record kora hoy — test
+  // dekhte pay reload KOTOKKHON pore schedule holo (login 1500 /
+  // signup 2200) ar timer na chalale reload hoy na; runTimers()
+  // chalalei reload hoy. Eta diyei "animation-er pore reload,
+  // instant noy" proman hoy.
+  const timers = [];
+  const sandboxTimers = {
+    setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout() {},
+  };
   // FormData stub: reads the stub form's _fields (unchecked
   // checkboxes are left out, like a real FormData).
   class StubFormData {
@@ -212,6 +245,8 @@ function runScenario(opts) {
           'account-modal-tab-login': loginTab, 'account-modal-tab-signup': signupTab,
           'account-modal-pane-login': loginPane, 'account-modal-pane-signup': signupPane,
           'account-modal-login-email': loginEmail, 'account-modal-signup-name': signupName,
+          'account-success-login': loginSuccess, 'account-success-signup': signupSuccess,
+          'account-success-signup-name': signupNameSpan,
           'shop-drawer': drawer, 'shop-drawer-close': drawerClose,
         }[id] || null;
       },
@@ -227,9 +262,13 @@ function runScenario(opts) {
         get href() { return locationHref; },
         reload() { reloadCount++; },
       },
+      // reducedMotion:true scenario-te matchMedia reduce janay.
+      matchMedia(q) { return { matches: !!o.reducedMotion, media: q }; },
     },
     FormData: StubFormData,
     URLSearchParams,
+    setTimeout: sandboxTimers.setTimeout,
+    clearTimeout: sandboxTimers.clearTimeout,
   };
   if (o.withFetch !== false) {
     sandbox.window.fetch = function (url, init) {
@@ -243,9 +282,12 @@ function runScenario(opts) {
   return {
     modal, panel, closeBtn, loginForm, signupForm, loginError, signupError,
     loginTab, signupTab, loginPane, signupPane, loginEmail, signupName,
+    loginSuccess, signupSuccess, signupNameSpan, confettiEl,
     drawer, drawerClose, bodyEl, desktopBtn, drawerLogin, drawerSignup, bottomNav,
     fetchCalls, setFetchImpl(fn) { fetchImpl = fn; },
     reloadCount: () => reloadCount,
+    timers: () => timers,
+    runTimers() { const q = timers.splice(0, timers.length); q.forEach((t) => t.fn()); },
     locationHref: () => locationHref,
     isOpen: () => modal.classList.contains('open'),
     ariaHidden: () => modal.getAttribute('aria-hidden'),
@@ -294,6 +336,19 @@ function jsonRes(status, data) {
   check('header source: inline error slots exist per form (role=alert, hidden until used)',
     headerEjs.includes('id="account-modal-login-error"') && headerEjs.includes('id="account-modal-signup-error"')
     && headerEjs.includes('role="alert"'));
+  check('header source: LOGIN success overlay exists (role=status, hidden, "Welcome back!" + gold-ring checkmark svg)',
+    headerEjs.includes('id="account-success-login"') && headerEjs.includes('role="status"')
+    && headerEjs.includes('Welcome back!') && headerEjs.includes('class="account-success-tick"'));
+  check('header source: SIGNUP success overlay exists (role=status, hidden, "Congratulations!" + "Welcome to Goince" + name slot)',
+    headerEjs.includes('id="account-success-signup"') && headerEjs.includes('Congratulations!')
+    && headerEjs.includes('Welcome to Goince') && headerEjs.includes('id="account-success-signup-name"'));
+  check('header source: SIGNUP overlay reuses the PR #81 confetti (14 pieces, same .order-confetti class)',
+    headerEjs.includes('class="order-confetti account-success-confetti"')
+    && ((headerEjs.split('account-success-confetti')[1].split('</div>')[0].match(/<i><\/i>/g) || []).length === 14));
+  check('header source: the two success overlays are DIFFERENT elements (login has the tick, signup has the confetti + star — not one shared overlay)',
+    headerEjs.indexOf('account-success-login') < headerEjs.indexOf('account-success-signup')
+    && headerEjs.includes('class="account-success-star"')
+    && !headerEjs.split('id="account-success-login"')[1].split('id="account-success-signup"')[0].includes('order-confetti'));
   check('header source: drawer Login / Sign Up keep hrefs, gain the modal trigger',
     headerEjs.includes('href="/login" class="shop-drawer-link" data-account-modal="login"')
     && headerEjs.includes('href="/signup" class="shop-drawer-link" data-account-modal="signup"'));
@@ -303,6 +358,11 @@ function jsonRes(status, data) {
     footerEjs.includes('href="/login" class="mobile-nav-item" data-account-modal="login"'));
 
   // ---------- 2. CSS: stacking + beautiful transition ----------
+  // feat/login-signup-success-animations: khola aro smooth — PR #100-er
+  // spring (.32s, overshoot) bodle norom ease (.38s, kono overshoot
+  // noy), keyframe animation backwards fill-e (prothom frame-i
+  // from-state), sudhu transform/opacity. Purono .32s/spring
+  // assertion-gulo ichchha korei bodlano holo — behaviour bodleche.
   check('css: modal overlay sits above the mini-cart drawer (z 1300 > 1001)',
     zIndexOf('.account-modal') === 1300 && zIndexOf('.account-modal') > zIndexOf('.mini-cart-drawer'));
   check('css: modal overlay sits above side-cart tab (600) + WhatsApp float (999) + cart toast (1100)',
@@ -310,20 +370,23 @@ function jsonRes(status, data) {
     && zIndexOf('.account-modal') > zIndexOf('.whatsapp-float')
     && zIndexOf('.account-modal') > zIndexOf('.cart-toast'));
   const overlayBody = ruleBody(css, '.account-modal');
-  check('css: backdrop fades .3s (visibility delayed so the fade-out finishes before hiding)',
-    !!overlayBody && /transition:\s*opacity\s*\.3s\s*ease,\s*visibility\s*0s\s*linear\s*\.3s/.test(overlayBody));
+  check('css: backdrop fades .38s with the soft ease, in sync with the panel (visibility delayed so the fade-out finishes before hiding)',
+    !!overlayBody && /transition:\s*opacity\s*\.38s\s*cubic-bezier\(\.16,\s*1,\s*\.3,\s*1\),\s*visibility\s*0s\s*linear\s*\.38s/.test(overlayBody));
   const panelBody = ruleBody(css, '.account-modal-panel');
-  check('css: panel starts small + low + transparent (scale .96, translate 12px, opacity 0)',
-    !!panelBody && /scale:\s*\.96/.test(panelBody) && /translate:\s*0\s*12px/.test(panelBody) && /opacity:\s*0/.test(panelBody));
-  check('css: panel close transition is .25s ease (quick, no spring on the way out)',
-    !!panelBody && /transition:[^;]*opacity\s*\.25s\s*ease/.test(panelBody));
+  check('css: panel starts small + low + transparent via ONE transform (translateY 14px scale .965, opacity 0) + will-change',
+    !!panelBody && /transform:\s*translateY\(14px\)\s*scale\(\.965\)/.test(panelBody) && /opacity:\s*0/.test(panelBody)
+    && /will-change:\s*transform,\s*opacity/.test(panelBody) && !/translate:\s*0\s*12px/.test(panelBody));
+  check('css: panel close transition is .25s ease on opacity + transform only (no layout property)',
+    !!panelBody && /transition:\s*opacity\s*\.25s\s*ease,\s*transform\s*\.25s\s*ease/.test(panelBody));
   const panelOpenBody = ruleBody(css, '.account-modal.open .account-modal-panel');
-  check('css: panel opens .32s with the PR #64 spring ease (cubic-bezier .22, 1.25, .36, 1)',
-    !!panelOpenBody && /\.32s\s*cubic-bezier\(\.22,\s*1\.25,\s*\.36,\s*1\)/.test(panelOpenBody)
-    && /opacity:\s*1/.test(panelOpenBody) && /scale:\s*1/.test(panelOpenBody));
-  check('css: tab switch animates (pane keyframes: fade + 6px slide, .25s ease)',
-    /@keyframes account-modal-pane-in\s*\{[^}]*opacity:\s*0[^}]*transform:\s*translateY\(6px\)/.test(css)
-    && /\.account-modal-pane\s*\{[^}]*animation:\s*account-modal-pane-in\s*\.25s\s*ease/.test(css));
+  check('css: panel opens .38s with the soft decelerating ease (cubic-bezier .16, 1, .3, 1 — no overshoot pop) as a backwards-fill keyframe animation',
+    !!panelOpenBody && /animation:\s*account-modal-panel-in\s*\.38s\s*cubic-bezier\(\.16,\s*1,\s*\.3,\s*1\)\s*backwards/.test(panelOpenBody)
+    && /opacity:\s*1/.test(panelOpenBody) && /transform:\s*translateY\(0\)\s*scale\(1\)/.test(panelOpenBody));
+  check('css: panel-in keyframes start at the hidden state (first frame already mid-animation, no flash of the final state)',
+    /@keyframes account-modal-panel-in\s*\{[^}]*from\s*\{[^}]*opacity:\s*0[^}]*transform:\s*translateY\(14px\)\s*scale\(\.965\)/.test(css));
+  check('css: tab switch animates with the same soft ease (pane keyframes: fade + 8px slide, .3s, backwards fill)',
+    /@keyframes account-modal-pane-in\s*\{[^}]*from\s*\{[^}]*opacity:\s*0[^}]*transform:\s*translateY\(8px\)/.test(css)
+    && /\.account-modal-pane\s*\{[^}]*animation:\s*account-modal-pane-in\s*\.3s\s*cubic-bezier\(\.16,\s*1,\s*\.3,\s*1\)\s*backwards/.test(css));
   check('css: panel uses the shop palette (surface bg, border, navy shadow) — no new page colour',
     !!panelBody && /background:\s*var\(--surface\)/.test(panelBody) && /border:\s*1px\s*solid\s*var\(--border\)/.test(panelBody));
   const rm = reducedMotionBlock();
@@ -331,9 +394,40 @@ function jsonRes(status, data) {
     rm.includes('.account-modal') && /transition:\s*none/.test(rm));
   check('css: reduced-motion disables the tab-pane animation',
     rm.includes('.account-modal-pane') && /animation:\s*none/.test(rm));
+  check('css: reduced-motion disables the panel-in + success animations (tick/star draw off, tick fully drawn)',
+    rm.includes('.account-modal-panel') && rm.includes('.account-success-card')
+    && rm.includes('.account-success-tick') && /animation:\s*none/.test(rm)
+    && rm.includes('stroke-dashoffset: 0'));
+  check('css: reduced-motion hides the signup confetti',
+    rm.includes('.account-success-signup .order-confetti') && rm.includes('display: none'));
   check('css: PR #78 My Account hover untouched (purple #7c3aed + magenta #db2777, .5s sweep)',
     css.includes('#7c3aed') && css.includes('#db2777')
     && /transition:\s*transform\s*\.5s\s*cubic-bezier\(\.22,\s*1\.25,\s*\.36,\s*1\)/.test(css));
+
+  // ---------- 2b. CSS: the two success celebrations ----------
+  // Login (A): calm card fade/slide + gold-ring checkmark drawing
+  // itself; signup (B): bouncy overshoot card + popping gold star +
+  // PR #81 confetti reused (same .order-confetti class, no second
+  // confetti system). The two card entrances MUST differ.
+  const loginCardBody = ruleBody(css, '.account-success-login.show .account-success-card');
+  const signupCardBody = ruleBody(css, '.account-success-signup.show .account-success-card');
+  check('css: success overlays are hidden by default + sized like the panel (max-width 400px, surface card, navy/gold only)',
+    /\.account-success\[hidden\]\s*\{\s*display:\s*none/.test(css)
+    && /\.account-success\s*\{[^}]*max-width:\s*400px/.test(css)
+    && /\.account-success-card\s*\{[^}]*background:\s*var\(--surface\)/.test(css));
+  check('css: LOGIN celebration is calm (card .5s soft ease, no overshoot) + gold-ring checkmark draws itself (dashoffset 151 → 0, then the tick)',
+    !!loginCardBody && /animation:\s*account-success-login-in\s*\.5s\s*cubic-bezier\(\.16,\s*1,\s*\.3,\s*1\)/.test(loginCardBody)
+    && /\.account-success-tick circle\s*\{[^}]*stroke:\s*var\(--accent\)[^}]*stroke-dasharray:\s*151/.test(css)
+    && /\.account-success-tick path\s*\{[^}]*stroke:\s*var\(--navy\)[^}]*stroke-dasharray:\s*40/.test(css)
+    && /@keyframes account-success-tick-circle\s*\{\s*to\s*\{\s*stroke-dashoffset:\s*0/.test(css));
+  check('css: SIGNUP celebration is CLEARLY DIFFERENT — bouncy overshoot card (.55s, cubic-bezier .34, 1.56, .64, 1) + popping gold star',
+    !!signupCardBody && /animation:\s*account-success-signup-in\s*\.55s\s*cubic-bezier\(\.34,\s*1\.56,\s*\.64,\s*1\)/.test(signupCardBody)
+    && !!loginCardBody && !/1\.56/.test(loginCardBody)
+    && /\.account-success-star\s*\{[^}]*background:\s*var\(--accent\)/.test(css)
+    && /@keyframes account-success-star-pop/.test(css));
+  check('css: SIGNUP reuses the PR #81 confetti (.order-confetti inside the signup overlay — no second confetti system)',
+    css.includes('.account-success-signup') && /\.order-confetti\s*\{[^}]*position:\s*fixed/.test(css)
+    && headerEjs.includes('class="order-confetti account-success-confetti"'));
 
   // ---------- 3. routes/auth.js: AJAX JSON branches ----------
   const loginPost = authJs.slice(authJs.indexOf("router.post('/login'"), authJs.indexOf("router.get('/logout'"));
@@ -387,6 +481,10 @@ function jsonRes(status, data) {
       && outHtml.includes('id="account-modal-pane-signup" role="tabpanel" aria-labelledby="account-modal-tab-signup" hidden'));
     check('render logged-out: modal login form has Remember Me + Forgot Password link',
       outHtml.includes('name="remember_me"') && outHtml.includes('href="/forgot-password"'));
+    check('render logged-out: both success overlays render hidden (login "Welcome back!", signup "Congratulations!")',
+      outHtml.includes('id="account-success-login"') && outHtml.includes('id="account-success-signup"')
+      && outHtml.includes('Welcome back!') && outHtml.includes('Congratulations!')
+      && (outHtml.match(/class="account-success[^"]*"[^>]*hidden/g) || []).length >= 2);
     check('render logged-out: theme toggle still immediately before the account button (account last in nav)',
       inOrder(nav, ['class="theme-toggle-btn"', 'id="shop-my-account-btn"'])
       && nav.trimEnd().endsWith('My Account</a>'));
@@ -398,14 +496,30 @@ function jsonRes(status, data) {
   if (inHtml) {
     check('render logged-in: NO modal markup at all (logged-in header unchanged)',
       !inHtml.includes('account-modal') && !inHtml.includes('data-account-modal'));
+    check('render logged-in: NO success overlays either (they live inside the logged-out modal)',
+      !inHtml.includes('account-success'));
     check('render logged-in: profile pill + dropdown still present',
       inHtml.includes('id="shop-profile-btn"') && inHtml.includes('id="shop-profile-menu"')
       && inHtml.includes('My Profile') && inHtml.includes('My Orders'));
   }
 
   // ---------- 5. Modal IIFE behaviour (real code, stubbed DOM) ----------
-  check('modal JS: uses location.reload on success (stays on the current page, no /account navigation)',
+  check('modal JS: reload still happens on success (stays on the current page, no /account navigation)',
     modalJs.includes('window.location.reload()') && !modalJs.includes("location.href = '/account'") && !modalJs.includes('location.assign'));
+  check('modal JS: success goes through showSuccess (login vs signup kind) with a timer — reload is scheduled, not instant',
+    modalJs.includes('showSuccess(kind)') && modalJs.includes('setTimeout(function () { window.location.reload(); }')
+    && modalJs.includes('LOGIN_SUCCESS_MS = 1500') && modalJs.includes('SIGNUP_SUCCESS_MS = 2200'));
+  check('modal JS: animation failure can never block the reload (showSuccess is try/catch with a direct-reload fallback)',
+    modalJs.includes('function showSuccess(kind)') && modalJs.includes('} catch (err) {')
+    && modalJs.includes('try { window.location.reload(); } catch (e2)'));
+  check('modal JS: reduced-motion skips the animations and reloads at once (matchMedia prefers-reduced-motion)',
+    modalJs.includes('prefersReducedMotion()') && modalJs.includes("'(prefers-reduced-motion: reduce)'")
+    && modalJs.includes('if (prefersReducedMotion()) { window.location.reload(); return; }'));
+  check('modal JS: open() forces a reflow before adding .open (first frame already mid-animation, no flash of the final state)',
+    modalJs.includes('void modal.offsetWidth;'));
+  check('modal JS: signup greeting uses the typed first name via textContent (safe — never innerHTML); no new API for a name',
+    modalJs.includes("signupNameSpan.textContent = ', ' + first")
+    && !modalJs.includes('innerHTML'));
   check('modal JS: fetch sends X-Requested-With + form body (CSRF hidden field travels in the body)',
     modalJs.includes("'X-Requested-With': 'XMLHttpRequest'") && modalJs.includes('new FormData(form)'));
   check('modal JS: backdrop click only closes when the click target IS the overlay (panel clicks stay open)',
@@ -484,7 +598,16 @@ function jsonRes(status, data) {
   sc = runScenario();
   sc.clickTrigger(sc.desktopBtn);
   await sc.submit(sc.loginForm);
-  check('submit: successful login reloads the CURRENT page (reload called, URL unchanged)',
+  // PR #100-er "instant reload" bodleche (legitimate — donal
+  // animation cheyechhen): age welcome-back overlay, 1500ms
+  // pore reload. Timer na chalale reload hoy na.
+  check('submit: successful login shows the welcome-back overlay FIRST (login shown, signup hidden, panel hidden) — no instant reload',
+    sc.loginSuccess.hidden === false && sc.signupSuccess.hidden === true && sc.panel.hidden === true
+    && sc.reloadCount() === 0);
+  check('submit: successful login schedules the reload ~1.5s later (not instantly)',
+    sc.timers().length === 1 && sc.timers()[0].ms === 1500);
+  sc.runTimers();
+  check('submit: login timer firing reloads the CURRENT page (URL unchanged)',
     sc.reloadCount() === 1 && sc.locationHref() === 'https://goince.com/product/7');
 
   sc = runScenario();
@@ -502,7 +625,16 @@ function jsonRes(status, data) {
   sc = runScenario();
   sc.clickTrigger(sc.drawerSignup);
   await sc.submit(sc.signupForm);
-  check('submit: successful signup reloads the CURRENT page', sc.reloadCount() === 1);
+  // Signup-eo instant reload noy — age congratulations overlay,
+  // 2200ms pore reload (login-er cheye lomba + alada overlay).
+  check('submit: successful signup shows the congratulations overlay FIRST (signup shown, login hidden, panel hidden) — no instant reload',
+    sc.signupSuccess.hidden === false && sc.loginSuccess.hidden === true && sc.panel.hidden === true
+    && sc.reloadCount() === 0);
+  check('submit: successful signup schedules the reload ~2.2s later (longer than login, clearly a different celebration)',
+    sc.timers().length === 1 && sc.timers()[0].ms === 2200 && sc.timers()[0].ms > 1500);
+  sc.runTimers();
+  check('submit: signup timer firing reloads the CURRENT page',
+    sc.reloadCount() === 1 && sc.locationHref() === 'https://goince.com/product/7');
 
   // Button disabled while the request is in flight.
   sc = runScenario();
@@ -516,7 +648,11 @@ function jsonRes(status, data) {
     sc.loginForm._submitBtn.disabled === true);
   releaseFetch({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
   await flush(4);
-  check('submit: pending request resolving OK reloads the page', sc.reloadCount() === 1);
+  check('submit: pending request resolving OK shows the welcome-back overlay + schedules the reload (not instant)',
+    sc.loginSuccess.hidden === false && sc.reloadCount() === 0
+    && sc.timers().length === 1 && sc.timers()[0].ms === 1500);
+  sc.runTimers();
+  check('submit: pending request timer firing reloads the page', sc.reloadCount() === 1);
 
   // Network failure → inline error, no navigation.
   sc = runScenario();
@@ -532,6 +668,58 @@ function jsonRes(status, data) {
   const plainEv = await sc.submit(sc.loginForm);
   check('submit: without fetch the form submits normally (no preventDefault — server full-page POST)',
     plainEv.prevented === false && sc.reloadCount() === 0);
+
+  // ---------- 7. Success celebrations: distinctness, reduced-motion, errors ----------
+  sc = runScenario();
+  sc.clickTrigger(sc.desktopBtn);
+  await sc.submit(sc.loginForm);
+  check('success: LOGIN overlay carries .show (animations start) and has NO confetti element (confetti belongs to signup)',
+    sc.loginSuccess.classList.contains('show')
+    && sc.loginSuccess.querySelector('.order-confetti') === null
+    && sc.loginSuccess.querySelector('.account-success-confetti') === null);
+
+  sc = runScenario();
+  sc.clickTrigger(sc.drawerSignup);
+  await sc.submit(sc.signupForm);
+  check('success: SIGNUP overlay carries .show and HAS the confetti element (PR #81 pattern reused)',
+    sc.signupSuccess.classList.contains('show')
+    && sc.signupSuccess.querySelector('.order-confetti') === sc.confettiEl);
+  check('success: SIGNUP greeting uses the typed first name ("Welcome to Goince, Rohim")',
+    sc.signupNameSpan.textContent === ', Rohim');
+  check('success: the two overlays are DIFFERENT — signup path never shows the login overlay',
+    sc.loginSuccess.hidden === true && sc.signupSuccess.hidden === false);
+
+  // Reduced motion: kono overlay noy, kono timer noy — shorashori reload.
+  sc = runScenario({ reducedMotion: true });
+  sc.clickTrigger(sc.desktopBtn);
+  await sc.submit(sc.loginForm);
+  check('success reduced-motion: LOGIN reloads at once with NO overlay and NO timer (no animation, no waiting)',
+    sc.loginSuccess.hidden === true && sc.signupSuccess.hidden === true
+    && sc.timers().length === 0 && sc.reloadCount() === 1);
+
+  sc = runScenario({ reducedMotion: true });
+  sc.clickTrigger(sc.drawerSignup);
+  await sc.submit(sc.signupForm);
+  check('success reduced-motion: SIGNUP reloads at once with NO overlay and NO timer (no confetti)',
+    sc.loginSuccess.hidden === true && sc.signupSuccess.hidden === true
+    && sc.timers().length === 0 && sc.reloadCount() === 1);
+
+  // Errors: kono success overlay noy, kono timer/reload noy.
+  sc = runScenario();
+  sc.clickTrigger(sc.desktopBtn);
+  sc.setFetchImpl((url) => jsonRes(401, { ok: false, error: 'Incorrect email or password.' }));
+  await sc.submit(sc.loginForm);
+  check('success: failed login shows NO success overlay and schedules NO reload',
+    sc.loginSuccess.hidden === true && sc.signupSuccess.hidden === true
+    && sc.timers().length === 0 && sc.reloadCount() === 0);
+
+  sc = runScenario();
+  sc.clickTrigger(sc.drawerSignup);
+  sc.setFetchImpl((url) => jsonRes(409, { ok: false, error: 'An account with this email already exists. Please login.' }));
+  await sc.submit(sc.signupForm);
+  check('success: failed signup shows NO success overlay and schedules NO reload',
+    sc.loginSuccess.hidden === true && sc.signupSuccess.hidden === true
+    && sc.timers().length === 0 && sc.reloadCount() === 0);
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) { console.log('Failures: ' + failures.join(', ')); process.exit(1); }

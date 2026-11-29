@@ -38,6 +38,16 @@ function check(name, ok, detail) {
   if (ok) { passes.push(name); console.log(`  PASS  ${name}`); }
   else { failures.push(name); console.log(`  FAIL  ${name}${detail ? ' — ' + detail : ''}`); }
 }
+// HONEST UPDATE (feat/login-signup-success-animations): the header
+// (logged-out) now carries its OWN 14-piece signup confetti
+// (.order-confetti.account-success-confetti, header.ejs), so a
+// whole-page <i></i> count is 28, not 14. Count only the pieces
+// inside the order-success page's own confetti container
+// (class="order-confetti" with no extra class); -1 if absent.
+function orderConfettiPieces(html) {
+  const m = html.match(/<div class="order-confetti"[^>]*>([\s\S]*?)<\/div>/);
+  return m ? (m[1].match(/<i><\/i>/g) || []).length : -1;
+}
 
 (async () => {
   // ---------- 0. Global: no new colours, reduced-motion covered ----------
@@ -205,7 +215,7 @@ function check(name, ok, detail) {
   });
   check('A9: rendered order-success has the animated tick (SVG circle + check) and the confetti container with 14 pieces',
     successHtml.includes('order-success-tick') && successHtml.includes('<svg viewBox="0 0 52 52"')
-    && successHtml.includes('order-confetti') && (successHtml.match(/<i><\/i>/g) || []).length === 14);
+    && successHtml.includes('order-confetti') && orderConfettiPieces(successHtml) === 14);
   check('A9: the ✅ emoji is gone from the heading (the tick IS the celebration — no emoji-heavy decoration)',
     successHtml.includes('<h1>Order Placed Successfully!</h1>'));
   check('A9: tick CSS draws the circle then the check (dashoffset animation, success green); confetti is a fixed, pointer-events-none overlay that falls once and fades',
