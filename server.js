@@ -27,6 +27,13 @@ const app = express();
 const { createAssetUrl } = require('./lib/assets');
 app.locals.assetUrl = createAssetUrl(path.join(__dirname, 'public'));
 
+// Static files (lib/static.js): /sw.js must NEVER be HTTP-cached — the
+// browser's service-worker update check fetches it, and a cached copy
+// delays (or blocks) a new SW from activating (the Village picker live
+// failures, PR #104/#105: origin new, picker code right, deploy browser
+// still executing stale checkout.js). Everything else serves as before.
+const { createStaticMiddleware } = require('./lib/static');
+
 // Site settings (Admin > Settings theke bodlano jay): hero, announcement,
 // address, Facebook link — kono code change chara-i homepage/footer bodle jabe.
 const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'login_lockout_max_attempts', 'login_lockout_minutes'];
@@ -907,7 +914,7 @@ app.use(createRateLimiter({
 }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(createStaticMiddleware(path.join(__dirname, 'public')));
 app.use(cookieParser());
 
 // SESSION_SECRET na thakle production-e server chalano jabe na — hardcoded

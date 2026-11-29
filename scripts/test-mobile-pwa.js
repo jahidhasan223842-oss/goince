@@ -205,7 +205,11 @@ const baseLocals = {
     check(`sw: network-only list includes ${p} (never cached, never stale)`, swJs.includes(`'${p}'`) || swJs.includes(`'${p}/'`) || swJs.includes(`"${p}"`));
   }
   check('sw: static assets (/css /js /icons) are stale-while-revalidate with EXACT-URL matching (PR #94 — ?v= busting must work, no ignoreSearch for assets)', swJs.includes('isStaticAsset') && swJs.includes('/css/') && swJs.includes('cache.match(request)'));
-  check('sw (PR #94, bumped to v3 by fix/village-picker-live): cache version is v3 — v2 caches are purged by activate, nothing still says v1/v2', swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v3'") && !swJs.includes('goince-shop-v1') && !swJs.includes('goince-shop-v2'));
+  // HONEST UPDATE (fix/village-picker-live-2): cache version is v4 now —
+  // v3 never activated in the deploy browser (the /sw.js script itself
+  // was HTTP-cached), so it was bumped again and /sw.js is now served
+  // no-cache/no-store (lib/static.js). Nothing still says v1/v2/v3.
+  check('sw (PR #94, bumped to v4 by fix/village-picker-live-2): cache version is v4 — v3 caches are purged by activate, nothing still says v1/v2/v3', swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v4'") && !swJs.includes('goince-shop-v1') && !swJs.includes('goince-shop-v2') && !swJs.includes('goince-shop-v3'));
   check('sw (PR #94): staleWhileRevalidate never passes ignoreSearch (exact match only)', (() => { const fn = swJs.slice(swJs.indexOf('function staleWhileRevalidate'), swJs.indexOf("self.addEventListener('install'")).replace(/\/\/[^\n]*/g, ''); return fn.includes('cache.match(request)') && !fn.includes('ignoreSearch'); })());
   check('sw (PR #94): the ONLY ignoreSearch left in code is the offline-fallback match for the fixed /offline.html URL', (() => { const code = swJs.replace(/\/\/[^\n]*/g, ''); const hits = code.match(/ignoreSearch: true/g) || []; return hits.length === 1 && code.includes('caches.match(GOINCE_OFFLINE_URL, { ignoreSearch: true })'); })());
   check('sw (PR #94): activate deletes every non-current goince-* cache, so v1 static+image caches are purged', swJs.includes("key.indexOf('goince-') === 0") && swJs.includes('key !== GOINCE_STATIC_CACHE') && swJs.includes('key !== GOINCE_IMAGE_CACHE'));
@@ -283,15 +287,22 @@ const baseLocals = {
     const cssCachedVersioned = await sw.cachesStub.match('/css/style.css?v=12345');
     check('sw behaviour (PR #94): a ?v= versioned CSS URL does NOT match the precached unversioned entry — exact matching, so an old ?v= can never shadow a new deploy', !cssCachedVersioned);
   }
-  // Activate drops old caches — including the whole stale v1 AND v2 sets
-  // (v2 bumped to v3 by fix/village-picker-live to purge the stale
-  // pre-#104 checkout.js stuck in returning visitors' v2 caches).
+  // Activate drops old caches — including the whole stale v1, v2 AND v3
+  // sets (v3 bumped to v4 by fix/village-picker-live-2 to purge the
+  // stale pre-#104 checkout.js stuck in returning visitors' caches:
+  // the v3 SW itself never activated live because /sw.js was
+  // HTTP-cached, so the version was bumped again AND /sw.js is now
+  // served no-cache/no-store).
   {
     await sw.cachesStub.open('goince-shop-v0-static');
     await sw.cachesStub.open('goince-shop-v1-static');
     await sw.cachesStub.open('goince-shop-v1-images');
     await sw.cachesStub.open('goince-shop-v2-static');
     await sw.cachesStub.open('goince-shop-v2-images');
+    await sw.cachesStub.open('goince-shop-v3-static');
+    await sw.cachesStub.open('goince-shop-v3-images');
+    await sw.cachesStub.open('goince-shop-v4-static');
+    await sw.cachesStub.open('goince-shop-v4-images');
     const ev = swEvent(null);
     sw.listeners.activate[0](ev);
     await ev._p;
@@ -299,7 +310,8 @@ const baseLocals = {
     check('sw behaviour: activate deletes old goince-* caches', !keys.includes('goince-shop-v0-static'));
     check('sw behaviour (PR #94): activate purges the stale v1 static + image caches', !keys.includes('goince-shop-v1-static') && !keys.includes('goince-shop-v1-images'));
     check('sw behaviour (fix/village-picker-live): activate purges the stale v2 static + image caches', !keys.includes('goince-shop-v2-static') && !keys.includes('goince-shop-v2-images'));
-    check('sw behaviour (PR #94, now v3): activate keeps the current v3 caches', keys.includes('goince-shop-v3-static'));
+    check('sw behaviour (fix/village-picker-live-2): activate purges the stale v3 static + image caches', !keys.includes('goince-shop-v3-static') && !keys.includes('goince-shop-v3-images'));
+    check('sw behaviour (PR #94, now v4): activate keeps the current v4 caches', keys.includes('goince-shop-v4-static') && keys.includes('goince-shop-v4-images'));
   }
   async function swFetchResult(request) {
     const ev = swEvent(request);
@@ -330,7 +342,7 @@ const baseLocals = {
   // the NEW-?v= request (with ignoreSearch the OLD one won
   // forever, because match ignored the query while put kept it).
   {
-    const staticCache = await sw.cachesStub.open('goince-shop-v3-static');
+    const staticCache = await sw.cachesStub.open('goince-shop-v4-static');
     const oldUrl = 'https://goince.com/css/style.css?v=1795868564304'; // PR #93 deploy-er ager ?v=
     const newUrl = 'https://goince.com/css/style.css?v=1795925265539'; // PR #93 deploy-er notun ?v= (29 Nov 10:07 AM)
     const oldResp = { status: 200, type: 'basic', url: oldUrl, body: 'OLD-CSS-no-gradient', clone() { return this; } };
