@@ -11,6 +11,15 @@
 // disabled until the form is valid. Without JS the button stays
 // enabled and the server validates instead.
 //
+// feat/checkout-admin-controls: the admin panel (Admin >
+// Settings > Checkout) can set each of email / village / area /
+// address_line to Required / Optional / Hidden, and a minimum
+// order amount. The view inlines those as window.
+// CHECKOUT_SETTINGS (views/checkout.ejs); when it is absent (an
+// old page, a test) every rule below falls back to today's
+// behaviour. configureCheckoutSettings() lets the test suite
+// drive the modes without a DOM.
+//
 // The PR #81 Place Order double-submit lock (inline in
 // checkout.ejs) is untouched: this script never disables the button
 // on submit — it only gates it BEFORE submit, and on a valid submit
@@ -19,6 +28,44 @@
   'use strict';
 
   var BD = (typeof window !== 'undefined' && window.BD_DISTRICTS) || { districts: [], areas: {} };
+
+  // Admin checkout settings (modes + minimum order). Defaults =
+  // today's behaviour when the page inlines nothing.
+  var CS = { emailMode: 'optional', villageMode: 'optional', areaMode: 'required', addressLineMode: 'required', minOrderAmount: 0, subtotal: 0 };
+  function configureCheckoutSettings(s) {
+    var raw = s || {};
+    function mode(key, fallback) {
+      var v = String(raw[key] || '').trim().toLowerCase();
+      return (v === 'required' || v === 'optional' || v === 'hidden') ? v : fallback;
+    }
+    CS = {
+      emailMode: mode('emailMode', 'optional'),
+      villageMode: mode('villageMode', 'optional'),
+      areaMode: mode('areaMode', 'required'),
+      addressLineMode: mode('addressLineMode', 'required'),
+      minOrderAmount: Math.max(0, Number(raw.minOrderAmount) || 0),
+      subtotal: Math.max(0, Number(raw.subtotal) || 0),
+    };
+    return CS;
+  }
+  // The view inlines window.CHECKOUT_SETTINGS before this file
+  // loads — pick it up so the modes apply on first paint.
+  if (typeof window !== 'undefined' && window.CHECKOUT_SETTINGS) configureCheckoutSettings(window.CHECKOUT_SETTINGS);
+  function fieldMode(field, fallback) {
+    // customer_name / phone / district / delivery_area /
+    // payment_method / transaction_id have NO setting and are
+    // always required — only the four tunable fields read CS.
+    // (address_line maps to the camelCase addressLineMode key.)
+    var keys = { email: 'emailMode', village: 'villageMode', area: 'areaMode', address_line: 'addressLineMode' };
+    var k = keys[field];
+    return (k && CS[k]) || fallback;
+  }
+  function minOrderError() {
+    if (CS.minOrderAmount > 0 && CS.subtotal < CS.minOrderAmount) {
+      return 'Minimum order amount is ৳' + CS.minOrderAmount + ' — add ৳' + (CS.minOrderAmount - CS.subtotal) + ' more to place this order.';
+    }
+    return '';
+  }
 
   function normalizePhone(raw) {
     var p = String(raw || '').replace(/[^0-9+]/g, '');
@@ -38,10 +85,19 @@
 
   // field name -> error message ('' = valid). `get` reads live values
   // so the transaction-ID rule follows the chosen payment method.
+  // feat/checkout-admin-controls: the four tunable fields follow
+  // their admin mode — hidden fields never error (they are not in
+  // the DOM at all), optional fields are never required, required
+  // fields are. The other fields have no mode and are always
+  // required, exactly as before.
   function validateField(name, get) {
     var v = String((get(name) || '')).trim();
     if (name === 'customer_name') return v ? '' : 'Enter your full name.';
-    if (name === 'email') return (!v || isValidEmail(v)) ? '' : 'Enter a valid email address.';
+    if (name === 'email') {
+      if (fieldMode('email', 'optional') === 'hidden') return '';
+      if (fieldMode('email', 'optional') === 'required' && !v) return 'Enter your email address.';
+      return (!v || isValidEmail(v)) ? '' : 'Enter a valid email address.';
+    }
     if (name === 'phone') return isValidBdPhone(v) ? '' : 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX).';
     if (name === 'district') {
       if (!v) return 'Choose your district.';
@@ -49,14 +105,22 @@
       return '';
     }
     if (name === 'area') {
+      if (fieldMode('area', 'required') !== 'required') return '';
       if (!String(get('district') || '').trim()) return '';
       return v ? '' : 'Choose your area / thana.';
     }
-    if (name === 'address_line') return v ? '' : 'Enter your house / road / landmark.';
-    // Village is OPTIONAL (feat/checkout-village-district-
-    // search): any non-empty text is fine, so it never errors —
-    // client and server agree.
-    if (name === 'village') return '';
+    if (name === 'address_line') {
+      if (fieldMode('address_line', 'required') !== 'required') return '';
+      return v ? '' : 'Enter your house / road / landmark.';
+    }
+    // Village is OPTIONAL by default (feat/checkout-village-
+    // district-search): any non-empty text is fine, so it never
+    // errors — client and server agree. The admin panel can make
+    // it Required (then an empty village errors) or Hidden.
+    if (name === 'village') {
+      if (fieldMode('village', 'optional') === 'required' && !v) return 'Enter your village.';
+      return '';
+    }
     if (name === 'transaction_id') {
       var method = String(get('payment_method') || '');
       var isGateway = !!get('payment_method_gateway');
@@ -352,11 +416,16 @@
       var err = self.showField(name, touched);
       if (err) errors[name] = err;
     });
+    // feat/checkout-admin-controls: minimum order amount — the
+    // button stays disabled with a plain hint until the subtotal
+    // reaches it. The server re-checks at order time.
+    var minErr = minOrderError();
+    if (minErr) errors.min_order = minErr;
     var valid = Object.keys(errors).length === 0;
     if (self.btn) self.btn.disabled = !valid;
     if (self.hint) {
-      self.hint.textContent = valid ? '' : 'Fill in your name, phone and address to place the order.';
-      self.hint.style.display = valid ? 'none' : '';
+      self.hint.textContent = minErr || (valid ? '' : 'Fill in your name, phone and address to place the order.');
+      self.hint.style.display = (minErr || !valid) ? '' : 'none';
     }
     return { valid: valid, errors: errors };
   };
@@ -504,6 +573,7 @@
       isValidBdPhone: isValidBdPhone,
       isValidEmail: isValidEmail,
       SearchPicker: SearchPicker,
+      configureCheckoutSettings: configureCheckoutSettings,
       boot: boot,
     };
     var doc = window.document;
@@ -516,6 +586,6 @@
     }
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { validateField: validateField, isValidBdPhone: isValidBdPhone, isValidEmail: isValidEmail, SearchPicker: SearchPicker, GoinceCheckout: GoinceCheckout, boot: boot };
+    module.exports = { validateField: validateField, isValidBdPhone: isValidBdPhone, isValidEmail: isValidEmail, SearchPicker: SearchPicker, GoinceCheckout: GoinceCheckout, configureCheckoutSettings: configureCheckoutSettings, boot: boot };
   }
 })();

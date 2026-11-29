@@ -299,10 +299,19 @@ const checkoutLocals = {
   check('E4 view: every validated field has a field-msg span (name/email/phone/district/area/line/village/txn)',
     ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg']
       .every((id) => checkoutEjs.includes(`id="${id}"`)));
+  // HONEST UPDATE (feat/checkout-admin-controls): the Village
+  // label + input are now conditional on the admin mode — the
+  // "(optional)" marker shows only when the mode is optional,
+  // and the input gains a conditional required attribute. The
+  // DEFAULT render is byte-identical to the old markup (the
+  // section-8 render check below still asserts the exact label
+  // and input), so this source check now asserts the conditional
+  // structure instead of the old literal.
   check('village view: a separate Village field sits under the house/road line — label says Village, optional, pre-fills from the form local',
     checkoutEjs.indexOf('id="address_line"') < checkoutEjs.indexOf('id="village"')
-    && /<label for="village">Village <span class="field-optional">\(optional\)<\/span><\/label>/.test(checkoutEjs)
-    && /<input type="text" id="village" name="village" value="<%= _fv\('village'\) %>" placeholder="e\.g\. Rampura Village">/.test(checkoutEjs)
+    && checkoutEjs.includes("<% if (_villageMode !== 'hidden') { %>")
+    && /<label for="village">Village<% if \(_villageMode === 'optional'\) \{ %> <span class="field-optional">\(optional\)<\/span><% \} %><\/label>/.test(checkoutEjs)
+    && /<input type="text" id="village" name="village" value="<%= _fv\('village'\) %>" placeholder="e\.g\. Rampura Village"<%= _villageMode === 'required' \? ' required' : '' %>>/.test(checkoutEjs)
     && checkoutEjs.includes('id="village-msg"'));
   check('picker view: district + area selects are wrapped in .search-picker, native selects keep name/id/required (no-JS fallback)',
     checkoutEjs.includes('<div class="search-picker" data-picker-field="district">')
@@ -351,8 +360,16 @@ const checkoutLocals = {
   check('E4 js: exposes GoinceCheckout (validateField, isValidBdPhone, isValidEmail, boot)',
     /window\.GoinceCheckout = \{/.test(checkoutJs) && /validateField: validateField,/.test(checkoutJs)
     && /isValidBdPhone: isValidBdPhone,/.test(checkoutJs) && /boot: boot,/.test(checkoutJs));
+  // HONEST UPDATE (feat/checkout-admin-controls): the village
+  // rule is no longer a bare `return ''` — the admin panel can
+  // make Village Required (empty then errors) or Hidden. Under
+  // the default (optional) it is still always valid, exactly as
+  // before — the DOM checks below and the new
+  // test-checkout-admin-controls.js suite assert that. This
+  // source check now asserts the mode-aware rule instead.
   check('village js: validateField has a village rule (always valid — optional) and FIELDS includes village',
-    /if \(name === 'village'\) return '';/.test(checkoutJs)
+    /if \(name === 'village'\) \{/.test(checkoutJs)
+    && /if \(fieldMode\('village', 'optional'\) === 'required' && !v\) return 'Enter your village\.';/.test(checkoutJs)
     && /'address_line', 'village', 'transaction_id'/.test(checkoutJs));
   check('picker js: checkout.js exposes SearchPicker and builds district + area pickers in init (native selects stay the submitted controls)',
     /SearchPicker: SearchPicker,/.test(checkoutJs)
@@ -1232,6 +1249,49 @@ const checkoutLocals = {
   check('picker dom: Enter with exactly one match (Sylhet) picks it directly, no arrow key needed',
     els.district.value === 'Sylhet' && dp.input.value === 'Sylhet'
     && els.delivery_area.value === 'outside_dhaka');
+
+  // ---------- 14. Checkout admin controls (feat/checkout-
+  // admin-controls): lib/checkout-settings.js defaults + the
+  // settings-aware validateCheckoutFields. The full behaviour
+  // matrix (render toggles, E2E guest/COD/min-order/notes, the
+  // admin panel itself) lives in scripts/test-checkout-admin-
+  // controls.js; this section pins the contract here so the
+  // checkout suite itself guards the defaults.
+  const cs = require('../lib/checkout-settings');
+  const validBody = { customer_name: 'Rohim', email: 'rohim@example.com', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village' };
+  check('admin-controls lib: defaults are exactly today\'s behaviour (email/village optional, area/address_line required, everything shown, guest + COD on, min 0, notes off)',
+    cs.CHECKOUT_DEFAULTS.checkout_email_mode === 'optional'
+    && cs.CHECKOUT_DEFAULTS.checkout_village_mode === 'optional'
+    && cs.CHECKOUT_DEFAULTS.checkout_area_mode === 'required'
+    && cs.CHECKOUT_DEFAULTS.checkout_address_line_mode === 'required'
+    && cs.CHECKOUT_DEFAULTS.checkout_loyalty_visible === '1'
+    && cs.CHECKOUT_DEFAULTS.checkout_show_order_summary === '1'
+    && cs.CHECKOUT_DEFAULTS.checkout_show_reassurance === '1'
+    && cs.CHECKOUT_DEFAULTS.checkout_show_review === '1'
+    && cs.CHECKOUT_DEFAULTS.checkout_show_prefill_note === '1'
+    && cs.CHECKOUT_DEFAULTS.checkout_guest_allowed === '1'
+    && cs.CHECKOUT_DEFAULTS.checkout_cod_allowed === '1'
+    && cs.CHECKOUT_DEFAULTS.checkout_min_order_amount === '0'
+    && cs.CHECKOUT_DEFAULTS.checkout_order_notes_enabled === '0');
+  check('admin-controls lib: no setting key exists for a must-stay-required field (name, phone, district, delivery area, payment method, transaction ID)',
+    cs.MUST_REQUIRED_FIELDS.every((f) => !cs.CHECKOUT_SETTING_KEYS.some((k) => k.includes(f)))
+    && cs.MUST_REQUIRED_FIELDS.every((f) => cs.fieldMode(cs.CHECKOUT_DEFAULTS, f) === 'required'));
+  check('admin-controls lib: validateCheckoutFields with NO settings argument still behaves exactly as before (backward compatible)',
+    co.validateCheckoutFields(validBody).ok === true
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: '', address_line: 'H 1' }).ok === false
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 1' }).ok === true);
+  check('admin-controls lib: hidden email is never validated, required email is required, hidden address_line is never required',
+    co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 1' }, { checkout_email_mode: 'hidden' }).ok === true
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 1' }, { checkout_email_mode: 'required' }).ok === false
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi' }, { checkout_address_line_mode: 'hidden' }).ok === true
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi' }, { checkout_address_line_mode: 'optional' }).ok === true);
+  check('admin-controls lib: sanitize drops a forged must-required key and clamps the minimum order to 0..1000000',
+    (() => {
+      const pairs = cs.sanitizeCheckoutSettingsForm({ checkout_email_mode: 'bogus', checkout_min_order_amount: '-5', checkout_customer_name_mode: 'hidden', checkout_guest_allowed: '1' });
+      const map = Object.fromEntries(pairs);
+      return map.checkout_email_mode === 'optional' && map.checkout_min_order_amount === '0'
+        && map.checkout_guest_allowed === '1' && !('checkout_customer_name_mode' in map);
+    })());
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) {
