@@ -170,8 +170,18 @@ const baseLocals = {
   const darkSuccess = (css.match(/\[data-theme="dark"\] \{[\s\S]*?--success:\s*(#[0-9a-f]+)/) || [])[1];
   check('badge css: --success is the same green in BOTH themes (#1f7a30 light + dark), so the badge reads in both',
     lightSuccess === '#1f7a30' && darkSuccess === '#1f7a30');
-  check('badge css: the batch CSS block introduces no new hex colour (palette only)',
-    !/#[0-9a-f]{3,8}/.test(cssNoComments.slice(cssNoComments.indexOf('.delivery-badge {')).replace(/#fff\b/g, '')));
+  // HONEST UPDATE (fix/product-page-buttons): donal explicitly
+  // asked for a COLOURFUL Buy Now background — the sunset
+  // gradient adds exactly three new hex stops (#ea580c, #dc2626,
+  // #be123c); the focus ring reuses #ea580c. No other new hex
+  // may appear in the batch block.
+  check('badge css: the batch CSS block introduces no new hex colour except the three Buy Now gradient stops',
+    (() => {
+      const block = cssNoComments.slice(cssNoComments.indexOf('.delivery-badge {')).replace(/#fff\b/g, '');
+      const hexes = [...new Set((block.match(/#[0-9a-f]{3,8}/gi) || []).map(h => h.toLowerCase()))];
+      const allowed = ['#ea580c', '#dc2626', '#be123c'];
+      return hexes.every(h => allowed.includes(h)) && allowed.every(h => hexes.includes(h));
+    })());
 
   // ---------- 4. B4 — Card sites all use the shared badge partial ----------
   check('cards: homepage main grid includes the delivery badge partial (with real zone charges)',
@@ -231,7 +241,7 @@ const baseLocals = {
     /<div class="sticky-buy-bar" id="sticky-buy-bar" hidden>/.test(productEjs)
     && /<span class="sticky-buy-name"><%= product\.name %><\/span>/.test(productEjs)
     && /<span class="sticky-buy-price" id="sticky-buy-price">৳<%= product\.price %><\/span>/.test(productEjs)
-    && /<button type="button" class="btn-primary" id="sticky-buy-btn"/.test(productEjs));
+    && /<button type="button" class="btn-primary btn-add-cart" id="sticky-buy-btn"/.test(productEjs));
   check('sticky bar: sentinel anchor sits right after the buy form (works even when the form is hidden for variants)',
     /<\/form>\s*<% \/[*#]?\s*B2 sticky bar-er anchor[\s\S]*?<div id="buy-box-sentinel" aria-hidden="true"><\/div>/.test(productEjs)
     || (productEjs.indexOf('</form>') < productEjs.indexOf('<div id="buy-box-sentinel"') && productEjs.indexOf('<div id="buy-box-sentinel"') < productEjs.indexOf('notify-me-box')));
@@ -274,9 +284,36 @@ const baseLocals = {
     /if \(req\.body\.buy_now === '1'\) return res\.redirect\('\/checkout'\);/.test(shopRoutes));
   check('buy now: the click tracker records which submit button was clicked (Buy Now vs Add to Cart)',
     /b\.form\._clickedSubmitter = b;/.test(footerEjs));
-  check('buy now css: secondary style — transparent with a gold border, gold on hover (no new colour)',
-    /\.btn-buy-now \{[^}]*background:\s*transparent[^}]*border:\s*2px solid var\(--accent\)/.test(cssNoComments)
-    && /\.btn-buy-now:hover \{[^}]*background:\s*var\(--accent\)[^}]*color:\s*var\(--navy\)/.test(cssNoComments));
+  // HONEST UPDATE (fix/product-page-buttons): Buy Now ar outline
+  // noy — ekhon vivid sunset gradient (komola -> lal ->
+  // golapi-lal), sada bold lekha, hover-e lift + brighten/glow.
+  // Purono transparent/gold-border assertion tai bodle gelo.
+  check('buy now css: colourful sunset gradient background (orange #ea580c -> red #dc2626 -> rose #be123c), white bold text, soft shadow',
+    /\.btn-buy-now \{[^}]*background:\s*linear-gradient\(135deg, #ea580c 0%, #dc2626 52%, #be123c 100%\)[^}]*color:\s*#fff[^}]*box-shadow:[^}]*rgba\(220, 38, 38, \.35\)/.test(cssNoComments));
+  check('buy now css: hover lifts + brightens/glows (.25s), focus-visible ring, muted disabled state',
+    /\.btn-buy-now:hover \{[^}]*filter:\s*brightness\(1\.08\)[^}]*transform:\s*translateY\(-2px\)/.test(cssNoComments)
+    && /\.btn-buy-now:focus-visible \{[^}]*outline:\s*3px solid #ea580c/.test(cssNoComments)
+    && /\.btn-buy-now:disabled \{[^}]*background:\s*var\(--border-strong\)[^}]*color:\s*var\(--text-muted\)[^}]*cursor:\s*not-allowed/.test(cssNoComments)
+    && /\.btn-buy-now \{[^}]*transition:[^}]*\.25s/.test(cssNoComments));
+  check('buy now: express-gateway button still shares .btn-buy-now (same gradient) and stays gated on gateway.configured',
+    /class="btn-buy-now" id="express-gateway-btn"/.test(productEjs)
+    && /if \(typeof gateway !== 'undefined' && gateway && gateway\.configured\) \{\s*%>\s*<button type="submit" name="express_gateway"/.test(productEjs));
+  // Product-page Add to Cart (fix/product-page-buttons): buy box
+  // + sticky bar — dujonei .btn-add-cart share kore (solid navy,
+  // hover-e sonali + lift). Global .btn-primary bodlano hoy ni.
+  check('add to cart css (product page): solid navy, white text, 13px/26px padding, 10px radius, soft shadow, .25s transition',
+    /\.btn-add-cart \{[^}]*background:\s*var\(--navy\)[^}]*color:\s*#fff[^}]*padding:\s*13px 26px[^}]*border-radius:\s*10px[^}]*box-shadow:[^}]*rgba\(26, 26, 46, \.25\)[^}]*transition:[^}]*\.25s/.test(cssNoComments));
+  check('add to cart css: hover lifts + gold shift, focus-visible ring, muted disabled, AJAX is-loading/is-success states',
+    /\.btn-add-cart:hover \{[^}]*background:\s*var\(--accent\)[^}]*color:\s*var\(--navy\)[^}]*transform:\s*translateY\(-2px\)/.test(cssNoComments)
+    && /\.btn-add-cart:focus-visible \{[^}]*outline:\s*3px solid var\(--accent\)/.test(cssNoComments)
+    && /\.btn-add-cart:disabled \{[^}]*background:\s*var\(--border-strong\)[^}]*color:\s*var\(--text-muted\)[^}]*cursor:\s*not-allowed/.test(cssNoComments)
+    && /\.btn-add-cart\.is-loading \{[^}]*cursor:\s*wait[^}]*opacity:\s*\.85/.test(cssNoComments)
+    && /\.btn-add-cart\.is-success \{[^}]*background:\s*var\(--success\)[^}]*color:\s*#fff/.test(cssNoComments));
+  check('add to cart: buy-box button AND sticky-bar button share .btn-add-cart (same look), IDs/names unchanged',
+    /<button type="submit" class="btn-primary btn-add-cart" id="add-to-cart-btn"/.test(productEjs)
+    && /<button type="button" class="btn-primary btn-add-cart" id="sticky-buy-btn"/.test(productEjs));
+  check('product buttons: reduced-motion kills the new button transitions (no lift animation)',
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.btn-buy-now, \.btn-add-cart \{[^}]*transition:\s*none/.test(css));
 
   // ---------- 8. B6 — Sticky cart summary (CSS) ----------
   check('cart summary: position sticky with top 84px (below the sticky header), own background + border so items never show through',

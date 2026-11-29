@@ -154,7 +154,7 @@
       <input type="hidden" name="option_id" id="option_id_input" value="<%= (options && options.length > 0) ? options[0].id : '' %>">
       <label for="quantity">Quantity:</label>
       <input type="number" name="quantity" id="quantity" value="1" min="1" max="<%= product.stock %>">
-      <button type="submit" class="btn-primary" id="add-to-cart-btn" <%= product.stock === 0 && !product.allow_backorder ? 'disabled' : '' %>><%= product.stock > 0 ? 'Add to Cart' : (product.allow_backorder ? 'Pre-order Now' : 'Out of Stock') %></button>
+      <button type="submit" class="btn-primary btn-add-cart" id="add-to-cart-btn" <%= product.stock === 0 && !product.allow_backorder ? 'disabled' : '' %>><%= product.stock > 0 ? 'Add to Cart' : (product.allow_backorder ? 'Pre-order Now' : 'Out of Stock') %></button>
       <button type="button" class="btn-card btn-card--compare" data-compare-id="<%= product.id %>" style="margin-top:8px;">⇄ Compare</button>
       <% /* B3 Buy Now (feat/cart-buying): ekoi form, ditiyo submit
             button — name="buy_now" dekhe route item-ta cart-e jog
@@ -260,7 +260,7 @@
   <img src="/uploads/<%= product.image %>" alt="" aria-hidden="true" onerror="this.remove()">
   <span class="sticky-buy-name"><%= product.name %></span>
   <span class="sticky-buy-price" id="sticky-buy-price">৳<%= product.price %></span>
-  <button type="button" class="btn-primary" id="sticky-buy-btn" <%= product.stock === 0 && !product.allow_backorder ? 'disabled' : '' %>>Add to Cart</button>
+  <button type="button" class="btn-primary btn-add-cart" id="sticky-buy-btn" <%= product.stock === 0 && !product.allow_backorder ? 'disabled' : '' %>>Add to Cart</button>
 </div>
 
 <% /* D2 "Frequently bought together" (feat/product-page): shudhu
