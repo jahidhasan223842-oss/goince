@@ -27,6 +27,23 @@
   .section-body input:not([type="checkbox"]), .section-body select, .section-body textarea { width:100%; box-sizing:border-box; }
   .section-optional { font-size:12px; color:var(--text-muted); font-weight:normal; margin-left:4px; }
   .section-body hr { display:none; }
+  /* Option groups (fix/options-collapse-colors-weights): donal
+     asked that Colors and Weights NOT show automatically — by
+     default only the Size Type (+ its sizes) shows, and Colors /
+     Weights stay hidden behind a toggle until HE opens them. Each
+     group is a header button + a body that starts display:none.
+     Collapsing only hides the body: every chip checkbox stays in
+     the DOM (and in the form), so a collapsed group's selections
+     still submit. No localStorage memory — collapsed every load,
+     exactly as he asked. The header's summary names what is
+     selected, so saved values are never invisible. */
+  .option-group { border:1px solid var(--border, #ddd); border-radius:8px; margin-top:16px; overflow:hidden; }
+  .option-group-toggle { width:100%; display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--surface, #f7f7fa); border:none; cursor:pointer; font-size:14px; font-weight:700; color:var(--text, #16161a); text-align:left; }
+  .option-group-toggle:hover { background:var(--bg-hover, #eee); }
+  .option-group-title { flex-shrink:0; }
+  .option-group-summary { flex:1; font-size:13px; font-weight:normal; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .option-group-chevron { font-size:13px; flex-shrink:0; }
+  .option-group-body { padding:12px; }
 </style>
 
 <div style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">
@@ -482,7 +499,10 @@
       syncEmptyHint();
     })();
     </script>
-    <label style="margin-top:16px;">Colors</label>
+    <div class="option-group" data-option-group="colors">
+      <button type="button" id="add_colors_toggle" class="option-group-toggle" aria-expanded="false" aria-controls="add_colors_body"><span class="option-group-title">🎨 Colors</span><span class="option-group-summary" id="add_colors_summary">0 selected</span><span class="option-group-chevron" id="add_colors_chevron">▸</span></button>
+      <div id="add_colors_body" class="option-group-body" style="display:none;">
+    <label style="margin-top:0;">Colors</label>
     <div id="color_options" style="display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 14px;"></div>
     <label>Custom Colors</label>
     <div id="add_custom_color_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
@@ -491,11 +511,16 @@
       <small style="color:var(--text-muted);">Selected colors:</small>
       <div id="add_added_colors" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
     </div>
-    <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
+    <small style="display:block;color:var(--text-muted);margin:8px 0 0;">
       Tick a color above to select it — selected colors show below, each with a × to remove it. Tick a color, or type one and click Add — it appears as a selected color right away. Click Add Product to save.
     </small>
+      </div>
+    </div>
 
-    <label style="margin-top:16px;">Weights</label>
+    <div class="option-group" data-option-group="weights">
+      <button type="button" id="add_weights_toggle" class="option-group-toggle" aria-expanded="false" aria-controls="add_weights_body"><span class="option-group-title">⚖️ Weights</span><span class="option-group-summary" id="add_weights_summary">0 selected</span><span class="option-group-chevron" id="add_weights_chevron">▸</span></button>
+      <div id="add_weights_body" class="option-group-body" style="display:none;">
+    <label style="margin-top:0;">Weights</label>
     <div id="weight_options" style="display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 14px;"></div>
     <label>Custom Weights</label>
     <div id="add_custom_weight_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
@@ -504,9 +529,11 @@
       <small style="color:var(--text-muted);">Selected weights:</small>
       <div id="add_added_weights" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
     </div>
-    <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
+    <small style="display:block;color:var(--text-muted);margin:8px 0 0;">
       Tick a weight above to select it — selected weights show below, each with a × to remove it. Tick a weight, or type one and click Add — it appears as a selected weight right away. Click Add Product to save.
     </small>
+      </div>
+    </div>
     <small style="display:block;color:var(--text-muted);margin:8px 0 0;">
       If you add both sizes and colors, after saving you will be taken to Manage Variants to set a price and stock for each Size × Color combination.
     </small>
@@ -535,6 +562,7 @@
           addedContainerId: 'add_added_colors',
           valuesName: 'color_values',
           customName: 'custom_colors',
+          summaryId: 'add_colors_summary',
           placeholder: 'Example: Maroon or Sky Blue'
         },
         {
@@ -545,6 +573,7 @@
           addedContainerId: 'add_added_weights',
           valuesName: 'weight_values',
           customName: 'custom_weights',
+          summaryId: 'add_weights_summary',
           placeholder: 'Example: 3kg or 10 pcs'
         }
       ];
@@ -616,6 +645,27 @@
           } else if (emptyHint.parentNode) {
             emptyHint.remove();
           }
+          syncSummary();
+        }
+        // The collapsed header's summary (fix/options-collapse-
+        // colors-weights): names what is selected, so the choice
+        // is visible even while the group is closed — "0 selected",
+        // or e.g. "2 selected: Red, Blue" (first 5 names, then a
+        // "+N more"). Runs on every chip change via syncSelected(),
+        // and once at load. Guarded: on a page without the toggle
+        // markup (old cached page) there is simply no summary to
+        // update, and the editor still works.
+        var summaryEl = document.getElementById(ed.summaryId);
+        function syncSummary() {
+          if (!summaryEl) return;
+          var values = [];
+          var chips = selectedChips();
+          for (var i = 0; i < chips.length; i++) values.push(chips[i].value);
+          if (!values.length) { summaryEl.textContent = '0 selected'; return; }
+          var shown = values.slice(0, 5);
+          var text = values.length + (values.length === 1 ? ' selected: ' : ' selected: ') + shown.join(', ');
+          if (values.length > 5) text += ', +' + (values.length - 5) + ' more';
+          summaryEl.textContent = text;
         }
         function addValueChip(value) {
           if (isSelected(value)) return false;
@@ -1007,6 +1057,20 @@
      // one of them. %>
   <% const otherOptions = (options || []).filter(o => String(o.option_label).toLowerCase() !== 'size'); %>
   <% const otherLabel = otherOptions.length ? otherOptions[0].option_label : 'Color'; %>
+  <% // Collapsed-header summary (fix/options-collapse-colors-
+     // weights): the Edit Color/Weight manager starts collapsed,
+     // so the saved values must be named in the header itself —
+     // e.g. "Colors: Red, Blue · Weights: 500g". A stored 'null' /
+     // 'undefined' row is never named (same guard as the editors).
+     // Add/remove here are full-page POSTs, so the server renders
+     // this summary fresh on every load — no JS updates it. %>
+  <% const __isSavedOptionValue = v => v != null && String(v).trim() !== '' && String(v).trim().toLowerCase() !== 'null' && String(v).trim().toLowerCase() !== 'undefined'; %>
+  <% const __editColorValues = otherOptions.filter(o => String(o.option_label).toLowerCase() === 'color').map(o => o.value_name).filter(__isSavedOptionValue); %>
+  <% const __editWeightValues = otherOptions.filter(o => String(o.option_label).toLowerCase() === 'weight').map(o => o.value_name).filter(__isSavedOptionValue); %>
+  <% const __editOptionsSummaryParts = []; %>
+  <% if (__editColorValues.length) { __editOptionsSummaryParts.push('Colors: ' + __editColorValues.join(', ')); } %>
+  <% if (__editWeightValues.length) { __editOptionsSummaryParts.push('Weights: ' + __editWeightValues.join(', ')); } %>
+  <% const __editOptionsSummary = __editOptionsSummaryParts.length ? __editOptionsSummaryParts.join(' · ') : '0 selected'; %>
 
     <h3>Product Size Variants</h3>
     <p style="font-size:13px;color:var(--text-muted);">Your existing sizes will stay selected. Use the checkboxes to add or remove sizes, then click Update Product.</p>
@@ -1309,7 +1373,10 @@
     })();
     </script>
 
-    <h3>Product Options — Color / Weight</h3>
+    <div class="option-group" data-option-group="edit-options">
+      <button type="button" id="edit_options_toggle" class="option-group-toggle" aria-expanded="false" aria-controls="edit_options_body"><span class="option-group-title">🎨 Colors &amp; ⚖️ Weights</span><span class="option-group-summary" id="edit_options_summary"><%= __editOptionsSummary %></span><span class="option-group-chevron" id="edit_options_chevron">▸</span></button>
+      <div id="edit_options_body" class="option-group-body" style="display:none;">
+    <h3 style="margin-top:0;">Product Options — Color / Weight</h3>
     <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">
       Manage the existing Color / Weight options here. Add more below — you can still add colors or weights to a size-only product later. The size editor above does not affect them.
     </p>
@@ -1346,6 +1413,8 @@
       <input type="file" name="option_image" accept="image/*" title="Optional: ei value-er product photo">
       <button type="submit">Add</button>
     </form>
+      </div>
+    </div>
 
 <% } else { %>
   <p style="color:var(--text-muted);font-size:13px;margin-top:20px;">Sizes, colors and weights can be set above when you create the product — and you can still add or change them later from the Edit page. If you add both sizes and colors, you will be taken to Manage Variants after saving to set a price and stock for each Size × Color combination.</p>
@@ -1598,6 +1667,41 @@
   });
 
   renderList();
+})();
+</script>
+
+<script>
+// Option-group collapse toggle (fix/options-collapse-colors-
+// weights) — ONE script for the Add + Edit pages. Each Colors /
+// Weights group starts COLLAPSED (body display:none in the
+// markup) and opens only when donal clicks its header; the Sizes
+// editor is untouched and always visible. Clicking toggles ONLY
+// the body's display — no input is ever removed from the DOM, no
+// checkbox is unchecked and nothing is cleared, so a collapsed
+// group's selections still submit exactly as if it were open.
+// There is deliberately NO localStorage memory here: donal said
+// the groups must NOT stay open automatically, so they start
+// collapsed on every load. Every lookup is guarded: on a page
+// without a group (old cached page) this script silently does
+// nothing, so it can never break the editors.
+(function () {
+  var groups = [
+    { toggleId: 'add_colors_toggle', bodyId: 'add_colors_body', chevronId: 'add_colors_chevron' },
+    { toggleId: 'add_weights_toggle', bodyId: 'add_weights_body', chevronId: 'add_weights_chevron' },
+    { toggleId: 'edit_options_toggle', bodyId: 'edit_options_body', chevronId: 'edit_options_chevron' }
+  ];
+  groups.forEach(function (g) {
+    var toggle = document.getElementById(g.toggleId);
+    var body = document.getElementById(g.bodyId);
+    var chevron = document.getElementById(g.chevronId);
+    if (!toggle || !body) return;
+    toggle.addEventListener('click', function () {
+      var open = body.style.display === 'none';
+      body.style.display = open ? '' : 'none';
+      toggle.setAttribute('aria-expanded', String(open));
+      if (chevron) chevron.textContent = open ? '▾' : '▸';
+    });
+  });
 })();
 </script>
 
