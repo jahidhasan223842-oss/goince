@@ -45,8 +45,18 @@ function check(name, ok, detail) {
   const animCss = animCssStart >= 0 ? css.slice(animCssStart) : '';
   check('global: the batch CSS section exists (A1–A9, appended at the end of style.css)',
     animCssStart >= 0 && animCss.includes('A1 fly to cart') && animCss.includes('A9 order-success'));
-  check('global: NO new colour in the batch CSS — no hex literal anywhere in the appended section except #fff (white, already the site text-on-dark colour)',
-    animCssStart >= 0 && !/#(?!fff\b|ffffff\b)[0-9a-fA-F]{3,8}\b/.test(animCss));
+  // HONEST UPDATE (fix/product-page-buttons): donal explicitly
+  // asked for a COLOURFUL Buy Now background — the sunset
+  // gradient (later in the same appended section) adds exactly
+  // three new hex stops (#ea580c, #dc2626, #be123c). Nothing
+  // else new may appear.
+  check('global: NO new colour in the batch CSS except the three Buy Now gradient stops (#ea580c, #dc2626, #be123c)',
+    animCssStart >= 0 && (() => {
+      const hexes = [...new Set((animCss.match(/#[0-9a-fA-F]{3,8}\b/g) || []).map(h => h.toLowerCase()))]
+        .filter(h => h !== '#fff' && h !== '#ffffff');
+      const allowed = ['#ea580c', '#dc2626', '#be123c'];
+      return hexes.every(h => allowed.includes(h)) && allowed.every(h => hexes.includes(h));
+    })());
   check('global: prefers-reduced-motion block disables every new animation (fly, shimmer, spinner, bump, alt swap, reveal, stepper fill, tick, confetti)',
     /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.fly-to-cart-img[\s\S]*?\.skeleton-img[\s\S]*?\.btn-spinner[\s\S]*?\.side-cart-badge--bump[\s\S]*?\.product-card-img-alt[\s\S]*?\.reveal[\s\S]*?\.checkout-steps-fill[\s\S]*?\.order-success-tick[\s\S]*?\.order-confetti/.test(animCss));
 
