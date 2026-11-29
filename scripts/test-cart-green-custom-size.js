@@ -50,10 +50,37 @@
 //       selection). A stored typo such as 'nch' is NOT filtered —
 //       it shows as a chip with a ×, so donal can remove it in
 //       one click.
+//   (5) Custom Size Types (feat/size-type-manager): donal asked to
+//       add and remove Size Types himself ("size type add remove
+//       jeno korte pari sei option ta dio"). The four built-ins
+//       (Clothing, Shoes, Kids Clothing, General) are now server
+//       constants (routes/admin.js BUILTIN_SIZE_TYPES); his own
+//       types live in a new size_type_presets table (sql/
+//       size_type_presets.sql, auto-created on boot in server.js).
+//       The Add/Edit GET routes merge built-ins + customs and pass
+//       them to the template, which renders them ONCE as the
+//       #size-type-data JSON blob — both inline size scripts read
+//       that blob (the old duplicated hardcoded preset objects are
+//       now only a no-blob fallback, so they can never diverge).
+//       A shared manager script (bottom of the template, one copy
+//       for Add + Edit) adds "+ Add Size Type" (name + comma-
+//       separated sizes, JSON fetch with the x-csrf-token header)
+//       and a Remove button per CUSTOM type (confirm, then a JSON
+//       delete that touches ONLY the preset row — products keep
+//       their stored sizes). Built-ins are never listed for removal
+//       and have no database row, so they cannot be deleted; hiding
+//       a built-in was deliberately NOT added (it would need a
+//       hidden-list store and risks confusing the preset mapping).
+//       Validation on both ends: name required + unique
+//       (case-insensitive, against built-ins and customs), at least
+//       1 size; empty / duplicate / 'null' / 'undefined' sizes are
+//       dropped (same guard discipline as (4)). bestType on Edit
+//       auto-selects a custom type when the sizes match it.
 //
 // No live MySQL needed: source + CSS checks, direct EJS renders,
 // and the REAL inline size scripts run in a stubbed DOM (vm sandbox,
 // same pattern as test-cart-buying.js — no headless browser).
+// The manager fetch() calls are stubbed in the same sandbox.
 //
 // Run:  node scripts/test-cart-green-custom-size.js
 // Exit code 0 = all checks passed.
@@ -70,6 +97,8 @@ const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const adminFormEjs = fs.readFileSync(path.join(__dirname, '..', 'views', 'admin', 'add-product.ejs'), 'utf8');
 const productEjs = fs.readFileSync(path.join(__dirname, '..', 'views', 'product.ejs'), 'utf8');
 const adminJs = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
+const serverJs = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+const sizeTypeSql = fs.readFileSync(path.join(__dirname, '..', 'sql', 'size_type_presets.sql'), 'utf8');
 const renderFile = util.promisify(ejs.renderFile);
 const adminFormPath = path.join(__dirname, '..', 'views', 'admin', 'add-product.ejs');
 
@@ -275,6 +304,23 @@ const adminLocals = {
   galleryImages: [], options: [], relatedIds: [], allProducts: [], videos: [],
   adminDisplayName: 'Admin', adminPhotoUrl: null, siteSettings: {},
   attributes: [], relatedProducts: [], selectedRelated: [], variants: [], stockHistory: [],
+  // Custom Size Types (feat/size-type-manager): one custom type, so
+  // every render below carries built-ins + a custom type — the same
+  // shape routes/admin.js loadSizeTypes() passes.
+  sizeTypeOptions: [
+    { key: 'clothing', label: 'Clothing', builtin: true },
+    { key: 'shoes', label: 'Shoes', builtin: true },
+    { key: 'kids', label: 'Kids Clothing', builtin: true },
+    { key: 'general', label: 'General', builtin: true },
+    { key: 'custom:3', label: 'Jeans Waist', builtin: false, sizes: ['28', '30', '32', '34'] },
+  ],
+  sizeTypePresets: {
+    clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'],
+    shoes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'],
+    kids: ['0-3 Months', '3-6 Months', '6-12 Months', '1-2 Years', '2-3 Years', '3-4 Years', '5-6 Years', '7-8 Years', '9-10 Years', '11-12 Years'],
+    general: ['Small', 'Medium', 'Large', 'Extra Large', 'One Size'],
+    'custom:3': ['28', '30', '32', '34'],
+  },
 };
 const sizeOptions = [
   { option_label: 'Size', value_name: 'S' },
@@ -288,6 +334,7 @@ const sizeOptions = [
   let editNoSizesHtml = '';
   let editWithSizesHtml = '';
   let editCustomOnlyHtml = '';
+  let editJeansHtml = '';
   try {
     addHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, { product: null }));
   } catch (e) { check('render: Add Product form renders (EJS)', false, String(e && e.message)); }
@@ -307,6 +354,15 @@ const sizeOptions = [
       options: [{ option_label: 'Size', value_name: '5XL' }],
     }));
   } catch (e) { check('render: Edit Product (custom-only size 5XL) renders (EJS)', false, String(e && e.message)); }
+  try {
+    editJeansHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, {
+      product: { id: 11, name: 'Slim Jeans', free_shipping: 0 },
+      options: [
+        { option_label: 'Size', value_name: '28' },
+        { option_label: 'Size', value_name: '30' },
+      ],
+    }));
+  } catch (e) { check('render: Edit Product (custom-type sizes 28/30) renders (EJS)', false, String(e && e.message)); }
 
   // Source-level markers for the new flow (both sections).
   check('source: BOTH sections have a dedicated "Selected sizes" container, separate from the preset container, and it is NEVER hidden (always visible, no display:none)',
@@ -1026,6 +1082,316 @@ const sizeOptions = [
   }
   check('(i) server source: the options/add route refuses null-ish values too',
     /if \(valueName && !isNullishOptionValue\(valueName\)\) \{/.test(adminJs));
+
+  // ---------- 10. Custom Size Types (feat/size-type-manager) ----------
+  function blobJson(html) {
+    const m = html.match(/<script id="size-type-data" type="application\/json">([\s\S]*?)<\/script>/);
+    return m ? m[1] : null;
+  }
+  function managerButtons(listEl) {
+    return descendants(listEl).filter((e) => e.tagName === 'BUTTON');
+  }
+  function listText(listEl) {
+    return descendants(listEl).filter((e) => e.tagName === 'SPAN').map((s) => s.textContent).join(' | ');
+  }
+  function makeFetchStub() {
+    const calls = [];
+    let next = { ok: true };
+    const stub = (url, opts) => {
+      let body = null;
+      try { body = opts && opts.body ? JSON.parse(opts.body) : null; } catch (e) { body = null; }
+      calls.push({ url, opts, body });
+      const resp = typeof next === 'function' ? next(url, opts) : next;
+      return Promise.resolve({ json: () => Promise.resolve(resp) });
+    };
+    stub.calls = calls;
+    stub.setNext = (r) => { next = r; };
+    return stub;
+  }
+  // Runs a page's size IIFE AND the shared manager script in one
+  // stubbed DOM, with a stubbed fetch() and window.confirm().
+  function runWithManager(html, prefix, fetchStub) {
+    const isEdit = prefix === 'edit';
+    const ids = isEdit
+      ? ['edit_size_type', 'edit_size_options', 'edit_custom_size_fields', 'edit_add_custom_size_button',
+        'edit_added_sizes_wrap', 'edit_added_sizes',
+        'edit_size_type_toggle', 'edit_size_type_form', 'edit_size_type_name', 'edit_size_type_sizes',
+        'edit_size_type_save', 'edit_size_type_cancel', 'edit_size_type_error', 'edit_size_type_list']
+      : ['size_type', 'size_options', 'add_custom_size_fields', 'add_custom_size_button',
+        'add_added_sizes_wrap', 'add_added_sizes',
+        'add_size_type_toggle', 'add_size_type_form', 'add_size_type_name', 'add_size_type_sizes',
+        'add_size_type_save', 'add_size_type_cancel', 'add_size_type_error', 'add_size_type_list'];
+    const els = {};
+    ids.forEach((id) => {
+      els[id] = makeStubEl(id === 'size_type' || id === 'edit_size_type' ? 'select'
+        : (id.indexOf('_button') >= 0 || id.indexOf('_toggle') >= 0 || id.indexOf('_save') >= 0 || id.indexOf('_cancel') >= 0 ? 'button' : 'div'));
+      els[id].id = id;
+    });
+    const blobEl = makeStubEl('script');
+    blobEl.id = 'size-type-data';
+    blobEl.textContent = blobJson(html) || '';
+    els['size-type-data'] = blobEl;
+    const metaEl = makeStubEl('meta');
+    metaEl.content = 'tok123';
+    metaEl.setAttribute('content', 'tok123');
+    const doc = makeDoc(els);
+    doc.querySelector = (sel) => (String(sel).indexOf('csrf-token') >= 0 ? metaEl : null);
+    const sizeCode = extractScript(html, isEdit ? 'edit_custom_size_fields' : "getElementById('size_type')");
+    const managerCode = extractScript(html, 'size_type_toggle');
+    const sandbox = { document: doc, console, fetch: fetchStub, window: { confirm: () => true } };
+    if (sizeCode) vm.runInNewContext(sizeCode, sandbox);
+    if (managerCode) vm.runInNewContext(managerCode, sandbox);
+    return { els, sizeCode, managerCode, doc };
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  // (j-a) Renders merge the custom type into the dropdown + blob.
+  if (addHtml) {
+    const blob = blobJson(addHtml);
+    const parsed = blob ? JSON.parse(blob) : null;
+    check('(j-a) add render: dropdown offers the 4 built-ins + the custom type (Jeans Waist, marked Custom)',
+      /<option value="clothing">Clothing<\/option>/.test(addHtml)
+      && /<option value="shoes">Shoes<\/option>/.test(addHtml)
+      && /<option value="kids">Kids Clothing<\/option>/.test(addHtml)
+      && /<option value="general">General<\/option>/.test(addHtml)
+      && /<option value="custom:3">Jeans Waist \(Custom\)<\/option>/.test(addHtml));
+    check('(j-a) add render: the #size-type-data blob carries the merged presets (built-ins + custom:3 = 28/30/32/34)',
+      !!parsed && JSON.stringify(parsed.presets['custom:3']) === JSON.stringify(['28', '30', '32', '34'])
+      && JSON.stringify(parsed.presets.clothing) === JSON.stringify(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size']));
+    check('(j-a) add render: "+ Add Size Type" form + manage list + built-ins-cannot-be-removed note are present',
+      /id="add_size_type_toggle"[^>]*>\+ Add Size Type<\/button>/.test(addHtml)
+      && /id="add_size_type_name"/.test(addHtml) && /id="add_size_type_sizes"/.test(addHtml)
+      && /id="add_size_type_save"/.test(addHtml) && /id="add_size_type_error"/.test(addHtml)
+      && /id="add_size_type_list"/.test(addHtml)
+      && /Clothing, Shoes, Kids Clothing and General are built-in and cannot be removed/.test(addHtml)
+      && /Removing a size type never removes sizes from your products/.test(addHtml));
+  }
+  if (editWithSizesHtml) {
+    check('(j-a) edit render: dropdown offers the 4 built-ins + the custom type, manager UI present (edit_ ids)',
+      /<option value="custom:3">Jeans Waist \(Custom\)<\/option>/.test(editWithSizesHtml)
+      && /<option value="clothing">Clothing<\/option>/.test(editWithSizesHtml)
+      && /id="edit_size_type_toggle"[^>]*>\+ Add Size Type<\/button>/.test(editWithSizesHtml)
+      && /id="edit_size_type_name"/.test(editWithSizesHtml) && /id="edit_size_type_list"/.test(editWithSizesHtml));
+  }
+  check('(j-a) template: NO hardcoded Size Type <option>s remain — both dropdowns are server-rendered from sizeTypeOptions',
+    !/<option value="clothing">Clothing<\/option>\s*<option value="shoes">/.test(adminFormEjs)
+    && (adminFormEjs.match(/__sizeTypeOptions\.forEach/g) || []).length === 2);
+  check('(j-a) server source: BUILTIN_SIZE_TYPES + loadSizeTypes() merge built-ins + size_type_presets, GET add/edit pass sizeTypeOptions + sizeTypePresets',
+    /const BUILTIN_SIZE_TYPES = \{/.test(adminJs)
+    && /clothing: \{ label: 'Clothing'/.test(adminJs)
+    && /async function loadSizeTypes\(\)/.test(adminJs)
+    && /SELECT id, name, sizes FROM size_type_presets ORDER BY sort_order ASC, id ASC/.test(adminJs)
+    && /'custom:' \+ row\.id/.test(adminJs)
+    && (adminJs.match(/sizeTypeOptions: sizeTypes\.options, sizeTypePresets: sizeTypes\.presets/g) || []).length === 2);
+  check('(j-a) server source: POST /products/size-types (add) + POST /products/size-types/:id/delete, both products.manage + JSON, CSRF via x-csrf-token header',
+    /router\.post\('\/products\/size-types', requireAdmin, requirePermission\('products\.manage'\)/.test(adminJs)
+    && /router\.post\('\/products\/size-types\/:id\/delete', requireAdmin, requirePermission\('products\.manage'\)/.test(adminJs)
+    && /DELETE FROM size_type_presets WHERE id = \?/.test(adminJs)
+    && !/DELETE FROM product_options/.test(adminJs.split("router.post('/products/size-types/:id/delete'")[1].split('router.post')[0])
+    && /LOWER\(name\) = \?/.test(adminJs)
+    && /A size type with this name already exists/.test(adminJs)
+    && /at least one size/.test(adminJs));
+  check('(j-a) server source: boot auto-creates size_type_presets (server.js) and sql/size_type_presets.sql documents it',
+    /CREATE TABLE IF NOT EXISTS size_type_presets/.test(serverJs)
+    && /UNIQUE KEY uq_size_type_name \(name\)/.test(serverJs)
+    && /CREATE TABLE IF NOT EXISTS size_type_presets/.test(sizeTypeSql)
+    && /Deleting a row NEVER touches product_options/.test(sizeTypeSql));
+
+  // (j-b) Add page, stubbed DOM: the custom type is selectable and
+  // its sizes render as presets; ticking one makes a chip.
+  if (addHtml) {
+    const fetchStub = makeFetchStub();
+    const { els, sizeCode, managerCode } = runWithManager(addHtml, 'add', fetchStub);
+    check('(j-b) add scripts found (size IIFE + shared manager script)', !!sizeCode && !!managerCode);
+    if (sizeCode && managerCode) {
+      els.size_type.value = 'custom:3';
+      els.size_type.fire('change', {});
+      check('(j-b) add: choosing the custom type renders its sizes as presets (28/30/32/34)',
+        presetValues(els.size_options).join(',') === '28,30,32,34');
+      const box30 = presetBoxes(els.size_options).find((b) => b.value === '30');
+      if (box30) { box30.checked = true; box30.fire('change', {}); }
+      check('(j-b) add: ticking a custom-type preset (30) makes a selected chip',
+        chipValues(els.add_added_sizes).join(',') === '30');
+      check('(j-b) add: manage list shows the custom type with a Remove button, and NO built-in row',
+        managerButtons(els.add_size_type_list).length === 1
+        && managerButtons(els.add_size_type_list)[0].textContent === 'Remove'
+        && listText(els.add_size_type_list).indexOf('Jeans Waist (28, 30, 32, 34)') === 0
+        && listText(els.add_size_type_list).indexOf('Clothing') === -1);
+    }
+  }
+
+  // (j-c) Adding a custom type: saved via fetch, appears in the
+  // dropdown immediately (no reload), its sizes render as presets.
+  if (addHtml) {
+    const fetchStub = makeFetchStub();
+    fetchStub.setNext((url, opts) => {
+      const b = JSON.parse(opts.body);
+      return { ok: true, type: { key: 'custom:9', label: b.name, builtin: false, sizes: b.sizes } };
+    });
+    const { els } = runWithManager(addHtml, 'add', fetchStub);
+    els.add_size_type_name.value = 'Waist Slim';
+    els.add_size_type_sizes.value = '26, 28, 30';
+    els.add_size_type_save.fire('click', {});
+    await tick(); await tick();
+    check('(j-c) add: saving a new type POSTs JSON to /admin/products/size-types with the CSRF header and the cleaned sizes',
+      fetchStub.calls.length === 1
+      && fetchStub.calls[0].url === '/admin/products/size-types'
+      && JSON.stringify(fetchStub.calls[0].body) === JSON.stringify({ name: 'Waist Slim', sizes: ['26', '28', '30'] })
+      && fetchStub.calls[0].opts.headers['x-csrf-token'] === 'tok123'
+      && fetchStub.calls[0].opts.headers['Content-Type'] === 'application/json');
+    check('(j-c) add: the new type appears immediately — blob updated, dropdown selected, its sizes render as presets, list shows it',
+      JSON.stringify(JSON.parse(els['size-type-data'].textContent).presets['custom:9']) === JSON.stringify(['26', '28', '30'])
+      && els.size_type.value === 'custom:9'
+      && presetValues(els.size_options).join(',') === '26,28,30'
+      && listText(els.add_size_type_list).indexOf('Waist Slim (26, 28, 30)') >= 0
+      && els.add_size_type_error.style.display !== 'block');
+  }
+
+  // (j-d) Duplicate name / empty sizes are rejected client-side:
+  // clear inline error, nothing sent to the server.
+  if (addHtml) {
+    const fetchStub = makeFetchStub();
+    const { els } = runWithManager(addHtml, 'add', fetchStub);
+    els.add_size_type_name.value = 'Jeans Waist';
+    els.add_size_type_sizes.value = '36, 38';
+    els.add_size_type_save.fire('click', {});
+    check('(j-d) add: duplicate custom name (Jeans Waist) shows an inline error and sends NOTHING',
+      fetchStub.calls.length === 0
+      && els.add_size_type_error.style.display === 'block'
+      && /already exists/.test(els.add_size_type_error.textContent));
+    els.add_size_type_name.value = 'clothing';
+    els.add_size_type_sizes.value = '36, 38';
+    els.add_size_type_save.fire('click', {});
+    check('(j-d) add: duplicate built-in name (clothing, case-insensitive) shows an inline error and sends NOTHING',
+      fetchStub.calls.length === 0 && /already exists/.test(els.add_size_type_error.textContent));
+    els.add_size_type_name.value = 'Waist Slim';
+    els.add_size_type_sizes.value = '';
+    els.add_size_type_save.fire('click', {});
+    check('(j-d) add: empty sizes shows an inline error and sends NOTHING',
+      fetchStub.calls.length === 0 && /at least one size/.test(els.add_size_type_error.textContent));
+    els.add_size_type_sizes.value = 'null, undefined, , ';
+    els.add_size_type_save.fire('click', {});
+    check('(j-d) add: sizes that are ONLY null/undefined/empty show an inline error and send NOTHING',
+      fetchStub.calls.length === 0 && /at least one size/.test(els.add_size_type_error.textContent));
+    els.add_size_type_name.value = '';
+    els.add_size_type_sizes.value = '26, 28';
+    els.add_size_type_save.fire('click', {});
+    check('(j-d) add: empty name shows an inline error and sends NOTHING',
+      fetchStub.calls.length === 0 && /type a name/.test(els.add_size_type_error.textContent));
+  }
+
+  // (j-e) 'null' / 'undefined' / empty / duplicate size entries are
+  // dropped before sending (same guard discipline as PR #97).
+  if (addHtml) {
+    const fetchStub = makeFetchStub();
+    fetchStub.setNext((url, opts) => {
+      const b = JSON.parse(opts.body);
+      return { ok: true, type: { key: 'custom:10', label: b.name, builtin: false, sizes: b.sizes } };
+    });
+    const { els } = runWithManager(addHtml, 'add', fetchStub);
+    els.add_size_type_name.value = 'Mixed Bag';
+    els.add_size_type_sizes.value = 'null, 28, undefined, 30, , 28, NULL';
+    els.add_size_type_save.fire('click', {});
+    await tick(); await tick();
+    check("(j-e) add: 'null'/'undefined'/empty/duplicate sizes are dropped — the server receives only ['28','30']",
+      fetchStub.calls.length === 1
+      && JSON.stringify(fetchStub.calls[0].body.sizes) === JSON.stringify(['28', '30']));
+  }
+
+  // (j-f) Removing a custom type: confirm, delete fetch, gone from
+  // the dropdown + blob + list; the selected type clears.
+  if (addHtml) {
+    const fetchStub = makeFetchStub();
+    fetchStub.setNext({ ok: true });
+    const { els } = runWithManager(addHtml, 'add', fetchStub);
+    els.size_type.value = 'custom:3';
+    els.size_type.fire('change', {});
+    check('(j-f) add: custom type selected before removal (sanity — presets 28/30/32/34 shown)',
+      presetValues(els.size_options).join(',') === '28,30,32,34');
+    managerButtons(els.add_size_type_list)[0].fire('click', {});
+    await tick(); await tick();
+    check('(j-f) add: removing POSTs to /admin/products/size-types/3/delete',
+      fetchStub.calls.length === 1
+      && fetchStub.calls[0].url === '/admin/products/size-types/3/delete');
+    check('(j-f) add: after removal the type is gone from the blob, the dropdown clears, presets are empty, the list is empty',
+      !JSON.parse(els['size-type-data'].textContent).presets['custom:3']
+      && els.size_type.value === ''
+      && presetBoxes(els.size_options).length === 0
+      && managerButtons(els.add_size_type_list).length === 0);
+  }
+
+  // (j-g) Edit: bestType auto-selects the CUSTOM type when the
+  // product's sizes match it; presets render ticked, chips exist.
+  if (editJeansHtml) {
+    const fetchStub = makeFetchStub();
+    const { els, sizeCode, managerCode } = runWithManager(editJeansHtml, 'edit', fetchStub);
+    check('(j-g) edit scripts found (size IIFE + shared manager script)', !!sizeCode && !!managerCode);
+    if (sizeCode && managerCode) {
+      check('(j-g) edit: bestType auto-selects the custom type (custom:3) for a 28/30 product',
+        els.edit_size_type.value === 'custom:3');
+      check('(j-g) edit: custom presets render ticked (28/30) and the saved sizes are chips',
+        presetValues(els.edit_size_options).join(',') === '28,30,32,34'
+        && presetBoxes(els.edit_size_options).filter((b) => b.checked).map((b) => b.value).join(',') === '28,30'
+        && chipValues(els.edit_added_sizes).join(',') === '28,30');
+    }
+  }
+
+  // (j-h) Removing a type NEVER removes stored product sizes: the
+  // 28/30 chips survive the removal on Edit.
+  if (editJeansHtml) {
+    const fetchStub = makeFetchStub();
+    fetchStub.setNext({ ok: true });
+    const { els } = runWithManager(editJeansHtml, 'edit', fetchStub);
+    check('(j-h) edit: chips exist before removal (28/30)', chipValues(els.edit_added_sizes).join(',') === '28,30');
+    managerButtons(els.edit_size_type_list)[0].fire('click', {});
+    await tick(); await tick();
+    check('(j-h) edit: after removing the custom type, the stored sizes are STILL chips (28/30) — only the preset row is gone',
+      chipValues(els.edit_added_sizes).join(',') === '28,30'
+      && chipChecked(els.edit_added_sizes).every((c) => c === true)
+      && fetchStub.calls.length === 1
+      && fetchStub.calls[0].url === '/admin/products/size-types/3/delete'
+      && !JSON.parse(els['size-type-data'].textContent).presets['custom:3']);
+  }
+
+  // (j-i) Built-ins are undeletable: no Remove button for them, and
+  // the delete endpoint can only delete a size_type_presets row.
+  if (addHtml) {
+    const fetchStub = makeFetchStub();
+    const { els } = runWithManager(addHtml, 'add', fetchStub);
+    check('(j-i) add: the manage list has exactly ONE row (the custom type) — no built-in can be removed from this UI',
+      managerButtons(els.add_size_type_list).length === 1
+      && listText(els.add_size_type_list).indexOf('Clothing') === -1
+      && listText(els.add_size_type_list).indexOf('Shoes') === -1
+      && listText(els.add_size_type_list).indexOf('General') === -1);
+  }
+  check('(j-i) server source: the delete endpoint parses a NUMERIC id and deletes only from size_type_presets — a built-in has no row, so no route can delete one',
+    /const id = parseInt\(req\.params\.id, 10\) \|\| 0;/.test(adminJs)
+    && /if \(!id\) return res\.status\(400\)/.test(adminJs)
+    && (adminJs.match(/DELETE FROM size_type_presets/g) || []).length === 1
+    && !/DELETE FROM size_type_presets WHERE name/.test(adminJs));
+
+  // (j-k) Server: parseSizeTypeSizes REALLY drops null-ish entries
+  // (evaluated, not just a source regex) — reuses the PR #97 guard.
+  const parseSrc = extractFn(adminJs, 'parseSizeTypeSizes');
+  const nullishSrc2 = extractFn(adminJs, 'isNullishOptionValue');
+  const collectSrc2 = extractFn(adminJs, 'collectOptionValues');
+  check('(j-k) server source: parseSizeTypeSizes helper exists and reuses collectOptionValues (the PR #97 null guard)',
+    !!parseSrc && !!nullishSrc2 && !!collectSrc2 && /collectOptionValues\(\[\], joined\)/.test(parseSrc));
+  if (parseSrc && nullishSrc2 && collectSrc2) {
+    const ctx = { result: null };
+    vm.createContext(ctx);
+    vm.runInContext(nullishSrc2 + '\n' + collectSrc2 + '\n' + parseSrc + '\nresult = {\n'
+      + 'mixed: parseSizeTypeSizes("null, 28, undefined, , 30, 28, NULL"),\n'
+      + 'array: parseSizeTypeSizes(["null", "32", undefined, ""]), \n'
+      + 'empty: parseSizeTypeSizes(""),\n'
+      + 'nullInput: parseSizeTypeSizes(null),\n'
+      + '};', ctx);
+    check("(j-k) server: parseSizeTypeSizes drops null/'null'/'undefined'/blanks and dedupes — 'null, 28, undefined, , 30, 28, NULL' becomes ['28','30']",
+      JSON.stringify(ctx.result.mixed) === JSON.stringify(['28', '30'])
+      && JSON.stringify(ctx.result.array) === JSON.stringify(['32'])
+      && JSON.stringify(ctx.result.empty) === JSON.stringify([])
+      && JSON.stringify(ctx.result.nullInput) === JSON.stringify([]));
+  }
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) { console.log('FAILED: ' + failures.join(' | ')); process.exit(1); }

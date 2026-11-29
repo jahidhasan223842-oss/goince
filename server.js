@@ -583,6 +583,33 @@ const SITE_SETTING_DEFAULTS = {
   }
 })();
 
+// ---------- Custom Size Types batch table (feat/size-type-manager) ----------
+// Donal's own Size Types (e.g. "Jeans Waist" — 28, 30, 32, 34) live in
+// size_type_presets; the four built-ins (Clothing, Shoes, Kids
+// Clothing, General) are constants in routes/admin.js and are never
+// rows here, so they can never be deleted. Same pattern as the
+// retention tables above: CREATE TABLE IF NOT EXISTS on every start,
+// so the live deploy needs no manual step. The documented source is
+// sql/size_type_presets.sql. Deleting a preset row never touches
+// product_options — products keep their stored sizes.
+(async () => {
+  try {
+    const db = require('./config/db');
+    await db.query(`CREATE TABLE IF NOT EXISTS size_type_presets (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(100) NOT NULL,
+      sizes TEXT NOT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_size_type_name (name),
+      INDEX idx_size_type_sort (sort_order, id)
+    )`);
+  } catch (err) {
+    console.error('Size type presets table skip holo:', err.message);
+  }
+})();
+
 // ---------- Admin Ops batch tables (feat/admin-ops, batch 8) ----------
 // I1 sessions (persistent login/cart), I5 coupon_uses + coupon limit
 // columns, I7 admin_audit_log, I8 weight_delivery_bands, I9
