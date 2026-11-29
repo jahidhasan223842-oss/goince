@@ -1532,7 +1532,7 @@ async function getCartShippingFlags(cart) {
 // house-line-e vag kore deya hoy (E5 picker-e boshe). Pre-fill
 // kokhono checkout atkabe na: user na pele ba query fail korle
 // khali form ase — guest checkout ager motoi cholbe.
-const EMPTY_CHECKOUT_FORM = { customer_name: '', email: '', phone: '', district: '', area: '', address_line: '' };
+const EMPTY_CHECKOUT_FORM = { customer_name: '', email: '', phone: '', district: '', area: '', address_line: '', village: '' };
 async function loadCheckoutPrefill(req) {
   if (!req.session.userId) return { prefill: null, form: Object.assign({}, EMPTY_CHECKOUT_FORM) };
   try {
@@ -1541,10 +1541,10 @@ async function loadCheckoutPrefill(req) {
     const parsed = parseStoredAddress(user.address || '');
     const form = {
       customer_name: user.name || '', email: user.email || '', phone: user.phone || '',
-      district: parsed.district, area: parsed.area, address_line: parsed.addressLine,
+      district: parsed.district, area: parsed.area, address_line: parsed.addressLine, village: parsed.village,
     };
     return {
-      prefill: { name: user.name || '', email: user.email || '', phone: user.phone || '', address: user.address || '', district: parsed.district, area: parsed.area, addressLine: parsed.addressLine },
+      prefill: { name: user.name || '', email: user.email || '', phone: user.phone || '', address: user.address || '', district: parsed.district, area: parsed.area, addressLine: parsed.addressLine, village: parsed.village },
       form,
     };
   } catch (e) { return { prefill: null, form: Object.assign({}, EMPTY_CHECKOUT_FORM) }; }
@@ -1640,7 +1640,7 @@ router.post('/checkout', async (req, res) => {
   const cart = req.session.cart || [];
   if (cart.length === 0) return res.redirect('/cart');
 
-  const { customer_name, email, phone, address, payment_method, transaction_id, delivery_area, district, area, address_line } = req.body;
+  const { customer_name, email, phone, address, payment_method, transaction_id, delivery_area, district, area, address_line, village } = req.body;
   const deliveryZones = await getDeliveryZones();
   const deliveryCharges = await getDeliveryCharges();
   const paymentMethods = await getPaymentMethods();
@@ -1679,7 +1679,7 @@ router.post('/checkout', async (req, res) => {
     // jate abar shuru theke likhte na hoy.
     const _form = {
       customer_name: customer_name || '', email: email || '', phone: phone || '',
-      district: district || '', area: area || '', address_line: address_line || '',
+      district: district || '', area: area || '', address_line: address_line || '', village: village || '',
     };
     return res.render('checkout', { cart, subtotal: _sub0, coupon: _coupon, discount: _disc0, deliveryCharges, deliveryZones, deliveryCharge: errorDeliveryCharge, total: _sub0 - _disc0 + errorDeliveryCharge, paymentMethods, gateway, expressGateway: req.query.pay === 'gateway', allFreeShipping: flags.allFreeShipping, codAllowed: flags.codAllowed, error: msg, prefill, form: _form, bdDistricts: { districts: DISTRICTS, areas: AREAS }, isLoggedIn: !!req.session.userId, siteName: 'Goince', pointsBalance, pointsValue, pointsDiscount: 0, loyaltyEnabled, redeemPointsInput: Math.max(0, parseInt(req.body.redeem_points, 10) || 0), pointsRedeemPoints: retentionSettings.loyalty_redeem_points, pointsRedeemTaka: retentionSettings.loyalty_redeem_taka, pointsMaxRedeem: retentionSettings.loyalty_max_redeem_taka });
   };
@@ -1702,7 +1702,7 @@ router.post('/checkout', async (req, res) => {
   // E4/E5 server mirror: naam + thikana (district thakle house-line
   // soho) + BD phone — client-er inline validation-er motoi niyom.
   // Ochena district (list-er baire) grohon kora hoy na.
-  const fieldErrors = validateCheckoutFields({ customer_name, email, phone, district, area, address_line, address: fullAddress });
+  const fieldErrors = validateCheckoutFields({ customer_name, email, phone, district, area, address_line, village, address: fullAddress });
   if (!customer_name || !fullAddress || !isValidBdPhone(phone) || !fieldErrors.ok) {
     return renderCheckoutError('Sothik naam, thikana ar Bangladeshi mobile number (01XXXXXXXXX) dao.');
   }

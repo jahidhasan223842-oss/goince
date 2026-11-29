@@ -1,12 +1,15 @@
 // One-page checkout — inline validation (E4) + district → area
-// picker (E5). Loaded by views/checkout.ejs AFTER the server
-// inlines window.BD_DISTRICTS ({ districts, areas }).
+// picker (E5) + village field + searchable district/area
+// pickers (feat/checkout-village-district-search). Loaded by
+// views/checkout.ejs AFTER the server inlines
+// window.BD_DISTRICTS ({ districts, areas }).
 //
 // Rules MUST match lib/checkout.js validateCheckoutFields: same
-// BD phone rule, same email rule, same required fields. The server
-// re-validates on POST — this script only gives instant feedback
-// and keeps Place Order disabled until the form is valid. Without
-// JS the button stays enabled and the server validates instead.
+// BD phone rule, same email rule, same required fields, village
+// OPTIONAL on both sides. The server re-validates on POST —
+// this script only gives instant feedback and keeps Place Order
+// disabled until the form is valid. Without JS the button stays
+// enabled and the server validates instead.
 //
 // The PR #81 Place Order double-submit lock (inline in
 // checkout.ejs) is untouched: this script never disables the button
@@ -50,6 +53,10 @@
       return v ? '' : 'Choose your area / thana.';
     }
     if (name === 'address_line') return v ? '' : 'Enter your house / road / landmark.';
+    // Village is OPTIONAL (feat/checkout-village-district-
+    // search): any non-empty text is fine, so it never errors —
+    // client and server agree.
+    if (name === 'village') return '';
     if (name === 'transaction_id') {
       var method = String(get('payment_method') || '');
       var isGateway = !!get('payment_method_gateway');
@@ -61,13 +68,225 @@
     return '';
   }
 
-  var FIELDS = ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'transaction_id'];
+  var FIELDS = ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'village', 'transaction_id'];
+
+  // ---------- Searchable picker (feat/checkout-village-
+  // district-search) ----------
+  // Turns a native <select> into a type-to-filter combobox: a
+  // text input + a dropdown listbox. The native select STAYS in
+  // the DOM (same name/value — it is what the form submits and
+  // the no-JS fallback); JS only hides it visually
+  // (.search-picker-select--enhanced, public/css/style.css)
+  // and keeps its value in sync. Options come from
+  // `getOptions()` (read live on every open/filter, so the area
+  // picker always follows the chosen district). Keyboard:
+  // Arrow Down/Up moves, Enter picks (or the single match),
+  // Esc closes and reverts to the selected value. Typing never
+  // changes the submitted value — only a pick does; blurring
+  // without a pick reverts the input to the selected value.
+  // Touch: the input is a plain text field and the options are
+  // tap targets (click delegation on the list). No animation is
+  // used, so prefers-reduced-motion needs nothing here.
+  // Stubbed-DOM safe: every DOM-tree touch is guarded, so the
+  // picker also works in scripts/test-checkout.js's vm sandbox
+  // (no parentNode / appendChild there).
+  function dispatchChange(el) {
+    if (!el) return;
+    if (typeof el.dispatchEvent === 'function') {
+      try { el.dispatchEvent(new Event('change', { bubbles: true })); return; } catch (e) { /* fall through to the stub path */ }
+    }
+    if (typeof el.fire === 'function') el.fire('change'); // stubbed DOM in the test suite
+  }
+
+  function SearchPicker(doc, selectEl, opts) {
+    this.doc = doc;
+    this.select = selectEl;
+    this.getOptions = opts.getOptions;
+    this.placeholder = opts.placeholder || 'Type to search…';
+    this.query = '';
+    this.filtered = [];
+    this.activeIndex = -1;
+    this.openState = false;
+    this.value = String(selectEl.value || '');
+    this.onInput = null; // set by GoinceCheckout.init (re-validate)
+    this.input = null;
+    this.list = null;
+    this.build();
+  }
+  SearchPicker.prototype.listId = function () {
+    return (this.select.id || 'search-picker') + '-picker-list';
+  };
+  SearchPicker.prototype.build = function () {
+    var self = this;
+    var doc = this.doc;
+    var select = this.select;
+    var input = (doc.createElement) ? doc.createElement('input') : null;
+    var list = (doc.createElement) ? doc.createElement('div') : null;
+    if (!input || !list) return;
+    this.input = input;
+    this.list = list;
+    input.type = 'text';
+    input.id = (select.id || 'search-picker') + '-picker-input';
+    if (input.setAttribute) {
+      input.setAttribute('autocomplete', 'off');
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-haspopup', 'listbox');
+      input.setAttribute('aria-expanded', 'false');
+      input.setAttribute('aria-controls', this.listId());
+      input.setAttribute('placeholder', this.placeholder);
+    }
+    if (input.classList) input.classList.add('search-picker-input');
+    input.value = this.value;
+    list.id = this.listId();
+    if (list.setAttribute) list.setAttribute('role', 'listbox');
+    if (list.classList) list.classList.add('search-picker-list');
+    list.style.display = 'none';
+    // Insert next to the select (real DOM only — the stubbed DOM
+    // has no parentNode, so the picker still works standalone).
+    var parent = select.parentNode;
+    if (parent && parent.insertBefore) {
+      parent.insertBefore(input, select);
+      if (select.nextSibling) parent.insertBefore(list, select.nextSibling);
+      else if (parent.appendChild) parent.appendChild(list);
+    }
+    if (select.classList) select.classList.add('search-picker-select--enhanced');
+    if (select.setAttribute) {
+      select.setAttribute('tabindex', '-1');
+      select.setAttribute('aria-hidden', 'true');
+    }
+    input.addEventListener('input', function () { self.onInputChange(); });
+    input.addEventListener('keydown', function (ev) { self.onKeydown(ev || {}); });
+    input.addEventListener('focus', function () { self.open(); });
+    input.addEventListener('blur', function () { self.onBlur(); });
+    list.addEventListener('mousedown', function (ev) {
+      // Keep focus on the input so blur() cannot revert the text
+      // before the click lands (no setTimeout needed).
+      if (ev && ev.preventDefault) ev.preventDefault();
+    });
+    list.addEventListener('click', function (ev) { self.onListClick(ev || {}); });
+    this.refresh();
+    this.render();
+  };
+  SearchPicker.prototype.refresh = function () {
+    var q = String(this.query || '').trim().toLowerCase();
+    var all = this.getOptions() || [];
+    this.filtered = q
+      ? all.filter(function (o) { return String(o).toLowerCase().indexOf(q) !== -1; })
+      : all.slice();
+    if (this.activeIndex >= this.filtered.length) this.activeIndex = this.filtered.length ? 0 : -1;
+  };
+  SearchPicker.prototype.render = function () {
+    var self = this;
+    var list = this.list;
+    if (!list) return;
+    var html = '';
+    if (!this.filtered.length) {
+      html = '<div class="search-picker-option search-picker-option--empty" role="option" aria-disabled="true">No matches</div>';
+    } else {
+      html = this.filtered.map(function (o, i) {
+        return '<div class="search-picker-option' + (i === self.activeIndex ? ' is-active' : '')
+          + '" role="option" id="' + self.listId() + '-opt-' + i + '" data-value="' + esc(String(o))
+          + '" aria-selected="' + (String(o) === self.value) + '">' + esc(String(o)) + '</div>';
+      }).join('');
+    }
+    list.innerHTML = html;
+    list.style.display = this.openState ? 'block' : 'none';
+    if (this.input && this.input.setAttribute) {
+      this.input.setAttribute('aria-expanded', this.openState ? 'true' : 'false');
+      if (this.activeIndex >= 0) this.input.setAttribute('aria-activedescendant', this.listId() + '-opt-' + this.activeIndex);
+      else this.input.setAttribute('aria-activedescendant', '');
+    }
+  };
+  SearchPicker.prototype.open = function () {
+    this.openState = true;
+    this.refresh();
+    this.render();
+  };
+  SearchPicker.prototype.close = function () {
+    this.openState = false;
+    this.render();
+  };
+  SearchPicker.prototype.revert = function () {
+    // Back to the selected value (typing alone never submits).
+    if (this.input) this.input.value = this.value;
+    this.query = this.value;
+  };
+  SearchPicker.prototype.onInputChange = function () {
+    this.query = this.input ? String(this.input.value || '') : '';
+    this.activeIndex = -1;
+    this.open();
+    if (typeof this.onInput === 'function') this.onInput();
+  };
+  SearchPicker.prototype.onKeydown = function (ev) {
+    var key = ev.key || '';
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      if (ev.preventDefault) ev.preventDefault();
+      if (!this.openState) this.open();
+      if (!this.filtered.length) return;
+      if (key === 'ArrowDown') {
+        this.activeIndex = this.activeIndex < this.filtered.length - 1 ? this.activeIndex + 1 : this.filtered.length - 1;
+      } else {
+        this.activeIndex = this.activeIndex > 0 ? this.activeIndex - 1 : 0;
+      }
+      this.render();
+    } else if (key === 'Enter') {
+      // Never submit the form from the picker input.
+      if (ev.preventDefault) ev.preventDefault();
+      if (!this.openState) { this.open(); return; }
+      if (this.activeIndex >= 0 && this.filtered[this.activeIndex]) {
+        this.pick(this.filtered[this.activeIndex]);
+      } else if (this.filtered.length === 1) {
+        this.pick(this.filtered[0]);
+      }
+    } else if (key === 'Escape') {
+      if (ev.preventDefault) ev.preventDefault();
+      this.revert();
+      this.close();
+    }
+  };
+  SearchPicker.prototype.onBlur = function () {
+    // Clicking an option is safe: the list's mousedown already
+    // prevented the blur. Anything else reverts un-picked text.
+    this.revert();
+    this.close();
+  };
+  SearchPicker.prototype.onListClick = function (ev) {
+    var target = ev.target || null;
+    var val = null;
+    if (target) {
+      if (target.getAttribute) val = target.getAttribute('data-value');
+      if ((val === null || val === undefined) && target.dataset) val = target.dataset.value;
+    }
+    if (val) this.pick(val);
+  };
+  SearchPicker.prototype.pick = function (val) {
+    this.value = String(val);
+    if (this.select) this.select.value = this.value;
+    if (this.input) this.input.value = this.value;
+    this.query = this.value;
+    this.activeIndex = -1;
+    this.close();
+    // The select's own change listeners (validation, district →
+    // area populate, Dhaka zone suggestion) run off this event.
+    dispatchChange(this.select);
+  };
+  SearchPicker.prototype.syncFromSelect = function () {
+    // The select changed without the picker (populateAreas,
+    // pre-fill): mirror it into the visible input.
+    this.value = String((this.select && this.select.value) || '');
+    if (this.input) this.input.value = this.value;
+    this.query = this.value;
+    this.activeIndex = -1;
+    this.refresh();
+    this.render();
+  };
 
   function GoinceCheckout(doc) {
     this.doc = doc;
     this.form = doc.querySelector ? doc.querySelector('.checkout-form') : null;
     this.btn = doc.querySelector ? doc.querySelector('.btn-place-order') : null;
     this.hint = doc.getElementById ? doc.getElementById('place-order-hint') : null;
+    this.pickers = {}; // field name -> SearchPicker (district, area)
   }
 
   GoinceCheckout.prototype.el = function (name) {
@@ -99,6 +318,17 @@
       el.classList.remove('is-invalid');
       if (value || touched) {
         el.classList.add(err ? 'is-invalid' : 'is-valid');
+      }
+    }
+    // The district/area selects are visually hidden while their
+    // picker is shown — the customer must see the ✓/error state
+    // on the picker input, not on the hidden select.
+    var picker = this.pickers && this.pickers[name];
+    if (picker && picker.input && picker.input.classList) {
+      picker.input.classList.remove('is-valid');
+      picker.input.classList.remove('is-invalid');
+      if (value || touched) {
+        picker.input.classList.add(err ? 'is-invalid' : 'is-valid');
       }
     }
     if (msgEl) {
@@ -143,6 +373,10 @@
     areaEl.innerHTML = html;
     if (selectedArea && areas.indexOf(selectedArea) !== -1) areaEl.value = selectedArea;
     else areaEl.value = '';
+    // The area picker shows the same value as the select — a
+    // district change clears it (see the district change
+    // listener below), a pre-fill sets it.
+    if (this.pickers && this.pickers.area) this.pickers.area.syncFromSelect();
   };
   // E5 — Dhaka district suggests the Inside Dhaka zone, any other
   // district suggests Outside Dhaka; the customer can still change
@@ -161,13 +395,35 @@
     var areaEl = self.el('area');
     var presetArea = areaEl ? areaEl.getAttribute('data-selected') : null;
     if (self.get('district')) self.populateAreas(presetArea || '');
+    // Searchable district + area pickers
+    // (feat/checkout-village-district-search): the native
+    // selects stay the submitted controls; the pickers only add
+    // type-to-filter + keyboard on top. Area options are read
+    // live from BD, so they always follow the chosen district.
+    var districtEl = self.el('district');
+    if (districtEl) {
+      self.pickers.district = new SearchPicker(doc, districtEl, {
+        placeholder: 'Type to search districts…',
+        getOptions: function () { return (BD.districts || []).slice(); },
+      });
+      self.pickers.district.onInput = function () { self.showField('district', true); self.validateForm(true); };
+    }
+    if (areaEl) {
+      self.pickers.area = new SearchPicker(doc, areaEl, {
+        placeholder: 'Type to search areas…',
+        getOptions: function () {
+          var d = String(self.get('district') || '').trim();
+          return ((BD.areas && BD.areas[d]) || []).slice();
+        },
+      });
+      self.pickers.area.onInput = function () { self.showField('area', true); self.validateForm(true); };
+    }
     FIELDS.forEach(function (name) {
       var el = self.el(name);
       if (!el || !el.addEventListener) return;
       el.addEventListener('input', function () { self.showField(name, true); self.validateForm(true); });
       el.addEventListener('change', function () { self.showField(name, true); self.validateForm(true); });
     });
-    var districtEl = self.el('district');
     if (districtEl && districtEl.addEventListener) {
       districtEl.addEventListener('change', function () {
         self.populateAreas('');
@@ -212,11 +468,18 @@
         if (!result.valid) {
           if (ev && ev.preventDefault) ev.preventDefault();
           var firstBad = null;
+          var firstBadName = null;
           FIELDS.some(function (name) {
-            if (result.errors[name]) { firstBad = self.el(name); return true; }
+            if (result.errors[name]) { firstBad = self.el(name); firstBadName = name; return true; }
             return false;
           });
-          if (firstBad && firstBad.focus) firstBad.focus();
+          // A hidden select cannot take focus — focus the picker
+          // input the customer actually sees.
+          var focusEl = firstBad;
+          if (firstBadName && self.pickers && self.pickers[firstBadName] && self.pickers[firstBadName].input) {
+            focusEl = self.pickers[firstBadName].input;
+          }
+          if (focusEl && focusEl.focus) focusEl.focus();
         }
         // Valid: do nothing — the PR #81 lock (inline in the view)
         // disables the button and shows its spinner from here.
@@ -229,6 +492,9 @@
   function boot(doc) {
     var inst = new GoinceCheckout(doc);
     inst.init();
+    // Exposed for the test suite (scripts/test-checkout.js drives
+    // the pickers through the booted instance).
+    if (typeof window !== 'undefined' && window.GoinceCheckout) window.GoinceCheckout.booted = inst;
     return inst;
   }
 
@@ -237,6 +503,7 @@
       validateField: validateField,
       isValidBdPhone: isValidBdPhone,
       isValidEmail: isValidEmail,
+      SearchPicker: SearchPicker,
       boot: boot,
     };
     var doc = window.document;
@@ -249,6 +516,6 @@
     }
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { validateField: validateField, isValidBdPhone: isValidBdPhone, isValidEmail: isValidEmail, GoinceCheckout: GoinceCheckout, boot: boot };
+    module.exports = { validateField: validateField, isValidBdPhone: isValidBdPhone, isValidEmail: isValidEmail, SearchPicker: SearchPicker, GoinceCheckout: GoinceCheckout, boot: boot };
   }
 })();

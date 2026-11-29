@@ -4315,3 +4315,22 @@ img, video { max-width: 100%; }
 @media (max-width: 700px) {
   .checkout-district-row { grid-template-columns: 1fr; }
 }
+/* Searchable district/area pickers + village field
+   (feat/checkout-village-district-search): the picker input
+   looks like the other checkout inputs; the dropdown list sits
+   under it. The native <select> is visually hidden ONLY once
+   JS has enhanced it (.search-picker-select--enhanced) — with
+   no JS the plain select shows instead. Palette vars only, no
+   new colour. No transitions/animations on the picker, so
+   prefers-reduced-motion needs no override beyond the guard
+   below (kept so a future transition cannot sneak motion in). */
+.search-picker { position: relative; }
+.search-picker-select--enhanced { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.search-picker-input { width: 100%; padding: 11px 12px; border: 1.5px solid var(--border-strong); border-radius: 6px; font-size: 14px; background: var(--surface); color: var(--text); box-sizing: border-box; }
+.search-picker-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; max-height: 220px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 4px 16px var(--shadow-md); }
+.search-picker-option { padding: 10px 12px; font-size: 14px; min-height: 40px; line-height: 20px; cursor: pointer; color: var(--text); }
+.search-picker-option.is-active { background: var(--bg-hover); }
+.search-picker-option--empty { color: var(--text-muted); cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .search-picker-input, .search-picker-list, .search-picker-option { transition: none; animation: none; }
+}

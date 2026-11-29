@@ -27,6 +27,16 @@
 //       same charge as the summary line; all-free carts stay
 //       FREE 🚚 (৳0) in both lines.
 //
+//   feat/checkout-village-district-search (section 13):
+//       Part 1 — an OPTIONAL Village field under the house/road
+//       line; it composes into the saved address (house-line,
+//       village, area, district) and round-trips back ONLY when
+//       a stored segment says "village"/"gram". Part 2 — the
+//       district + area <select>s become searchable pickers
+//       (type to filter, arrows + Enter, Esc closes); the native
+//       selects stay in the DOM as the no-JS fallback and the
+//       submitted controls.
+//
 // No live MySQL needed: source checks + direct EJS renders +
 // the REAL shop routes on a stubbed DB (express, like
 // test-cart-buying.js) + the REAL public/js/checkout.js in a
@@ -117,9 +127,54 @@ const checkoutLocals = {
     co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5' }) === 'House 12, Road 5, Dhanmondi, Dhaka');
   check('E5 lib: composeAddress keeps the legacy free-text address when no district is given (old forms / no-JS)',
     co.composeAddress({ address: 'Dhaka' }) === 'Dhaka' && co.composeAddress({}) === '');
+  // HONEST UPDATE (feat/checkout-village-district-search):
+  // parseStoredAddress now also returns `village` ('' when the
+  // stored address has no village segment) — the old exact-JSON
+  // expectation had no village key, so it is updated here, not
+  // weakened: the district/area/addressLine values are the same.
   check('E3 lib: parseStoredAddress splits a saved address back into district + area + house-line',
     JSON.stringify(co.parseStoredAddress('House 12, Road 5, Dhanmondi, Dhaka'))
-    === JSON.stringify({ district: 'Dhaka', area: 'Dhanmondi', addressLine: 'House 12, Road 5' }));
+    === JSON.stringify({ district: 'Dhaka', area: 'Dhanmondi', addressLine: 'House 12, Road 5', village: '' }));
+  check('village lib: composeAddress puts the village between the house-line and the area',
+    co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village' }) === 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka');
+  check('village lib: composeAddress without a village is unchanged (no stray comma, blank village dropped)',
+    co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5' }) === 'House 12, Road 5, Dhanmondi, Dhaka'
+    && co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: '  ' }) === 'House 12, Road 5, Dhanmondi, Dhaka');
+  check('village lib: parseStoredAddress round-trips a village segment ("village"/"gram") into the village field',
+    (() => {
+      const p = co.parseStoredAddress('House 12, Road 5, Rampura Village, Dhanmondi, Dhaka');
+      return p.district === 'Dhaka' && p.area === 'Dhanmondi' && p.addressLine === 'House 12, Road 5' && p.village === 'Rampura Village';
+    })()
+    && (() => {
+      const p = co.parseStoredAddress('Bari 3, Sonar Gram, Agrabad, Chattogram');
+      return p.district === 'Chattogram' && p.area === 'Agrabad' && p.village === 'Sonar Gram' && p.addressLine === 'Bari 3';
+    })());
+  check('village lib: a segment WITHOUT village/gram stays in the house-line (never silently dropped or moved)',
+    (() => {
+      const p = co.parseStoredAddress('House 12, Road 5, Dhanmondi, Dhaka');
+      return p.village === '' && p.addressLine === 'House 12, Road 5';
+    })()
+    && (() => {
+      // "Rampura" alone is NOT a village marker — it stays put.
+      const p = co.parseStoredAddress('House 1, Rampura, Dhanmondi, Dhaka');
+      return p.village === '' && p.addressLine === 'House 1, Rampura';
+    })());
+  check('village lib: legacy free-text addresses parse unchanged (village empty, everything in addressLine)',
+    (() => {
+      const p = co.parseStoredAddress('Chittagong');
+      return p.district === '' && p.area === '' && p.village === '' && p.addressLine === 'Chittagong';
+    })());
+  check('village lib: compose → parse round-trips the village (prefill shows what was stored)',
+    (() => {
+      const composed = co.composeAddress({ district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'Flat 2', village: 'Mohanpur Gram' });
+      const p = co.parseStoredAddress(composed);
+      return composed === 'Flat 2, Mohanpur Gram, Sylhet Sadar, Sylhet'
+        && p.district === 'Sylhet' && p.area === 'Sylhet Sadar' && p.addressLine === 'Flat 2' && p.village === 'Mohanpur Gram';
+    })());
+  check('village lib: validateCheckoutFields accepts a form with a village AND without one (village is optional, any text fine)',
+    co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12', village: 'Rampura Village' }).ok === true
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12', village: '' }).ok === true
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12' }).ok === true);
   check('E3 lib: parseStoredAddress round-trips composeAddress (prefill shows what was stored)',
     (() => {
       const composed = co.composeAddress({ district: 'Chattogram', area: 'Agrabad', address_line: 'Flat 3B' });
@@ -149,6 +204,8 @@ const checkoutLocals = {
     && /fullAddress, payment_method/.test(shopRoutes));
   check('E5 route: POST error re-render keeps the typed district/area/line (no re-typing from scratch)',
     /district: district \|\| '', area: area \|\| '', address_line: address_line \|\| ''/.test(shopRoutes));
+  check('village route: POST error re-render keeps the typed village, and pre-fill parses the village from the saved address',
+    /village: village \|\| ''/.test(shopRoutes) && /village: parsed\.village/.test(shopRoutes));
   check('E9 route: POST /checkout/create-account exists, guarded by the session lastOrderId',
     /router\.post\('\/checkout\/create-account'/.test(shopRoutes)
     && /req\.session\.lastOrderId !== orderId/.test(shopRoutes));
@@ -239,9 +296,19 @@ const checkoutLocals = {
     && /<input type="text" id="address_line" name="address_line"/.test(checkoutEjs));
   check('E5 view: district options come from the server list (bdDistricts), with a Dhaka fallback when the local is missing',
     /const _districts = \(typeof bdDistricts !== 'undefined' && bdDistricts && bdDistricts\.districts\) \|\| \['Dhaka'\];/.test(checkoutEjs));
-  check('E4 view: every validated field has a field-msg span (name/email/phone/district/area/line/txn)',
-    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'transaction_id-msg']
+  check('E4 view: every validated field has a field-msg span (name/email/phone/district/area/line/village/txn)',
+    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg']
       .every((id) => checkoutEjs.includes(`id="${id}"`)));
+  check('village view: a separate Village field sits under the house/road line — label says Village, optional, pre-fills from the form local',
+    checkoutEjs.indexOf('id="address_line"') < checkoutEjs.indexOf('id="village"')
+    && /<label for="village">Village <span class="field-optional">\(optional\)<\/span><\/label>/.test(checkoutEjs)
+    && /<input type="text" id="village" name="village" value="<%= _fv\('village'\) %>" placeholder="e\.g\. Rampura Village">/.test(checkoutEjs)
+    && checkoutEjs.includes('id="village-msg"'));
+  check('picker view: district + area selects are wrapped in .search-picker, native selects keep name/id/required (no-JS fallback)',
+    checkoutEjs.includes('<div class="search-picker" data-picker-field="district">')
+    && checkoutEjs.includes('<div class="search-picker" data-picker-field="area">')
+    && /<select name="district" id="district" required>/.test(checkoutEjs)
+    && /<select name="area" id="area" data-selected="<%= _fv\('area'\) %>">/.test(checkoutEjs));
   check('E4 view: Place Order hint element exists for the "fill in…" gate message',
     checkoutEjs.includes('id="place-order-hint"'));
   check('E4 view: checkout.js is loaded with the inlined BD_DISTRICTS data before it',
@@ -284,6 +351,18 @@ const checkoutLocals = {
   check('E4 js: exposes GoinceCheckout (validateField, isValidBdPhone, isValidEmail, boot)',
     /window\.GoinceCheckout = \{/.test(checkoutJs) && /validateField: validateField,/.test(checkoutJs)
     && /isValidBdPhone: isValidBdPhone,/.test(checkoutJs) && /boot: boot,/.test(checkoutJs));
+  check('village js: validateField has a village rule (always valid — optional) and FIELDS includes village',
+    /if \(name === 'village'\) return '';/.test(checkoutJs)
+    && /'address_line', 'village', 'transaction_id'/.test(checkoutJs));
+  check('picker js: checkout.js exposes SearchPicker and builds district + area pickers in init (native selects stay the submitted controls)',
+    /SearchPicker: SearchPicker,/.test(checkoutJs)
+    && /self\.pickers\.district = new SearchPicker\(doc, districtEl,/.test(checkoutJs)
+    && /self\.pickers\.area = new SearchPicker\(doc, areaEl,/.test(checkoutJs)
+    && /getOptions: function \(\) \{ return \(BD\.districts/.test(checkoutJs));
+  check('picker js: a pick syncs the hidden select and dispatches change (validation + district→area + zone suggestion run off it)',
+    /dispatchChange\(this\.select\);/.test(checkoutJs)
+    && /syncFromSelect = function/.test(checkoutJs)
+    && /populateAreas\(''\);/.test(checkoutJs));
   check('E4 js: validateField covers name/email/phone/district/area/address_line/transaction_id',
     ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'transaction_id']
       .every((f) => checkoutJs.includes(`if (name === '${f}')`)));
@@ -320,6 +399,12 @@ const checkoutLocals = {
   check('css: save-details box + upsell section are styled (surface card, left-aligned upsell grid)',
     /\.save-details-box \{[^}]*background: var\(--surface\)/.test(checkoutCss)
     && /\.order-success-upsell \{[^}]*text-align: left;/.test(checkoutCss));
+  check('picker css: picker input/list/options styled with palette vars only, hidden select is 1px + transparent, reduced-motion guard exists',
+    /\.search-picker \{[^}]*position: relative;/.test(checkoutCss)
+    && /\.search-picker-input \{[^}]*background: var\(--surface\)/.test(checkoutCss)
+    && /\.search-picker-list \{[^}]*max-height: 220px;/.test(checkoutCss)
+    && /\.search-picker-select--enhanced \{[^}]*opacity: 0;/.test(checkoutCss)
+    && /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.search-picker-input/.test(checkoutCss));
 
   // ---------- 8. EJS renders ----------
   let guestHtml = '';
@@ -349,12 +434,20 @@ const checkoutLocals = {
     check('render guest: inlined BD_DISTRICTS carries the 64 districts for the picker JS',
       guestHtml.includes('window.BD_DISTRICTS = ') && guestHtml.includes('"districts":["Bagerhat"')
       && guestHtml.includes('Dhanmondi'));
+    check('render guest: village input renders empty (optional) under the house/road line',
+      guestHtml.indexOf('id="address_line"') < guestHtml.indexOf('id="village"')
+      && guestHtml.includes('id="village" name="village" value=""')
+      && guestHtml.includes('>Village <span class="field-optional">(optional)</span></label>'));
+    check('render guest: native district/area selects still render (no-JS fallback) and NO picker input/listbox exists in the server HTML',
+      guestHtml.includes('<select name="district" id="district" required>')
+      && guestHtml.includes('<select name="area" id="area"')
+      && !guestHtml.includes('search-picker-input') && !guestHtml.includes('search-picker-list'));
   }
   let prefillHtml = '';
   try {
     prefillHtml = await renderFile(checkoutPath, Object.assign({}, baseLocals, checkoutLocals, {
-      form: { customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5' },
-      prefill: { name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', address: 'House 12, Road 5, Dhanmondi, Dhaka', district: 'Dhaka', area: 'Dhanmondi', addressLine: 'House 12, Road 5' },
+      form: { customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village' },
+      prefill: { name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', address: 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka', district: 'Dhaka', area: 'Dhanmondi', addressLine: 'House 12, Road 5', village: 'Rampura Village' },
       isLoggedIn: true,
     }));
   } catch (e) { check('render: pre-filled checkout renders (EJS)', false, String(e && e.message)); }
@@ -362,6 +455,8 @@ const checkoutLocals = {
     check('render prefill: name / email / phone / house-line are filled from the profile',
       prefillHtml.includes('value="Rohim Uddin"') && prefillHtml.includes('value="rohim@example.com"')
       && prefillHtml.includes('value="01814697896"') && prefillHtml.includes('value="House 12, Road 5"'));
+    check('render prefill: village is filled from the profile (saved "Rampura Village" shows in the Village field)',
+      prefillHtml.includes('value="Rampura Village"'));
     const dsel = (prefillHtml.match(/<select name="district"[\s\S]*?<\/select>/) || [''])[0];
     const asel = (prefillHtml.match(/<select name="area"[\s\S]*?<\/select>/) || [''])[0];
     check('render prefill: Dhaka is selected and its areas are listed with Dhanmondi selected',
@@ -375,7 +470,7 @@ const checkoutLocals = {
   try {
     errorHtml = await renderFile(checkoutPath, Object.assign({}, baseLocals, checkoutLocals, {
       error: 'Sothik naam, thikana ar Bangladeshi mobile number (01XXXXXXXXX) dao.',
-      form: { customer_name: 'Rohim', email: '', phone: 'bad', district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'H 1' },
+      form: { customer_name: 'Rohim', email: '', phone: 'bad', district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'H 1', village: 'Rampura Village' },
       prefill: null, isLoggedIn: false,
     }));
   } catch (e) { check('render: error checkout renders (EJS)', false, String(e && e.message)); }
@@ -384,6 +479,8 @@ const checkoutLocals = {
       errorHtml.includes('Sothik naam, thikana ar Bangladeshi mobile number')
       && errorHtml.includes('<option value="Sylhet" selected>Sylhet</option>')
       && errorHtml.includes('value="Sylhet Sadar" selected') && errorHtml.includes('value="H 1"'));
+    check('render error: the typed village survives the re-render too',
+      errorHtml.includes('value="Rampura Village"'));
   }
   let oldLocalsHtml = '';
   try {
@@ -490,7 +587,7 @@ const checkoutLocals = {
         return [rows];
       }
       if (/FROM users WHERE id = \?/.test(sql)) {
-        return [[{ name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', address: 'House 12, Road 5, Dhanmondi, Dhaka' }]];
+        return [[{ name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', address: 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka' }]];
       }
       if (/FROM users WHERE email = \?/.test(sql)) return [existingEmail ? [{ id: 9 }] : []];
       if (/FROM orders WHERE id = \?/.test(sql)) {
@@ -588,6 +685,8 @@ const checkoutLocals = {
       && coPrefill.body.includes('<option value="Dhaka" selected>Dhaka</option>')
       && coPrefill.body.includes('value="Dhanmondi" selected')
       && coPrefill.body.includes('Signed in as <strong>Rohim Uddin</strong>'));
+    check('e2e checkout GET logged-in: the saved village pre-fills the Village field (parse round-trip, E3)',
+      coPrefill.status === 200 && coPrefill.body.includes('value="Rampura Village"'));
     delete testSession.userId;
     // --- 9b. GET /checkout guest: empty fields, all 5 sections in one form, district list present.
     const coGuest = await reqRaw(port, 'GET', '/checkout', null, false);
@@ -634,6 +733,20 @@ const checkoutLocals = {
       && poDistrict.body.includes('order-success-tick'));
     check('e2e checkout POST: the session remembers the order id for the E9 gate',
       testSession.lastOrderId === 42);
+    // --- 9d2. POST /checkout with a village: the village composes
+    // into the ONE stored address (house-line, village, area,
+    // district) — this is what the order page, invoice and admin
+    // orders list will show.
+    orderInserts.length = 0;
+    testSession.cart = [Object.assign({}, freeItem, { quantity: 2 })];
+    const poVillage = await reqRaw(port, 'POST', '/checkout', enc({
+      _csrf: CSRF_TOKEN, customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896',
+      district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village',
+      payment_method: 'Cash on Delivery', delivery_area: 'outside_dhaka',
+    }), false);
+    check('e2e checkout POST village: village composes into ONE address "House 12, Road 5, Rampura Village, Dhanmondi, Dhaka" in the order',
+      poVillage.status === 200 && orderInserts.length === 1
+      && orderInserts[0][4] === 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka');
     // --- 9e. POST /checkout legacy free-text address still works (old forms / no-JS / older tests).
     orderInserts.length = 0;
     testSession.cart = [Object.assign({}, freeItem), Object.assign({}, chargedItem)];
@@ -648,12 +761,12 @@ const checkoutLocals = {
     testSession.cart = [Object.assign({}, freeItem)];
     const poBad = await reqRaw(port, 'POST', '/checkout', enc({
       _csrf: CSRF_TOKEN, customer_name: 'Rohim', phone: 'bad',
-      district: 'Nowhere', area: '', address_line: 'H 1',
+      district: 'Nowhere', area: '', address_line: 'H 1', village: 'Rampura Village',
       payment_method: 'Cash on Delivery', delivery_area: 'inside_dhaka',
     }), false);
-    check('e2e checkout POST invalid: bad phone + unknown district re-renders the error, typed values kept',
+    check('e2e checkout POST invalid: bad phone + unknown district re-renders the error, typed values (incl. village) kept',
       poBad.status === 200 && poBad.body.includes('Sothik naam, thikana ar Bangladeshi mobile number')
-      && poBad.body.includes('value="H 1"') && orderInserts.length === 1);
+      && poBad.body.includes('value="H 1"') && poBad.body.includes('value="Rampura Village"') && orderInserts.length === 1);
     // --- 9g. E9: short password → error on the thank-you page, no account created.
     testSession.lastOrderId = 42;
     userInserts.length = 0;
@@ -727,8 +840,8 @@ const checkoutLocals = {
     return el;
   }
   const els = {};
-  ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint'].forEach((id) => { els[id] = makeStubEl(id === 'place-order-hint' ? 'p' : 'input'); });
-  ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'transaction_id-msg'].forEach((id) => { els[id] = makeStubEl('span'); });
+  ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'village', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint'].forEach((id) => { els[id] = makeStubEl(id === 'place-order-hint' ? 'p' : 'input'); });
+  ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg'].forEach((id) => { els[id] = makeStubEl('span'); });
   const formEl = makeStubEl('form');
   const btnEl = makeStubEl('button');
   els.district.options = [{ value: '', dataset: {} }];
@@ -951,8 +1064,8 @@ const checkoutLocals = {
   if (toggleBlock) {
     const code92 = toggleBlock[0].replace(/<\/?script>/g, '');
     const els92 = {};
-    ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint', 'txn-field', 'txn-label', 'payment-number-box', 'payment-method-name', 'payment-number-display', 'payment-type-label', 'payment-instructions', 'gateway-box', 'delivery-display', 'review-delivery-display', 'total-display', 'btn-total-display', 'review-total-display'].forEach((id) => { els92[id] = makeStubEl('div'); });
-    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'transaction_id-msg'].forEach((id) => { els92[id] = makeStubEl('span'); });
+    ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'village', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint', 'txn-field', 'txn-label', 'payment-number-box', 'payment-method-name', 'payment-number-display', 'payment-type-label', 'payment-instructions', 'gateway-box', 'delivery-display', 'review-delivery-display', 'total-display', 'btn-total-display', 'review-total-display'].forEach((id) => { els92[id] = makeStubEl('div'); });
+    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg'].forEach((id) => { els92[id] = makeStubEl('span'); });
     const form92 = makeStubEl('form');
     const btn92 = makeStubEl('button');
     els92.district.options = [{ value: '', dataset: {} }];
@@ -1024,6 +1137,101 @@ const checkoutLocals = {
         && els92['review-total-display'].textContent === '৳1,110');
     }
   }
+
+  // ---------- 13. Village field + searchable pickers
+  // (feat/checkout-village-district-search) — the REAL
+  // public/js/checkout.js in the section-10 stubbed DOM.
+  // State on entry (end of section 10): a complete valid form
+  // (Chattogram / Agrabad, bKash + Transaction ID, Place Order
+  // enabled). The pickers were built by the section-10 boot.
+  const inst = GC.booted;
+  const dp = inst ? inst.pickers.district : null;
+  const ap = inst ? inst.pickers.area : null;
+  check('picker dom: boot exposes the instance with district + area pickers built (input + listbox each)',
+    !!inst && !!dp && !!ap && !!dp.input && !!dp.list && !!ap.input && !!ap.list);
+  check('picker dom: picker inputs are comboboxes wired to their listboxes (role/aria-controls/placeholder)',
+    dp.input.getAttribute('role') === 'combobox'
+    && dp.input.getAttribute('aria-haspopup') === 'listbox'
+    && dp.input.getAttribute('aria-controls') === dp.list.id
+    && dp.list.getAttribute('role') === 'listbox'
+    && ap.input.getAttribute('role') === 'combobox');
+  check('picker dom: the native selects stay in the DOM as the submitted controls (enhanced class + off-tab-order, still holding the value)',
+    els.district.classList.contains('search-picker-select--enhanced')
+    && els.area.classList.contains('search-picker-select--enhanced')
+    && els.district.getAttribute('tabindex') === '-1'
+    && els.district.value === 'Chattogram');
+  // The section-10 flow changed the select directly, so sync
+  // the district picker input to the selected value first.
+  if (dp) dp.syncFromSelect();
+  check('picker dom: syncFromSelect mirrors a select changed outside the picker (pre-fill path) into the visible input',
+    dp.input.value === 'Chattogram');
+  // Filter by typing: 'dhak' matches only Dhaka of the 64.
+  dp.input.value = 'dhak';
+  dp.input.fire('input');
+  check('picker dom: typing "dhak" filters the 64 districts down to Dhaka only, list opens',
+    JSON.stringify(dp.filtered) === JSON.stringify(['Dhaka']) && dp.openState === true
+    && dp.list.innerHTML.includes('Dhaka'));
+  // Keyboard: ArrowDown highlights, Enter picks — the select,
+  // the areas and the zone all follow.
+  dp.input.fire('keydown', { key: 'ArrowDown' });
+  check('picker dom: ArrowDown highlights the first match (activeIndex 0, is-active in the list)',
+    dp.activeIndex === 0 && dp.list.innerHTML.includes('is-active'));
+  dp.input.fire('keydown', { key: 'Enter' });
+  check('picker dom: Enter picks Dhaka — select value, area dropdown (Dhanmondi/Gulshan) and Inside Dhaka zone all follow',
+    els.district.value === 'Dhaka' && dp.input.value === 'Dhaka'
+    && els.area.innerHTML.includes('Dhanmondi') && els.area.innerHTML.includes('Gulshan')
+    && els.delivery_area.value === 'inside_dhaka' && updateTotalCalls >= 1);
+  // Area picker: 'dhan' filters Dhaka's areas to Dhanmondi.
+  ap.input.value = 'dhan';
+  ap.input.fire('input');
+  check('picker dom: typing "dhan" filters the area list down to Dhanmondi only',
+    JSON.stringify(ap.filtered) === JSON.stringify(['Dhanmondi']));
+  ap.input.fire('keydown', { key: 'ArrowDown' });
+  ap.input.fire('keydown', { key: 'Enter' });
+  check('picker dom: keyboard-picking Dhanmondi sets the area select and keeps Place Order enabled',
+    els.area.value === 'Dhanmondi' && ap.input.value === 'Dhanmondi' && btnEl.disabled === false);
+  // Village: typing shows ✓ + is-valid; empty village is fine
+  // (optional — the button never depends on it).
+  els.village.value = 'Rampura Village';
+  els.village.fire('input');
+  check('picker dom: typing a village shows ✓ + is-valid, Place Order stays enabled',
+    els['village-msg'].textContent === '✓' && els.village.classList.contains('is-valid') && btnEl.disabled === false);
+  els.village.value = '';
+  els.village.fire('input');
+  check('picker dom: clearing the village shows no error and Place Order stays enabled (village is optional)',
+    els['village-msg'].textContent === '' && !els.village.classList.contains('is-invalid') && btnEl.disabled === false);
+  // Tap/click on a list option (delegated click) picks it.
+  ap.list.fire('click', { target: { getAttribute: (k) => (k === 'data-value' ? 'Gulshan' : null), dataset: {} } });
+  check('picker dom: clicking a list option (Gulshan) picks it — area select + input follow',
+    els.area.value === 'Gulshan' && ap.input.value === 'Gulshan');
+  // Esc reverts un-picked text to the selected value.
+  dp.input.value = 'xyz';
+  dp.input.fire('input');
+  check('picker dom: typing "xyz" matches nothing (empty list, "No matches" shown)',
+    dp.filtered.length === 0 && dp.list.innerHTML.includes('No matches'));
+  dp.input.fire('keydown', { key: 'Escape' });
+  check('picker dom: Esc reverts the input to the selected value (Dhaka) and closes the list',
+    dp.input.value === 'Dhaka' && dp.openState === false);
+  // District → area + zone suggestion through the picker:
+  // Chattogram swaps the areas, flips the zone outside, clears
+  // the stale area (picker input included) and disables the
+  // button until an area is picked again.
+  dp.input.value = 'chat';
+  dp.input.fire('input');
+  dp.input.fire('keydown', { key: 'ArrowDown' });
+  dp.input.fire('keydown', { key: 'Enter' });
+  check('picker dom: picking Chattogram via the picker swaps the areas (Agrabad in, Dhanmondi out), suggests Outside Dhaka, clears the area + disables Place Order',
+    els.district.value === 'Chattogram'
+    && els.area.innerHTML.includes('Agrabad') && !els.area.innerHTML.includes('Dhanmondi')
+    && els.delivery_area.value === 'outside_dhaka'
+    && els.area.value === '' && ap.input.value === '' && btnEl.disabled === true);
+  // Enter with a single match picks it without ArrowDown.
+  dp.input.value = 'syl';
+  dp.input.fire('input');
+  dp.input.fire('keydown', { key: 'Enter' });
+  check('picker dom: Enter with exactly one match (Sylhet) picks it directly, no arrow key needed',
+    els.district.value === 'Sylhet' && dp.input.value === 'Sylhet'
+    && els.delivery_area.value === 'outside_dhaka');
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) {
