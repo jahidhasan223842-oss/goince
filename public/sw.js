@@ -30,7 +30,13 @@
 //     kono cache noy — daam/stock sob somoy TAZA.
 //   - Shudhu 200 + basic response-i cache hoy.
 
-var GOINCE_CACHE_VERSION = 'goince-shop-v2';
+var GOINCE_CACHE_VERSION = 'goince-shop-v3';
+// v3 (fix/village-picker-live): PR #104-er por theke v2 cache-e atke thaka
+// purono checkout.js (VillagePicker chhara) purge korte hobe — activate
+// handler purono goince-* cache delete kore, tai version bump-e returning
+// visitor-der stale v2 entry muche jabe. Notun deploy-e assetUrl ekhon
+// mtime-based ?v= dey (lib/assets.js), tai SW-er exact-URL match-eo
+// notun file-i serve hobe.
 var GOINCE_STATIC_CACHE = GOINCE_CACHE_VERSION + '-static';
 var GOINCE_IMAGE_CACHE = GOINCE_CACHE_VERSION + '-images';
 var GOINCE_OFFLINE_URL = '/offline.html';
