@@ -871,16 +871,29 @@ function buildCategoryGroups(categories) {
 // "custom" values: trimmed, de-duplicated, empties dropped. The
 // size editor has always saved this way (preset size_values +
 // custom_sizes); colors and weights use the exact same shape.
+//
+// 'null' GUARD (fix/options-chip-add-remove): a real null, or the
+// literal strings 'null' / 'undefined' (a null coerced to a string
+// somewhere upstream — String(null) is 'null' and passes
+// .filter(Boolean)), are dropped BEFORE stringifying, so they can
+// never be inserted into product_options. A stored 'null' row is
+// therefore deleted by the next Edit save (the Edit handler
+// DELETEs all Size rows and re-inserts this union).
+function isNullishOptionValue(value) {
+  if (value === null || value === undefined) return true;
+  const text = String(value).trim().toLowerCase();
+  return text === '' || text === 'null' || text === 'undefined';
+}
 function collectOptionValues(values, custom) {
   const selected = Array.isArray(values) ? values : (values ? [values] : []);
   const customList = String(custom || '')
     .split(/[,\r\n]+/)
     .map(value => value.trim())
-    .filter(Boolean);
+    .filter(value => !isNullishOptionValue(value));
   return [...new Set(
     [...selected, ...customList]
+      .filter(value => !isNullishOptionValue(value))
       .map(value => String(value).trim())
-      .filter(Boolean)
   )];
 }
 
@@ -1106,20 +1119,11 @@ router.post('/products/edit/:id', requireAdmin, requirePermission('products.mana
     // Color/Weight product entirely, which the Add page can now
     // create (Size + Color on one product).
     if (size_management === '1') {
-      const selectedSizes = Array.isArray(size_values)
-        ? size_values
-        : (size_values ? [size_values] : []);
-
-      const customSizeValues = String(custom_sizes || '')
-        .split(/[,\r\n]+/)
-        .map(value => value.trim())
-        .filter(Boolean);
-
-      const finalSizes = [...new Set(
-        [...selectedSizes, ...customSizeValues]
-          .map(value => String(value).trim())
-          .filter(Boolean)
-      )];
+      // The union runs through collectOptionValues, so a stored
+      // 'null' row (or a null coerced to the string 'null') is
+      // dropped here — and the DELETE below then removes it from
+      // the database for good.
+      const finalSizes = collectOptionValues(size_values, custom_sizes);
 
       await db.query(
         "DELETE FROM product_options WHERE product_id = ? AND LOWER(option_label) = 'size'",
@@ -1367,7 +1371,9 @@ router.post('/products/:id/options/add', requireAdmin, requirePermission('produc
     const colorHex = req.body.use_color_hex ? ((req.body.color_hex || '').trim() || null) : null;
     const image = req.file ? req.file.filename : null;
 
-    if (valueName) {
+    // 'null' / 'undefined' (literal strings, or a coerced null)
+    // are never a real option value — refuse to insert them.
+    if (valueName && !isNullishOptionValue(valueName)) {
       // Mixed labels are legitimate now: a product can carry Size +
       // Color/Weight options at once (the Add page saves them that
       // way). Insert with the submitted label (Color/Weight from the

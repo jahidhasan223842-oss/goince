@@ -7,23 +7,49 @@
 //       on this site, and it is distinct from navy/gold/purple/
 //       magenta/burgundy). Buy Now's sunset gradient is UNCHANGED,
 //       homepage card buttons (.btn-card) are UNCHANGED.
-//   (2) Admin Add/Edit Product "Product Size Variants": each custom
-//       size box gets an "Add" button (Enter works too). Typing a size
-//       and clicking Add immediately shows it as a confirmed CHECKED
-//       size_values chip in a dedicated "Added sizes" row — and clears
-//       the box. The chip is a real checkbox, so Update Product saves
-//       it through the EXISTING server logic (routes/admin.js unions
-//       size_values + custom_sizes — NO server change). Empty or
-//       duplicate Adds do nothing; a chip's × removes it; switching
-//       Size Type never wipes the chips (renderSizes only rebuilds the
-//       preset container).
-//   (3) ROOT CAUSE found while proving (2): the ADD form's preset
-//       checkboxes never rendered at all — the presets IIFE did
-//       `container.innerHTML = <DocumentFragment>`, which the browser
-//       stringifies to "[object DocumentFragment]" instead of
-//       appending the labels. Fixed to appendChild the fragment.
+//   (2) Admin Add/Edit Product option editors — ONE source of truth:
+//       the SELECTED chips. Tick a preset and it becomes a selected
+//       chip (the preset stays ticked while its chip exists);
+//       untick it and the chip goes away. Click a chip's × and the
+//       chip goes away AND its preset unticks. Type a value and
+//       click Add (or Enter) and it becomes a selected chip right
+//       away. A chip is a real checked *_values checkbox, so saving
+//       works through the EXISTING server logic (routes/admin.js
+//       unions *_values + custom_* — NO save-shape change).
+//       The Selected row is ALWAYS visible (with a "Nothing
+//       selected yet" hint when empty) — on Edit it shows the saved
+//       values as chips even before any Size Type is chosen; the
+//       Size Type dropdown only chooses WHICH presets are offered.
+//       Nothing is pre-selected on Add. Empty / duplicate / 'null'
+//       / 'undefined' Adds do nothing.
+//       Honestly-changed behaviours (this batch, not regressions):
+//       - Edit used to load a saved CUSTOM size (e.g. 5XL) as a
+//         pre-filled text box; it now loads as a SELECTED chip
+//         (with a × to remove it) and the box stays empty.
+//       - The Edit size union used to be inlined (selectedSizes +
+//         customSizeValues); it now runs through the shared
+//         collectOptionValues() helper (same union, plus the
+//         'null' guard) — the DELETE + re-INSERT save is unchanged.
+//   (3) ROOT CAUSE found while proving (2) in PR #95: the ADD
+//       form's preset checkboxes never rendered at all — the
+//       presets IIFE did `container.innerHTML = <DocumentFragment>`,
+//       which the browser stringifies to "[object
+//       DocumentFragment]" instead of appending the labels. Fixed
+//       to appendChild the fragment.
 //       The EDIT form's empty custom box on load (donal's screenshot
 //       showed none) is covered by stubbed-DOM checks (a) below.
+//   (4) 'null' GUARD (fix/options-chip-add-remove): the literal
+//       strings 'null' / 'undefined' (and real nulls) are dropped
+//       on BOTH ends — server-side in collectOptionValues() (and
+//       the Edit size union + the options/add route, which share
+//       it), and client-side in every editor (typed values, and
+//       the Edit page's `existing` list before rendering). A stored
+//       'null' Size row therefore never shows in the editor again,
+//       and the next Update Product deletes it from the database
+//       (the Edit save DELETEs all Size rows and re-inserts the
+//       selection). A stored typo such as 'nch' is NOT filtered —
+//       it shows as a chip with a ×, so donal can remove it in
+//       one click.
 //
 // No live MySQL needed: source + CSS checks, direct EJS renders,
 // and the REAL inline size scripts run in a stubbed DOM (vm sandbox,
@@ -283,17 +309,30 @@ const sizeOptions = [
   } catch (e) { check('render: Edit Product (custom-only size 5XL) renders (EJS)', false, String(e && e.message)); }
 
   // Source-level markers for the new flow (both sections).
-  check('source: BOTH sections have a dedicated "Added sizes" container, separate from the preset container',
+  check('source: BOTH sections have a dedicated "Selected sizes" container, separate from the preset container, and it is NEVER hidden (always visible, no display:none)',
     /id="add_added_sizes"/.test(adminFormEjs) && /id="edit_added_sizes"/.test(adminFormEjs)
     && adminFormEjs.indexOf('id="add_added_sizes"') > adminFormEjs.indexOf('id="add_custom_size_fields"')
-    && adminFormEjs.indexOf('id="edit_added_sizes"') > adminFormEjs.indexOf('id="edit_custom_size_fields"'));
+    && adminFormEjs.indexOf('id="edit_added_sizes"') > adminFormEjs.indexOf('id="edit_custom_size_fields"')
+    && !/id="add_added_sizes_wrap" style="display:none/.test(adminFormEjs)
+    && !/id="edit_added_sizes_wrap" style="display:none/.test(adminFormEjs)
+    && !/id="add_added_colors_wrap" style="display:none/.test(adminFormEjs)
+    && !/id="add_added_weights_wrap" style="display:none/.test(adminFormEjs)
+    && /Selected sizes:/.test(adminFormEjs) && /Selected colors:/.test(adminFormEjs) && /Selected weights:/.test(adminFormEjs));
   check('source: helper text explains the new flow in plain English (both sections)',
     /Type a size and click Add — it appears as a selected size right away/.test(adminFormEjs)
     && (adminFormEjs.match(/Type a size and click Add — it appears as a selected size right away/g) || []).length === 2);
-  check('source: server logic untouched — edit handler still DELETEs + re-INSERTs the union of size_values + custom_sizes',
-    /const selectedSizes = Array\.isArray\(size_values\)/.test(adminJs)
-    && /const customSizeValues = String\(custom_sizes/.test(adminJs)
-    && /size_management === '1'/.test(adminJs));
+  // CHANGED in fix/options-chip-add-remove (honest update, not a
+  // weakening): the Edit size union used to be inlined here as
+  // selectedSizes + customSizeValues; it now runs through the
+  // shared collectOptionValues() helper — the same union, plus
+  // the 'null' guard. The DELETE + re-INSERT save is unchanged.
+  check('source: Edit handler still DELETEs + re-INSERTs the size union — now via the shared collectOptionValues() helper (same union + null guard)',
+    /const finalSizes = collectOptionValues\(size_values, custom_sizes\);/.test(adminJs)
+    && (adminJs.match(/collectOptionValues\(size_values, custom_sizes\)/g) || []).length >= 2
+    && /DELETE FROM product_options WHERE product_id = \? AND LOWER\(option_label\) = 'size'/.test(adminJs)
+    && /size_management === '1'/.test(adminJs)
+    && !/const selectedSizes = Array\.isArray\(size_values\)/.test(adminJs)
+    && !/const customSizeValues = String\(custom_sizes/.test(adminJs));
   check('source: "+ Add Another Size" still wires to addCustomField (both sections)',
     (adminFormEjs.match(/addEventListener\('click', function \(\) \{\s*addCustomField\(''\);\s*\}\)/g) || []).length >= 2);
 
@@ -340,8 +379,14 @@ const sizeOptions = [
     const { els, code } = runEdit(editCustomOnlyHtml);
     if (code) {
       const inputs = customInputs(els.edit_custom_size_fields);
-      check('(a) edit with custom-only size 5XL: the saved size loads as a pre-filled custom box (no empty box added)',
-        inputs.length === 1 && inputs[0].value === '5XL');
+      // CHANGED in fix/options-chip-add-remove (honest update, not
+      // a weakening): a saved CUSTOM size used to load as a
+      // pre-filled text box; it now loads as a SELECTED chip (with
+      // a × to remove it) and the custom box stays empty.
+      check('(a) edit with custom-only size 5XL: the saved size loads as a SELECTED chip (not a pre-filled box); exactly one EMPTY custom box remains',
+        chipValues(els.edit_added_sizes).join(',') === '5XL'
+        && chipChecked(els.edit_added_sizes)[0] === true
+        && inputs.length === 1 && inputs[0].value === '');
     }
   }
 
@@ -366,13 +411,15 @@ const sizeOptions = [
           const cb = label && descendants(label).find((e) => e.tagName === 'INPUT' && e.name === 'size_values');
           return cb && cb.getAttribute('form') === 'product-main-form';
         })());
-      // (c) empty + duplicate Adds add nothing
+      // (c) empty + duplicate Adds add nothing. The saved sizes
+      // are chips too now, so the list is S,M,L,XL + the 5XL
+      // added in (b) — none of the three Adds below may change it.
       const before = chips(els.edit_added_sizes).length;
       typeIntoAdd(box, '   ');
       typeIntoAdd(box, '5XL');
-      typeIntoAdd(box, 'M'); // already-selected preset
+      typeIntoAdd(box, 'M'); // already-selected preset (a chip too)
       check('(c) edit: Add with an empty value, a duplicate chip value, or an already-selected preset adds nothing',
-        chips(els.edit_added_sizes).length === before && chipValues(els.edit_added_sizes).join(',') === '5XL');
+        chips(els.edit_added_sizes).length === before && chipValues(els.edit_added_sizes).join(',') === 'S,M,L,XL,5XL');
       // (b2) Enter key works too; a second size lands beside the first
       box.value = '48';
       box.fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -383,14 +430,14 @@ const sizeOptions = [
       const xBtn = chip48 && descendants(chip48).find((e) => e.tagName === 'BUTTON' && e.textContent === '×');
       check('(d) edit: each chip has a × remove button', !!xBtn);
       if (xBtn) xBtn.fire('click', {});
-      check('(d) edit: clicking × removes that chip only (5XL stays)',
-        chipValues(els.edit_added_sizes).join(',') === '5XL');
+      check('(d) edit: clicking × removes that chip only (the saved S/M/L/XL + 5XL chips stay)',
+        chipValues(els.edit_added_sizes).join(',') === 'S,M,L,XL,5XL');
       // (e) switching Size Type does NOT wipe the chips
       els.edit_size_type.value = 'shoes';
       els.edit_size_type.fire('change', {});
-      check('(e) edit: switching Size Type rebuilds the presets (shoes 36–47) but the 5XL chip SURVIVES',
+      check('(e) edit: switching Size Type rebuilds the presets (shoes 36–47) but ALL chips SURVIVE (saved S/M/L/XL + 5XL)',
         presetValues(els.edit_size_options).join(',') === '36,37,38,39,40,41,42,43,44,45,46,47'
-        && chipValues(els.edit_added_sizes).join(',') === '5XL');
+        && chipValues(els.edit_added_sizes).join(',') === 'S,M,L,XL,5XL');
       // (f) "+ Add Another Size" still adds an empty box
       const boxesBefore = customInputs(els.edit_custom_size_fields).length;
       els.edit_add_custom_size_button.fire('click', {});
@@ -416,8 +463,12 @@ const sizeOptions = [
     const presetsCode = extractScript(html, "getElementById('size_type')");
     const customCode = extractScript(html, 'add_custom_size_button');
     const doc = makeDoc(els);
+    // The Add size editor is ONE script block now (presets + chips
+    // + custom box in a single IIFE), so both markers find the
+    // same code — run it once, never twice (a second run would add
+    // a second empty custom box).
     if (presetsCode) runScript(presetsCode, doc);
-    if (customCode) runScript(customCode, doc);
+    if (customCode && customCode !== presetsCode) runScript(customCode, doc);
     return { els, presetsCode, customCode };
   }
   if (addHtml) {
@@ -542,8 +593,9 @@ const sizeOptions = [
     const presetsCode = extractScript(html, "getElementById('size_type')");
     const customCode = extractScript(html, 'add_custom_size_button');
     const optionsCode = extractScript(html, 'add_custom_color_fields');
+    // Same dedupe as runAdd: the Add size editor is one block now.
     if (presetsCode) runScript(presetsCode, doc);
-    if (customCode) runScript(customCode, doc);
+    if (customCode && customCode !== presetsCode) runScript(customCode, doc);
     if (optionsCode) runScript(optionsCode, doc);
     return { els, presetsCode, customCode, optionsCode };
   }
@@ -745,6 +797,235 @@ const sizeOptions = [
     /value="<%= \(options && options\.length > 0 && !\(variants && variants\.length > 0\)\) \? options\[0\]\.id : '' %>"/.test(productEjs));
   check('(5) storefront: the first-option-selected script is guarded the same way (no null-element error)',
     /<% if \(options && options\.length > 0 && !\(variants && variants\.length > 0\)\) \{ %>\s*\/\/ Page load hote-i prothom option-ta selected dekhano/.test(productEjs));
+
+  // ---------- 7. Unified chip add/remove + 'null' guard ----------
+  // (fix/options-chip-add-remove) — the checks the batch was built
+  // for. Helpers: tick/untick a preset the way a real click does
+  // (toggle, then the change event), click a chip's ×, and the
+  // values a submit would actually send (checked presets +
+  // checked chips, deduped).
+  function checkedCount(el) {
+    return descendants(el).filter((e) => e.tagName === 'INPUT' && e.checked).length;
+  }
+  function presetBoxIn(containerEl, value) {
+    return descendants(containerEl).find((e) => e.tagName === 'INPUT' && e.value === value) || null;
+  }
+  function clickPreset(containerEl, value) {
+    const box = presetBoxIn(containerEl, value);
+    if (!box) return false;
+    box.checked = true;
+    box.fire('change', {});
+    return true;
+  }
+  function uncheckPreset(containerEl, value) {
+    const box = presetBoxIn(containerEl, value);
+    if (!box) return false;
+    box.checked = false;
+    box.fire('change', {});
+    return true;
+  }
+  function chipLabelByValue(addedEl, name, value) {
+    return descendants(addedEl).filter((e) => e.tagName === 'LABEL')
+      .find((label) => {
+        const box = descendants(label).find((e) => e.tagName === 'INPUT' && e.name === name);
+        return box && box.value === value;
+      }) || null;
+  }
+  function clickChipX(addedEl, name, value) {
+    const label = chipLabelByValue(addedEl, name, value);
+    const x = label && descendants(label).find((e) => e.tagName === 'BUTTON' && e.textContent === '×');
+    if (!x) return false;
+    x.fire('click', {});
+    return true;
+  }
+  function submittedValues(presetEl, addedEl, name) {
+    const out = [];
+    descendants(presetEl).forEach((e) => {
+      if (e.tagName === 'INPUT' && e.name === name && e.checked && !out.includes(e.value)) out.push(e.value);
+    });
+    descendants(addedEl).forEach((e) => {
+      if (e.tagName === 'INPUT' && e.name === name && e.checked && !out.includes(e.value)) out.push(e.value);
+    });
+    return out;
+  }
+
+  // (a) Add renders NOTHING selected.
+  if (addHtml) {
+    const all = runAddAll(addHtml);
+    if (all.presetsCode && all.customCode && all.optionsCode) {
+      check('(a) ADD renders NOTHING selected: Size Type unselected, zero checked boxes anywhere, zero chips, empty custom boxes',
+        all.els.size_type.value === ''
+        && checkedCount(all.els.size_options) === 0
+        && checkedCount(all.els.color_options) === 0
+        && checkedCount(all.els.weight_options) === 0
+        && chips(all.els.add_added_sizes).length === 0
+        && chips(all.els.add_added_colors).length === 0
+        && chips(all.els.add_added_weights).length === 0
+        && customInputs(all.els.add_custom_size_fields).length === 1 && customInputs(all.els.add_custom_size_fields)[0].value === ''
+        && customInputsNamed(all.els.add_custom_color_fields, 'custom_colors').length === 1 && customInputsNamed(all.els.add_custom_color_fields, 'custom_colors')[0].value === ''
+        && customInputsNamed(all.els.add_custom_weight_fields, 'custom_weights').length === 1 && customInputsNamed(all.els.add_custom_weight_fields, 'custom_weights')[0].value === '');
+      // (b) ticking a preset adds its chip and keeps the preset selected.
+      all.els.size_type.value = 'clothing';
+      all.els.size_type.fire('change', {});
+      const tickedSize = clickPreset(all.els.size_options, 'M');
+      const tickedColor = clickPreset(all.els.color_options, 'Red');
+      const tickedWeight = clickPreset(all.els.weight_options, '1kg');
+      check('(b) ticking a preset adds it as a selected chip and the preset stays selected (sizes, colors, weights)',
+        tickedSize && tickedColor && tickedWeight
+        && chipValues(all.els.add_added_sizes).includes('M')
+        && chipValuesNamed(all.els.add_added_colors, 'color_values').includes('Red')
+        && chipValuesNamed(all.els.add_added_weights, 'weight_values').includes('1kg')
+        && presetBoxIn(all.els.size_options, 'M').checked
+        && presetBoxIn(all.els.color_options, 'Red').checked
+        && presetBoxIn(all.els.weight_options, '1kg').checked
+        && chipsNamed(all.els.add_added_sizes, 'size_values').every((b) => b.checked));
+      // (c) × on a chip removes it AND unticks its preset; and
+      // unticking a preset removes its chip too.
+      const removedM = clickChipX(all.els.add_added_sizes, 'size_values', 'M');
+      check('(c) clicking a chip\'s × removes the chip AND unticks its preset (size M)',
+        removedM && !chipValues(all.els.add_added_sizes).includes('M')
+        && presetBoxIn(all.els.size_options, 'M') && !presetBoxIn(all.els.size_options, 'M').checked);
+      const untickedRed = uncheckPreset(all.els.color_options, 'Red');
+      check('(c) unticking a preset removes its chip too (color Red)',
+        untickedRed && !chipValuesNamed(all.els.add_added_colors, 'color_values').includes('Red'));
+      // (d) typed 'null' / 'undefined' (any case) add NOTHING.
+      const sizeBox = customInputs(all.els.add_custom_size_fields)[0];
+      const colorBox = customInputsNamed(all.els.add_custom_color_fields, 'custom_colors')[0];
+      const weightBox = customInputsNamed(all.els.add_custom_weight_fields, 'custom_weights')[0];
+      const chipsBefore = chips(all.els.add_added_sizes).length + chips(all.els.add_added_colors).length + chips(all.els.add_added_weights).length;
+      ['null', 'NULL', 'Null', 'undefined', 'UNDEFINED', '  ', ''].forEach((bad) => typeIntoAdd(sizeBox, bad));
+      ['null', 'undefined'].forEach((bad) => typeIntoAdd(colorBox, bad));
+      ['null', 'undefined'].forEach((bad) => typeIntoAdd(weightBox, bad));
+      typeIntoAdd(weightBox, '1kg'); // duplicate of the ticked 1kg chip
+      check('(d) typing null / NULL / undefined (any case), blank, or a duplicate adds NOTHING — sizes, colors or weights',
+        chips(all.els.add_added_sizes).length + chips(all.els.add_added_colors).length + chips(all.els.add_added_weights).length === chipsBefore);
+    }
+  }
+
+  // (e) Edit renders saved values as chips; a stored 'null' row
+  // is filtered out and never shown.
+  let editNullHtml = '';
+  try {
+    editNullHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, {
+      product: { id: 7, name: 'A.T.Z Two-Piece Tops', free_shipping: 0 },
+      options: [
+        { option_label: 'Size', value_name: 'S' },
+        { option_label: 'Size', value_name: 'M' },
+        { option_label: 'Size', value_name: 'null' },
+        { option_label: 'Size', value_name: 'nch' },
+      ],
+    }));
+  } catch (e) { check('render: Edit Product (S/M + stored null + nch) renders (EJS)', false, String(e && e.message)); }
+  if (editNullHtml) {
+    const { els, code } = runEdit(editNullHtml);
+    check('(e) edit script found in the null-row render', !!code);
+    if (code) {
+      check('(e) Edit renders saved values as chips — S, M and the typo "nch" — in stored order',
+        chipValues(els.edit_added_sizes).join(',') === 'S,M,nch'
+        && chipChecked(els.edit_added_sizes).every((c) => c === true));
+      check('(e) a stored literal "null" row is filtered out: no chip, no custom box, no preset shows "null"',
+        !chipValues(els.edit_added_sizes).includes('null')
+        && !customInputs(els.edit_custom_size_fields).some((i) => i.value === 'null')
+        && !presetValues(els.edit_size_options).includes('null'));
+      check('(e) the saved presets still show ticked (S/M) and exactly one EMPTY custom box exists',
+        ['S', 'M'].every((v) => { const b = presetBoxIn(els.edit_size_options, v); return b && b.checked; })
+        && customInputs(els.edit_custom_size_fields).length === 1
+        && customInputs(els.edit_custom_size_fields)[0].value === '');
+      // The typo row is removable in one click, like any chip.
+      const removedNch = clickChipX(els.edit_added_sizes, 'size_values', 'nch');
+      check('(e) the "nch" typo chip has a working × (donal removes it in one click, then Update Product deletes the row)',
+        removedNch && chipValues(els.edit_added_sizes).join(',') === 'S,M');
+    }
+  }
+
+  // (f) removing a saved chip removes it from the submitted values.
+  if (editWithSizesHtml) {
+    const { els, code } = runEdit(editWithSizesHtml);
+    if (code) {
+      const before = submittedValues(els.edit_size_options, els.edit_added_sizes, 'size_values');
+      check('(f) before removal, the submitted values are the saved S/M/L/XL',
+        before.join(',') === 'S,M,L,XL');
+      const removed = clickChipX(els.edit_added_sizes, 'size_values', 'M');
+      const after = submittedValues(els.edit_size_options, els.edit_added_sizes, 'size_values');
+      check('(f) removing the saved "M" chip removes M from the submitted values (S/L/XL stay) — Update Product then deletes the M row',
+        removed && after.join(',') === 'S,L,XL'
+        && !presetBoxIn(els.edit_size_options, 'M').checked);
+    }
+  }
+
+  // (g) Size Type switch never wipes chips; the Selected row is
+  // visible even with NO Size Type chosen.
+  if (editWithSizesHtml) {
+    const { els, code } = runEdit(editWithSizesHtml);
+    if (code) {
+      els.edit_size_type.value = '';
+      els.edit_size_type.fire('change', {});
+      check('(g) with NO Size Type chosen, the Selected chips row still shows the saved S/M/L/XL (the dropdown only chooses which presets to offer)',
+        chipValues(els.edit_added_sizes).join(',') === 'S,M,L,XL'
+        && els.edit_added_sizes_wrap.style.display !== 'none'
+        && !presetValues(els.edit_size_options).includes('S'));
+      els.edit_size_type.value = 'kids';
+      els.edit_size_type.fire('change', {});
+      check('(g) switching Size Type to Kids rebuilds the presets but the chips SURVIVE',
+        chipValues(els.edit_added_sizes).join(',') === 'S,M,L,XL'
+        && presetValues(els.edit_size_options).join(',').indexOf('1-2 Years') >= 0);
+    }
+  }
+
+  // (h) Colors + Weights: the same add/remove behaviour.
+  if (addHtml) {
+    const { els, code } = runAddOptions(addHtml);
+    if (code) {
+      const ticked = clickPreset(els.color_options, 'Blue');
+      const weightTicked = clickPreset(els.weight_options, '500g');
+      check('(h) ticking a color preset (Blue) and a weight preset (500g) adds their chips',
+        ticked && weightTicked
+        && chipValuesNamed(els.add_added_colors, 'color_values').includes('Blue')
+        && chipValuesNamed(els.add_added_weights, 'weight_values').includes('500g'));
+      const removedBlue = clickChipX(els.add_added_colors, 'color_values', 'Blue');
+      check('(h) × on the Blue chip removes it AND unticks the Blue preset',
+        removedBlue && !chipValuesNamed(els.add_added_colors, 'color_values').includes('Blue')
+        && !presetBoxIn(els.color_options, 'Blue').checked);
+      const weightBox = customInputsNamed(els.add_custom_weight_fields, 'custom_weights')[0];
+      const beforeW = chips(els.add_added_weights).length;
+      typeIntoAdd(weightBox, 'null');
+      typeIntoAdd(weightBox, '500g'); // duplicate of the ticked chip
+      check('(h) typed "null" or a duplicate adds no weight chip',
+        chips(els.add_added_weights).length === beforeW);
+      const untickedW = uncheckPreset(els.weight_options, '500g');
+      check('(h) unticking the 500g preset removes its chip',
+        untickedW && !chipValuesNamed(els.add_added_weights, 'weight_values').includes('500g'));
+    }
+  }
+
+  // (i) Server: collectOptionValues REALLY drops null / 'null' /
+  // 'undefined' (evaluated, not just a source regex).
+  function extractFn(src, name) {
+    const m = src.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}'));
+    return m ? m[0] : null;
+  }
+  const nullishSrc = extractFn(adminJs, 'isNullishOptionValue');
+  const collectSrc = extractFn(adminJs, 'collectOptionValues');
+  check('(i) server source: isNullishOptionValue + collectOptionValues helpers exist', !!nullishSrc && !!collectSrc);
+  if (nullishSrc && collectSrc) {
+    const ctx = { result: null };
+    vm.createContext(ctx);
+    vm.runInContext(nullishSrc + '\n' + collectSrc + '\nresult = {\n'
+      + 'mixed: collectOptionValues([null, "null", "NULL", "undefined", undefined, "  ", "", "S", "M", "M"], "null, Red, undefined,  "),\n'
+      + 'singleNull: collectOptionValues("null", null),\n'
+      + 'customNull: collectOptionValues(null, "null"),\n'
+      + 'plain: collectOptionValues(["S", "M"], "5XL"),\n'
+      + 'coerced: collectOptionValues([String(null), String(undefined)], ""),\n'
+      + '};', ctx);
+    check('(i) server: collectOptionValues drops null, "null", "NULL", "undefined", blanks — keeps S, M, Red (deduped); a String(null) value is dropped too',
+      JSON.stringify(ctx.result.mixed) === JSON.stringify(['S', 'M', 'Red'])
+      && JSON.stringify(ctx.result.singleNull) === JSON.stringify([])
+      && JSON.stringify(ctx.result.customNull) === JSON.stringify([])
+      && JSON.stringify(ctx.result.plain) === JSON.stringify(['S', 'M', '5XL'])
+      && JSON.stringify(ctx.result.coerced) === JSON.stringify([]));
+  }
+  check('(i) server source: the options/add route refuses null-ish values too',
+    /if \(valueName && !isNullishOptionValue\(valueName\)\) \{/.test(adminJs));
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) { console.log('FAILED: ' + failures.join(' | ')); process.exit(1); }

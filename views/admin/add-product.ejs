@@ -221,15 +221,31 @@
     <label>Custom Sizes</label>
     <div id="add_custom_size_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
     <button type="button" id="add_custom_size_button" class="btn-secondary">+ Add Another Size</button>
-    <div id="add_added_sizes_wrap" style="display:none;margin:10px 0 0;">
-      <small style="color:var(--text-muted);">Added sizes:</small>
+    <div id="add_added_sizes_wrap" style="margin:10px 0 0;">
+      <small style="color:var(--text-muted);">Selected sizes:</small>
       <div id="add_added_sizes" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
     </div>
     <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
-      Type a size and click Add — it appears as a selected size right away. Click Update Product to save. Sizes typed in a box without Add are still saved when you click Update Product.
+      Tick a size above to select it — selected sizes show below, each with a × to remove it. Type a size and click Add — it appears as a selected size right away. Click Update Product to save. Sizes typed in a box without Add are still saved when you click Update Product.
     </small>
 
     <script>
+    // Size editor (Add page) — ONE source of truth: the SELECTED
+    // chips. Tick a preset and it becomes a selected chip below
+    // (the preset stays ticked while its chip exists); untick it
+    // and the chip goes away. Click a chip's × and the chip goes
+    // away AND its preset unticks. Type a value and click Add (or
+    // Enter) and it becomes a selected chip right away. A chip is
+    // a REAL checked size_values checkbox, so Add Product saves it
+    // through the existing server logic (routes/admin.js unions
+    // size_values + custom_sizes). Chips live in their OWN
+    // container: renderPresets() rebuilds the preset container on
+    // every Size Type change and must never wipe them. The Selected
+    // row is ALWAYS visible — the Size Type dropdown only chooses
+    // WHICH presets are offered for adding more. Nothing is
+    // pre-selected on Add: the type starts unselected, no preset
+    // is ticked, no chip exists. 'null' / 'undefined' (typed, or
+    // coerced from a real null) can never become a chip.
     (function () {
       const presets = {
         clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'],
@@ -243,66 +259,58 @@
       };
 
       const typeSelect = document.getElementById('size_type');
-      const container = document.getElementById('size_options');
-
-      typeSelect.addEventListener('change', function () {
-        const sizes = presets[this.value] || [];
-
-        if (!sizes.length) {
-          container.innerHTML = '<small style="color:var(--text-muted);">Select a Size Type to see the available sizes.</small>';
-          return;
-        }
-
-        container.innerHTML = '';
-        container.appendChild(sizes.map(function (size) {
-          const label = document.createElement('label');
-          label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
-
-          const checkbox = document.createElement('input');
-          checkbox.type = 'checkbox';
-          checkbox.name = 'size_values';
-          checkbox.value = size;
-
-          label.appendChild(checkbox);
-          label.appendChild(document.createTextNode(size));
-          return label;
-        }).reduce(function (fragment, label) {
-          fragment.appendChild(label);
-          return fragment;
-        }, document.createDocumentFragment()));
-
-      });
-    })();
-    </script>
-    <script>
-    (function () {
-      const container = document.getElementById('add_custom_size_fields');
-      const addButton = document.getElementById('add_custom_size_button');
       const presetContainer = document.getElementById('size_options');
-      const addedWrap = document.getElementById('add_added_sizes_wrap');
-      const addedContainer = document.getElementById('add_added_sizes');
+      const customContainer = document.getElementById('add_custom_size_fields');
+      const addCustomButton = document.getElementById('add_custom_size_button');
+      const selectedContainer = document.getElementById('add_added_sizes');
+      const emptyHint = document.createElement('small');
+      emptyHint.textContent = 'Nothing selected yet — tick a size above, or type one below and click Add.';
+      emptyHint.style.color = 'var(--text-muted)';
+      selectedContainer.appendChild(emptyHint);
 
       function normalise(value) { return String(value || '').trim(); }
+      function isBadValue(value) {
+        const v = normalise(value).toLowerCase();
+        return !v || v === 'null' || v === 'undefined';
+      }
       function sameSize(a, b) { return normalise(a).toLowerCase() === normalise(b).toLowerCase(); }
-      // A size that is already selected (a ticked preset, or a chip
-      // added earlier) must not get a second chip.
+      function selectedChips() {
+        return selectedContainer.querySelectorAll('input[name="size_values"]');
+      }
+      function presetBox(value) {
+        const boxes = presetContainer.querySelectorAll('input[name="size_values"]');
+        for (const box of boxes) { if (sameSize(box.value, value)) return box; }
+        return null;
+      }
+      // Already selected = a chip exists, or a preset is ticked
+      // (a ticked preset IS a selection, even before its chip is
+      // drawn — e.g. while the presets are being re-rendered).
       function isAlreadySelected(value) {
-        const presetBoxes = presetContainer.querySelectorAll('input[name="size_values"]');
-        for (const box of presetBoxes) { if (box.checked && sameSize(box.value, value)) return true; }
-        const chips = addedContainer.querySelectorAll('input[name="size_values"]');
-        for (const box of chips) { if (sameSize(box.value, value)) return true; }
+        const chips = selectedChips();
+        for (const chip of chips) { if (sameSize(chip.value, value)) return true; }
+        const box = presetBox(value);
+        return !!(box && box.checked);
+      }
+      function isSelected(value) {
+        const chips = selectedChips();
+        for (const chip of chips) { if (sameSize(chip.value, value)) return true; }
         return false;
       }
-      function syncAddedWrap() {
-        addedWrap.style.display = addedContainer.children.length ? '' : 'none';
+      function syncEmptyHint() {
+        if (selectedChips().length === 0) {
+          if (!emptyHint.parentNode) selectedContainer.appendChild(emptyHint);
+        } else if (emptyHint.parentNode) {
+          emptyHint.remove();
+        }
       }
-      // A chip is a REAL checked size_values checkbox, so Update
+      // A chip is a REAL checked size_values checkbox, so Add
       // Product saves it through the existing server logic (the
-      // edit/add handlers union size_values + custom_sizes). It
-      // lives in its OWN container: renderSizes() rebuilds the
-      // preset container on every Size Type change and must never
-      // wipe the user's chips.
+      // add handler unions size_values + custom_sizes). It lives
+      // in its OWN container: renderPresets() rebuilds the preset
+      // container on every Size Type change and must never wipe
+      // the user's chips.
       function addSizeChip(value) {
+        if (isSelected(value)) return false;
         const label = document.createElement('label');
         label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
 
@@ -319,22 +327,67 @@
         remove.setAttribute('aria-label', 'Remove size ' + value);
         remove.addEventListener('click', function () {
           label.remove();
-          syncAddedWrap();
+          const box = presetBox(value);
+          if (box) box.checked = false;
+          syncEmptyHint();
         });
 
         label.appendChild(checkbox);
         label.appendChild(document.createTextNode(value + ' '));
         label.appendChild(remove);
-        addedContainer.appendChild(label);
-        syncAddedWrap();
+        selectedContainer.appendChild(label);
+        const box = presetBox(value);
+        if (box) box.checked = true;
+        syncEmptyHint();
+        return true;
+      }
+      function removeSizeChip(value) {
+        const chips = selectedChips();
+        for (const chip of chips) {
+          if (sameSize(chip.value, value) && chip.parentNode) chip.parentNode.remove();
+        }
+        syncEmptyHint();
       }
       // Returns true when the typed value became a selected size.
       function addTypedSize(value) {
         const size = normalise(value);
-        if (!size || isAlreadySelected(size)) return false;
-        addSizeChip(size);
-        return true;
+        if (isBadValue(size) || isAlreadySelected(size)) return false;
+        return addSizeChip(size);
       }
+
+      function renderPresets() {
+        const sizes = presets[typeSelect.value] || [];
+        presetContainer.innerHTML = '';
+
+        if (!sizes.length) {
+          presetContainer.innerHTML = '<small style="color:var(--text-muted);">Select a Size Type to see the available sizes.</small>';
+          return;
+        }
+
+        presetContainer.appendChild(sizes.map(function (size) {
+          const label = document.createElement('label');
+          label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.name = 'size_values';
+          checkbox.value = size;
+          checkbox.checked = isSelected(size);
+          checkbox.addEventListener('change', function () {
+            if (checkbox.checked) addSizeChip(size);
+            else removeSizeChip(size);
+          });
+
+          label.appendChild(checkbox);
+          label.appendChild(document.createTextNode(size));
+          return label;
+        }).reduce(function (fragment, label) {
+          fragment.appendChild(label);
+          return fragment;
+        }, document.createDocumentFragment()));
+      }
+
+      typeSelect.addEventListener('change', renderPresets);
 
       function addCustomField(value) {
         const row = document.createElement('div');
@@ -370,28 +423,28 @@
         });
 
         row.append(input, add, remove);
-        container.appendChild(row);
+        customContainer.appendChild(row);
       }
 
-      addButton.addEventListener('click', function () {
+      addCustomButton.addEventListener('click', function () {
         addCustomField('');
       });
 
       addCustomField('');
+      syncEmptyHint();
     })();
     </script>
-
     <label style="margin-top:16px;">Colors</label>
     <div id="color_options" style="display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 14px;"></div>
     <label>Custom Colors</label>
     <div id="add_custom_color_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
     <button type="button" id="add_custom_color_button" class="btn-secondary">+ Add Another Color</button>
-    <div id="add_added_colors_wrap" style="display:none;margin:10px 0 0;">
-      <small style="color:var(--text-muted);">Added colors:</small>
+    <div id="add_added_colors_wrap" style="margin:10px 0 0;">
+      <small style="color:var(--text-muted);">Selected colors:</small>
       <div id="add_added_colors" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
     </div>
     <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
-      Tick a color, or type one and click Add — it appears as a selected color right away. Click Add Product to save.
+      Tick a color above to select it — selected colors show below, each with a × to remove it. Tick a color, or type one and click Add — it appears as a selected color right away. Click Add Product to save.
     </small>
 
     <label style="margin-top:16px;">Weights</label>
@@ -399,26 +452,31 @@
     <label>Custom Weights</label>
     <div id="add_custom_weight_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
     <button type="button" id="add_custom_weight_button" class="btn-secondary">+ Add Another Weight</button>
-    <div id="add_added_weights_wrap" style="display:none;margin:10px 0 0;">
-      <small style="color:var(--text-muted);">Added weights:</small>
+    <div id="add_added_weights_wrap" style="margin:10px 0 0;">
+      <small style="color:var(--text-muted);">Selected weights:</small>
       <div id="add_added_weights" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
     </div>
     <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
-      Tick a weight, or type one and click Add — it appears as a selected weight right away. Click Add Product to save.
+      Tick a weight above to select it — selected weights show below, each with a × to remove it. Tick a weight, or type one and click Add — it appears as a selected weight right away. Click Add Product to save.
     </small>
     <small style="display:block;color:var(--text-muted);margin:8px 0 0;">
       If you add both sizes and colors, after saving you will be taken to Manage Variants to set a price and stock for each Size × Color combination.
     </small>
 
     <script>
-    // Color + Weight editors (Add page only): the SAME immediate-Add
-    // pattern as the size editor above — preset checkboxes shown on
-    // load, plus a free-text box with an Add button (+ Enter). A
-    // typed value becomes a CHECKED color_values / weight_values
-    // chip right away in its own "Added" row, so Add Product saves
-    // it through the existing server logic (routes/admin.js unions
-    // *_values + custom_*). Empty/duplicate Adds do nothing; a
-    // chip's × removes it. One generic wiring covers both editors.
+    // Color + Weight editors (Add page only): the SAME chip model
+    // as the size editor above — the SELECTED chips are the single
+    // source of truth. Tick a preset and it becomes a selected chip
+    // below (the preset stays ticked while its chip exists);
+    // untick it and the chip goes away. Click a chip's × and the
+    // chip goes away AND its preset unticks. A typed value becomes
+    // a CHECKED color_values / weight_values chip right away in
+    // its own "Selected" row, so Add Product saves it through the
+    // existing server logic (routes/admin.js unions *_values +
+    // custom_*). The Selected row is ALWAYS visible (with a
+    // "Nothing selected yet" hint when empty). Empty / duplicate /
+    // 'null' / 'undefined' Adds do nothing. One generic wiring
+    // covers both editors. Nothing is pre-selected on Add.
     (function () {
       const editors = [
         {
@@ -426,7 +484,6 @@
           presetContainerId: 'color_options',
           customFieldsId: 'add_custom_color_fields',
           addButtonId: 'add_custom_color_button',
-          addedWrapId: 'add_added_colors_wrap',
           addedContainerId: 'add_added_colors',
           valuesName: 'color_values',
           customName: 'custom_colors',
@@ -437,7 +494,6 @@
           presetContainerId: 'weight_options',
           customFieldsId: 'add_custom_weight_fields',
           addButtonId: 'add_custom_weight_button',
-          addedWrapId: 'add_added_weights_wrap',
           addedContainerId: 'add_added_weights',
           valuesName: 'weight_values',
           customName: 'custom_weights',
@@ -446,18 +502,26 @@
       ];
 
       function normalise(value) { return String(value || '').trim(); }
+      function isBadValue(value) {
+        const v = normalise(value).toLowerCase();
+        return !v || v === 'null' || v === 'undefined';
+      }
       function sameValue(a, b) { return normalise(a).toLowerCase() === normalise(b).toLowerCase(); }
 
       editors.forEach(function (ed) {
         const presetContainer = document.getElementById(ed.presetContainerId);
         const container = document.getElementById(ed.customFieldsId);
         const addButton = document.getElementById(ed.addButtonId);
-        const addedWrap = document.getElementById(ed.addedWrapId);
         const addedContainer = document.getElementById(ed.addedContainerId);
+        const emptyHint = document.createElement('small');
+        emptyHint.textContent = 'Nothing selected yet — tick one above, or type one below and click Add.';
+        emptyHint.style.color = 'var(--text-muted)';
+        addedContainer.appendChild(emptyHint);
 
         // Preset checkboxes, rendered on load (appendChild, never
         // innerHTML = fragment — that stringifies to
-        // "[object DocumentFragment]", the PR #95 bug).
+        // "[object DocumentFragment]", the PR #95 bug). Ticking
+        // one adds its chip; unticking removes the chip.
         presetContainer.appendChild(ed.presets.map(function (preset) {
           const label = document.createElement('label');
           label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
@@ -466,6 +530,10 @@
           checkbox.type = 'checkbox';
           checkbox.name = ed.valuesName;
           checkbox.value = preset;
+          checkbox.addEventListener('change', function () {
+            if (checkbox.checked) addValueChip(preset);
+            else removeValueChip(preset);
+          });
 
           label.appendChild(checkbox);
           label.appendChild(document.createTextNode(preset));
@@ -475,17 +543,34 @@
           return fragment;
         }, document.createDocumentFragment()));
 
+        function selectedChips() {
+          return addedContainer.querySelectorAll('input[name="' + ed.valuesName + '"]');
+        }
+        function presetBox(value) {
+          const boxes = presetContainer.querySelectorAll('input[name="' + ed.valuesName + '"]');
+          for (const box of boxes) { if (sameValue(box.value, value)) return box; }
+          return null;
+        }
         function isAlreadySelected(value) {
-          const presetBoxes = presetContainer.querySelectorAll('input[name="' + ed.valuesName + '"]');
-          for (const box of presetBoxes) { if (box.checked && sameValue(box.value, value)) return true; }
-          const chips = addedContainer.querySelectorAll('input[name="' + ed.valuesName + '"]');
+          const chips = selectedChips();
+          for (const box of chips) { if (sameValue(box.value, value)) return true; }
+          const box = presetBox(value);
+          return !!(box && box.checked);
+        }
+        function isSelected(value) {
+          const chips = selectedChips();
           for (const box of chips) { if (sameValue(box.value, value)) return true; }
           return false;
         }
-        function syncAddedWrap() {
-          addedWrap.style.display = addedContainer.children.length ? '' : 'none';
+        function syncSelected() {
+          if (selectedChips().length === 0) {
+            if (!emptyHint.parentNode) addedContainer.appendChild(emptyHint);
+          } else if (emptyHint.parentNode) {
+            emptyHint.remove();
+          }
         }
         function addValueChip(value) {
+          if (isSelected(value)) return false;
           const label = document.createElement('label');
           label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
 
@@ -502,21 +587,32 @@
           remove.setAttribute('aria-label', 'Remove ' + value);
           remove.addEventListener('click', function () {
             label.remove();
-            syncAddedWrap();
+            const box = presetBox(value);
+            if (box) box.checked = false;
+            syncSelected();
           });
 
           label.appendChild(checkbox);
           label.appendChild(document.createTextNode(value + ' '));
           label.appendChild(remove);
           addedContainer.appendChild(label);
-          syncAddedWrap();
+          const box = presetBox(value);
+          if (box) box.checked = true;
+          syncSelected();
+          return true;
+        }
+        function removeValueChip(value) {
+          const chips = selectedChips();
+          for (const chip of chips) {
+            if (sameValue(chip.value, value) && chip.parentNode) chip.parentNode.remove();
+          }
+          syncSelected();
         }
         // Returns true when the typed value became a selected value.
         function addTypedValue(value) {
           const v = normalise(value);
-          if (!v || isAlreadySelected(v)) return false;
-          addValueChip(v);
-          return true;
+          if (isBadValue(v) || isAlreadySelected(v)) return false;
+          return addValueChip(v);
         }
 
         function addCustomField(value) {
@@ -561,6 +657,7 @@
         });
 
         addCustomField('');
+        syncSelected();
       });
     })();
     </script>
@@ -885,15 +982,35 @@
     <label>Custom Sizes</label>
     <div id="edit_custom_size_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
     <button type="button" id="edit_add_custom_size_button" class="btn-secondary">+ Add Another Size</button>
-    <div id="edit_added_sizes_wrap" style="display:none;margin:10px 0 0;">
-      <small style="color:var(--text-muted);">Added sizes:</small>
+    <div id="edit_added_sizes_wrap" style="margin:10px 0 0;">
+      <small style="color:var(--text-muted);">Selected sizes:</small>
       <div id="edit_added_sizes" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
     </div>
     <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
-      Type a size and click Add — it appears as a selected size right away. Click Update Product to save. Sizes typed in a box without Add are still saved when you click Update Product.
+      Tick a size above to select it — selected sizes show below, each with a × to remove it. Type a size and click Add — it appears as a selected size right away. Click Update Product to save. Sizes typed in a box without Add are still saved when you click Update Product.
     </small>
 
     <script>
+    // Size editor (Edit page) — the SAME chip model as the Add
+    // page: the SELECTED chips are the single source of truth.
+    // Saved sizes load as selected chips (from `existing`), no
+    // matter which Size Type is chosen — the dropdown only chooses
+    // WHICH presets are offered for adding more. Tick a preset
+    // and it becomes a selected chip; untick it and the chip goes
+    // away. Click a chip's × and the chip goes away AND its preset
+    // unticks. Type a value and click Add (or Enter) and it
+    // becomes a selected chip right away. A chip is a REAL checked
+    // size_values checkbox (with form="product-main-form", like
+    // the preset checkboxes), so Update Product saves it through
+    // the existing server logic (the edit handler unions
+    // size_values + custom_sizes, then DELETEs all Size rows and
+    // re-inserts the union — so removing a chip really deletes
+    // that size). Chips live in their OWN container: renderSizes()
+    // rebuilds the preset container on every Size Type change and
+    // must never wipe them. 'null' / 'undefined' rows stored in
+    // the database are filtered out of `existing` here, so a bad
+    // row never again shows as "null" in a box — and the next
+    // Update Product deletes it from the database.
     (function () {
       const presets = {
         clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'],
@@ -906,27 +1023,53 @@
         general: ['Small', 'Medium', 'Large', 'Extra Large', 'One Size']
       };
 
-      const existing = <%- JSON.stringify((options || []).filter(o => String(o.option_label).toLowerCase() === 'size').map(o => o.value_name)) %>;
+      function normalise(value) { return String(value || '').trim(); }
+      function isBadValue(value) {
+        const v = normalise(value).toLowerCase();
+        return !v || v === 'null' || v === 'undefined';
+      }
+      function sameSize(a, b) { return normalise(a).toLowerCase() === normalise(b).toLowerCase(); }
+
+      const stored = <%- JSON.stringify((options || []).filter(o => String(o.option_label).toLowerCase() === 'size').map(o => o.value_name)) %>;
+      const existing = stored.filter(function (value) { return !isBadValue(value); });
       const typeSelect = document.getElementById('edit_size_type');
       const container = document.getElementById('edit_size_options');
       const customContainer = document.getElementById('edit_custom_size_fields');
       const addCustomButton = document.getElementById('edit_add_custom_size_button');
-      const addedWrap = document.getElementById('edit_added_sizes_wrap');
       const addedContainer = document.getElementById('edit_added_sizes');
+      const emptyHint = document.createElement('small');
+      emptyHint.textContent = 'Nothing selected yet — tick a size above, or type one below and click Add.';
+      emptyHint.style.color = 'var(--text-muted)';
+      addedContainer.appendChild(emptyHint);
 
-      function normalise(value) { return String(value || '').trim(); }
-      function sameSize(a, b) { return normalise(a).toLowerCase() === normalise(b).toLowerCase(); }
-      // A size that is already selected (a ticked preset, or a chip
-      // added earlier) must not get a second chip.
+      function selectedChips() {
+        return addedContainer.querySelectorAll('input[name="size_values"]');
+      }
+      function presetBox(value) {
+        const boxes = container.querySelectorAll('input[name="size_values"]');
+        for (const box of boxes) { if (sameSize(box.value, value)) return box; }
+        return null;
+      }
+      // Already selected = a chip exists, or a preset is ticked
+      // (a ticked preset IS a selection, even before its chip is
+      // drawn — e.g. while the presets are being re-rendered).
       function isAlreadySelected(value) {
-        const presetBoxes = container.querySelectorAll('input[name="size_values"]');
-        for (const box of presetBoxes) { if (box.checked && sameSize(box.value, value)) return true; }
-        const chips = addedContainer.querySelectorAll('input[name="size_values"]');
-        for (const box of chips) { if (sameSize(box.value, value)) return true; }
+        const chips = selectedChips();
+        for (const chip of chips) { if (sameSize(chip.value, value)) return true; }
+        const box = presetBox(value);
+        return !!(box && box.checked);
+      }
+      function isSelected(value) {
+        const chips = selectedChips();
+        for (const chip of chips) { if (sameSize(chip.value, value)) return true; }
         return false;
       }
-      function syncAddedWrap() {
-        addedWrap.style.display = addedContainer.children.length ? '' : 'none';
+      function syncSelected() {
+        if (selectedChips().length === 0) {
+          if (!emptyHint.parentNode) addedContainer.appendChild(emptyHint);
+        } else if (emptyHint.parentNode) {
+          emptyHint.remove();
+        }
       }
       // A chip is a REAL checked size_values checkbox (with
       // form="product-main-form", like the preset checkboxes), so
@@ -936,6 +1079,7 @@
       // preset container on every Size Type change and must never
       // wipe the user's chips.
       function addSizeChip(value) {
+        if (isSelected(value)) return false;
         const label = document.createElement('label');
         label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
 
@@ -953,21 +1097,32 @@
         remove.setAttribute('aria-label', 'Remove size ' + value);
         remove.addEventListener('click', function () {
           label.remove();
-          syncAddedWrap();
+          const box = presetBox(value);
+          if (box) box.checked = false;
+          syncSelected();
         });
 
         label.appendChild(checkbox);
         label.appendChild(document.createTextNode(value + ' '));
         label.appendChild(remove);
         addedContainer.appendChild(label);
-        syncAddedWrap();
+        const box = presetBox(value);
+        if (box) box.checked = true;
+        syncSelected();
+        return true;
+      }
+      function removeSizeChip(value) {
+        const chips = selectedChips();
+        for (const chip of chips) {
+          if (sameSize(chip.value, value) && chip.parentNode) chip.parentNode.remove();
+        }
+        syncSelected();
       }
       // Returns true when the typed value became a selected size.
       function addTypedSize(value) {
         const size = normalise(value);
-        if (!size || isAlreadySelected(size)) return false;
-        addSizeChip(size);
-        return true;
+        if (isBadValue(size) || isAlreadySelected(size)) return false;
+        return addSizeChip(size);
       }
 
       const bestType = Object.entries(presets)
@@ -1034,37 +1189,39 @@
             checkbox.type = 'checkbox';
             checkbox.name = 'size_values';
             checkbox.value = size;
-            checkbox.checked = existing.includes(size);
+            checkbox.checked = isSelected(size);
             checkbox.setAttribute('form', 'product-main-form');
+            checkbox.addEventListener('change', function () {
+              if (checkbox.checked) addSizeChip(size);
+              else removeSizeChip(size);
+            });
 
             label.appendChild(checkbox);
             label.appendChild(document.createTextNode(size));
             container.appendChild(label);
           });
         }
-
-
       }
 
       typeSelect.addEventListener('change', function () {
         renderSizes(this.value);
       });
 
+      // Saved sizes load as selected chips FIRST, so the presets
+      // render ticked from the chips — and every saved value,
+      // preset or custom, has a × to remove it.
+      existing.forEach(addSizeChip);
       renderSizes(typeSelect.value);
 
-      const customValues = existing.filter(value =>
-        !(presets[typeSelect.value] || []).includes(value)
-      );
-
-      if (customValues.length) {
-        customValues.forEach(addCustomField);
-      } else {
-        addCustomField('');
-      }
+      // One empty custom box on load: saved values are chips now,
+      // never pre-filled boxes (a stored 'null' row used to show
+      // here as the literal text "null").
+      addCustomField('');
 
       addCustomButton.addEventListener('click', function () {
         addCustomField('');
       });
+      syncSelected();
     })();
     </script>
 
@@ -1125,3 +1282,4 @@
 </form>
 
 <%- include('../partials/admin-footer') %>
+
