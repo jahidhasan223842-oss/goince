@@ -151,10 +151,20 @@
            into the saved address (lib/checkout.js) and shows on
            the order page, invoice and admin orders list.
            feat/checkout-admin-controls: the admin panel can also
-           make it Required or Hidden. */ %>
+           make it Required or Hidden.
+           feat/checkout-village-dropdown: public/js/checkout.js
+           turns this plain text input into a searchable picker —
+           once a District + Area are chosen, typing queries OUR
+           OWN GET /api/villages and shows matching villages of
+           that area to pick from. The input itself STAYS the
+           submitted control and the no-JS fallback: whatever is
+           typed (picked or free text) is what the order saves. */ %>
       <% if (_villageMode !== 'hidden') { %>
       <label for="village">Village<% if (_villageMode === 'optional') { %> <span class="field-optional">(optional)</span><% } %></label>
-      <input type="text" id="village" name="village" value="<%= _fv('village') %>" placeholder="e.g. Rampura Village"<%= _villageMode === 'required' ? ' required' : '' %>>
+      <div class="search-picker village-picker" data-picker-field="village">
+        <input type="text" id="village" name="village" value="<%= _fv('village') %>" placeholder="Type to search villages, or type your own"<%= _villageMode === 'required' ? ' required' : '' %>>
+      </div>
+      <p class="field-hint">Pick your village from the list once you choose a district and area — or just type it if it is not listed.</p>
       <span class="field-msg" id="village-msg" role="alert"></span>
       <% } %>
     </div>

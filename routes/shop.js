@@ -11,6 +11,7 @@ const pp = require('../lib/product-page');
 const disc = require('../lib/discovery');
 const { DISTRICTS, AREAS } = require('../lib/bd-districts');
 const { composeAddress, parseStoredAddress, validateCheckoutFields } = require('../lib/checkout');
+const { handleVillagesApi } = require('../lib/villages');
 const cs = require('../lib/checkout-settings');
 const { marked } = require('marked');
 const { sendOrderConfirmation, sendMail } = require('../config/email');
@@ -2107,6 +2108,20 @@ router.post('/checkout/create-account', async (req, res) => {
     console.error(err);
     return renderWithError('Something went wrong — please try again or sign up from the Sign Up page.');
   }
+});
+
+// ---------- VILLAGE LOOKUP (feat/checkout-village-dropdown) ----------
+// GET /api/villages?district=Chuadanga&area=Chuadanga%20Sadar&q=Beg
+// Public geo data, JSON, served from OUR OWN seed files
+// (lib/villages.js — data/villages/, lazy per-division load, no DB,
+// no external call at order time). Always 200: an unknown
+// district/area answers { villages: [], matchedArea: false } and
+// the checkout falls back to free-text typing. A picked village
+// is just a string — the server never validates it against the
+// list (lib/checkout.js accepts any village text).
+router.get('/api/villages', (req, res) => {
+  const { status, body } = handleVillagesApi(req.query || {});
+  res.status(status).json(body);
 });
 
 // ---------- SEARCH SUGGESTIONS (header autocomplete) ----------
