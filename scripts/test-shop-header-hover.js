@@ -366,7 +366,7 @@ function ruleBody(source, selectorRe) {
     check('shop header renders (EJS)', false, String(e && e.message));
   }
   if (html) {
-    const order = ['Search products...', 'href="/">Home</a>', 'id="mega-menu-btn"', 'class="theme-toggle-btn"', 'href="/login" class="btn-nav-solid">My Account</a>'];
+    const order = ['Search products...', 'href="/">Home</a>', 'id="mega-menu-btn"', 'class="theme-toggle-btn"', '>My Account</a>']; // feat/my-account-modal: button now also carries id + data-account-modal, so the order check matches on the label end
     let lastIdx = -1;
     let inOrder = true;
     for (const piece of order) {

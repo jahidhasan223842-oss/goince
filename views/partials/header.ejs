@@ -201,12 +201,77 @@
                 fix/my-account-button): "My Account" (donal bechhe
                 niyechhen) — login page-ei "New here? Create an
                 account" ache, tai ek button duitar kaj kore. Age
-                "Login / Sign Up" lekha chhilo. */ %>
-          <a href="/login" class="btn-nav-solid">My Account</a>
+                "Login / Sign Up" lekha chhilo.
+                feat/my-account-modal: JS cholle click-e onno page-e
+                na giye eki page-e login/signup modal khole
+                (data-account-modal, public/js/account-modal.js);
+                href="/login" no-JS fallback hishebe roilo — JS na
+                cholle ager motoi /login page-e jay. */ %>
+          <a href="/login" class="btn-nav-solid" id="shop-my-account-btn" data-account-modal="login">My Account</a>
         <% } %>
       </nav>
     </div>
   </header>
+  <% if (!userName) { %>
+    <% /* ---------- My Account modal (feat/my-account-modal) ----------
+       donal: "My Account e click korle jeno onno account e na jay,
+       same page e theke open hoye jeno login and sign up korte pare."
+       Logged-out-ei shudhu render hoy — logged-in-e header-e profile
+       pill + dropdown thake, modal kokhono thake na. Header-er
+       "My Account" button, mobile drawer-er Login / Sign Up ar
+       footer-er mobile bottom-nav Account — shob trigger-ei eki
+       modal khole (data-account-modal="login"|"signup",
+       public/js/account-modal.js). Form duta /login ar /signup
+       page-er form-er HUBOHU copy (eki field, eki name, eki
+       action, eki _csrf hidden field) — shudhu JS fetch-e submit
+       hoy; JS na cholle form-gulo ager motoi full-page POST kore.
+       "Forgot password?" asol page-ei jay — oi flow page-i thake. */ %>
+    <div class="account-modal" id="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-modal-title" aria-hidden="true">
+      <div class="account-modal-panel" id="account-modal-panel" role="document">
+        <button type="button" class="account-modal-close" id="account-modal-close" aria-label="Close">✕</button>
+        <h2 class="account-modal-title" id="account-modal-title">My Account</h2>
+        <div class="account-modal-tabs" role="tablist" aria-label="Login or sign up">
+          <button type="button" class="account-modal-tab" id="account-modal-tab-login" role="tab" aria-selected="true" aria-controls="account-modal-pane-login" data-account-tab="login">Login</button>
+          <button type="button" class="account-modal-tab" id="account-modal-tab-signup" role="tab" aria-selected="false" aria-controls="account-modal-pane-signup" data-account-tab="signup">Sign Up</button>
+        </div>
+        <div class="account-modal-pane" id="account-modal-pane-login" role="tabpanel" aria-labelledby="account-modal-tab-login">
+          <form action="/login" method="POST" class="account-modal-form" id="account-modal-login-form"><%- include('csrf-field') %>
+            <label for="account-modal-login-email">Email</label>
+            <input type="email" id="account-modal-login-email" name="email" required autocomplete="email">
+            <label for="account-modal-login-password">Password</label>
+            <div class="password-wrapper">
+              <input type="password" name="password" id="account-modal-login-password" required autocomplete="current-password">
+              <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility(this, 'account-modal-login-password')">Show</button>
+            </div>
+            <label class="remember-me-row">
+              <input type="checkbox" name="remember_me" value="1">
+              Remember Me
+            </label>
+            <p class="error-msg account-modal-error" id="account-modal-login-error" role="alert" hidden></p>
+            <button type="submit" class="btn-primary">Login</button>
+          </form>
+          <p class="switch-link"><a href="/forgot-password">Forgot Password?</a></p>
+        </div>
+        <div class="account-modal-pane" id="account-modal-pane-signup" role="tabpanel" aria-labelledby="account-modal-tab-signup" hidden>
+          <form action="/signup" method="POST" class="account-modal-form" id="account-modal-signup-form"><%- include('csrf-field') %>
+            <label for="account-modal-signup-name">Full Name</label>
+            <input type="text" id="account-modal-signup-name" name="name" required autocomplete="name">
+            <label for="account-modal-signup-email">Email</label>
+            <input type="email" id="account-modal-signup-email" name="email" required autocomplete="email">
+            <label for="account-modal-signup-phone">Phone Number</label>
+            <input type="text" id="account-modal-signup-phone" name="phone" autocomplete="tel">
+            <label for="account-modal-signup-password">Password</label>
+            <div class="password-wrapper">
+              <input type="password" name="password" id="account-modal-signup-password" minlength="6" required autocomplete="new-password">
+              <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility(this, 'account-modal-signup-password')">Show</button>
+            </div>
+            <p class="error-msg account-modal-error" id="account-modal-signup-error" role="alert" hidden></p>
+            <button type="submit" class="btn-primary">Sign Up</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  <% } %>
   <% /* ---------- Mobile shop drawer (≤768px) ----------
      Hamburger chaple bam dik theke slide kore ashe. Desktop-e (769px+)
      CSS-e lukano thake. Categories accordion: menuCategories (server.js
@@ -264,8 +329,11 @@
         <a href="/account" class="shop-drawer-link">📦 My Orders</a>
         <a href="/logout" class="shop-drawer-link">🚪 Logout</a>
       <% } else { %>
-        <a href="/login" class="shop-drawer-link">🔑 Login</a>
-        <a href="/signup" class="shop-drawer-link">📝 Sign Up</a>
+        <% /* feat/my-account-modal: drawer-er Login / Sign Up-o eki
+              modal khole (data-account-modal) — drawer bondho hoye
+              modal ashe; href-gulo no-JS fallback hishebe roilo. */ %>
+        <a href="/login" class="shop-drawer-link" data-account-modal="login">🔑 Login</a>
+        <a href="/signup" class="shop-drawer-link" data-account-modal="signup">📝 Sign Up</a>
       <% } %>
       <a href="/about" class="shop-drawer-link">ℹ️ About</a>
       <a href="/contact" class="shop-drawer-link">✉️ Contact</a>

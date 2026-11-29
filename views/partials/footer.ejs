@@ -112,7 +112,9 @@
     <% if (typeof userName !== 'undefined' && userName) { %>
     <a href="/account/profile" class="mobile-nav-item"><span class="mobile-nav-icon" aria-hidden="true">👤</span><span class="mobile-nav-label">Account</span></a>
     <% } else { %>
-    <a href="/login" class="mobile-nav-item"><span class="mobile-nav-icon" aria-hidden="true">👤</span><span class="mobile-nav-label">Account</span></a>
+    <% /* feat/my-account-modal: mobile bottom-nav-er Account-o eki
+          modal khole (JS cholle); href="/login" no-JS fallback. */ %>
+    <a href="/login" class="mobile-nav-item" data-account-modal="login"><span class="mobile-nav-icon" aria-hidden="true">👤</span><span class="mobile-nav-label">Account</span></a>
     <% } %>
   </nav>
 
@@ -143,6 +145,7 @@ l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.4
   <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/shop-pwa.js') : '/js/shop-pwa.js' %>"></script>
   <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/customer-push.js') : '/js/customer-push.js' %>"></script>
   <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/mega-menu.js') : '/js/mega-menu.js' %>"></script>
+  <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/account-modal.js') : '/js/account-modal.js' %>"></script>
   <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/product-gallery.js') : '/js/product-gallery.js' %>"></script>
   <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/click-ripple.js') : '/js/click-ripple.js' %>"></script>
   <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/scroll-reveal.js') : '/js/scroll-reveal.js' %>"></script>

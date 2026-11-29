@@ -32,6 +32,17 @@ router.get('/signup', (req, res) => {
 });
 
 router.post('/signup', async (req, res) => {
+  // feat/my-account-modal: modal theke fetch POST ashe
+  // X-Requested-With: XMLHttpRequest header diye (PR #80-er
+  // /cart/add-er motoi) — tokhon render/redirect noy, JSON uttor
+  // { ok: true } ba { ok: false, error } ashe, ar page eki
+  // jaygay thake. JS na cholle ager motoi render/redirect hoy.
+  const isAjax = req.xhr || req.get('X-Requested-With') === 'XMLHttpRequest';
+  const ajaxError = (status, message) => res.status(status).json({ ok: false, error: message });
+  const fail = (status, message) => {
+    if (isAjax) return ajaxError(status, message);
+    return res.render('auth/signup', { error: message, siteName: 'Goince' });
+  };
   try {
     let { name, email, password, phone } = req.body;
 
@@ -42,18 +53,18 @@ router.post('/signup', async (req, res) => {
 
     // ---- Server-side validation ----
     if (!name || !email || !password) {
-      return res.render('auth/signup', { error: 'Please fill in all fields (Name, Email, Password).', siteName: 'Goince' });
+      return fail(400, 'Please fill in all fields (Name, Email, Password).');
     }
     if (!isValidEmail(email)) {
-      return res.render('auth/signup', { error: 'Please enter a valid email address (e.g. name@example.com).', siteName: 'Goince' });
+      return fail(400, 'Please enter a valid email address (e.g. name@example.com).');
     }
     if (password.length < 6) {
-      return res.render('auth/signup', { error: 'Password must be at least 6 characters.', siteName: 'Goince' });
+      return fail(400, 'Password must be at least 6 characters.');
     }
 
     const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
     if (existing.length > 0) {
-      return res.render('auth/signup', { error: 'An account with this email already exists. Please login.', siteName: 'Goince' });
+      return fail(409, 'An account with this email already exists. Please login.');
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -83,16 +94,18 @@ router.post('/signup', async (req, res) => {
           }
         }
       } catch (e) { /* referral never blocks signup */ }
+      if (isAjax) return res.json({ ok: true });
       res.redirect('/');
     } catch (dbErr) {
       // Race condition: 2 jon ekshathe same email diye signup korte gele eta dhorbe
       if (dbErr.code === 'ER_DUP_ENTRY') {
-        return res.render('auth/signup', { error: 'An account with this email already exists. Please login.', siteName: 'Goince' });
+        return fail(409, 'An account with this email already exists. Please login.');
       }
       throw dbErr;
     }
   } catch (err) {
     console.error('Signup error:', err);
+    if (isAjax) return ajaxError(500, 'Something went wrong, please try again.');
     res.render('auth/signup', { error: 'Something went wrong, please try again.', siteName: 'Goince' });
   }
 });
@@ -103,12 +116,24 @@ router.get('/login', (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
+  // feat/my-account-modal: modal theke fetch POST ashe
+  // X-Requested-With: XMLHttpRequest header diye (PR #80-er
+  // /cart/add-er motoi) — tokhon render/redirect noy, JSON uttor
+  // { ok: true } ba { ok: false, error } ashe. JS na cholle ager
+  // motoi render/redirect hoy. Status: 400 validation, 401 vul
+  // email/password, 403 blocked account, 423 lockout, 500 server.
+  const isAjax = req.xhr || req.get('X-Requested-With') === 'XMLHttpRequest';
+  const ajaxError = (status, message) => res.status(status).json({ ok: false, error: message });
+  const fail = (status, message) => {
+    if (isAjax) return ajaxError(status, message);
+    return res.render('auth/login', { error: message, siteName: 'Goince' });
+  };
   try {
     let { email, password } = req.body;
     email = (email || '').trim().toLowerCase();
 
     if (!email || !password) {
-      return res.render('auth/login', { error: 'Please enter both email and password.', siteName: 'Goince' });
+      return fail(400, 'Please enter both email and password.');
     }
 
     const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
@@ -116,7 +141,7 @@ router.post('/login', async (req, res) => {
     // Email na paoya gele o same generic message dekhai (security best practice —
     // "email exists but wrong password" alada bola thik na)
     if (rows.length === 0) {
-      return res.render('auth/login', { error: 'Incorrect email or password.', siteName: 'Goince' });
+      return fail(401, 'Incorrect email or password.');
     }
 
     const user = rows[0];
@@ -135,7 +160,7 @@ router.post('/login', async (req, res) => {
     } catch (e) { /* defaults stand */ }
     const lockState = ops.isAccountLocked(user, new Date());
     if (lockState.locked) {
-      return res.render('auth/login', { error: `Too many failed login attempts — your account is locked for ${lockState.minutesLeft} more minute(s). Please try again later.`, siteName: 'Goince' });
+      return fail(423, `Too many failed login attempts — your account is locked for ${lockState.minutesLeft} more minute(s). Please try again later.`);
     }
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
@@ -145,24 +170,24 @@ router.post('/login', async (req, res) => {
           [next.attempts, next.lockedUntil, user.id]);
         if (next.lockedUntil) {
           const mins = ops.lockoutSettings(lockCfg).lockMinutes;
-          return res.render('auth/login', { error: `Too many failed login attempts — your account is locked for ${mins} minutes. Please try again later.`, siteName: 'Goince' });
+          return fail(423, `Too many failed login attempts — your account is locked for ${mins} minutes. Please try again later.`);
         }
       } catch (e) { /* lockout bookkeeping never blocks the login page */ }
-      return res.render('auth/login', { error: 'Incorrect email or password.', siteName: 'Goince' });
+      return fail(401, 'Incorrect email or password.');
     }
     // Successful login resets the failure counter + lock.
     try { await db.query('UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?', [user.id]); } catch (e) { /* ignore */ }
 
     // Admin je customer ke block kore rekheche, take login korte deya jabe na
     if (user.is_blocked) {
-      return res.render('auth/login', { error: 'Your account has been blocked. Please contact the shop for details.', siteName: 'Goince' });
+      return fail(403, 'Your account has been blocked. Please contact the shop for details.');
     }
 
     // Session fixation attack theke bachte, login er por notun session id generate kora
     req.session.regenerate((err) => {
       if (err) {
         console.error('Session regenerate error:', err);
-        return res.render('auth/login', { error: 'Something went wrong, please try again.', siteName: 'Goince' });
+        return fail(500, 'Something went wrong, please try again.');
       }
       req.session.userId = user.id;
       req.session.userName = customerDisplayName(user);
@@ -177,10 +202,12 @@ router.post('/login', async (req, res) => {
         req.session.cookie.expires = false; // session cookie — expires when the browser closes
       }
 
+      if (isAjax) return res.json({ ok: true });
       res.redirect('/');
     });
   } catch (err) {
     console.error('Login error:', err);
+    if (isAjax) return ajaxError(500, 'Something went wrong, please try again.');
     res.render('auth/login', { error: 'Something went wrong, please try again.', siteName: 'Goince' });
   }
 });
