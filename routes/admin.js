@@ -866,9 +866,88 @@ function buildCategoryGroups(categories) {
   return groups;
 }
 
+// ---------- ADD-PRODUCT OPTION HELPERS (feat/add-product-complete) ----------
+// Union of an option editor's checkbox values + its free-text
+// "custom" values: trimmed, de-duplicated, empties dropped. The
+// size editor has always saved this way (preset size_values +
+// custom_sizes); colors and weights use the exact same shape.
+function collectOptionValues(values, custom) {
+  const selected = Array.isArray(values) ? values : (values ? [values] : []);
+  const customList = String(custom || '')
+    .split(/[,\r\n]+/)
+    .map(value => value.trim())
+    .filter(Boolean);
+  return [...new Set(
+    [...selected, ...customList]
+      .map(value => String(value).trim())
+      .filter(Boolean)
+  )];
+}
+
+// Find-or-create one value of a global attribute (attributes.name
+// is UNIQUE; attribute_values has no unique key, so SELECT first —
+// never INSERT blind, or "Red" would pile up as duplicates).
+async function findOrCreateAttributeValue(attrName, value) {
+  const [[attr]] = await db.query('SELECT id FROM attributes WHERE name = ?', [attrName]);
+  let attrId;
+  if (attr) {
+    attrId = attr.id;
+  } else {
+    const [r] = await db.query('INSERT INTO attributes (name) VALUES (?)', [attrName]);
+    attrId = r.insertId;
+  }
+  const [[existing]] = await db.query(
+    'SELECT id FROM attribute_values WHERE attribute_id = ? AND value = ?', [attrId, value]
+  );
+  if (existing) return existing.id;
+  const [r] = await db.query(
+    'INSERT INTO attribute_values (attribute_id, value) VALUES (?, ?)', [attrId, value]
+  );
+  return r.insertId;
+}
+
+// Build the Size × Color combinations for a product: one
+// product_variants row per combination (stock 0, price NULL = the
+// product's own price) + its product_variant_attributes links.
+// This is the same result as ticking the boxes on Manage Variants
+// and saving (POST /variants/sync) — combinations that already
+// exist are left alone, so calling it twice is safe. Returns how
+// many combinations were newly created.
+async function createSizeColorVariants(productId, sizes, colors) {
+  const sizeIds = [];
+  for (const s of sizes) sizeIds.push(await findOrCreateAttributeValue('Size', s));
+  const colorIds = [];
+  for (const c of colors) colorIds.push(await findOrCreateAttributeValue('Color', c));
+  const [existing] = await db.query('SELECT * FROM product_variants WHERE product_id = ?', [productId]);
+  const existingKeys = new Set();
+  for (const v of existing) {
+    const [links] = await db.query(
+      'SELECT attribute_value_id FROM product_variant_attributes WHERE variant_id = ?', [v.id]
+    );
+    existingKeys.add(links.map(l => l.attribute_value_id).sort((a, b) => a - b).join(','));
+  }
+  let created = 0;
+  for (const sid of sizeIds) {
+    for (const cid of colorIds) {
+      const key = [sid, cid].sort((a, b) => a - b).join(',');
+      if (existingKeys.has(key)) continue;
+      const [r] = await db.query('INSERT INTO product_variants (product_id, stock) VALUES (?, 0)', [productId]);
+      for (const vid of [sid, cid]) {
+        await db.query(
+          'INSERT INTO product_variant_attributes (variant_id, attribute_value_id) VALUES (?, ?)',
+          [r.insertId, vid]
+        );
+      }
+      existingKeys.add(key);
+      created++;
+    }
+  }
+  return created;
+}
+
 router.post('/products/add', requireAdmin, requirePermission('products.manage'), upload.fields([{ name: 'image', maxCount: 1 }, { name: 'gallery', maxCount: 10 }, { name: 'video', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
   try {
-    const { name, description, short_description, specifications, price, compare_at_price, stock, category_id, source_link, target_audience, size_values, custom_sizes } = req.body;
+    const { name, description, short_description, specifications, price, compare_at_price, stock, category_id, source_link, target_audience, size_values, custom_sizes, color_values, custom_colors, weight_values, custom_weights } = req.body;
     const adv = parseProductAdvanced(req.body);
     adv.slug = await uniqueSlug(adv.slug || name);
     const allowedAudiences = ['men', 'women', 'kids', 'unisex'];
@@ -895,26 +974,45 @@ router.post('/products/add', requireAdmin, requirePermission('products.manage'),
     }
 
     // Optional product sizes: presets + custom values
-    const selectedSizes = Array.isArray(size_values)
-      ? size_values
-      : (size_values ? [size_values] : []);
-
-    const customSizeValues = String(custom_sizes || '')
-      .split(/[,\r\n]+/)
-      .map(value => value.trim())
-      .filter(Boolean);
-
-    const sizeValues = [...new Set(
-      [...selectedSizes, ...customSizeValues]
-        .map(value => String(value).trim())
-        .filter(Boolean)
-    )];
+    const sizeValues = collectOptionValues(size_values, custom_sizes);
+    // Optional product colors / weights: same pattern as sizes
+    // (preset checkboxes + free-text "Add" chips on the form).
+    const colorValues = collectOptionValues(color_values, custom_colors);
+    const weightValues = collectOptionValues(weight_values, custom_weights);
 
     for (const value of sizeValues) {
       await db.query(
         'INSERT INTO product_options (product_id, option_label, value_name) VALUES (?, ?, ?)',
         [result.insertId, 'Size', value]
       );
+    }
+    for (const value of colorValues) {
+      await db.query(
+        'INSERT INTO product_options (product_id, option_label, value_name) VALUES (?, ?, ?)',
+        [result.insertId, 'Color', value]
+      );
+    }
+    for (const value of weightValues) {
+      await db.query(
+        'INSERT INTO product_options (product_id, option_label, value_name) VALUES (?, ?, ?)',
+        [result.insertId, 'Weight', value]
+      );
+    }
+
+    // Sizes + colors both set: build the Size × Color variant
+    // combinations NOW (the same rows Manage Variants creates when
+    // the boxes are ticked there) and take the admin straight to
+    // that page to set a price/stock per combination. If the
+    // variant build fails for any reason the product itself is
+    // already saved, so log it and carry on to the product list.
+    let variantsCreated = 0;
+    if (sizeValues.length > 0 && colorValues.length > 0) {
+      try {
+        variantsCreated = await createSizeColorVariants(result.insertId, sizeValues, colorValues);
+      } catch (e) { console.error('Variant auto-create failed:', e.message); }
+    }
+    if (variantsCreated > 0 && hasPermission(req, 'products.variants')) {
+      return res.redirect('/admin/products/' + result.insertId + '/variants?from=add');
     }
 
     res.redirect('/admin/products');
@@ -1001,43 +1099,38 @@ router.post('/products/edit/:id', requireAdmin, requirePermission('products.mana
       }
     }
 
-    // Update Product Size Variants only when the Size editor was submitted
+    // Update Product Size Variants only when the Size editor was submitted.
+    // The DELETE below is scoped to LOWER(option_label) = 'size', so
+    // Color/Weight options on the same product are never touched —
+    // the old first-option check blocked adding sizes to a
+    // Color/Weight product entirely, which the Add page can now
+    // create (Size + Color on one product).
     if (size_management === '1') {
-      const [existingSizeOption] = await db.query(
-        "SELECT option_label FROM product_options WHERE product_id = ? LIMIT 1",
+      const selectedSizes = Array.isArray(size_values)
+        ? size_values
+        : (size_values ? [size_values] : []);
+
+      const customSizeValues = String(custom_sizes || '')
+        .split(/[,\r\n]+/)
+        .map(value => value.trim())
+        .filter(Boolean);
+
+      const finalSizes = [...new Set(
+        [...selectedSizes, ...customSizeValues]
+          .map(value => String(value).trim())
+          .filter(Boolean)
+      )];
+
+      await db.query(
+        "DELETE FROM product_options WHERE product_id = ? AND LOWER(option_label) = 'size'",
         [id]
       );
 
-      // Never overwrite existing Color or Weight options
-      if (existingSizeOption.length === 0 ||
-          String(existingSizeOption[0].option_label).toLowerCase() === 'size') {
-
-        const selectedSizes = Array.isArray(size_values)
-          ? size_values
-          : (size_values ? [size_values] : []);
-
-        const customSizeValues = String(custom_sizes || '')
-          .split(/[,\r\n]+/)
-          .map(value => value.trim())
-          .filter(Boolean);
-
-        const finalSizes = [...new Set(
-          [...selectedSizes, ...customSizeValues]
-            .map(value => String(value).trim())
-            .filter(Boolean)
-        )];
-
+      for (const value of finalSizes) {
         await db.query(
-          "DELETE FROM product_options WHERE product_id = ? AND LOWER(option_label) = 'size'",
-          [id]
+          'INSERT INTO product_options (product_id, option_label, value_name) VALUES (?, ?, ?)',
+          [id, 'Size', value]
         );
-
-        for (const value of finalSizes) {
-          await db.query(
-            'INSERT INTO product_options (product_id, option_label, value_name) VALUES (?, ?, ?)',
-            [id, 'Size', value]
-          );
-        }
       }
     }
 
@@ -1113,7 +1206,7 @@ router.get('/products/:id/variants', requireAdmin, requirePermission('products.v
     v.label = links.map(l => `${l.attribute_name}: ${l.value}`).join(', ');
     links.forEach(l => selectedValueIds.add(l.value_id));
   }
-  res.render('admin/product-variants', { product, attributes: attrs, variants, selectedValueIds, siteName: 'Goince' });
+  res.render('admin/product-variants', { product, attributes: attrs, variants, selectedValueIds, fromAdd: req.query.from === 'add', siteName: 'Goince' });
 });
 router.post('/products/:id/variants/sync', requireAdmin, requirePermission('products.variants'), async (req, res) => {
   const productId = req.params.id;
@@ -1275,15 +1368,16 @@ router.post('/products/:id/options/add', requireAdmin, requirePermission('produc
     const image = req.file ? req.file.filename : null;
 
     if (valueName) {
-      // If the product already has options, keep the same label (so one
-      // product does not end up with 2 different labels mixed together) — if a
-      // submittedLabel is given, all old rows are renamed too; otherwise the old label stays
+      // Mixed labels are legitimate now: a product can carry Size +
+      // Color/Weight options at once (the Add page saves them that
+      // way). Insert with the submitted label (Color/Weight from the
+      // Edit manager's select, otherwise the product's existing
+      // label) and NEVER rename the other rows — the old rename
+      // would have turned every Size row into a Color row.
       const [existing] = await db.query('SELECT option_label FROM product_options WHERE product_id = ? LIMIT 1', [productId]);
-      const label = submittedLabel || (existing.length > 0 ? existing[0].option_label : 'Option');
-
-      if (existing.length > 0 && submittedLabel && submittedLabel !== existing[0].option_label) {
-        await db.query('UPDATE product_options SET option_label = ? WHERE product_id = ?', [submittedLabel, productId]);
-      }
+      const label = ['Color', 'Weight'].includes(submittedLabel)
+        ? submittedLabel
+        : (existing.length > 0 ? existing[0].option_label : 'Option');
 
       await db.query(
         'INSERT INTO product_options (product_id, option_label, value_name, color_hex, image) VALUES (?, ?, ?, ?, ?)',

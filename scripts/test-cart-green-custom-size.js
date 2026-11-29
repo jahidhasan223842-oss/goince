@@ -457,6 +457,295 @@ const sizeOptions = [
     }
   }
 
+  // ---------- 6. Add Product complete (feat/add-product-complete) ----------
+  // (1) Sizes visible on Add: the sizes section is OPEN by default
+  //     (markup + the collapsible script forcing it open on Add),
+  //     other sections stay collapsed, Edit is untouched.
+  // (2) Color + Weight editors on Add: same immediate-Add chip
+  //     pattern as sizes, saved by the Add route into
+  //     product_options ('Color' / 'Weight').
+  // (3) Variants from the Add flow: sizes + colors auto-build the
+  //     Size × Color combinations (same rows Manage Variants
+  //     creates) and the admin lands on the variants page.
+  // (4) Edit keeps working — including mixed Size + Color/Weight
+  //     products, which the old either/or Edit display hid.
+  if (addHtml) {
+    check('(1) add render: sizes section is OPEN by default (no "collapsed" class, aria-expanded="true")',
+      /<div class="collapsible-section" data-section="sizes">/.test(addHtml)
+      && !/<div class="collapsible-section collapsed" data-section="sizes">/.test(addHtml)
+      && /data-section="sizes"[\s\S]{0,600}?aria-expanded="true"/.test(addHtml));
+    check('(1) add render: the OTHER sections stay collapsed (only sizes opens)',
+      /<div class="collapsible-section collapsed" data-section="pricing">/.test(addHtml)
+      && /<div class="collapsible-section collapsed" data-section="inventory">/.test(addHtml)
+      && /<div class="collapsible-section collapsed" data-section="related">/.test(addHtml));
+    check('(1) add render: section renamed to Size, Color & Weight Options',
+      addHtml.includes('Product Size, Color &amp; Weight Options'));
+    check('(1) collapsible script forces sizes open on the Add page (stale saved closed state ignored on Add only)',
+      /var isAddPage = true;/.test(addHtml)
+      && /\(isAddPage && id === 'sizes'\)\s*\n\s*\? true/.test(addHtml));
+    check('(1) edit render: isAddPage is false, so Edit keeps its remembered section state',
+      editWithSizesHtml && /var isAddPage = false;/.test(editWithSizesHtml));
+    check('(1) add render: the old "manage it from the Edit page" note is replaced by the new reality',
+      addHtml.includes('Sizes, colors and weights can be set above when you create the product')
+      && addHtml.includes('taken to Manage Variants after saving')
+      && !addHtml.includes('After saving the product, you can manage Size Variants, Color, or Weight options from the Edit page.'));
+    check('(2) add render: Color + Weight editors exist (preset containers, custom boxes, Add buttons, Added rows)',
+      ['color_options', 'add_custom_color_fields', 'add_custom_color_button', 'add_added_colors_wrap', 'add_added_colors',
+        'weight_options', 'add_custom_weight_fields', 'add_custom_weight_button', 'add_added_weights_wrap', 'add_added_weights']
+        .every((id) => addHtml.includes('id="' + id + '"')));
+    check('(2) add render: color/weight helper text explains the immediate-Add flow',
+      /it appears as a selected color right away/.test(addHtml)
+      && /it appears as a selected weight right away/.test(addHtml));
+  }
+
+  // Generic stubbed-DOM helpers for the color/weight editors.
+  function valuesNamed(containerEl, name) {
+    return descendants(containerEl).filter((e) => e.tagName === 'INPUT' && e.name === name).map((b) => b.value);
+  }
+  function chipsNamed(addedEl, name) {
+    return descendants(addedEl).filter((e) => e.tagName === 'LABEL')
+      .map((label) => descendants(label).find((e) => e.tagName === 'INPUT' && e.name === name))
+      .filter(Boolean);
+  }
+  function chipValuesNamed(addedEl, name) { return chipsNamed(addedEl, name).map((b) => b.value); }
+  function customInputsNamed(fieldsEl, name) {
+    return descendants(fieldsEl).filter((e) => e.tagName === 'INPUT' && e.name === name);
+  }
+  function runAddOptions(html) {
+    const els = {};
+    ['color_options', 'add_custom_color_fields', 'add_custom_color_button',
+      'add_added_colors_wrap', 'add_added_colors',
+      'weight_options', 'add_custom_weight_fields', 'add_custom_weight_button',
+      'add_added_weights_wrap', 'add_added_weights'].forEach((id) => {
+      els[id] = makeStubEl(id.indexOf('_button') >= 0 ? 'button' : 'div');
+      els[id].id = id;
+    });
+    const code = extractScript(html, 'add_custom_color_fields');
+    if (!code) return { els, code: null };
+    runScript(code, makeDoc(els));
+    return { els, code };
+  }
+  // All three editors in ONE stub doc, so cross-editor survival
+  // (a Size Type switch must not wipe color/weight chips) is real.
+  function runAddAll(html) {
+    const els = {};
+    ['size_type', 'size_options', 'add_custom_size_fields', 'add_custom_size_button',
+      'add_added_sizes_wrap', 'add_added_sizes',
+      'color_options', 'add_custom_color_fields', 'add_custom_color_button',
+      'add_added_colors_wrap', 'add_added_colors',
+      'weight_options', 'add_custom_weight_fields', 'add_custom_weight_button',
+      'add_added_weights_wrap', 'add_added_weights'].forEach((id) => {
+      els[id] = makeStubEl(id === 'size_type' ? 'select' : (id.indexOf('_button') >= 0 ? 'button' : 'div'));
+      els[id].id = id;
+    });
+    const doc = makeDoc(els);
+    const presetsCode = extractScript(html, "getElementById('size_type')");
+    const customCode = extractScript(html, 'add_custom_size_button');
+    const optionsCode = extractScript(html, 'add_custom_color_fields');
+    if (presetsCode) runScript(presetsCode, doc);
+    if (customCode) runScript(customCode, doc);
+    if (optionsCode) runScript(optionsCode, doc);
+    return { els, presetsCode, customCode, optionsCode };
+  }
+  if (addHtml) {
+    const { els, code } = runAddOptions(addHtml);
+    check('(2) color/weight script found in rendered Add HTML', !!code);
+    if (code) {
+      check('(2) color presets render on load as real checkboxes (Black/White/Red/Blue/...), weight presets too (100g–5kg)',
+        valuesNamed(els.color_options, 'color_values').join(',') === 'Black,White,Red,Blue,Green,Yellow,Orange,Pink,Purple,Brown,Grey,Navy'
+        && valuesNamed(els.weight_options, 'weight_values').join(',') === '100g,250g,500g,750g,1kg,2kg,5kg');
+      check('(2) presets render as real checkboxes, NOT "[object DocumentFragment]"',
+        !els.color_options.innerHTML.includes('[object DocumentFragment]')
+        && !els.weight_options.innerHTML.includes('[object DocumentFragment]'));
+      check('(2) exactly one empty custom box each for colors and weights on load',
+        customInputsNamed(els.add_custom_color_fields, 'custom_colors').length === 1
+        && customInputsNamed(els.add_custom_color_fields, 'custom_colors')[0].value === ''
+        && customInputsNamed(els.add_custom_weight_fields, 'custom_weights').length === 1
+        && customInputsNamed(els.add_custom_weight_fields, 'custom_weights')[0].value === '');
+      const colorBox = customInputsNamed(els.add_custom_color_fields, 'custom_colors')[0];
+      const weightBox = customInputsNamed(els.add_custom_weight_fields, 'custom_weights')[0];
+      const clickedColor = typeIntoAdd(colorBox, 'Maroon');
+      check('(2) typing "Maroon" + Add creates a CHECKED color_values chip and clears the box',
+        clickedColor && chipValuesNamed(els.add_added_colors, 'color_values').includes('Maroon')
+        && chipsNamed(els.add_added_colors, 'color_values').every((b) => b.checked) && colorBox.value === '');
+      const clickedWeight = typeIntoAdd(weightBox, '3kg');
+      check('(2) typing "3kg" + Add creates a CHECKED weight_values chip and clears the box',
+        clickedWeight && chipValuesNamed(els.add_added_weights, 'weight_values').includes('3kg')
+        && chipsNamed(els.add_added_weights, 'weight_values').every((b) => b.checked) && weightBox.value === '');
+      const beforeColor = chipsNamed(els.add_added_colors, 'color_values').length;
+      const beforeWeight = chipsNamed(els.add_added_weights, 'weight_values').length;
+      // Tick two presets first: an already-SELECTED preset is a
+      // duplicate (an unticked preset is not — typing it is a
+      // legitimate new choice, exactly like the size editor).
+      descendants(els.color_options).find((e) => e.tagName === 'INPUT' && e.value === 'Red').checked = true;
+      descendants(els.weight_options).find((e) => e.tagName === 'INPUT' && e.value === '1kg').checked = true;
+      typeIntoAdd(colorBox, '   ');
+      typeIntoAdd(colorBox, 'Maroon');
+      typeIntoAdd(colorBox, 'Red'); // already-selected preset
+      typeIntoAdd(weightBox, '');
+      typeIntoAdd(weightBox, '3kg');
+      typeIntoAdd(weightBox, '1kg'); // already-selected preset
+      check('(2) empty / duplicate / already-selected-preset Adds add nothing (colors or weights)',
+        chipsNamed(els.add_added_colors, 'color_values').length === beforeColor
+        && chipsNamed(els.add_added_weights, 'weight_values').length === beforeWeight);
+      weightBox.value = '10 pcs';
+      weightBox.fire('keydown', { key: 'Enter', preventDefault() {} });
+      check('(2) pressing Enter in a custom box Adds too ("10 pcs" weight chip appears)',
+        chipValuesNamed(els.add_added_weights, 'weight_values').includes('10 pcs') && weightBox.value === '');
+      const chip10 = chipsNamed(els.add_added_weights, 'weight_values')
+        .map((b, i) => ({ b, i }))
+        .find(({ b }) => b.value === '10 pcs');
+      const chipLabel = chip10 && descendants(els.add_added_weights).filter((e) => e.tagName === 'LABEL')[chip10.i];
+      const xBtn = chipLabel && descendants(chipLabel).find((e) => e.tagName === 'BUTTON' && e.textContent === '×');
+      check('(2) each color/weight chip has a × remove button', !!xBtn);
+      if (xBtn) xBtn.fire('click', {});
+      check('(2) clicking × removes that chip only ("3kg" stays)',
+        chipValuesNamed(els.add_added_weights, 'weight_values').join(',') === '3kg');
+      els.add_custom_color_button.fire('click', {});
+      check('(2) "+ Add Another Color" still adds another empty box',
+        customInputsNamed(els.add_custom_color_fields, 'custom_colors').length === 2);
+    }
+    const all = runAddAll(addHtml);
+    if (all.presetsCode && all.customCode && all.optionsCode) {
+      const sizeBox = customInputs(all.els.add_custom_size_fields)[0];
+      const colorBox = customInputsNamed(all.els.add_custom_color_fields, 'custom_colors')[0];
+      const weightBox = customInputsNamed(all.els.add_custom_weight_fields, 'custom_weights')[0];
+      typeIntoAdd(sizeBox, '5XL');
+      typeIntoAdd(colorBox, 'Maroon');
+      typeIntoAdd(weightBox, '3kg');
+      all.els.size_type.value = 'shoes';
+      all.els.size_type.fire('change', {});
+      check('(2) switching Size Type rebuilds size presets but the color + weight chips SURVIVE (separate containers)',
+        chipValuesNamed(all.els.add_added_colors, 'color_values').join(',') === 'Maroon'
+        && chipValuesNamed(all.els.add_added_weights, 'weight_values').join(',') === '3kg'
+        && chipValues(all.els.add_added_sizes).join(',') === '5XL');
+    }
+  }
+
+  // (3) Server side: the Add route saves colors/weights + builds variants.
+  check('(3) server: collectOptionValues helper unions checkbox + free-text values (trimmed, deduped)',
+    /function collectOptionValues\(values, custom\) \{/.test(adminJs)
+    && /const selected = Array\.isArray\(values\) \? values : \(values \? \[values\] : \[\]\);/.test(adminJs)
+    && /const customList = String\(custom \|\| ''\)/.test(adminJs));
+  check('(3) server: Add route collects sizes AND colors AND weights through the helper',
+    /collectOptionValues\(size_values, custom_sizes\)/.test(adminJs)
+    && /collectOptionValues\(color_values, custom_colors\)/.test(adminJs)
+    && /collectOptionValues\(weight_values, custom_weights\)/.test(adminJs));
+  check('(3) server: Add route inserts Color + Weight rows into product_options (same pattern as Size)',
+    /\[result\.insertId, 'Color', value\]/.test(adminJs)
+    && /\[result\.insertId, 'Weight', value\]/.test(adminJs)
+    && /\[result\.insertId, 'Size', value\]/.test(adminJs));
+  check('(3) server: sizes + colors auto-build Size × Color variant rows (find-or-create attributes, no duplicate values)',
+    /function createSizeColorVariants\(productId, sizes, colors\) \{/.test(adminJs)
+    && /SELECT id FROM attribute_values WHERE attribute_id = \? AND value = \?/.test(adminJs)
+    && /INSERT INTO product_variants \(product_id, stock\) VALUES \(\?, 0\)/.test(adminJs)
+    && /INSERT INTO product_variant_attributes \(variant_id, attribute_value_id\) VALUES \(\?, \?\)/.test(adminJs)
+    && /createSizeColorVariants\(result\.insertId, sizeValues, colorValues\)/.test(adminJs));
+  check('(3) server: Add redirects to Manage Variants (?from=add) when combinations were created and the admin may manage variants',
+    /if \(variantsCreated > 0 && hasPermission\(req, 'products\.variants'\)\) \{/.test(adminJs)
+    && /return res\.redirect\('\/admin\/products\/' \+ result\.insertId \+ '\/variants\?from=add'\);/.test(adminJs));
+  check('(3) server: variants page receives fromAdd so it can show the hand-off note',
+    /fromAdd: req\.query\.from === 'add'/.test(adminJs));
+  check('(3) server: Edit size save no longer blocked by the first-option-label guard (DELETE stays scoped to Size rows only)',
+    !/existingSizeOption/.test(adminJs)
+    && /DELETE FROM product_options WHERE product_id = \? AND LOWER\(option_label\) = 'size'/.test(adminJs)
+    && /size_management === '1'/.test(adminJs));
+  check('(3) server: options/add never renames other rows (the old UPDATE product_options SET option_label is gone)',
+    !/UPDATE product_options SET option_label/.test(adminJs)
+    && /\['Color', 'Weight'\]\.includes\(submittedLabel\)/.test(adminJs));
+
+  // (3) Variants hand-off page renders: banner + the combinations.
+  const variantsPath = path.join(__dirname, '..', 'views', 'admin', 'product-variants.ejs');
+  const variantsFixture = {
+    product: { id: 9, name: 'Tee' },
+    attributes: [
+      { id: 1, name: 'Size', values: [{ id: 1, value: 'S' }, { id: 2, value: 'M' }] },
+      { id: 2, name: 'Color', values: [{ id: 3, value: 'Red' }, { id: 4, value: 'Blue' }] },
+    ],
+    variants: [
+      { id: 1, label: 'Size: S, Color: Red', stock: 0, price: null, compare_at_price: null, barcode: null, image: null },
+      { id: 2, label: 'Size: S, Color: Blue', stock: 0, price: null, compare_at_price: null, barcode: null, image: null },
+      { id: 3, label: 'Size: M, Color: Red', stock: 0, price: null, compare_at_price: null, barcode: null, image: null },
+      { id: 4, label: 'Size: M, Color: Blue', stock: 0, price: null, compare_at_price: null, barcode: null, image: null },
+    ],
+    selectedValueIds: new Set([1, 2, 3, 4]),
+  };
+  let variantsAddHtml = '';
+  let variantsPlainHtml = '';
+  try {
+    variantsAddHtml = await renderFile(variantsPath, Object.assign({}, adminLocals, variantsFixture, { fromAdd: true }));
+  } catch (e) { check('render: variants page (?from=add) renders', false, String(e && e.message)); }
+  try {
+    variantsPlainHtml = await renderFile(variantsPath, Object.assign({}, adminLocals, variantsFixture, { fromAdd: false }));
+  } catch (e) { check('render: variants page (plain) renders', false, String(e && e.message)); }
+  if (variantsAddHtml) {
+    check('(3) variants hand-off: the plain-English "set a price/stock for each combination" banner shows when from=add',
+      variantsAddHtml.includes('Size × Color combinations are listed below')
+      && variantsAddHtml.includes('Now set a price and stock for each combination'));
+    check('(3) variants hand-off: all 4 Size × Color combinations are listed with stock/price fields',
+      ['Size: S, Color: Red', 'Size: S, Color: Blue', 'Size: M, Color: Red', 'Size: M, Color: Blue']
+        .every((label) => variantsAddHtml.includes(label))
+      && (variantsAddHtml.match(/name="stock"/g) || []).length === 4
+      && (variantsAddHtml.match(/name="price"/g) || []).length === 4);
+    check('(3) variants hand-off: the sizes + colors that built the combinations show ticked',
+      (variantsAddHtml.match(/checked/g) || []).length === 4);
+  }
+  if (variantsPlainHtml) {
+    check('(3) variants page without from=add shows NO hand-off banner',
+      !variantsPlainHtml.includes('Size × Color combinations are listed below'));
+  }
+
+  // (4) Edit keeps working — including mixed Size + Color/Weight products.
+  let editMixedHtml = '';
+  let editColorOnlyHtml = '';
+  try {
+    editMixedHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, {
+      product: { id: 7, name: 'Tee', free_shipping: 0 },
+      options: [
+        { option_label: 'Size', value_name: 'S', id: 1 },
+        { option_label: 'Color', value_name: 'Red', id: 2 },
+        { option_label: 'Weight', value_name: '1kg', id: 3 },
+      ],
+    }));
+  } catch (e) { check('render: Edit Product (Size + Color + Weight) renders', false, String(e && e.message)); }
+  try {
+    editColorOnlyHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, {
+      product: { id: 8, name: 'Cap', free_shipping: 0 },
+      options: [{ option_label: 'Color', value_name: 'Blue', id: 5 }],
+    }));
+  } catch (e) { check('render: Edit Product (Color-only) renders', false, String(e && e.message)); }
+  if (editMixedHtml) {
+    check('(4) edit mixed: the size editor is shown (not hidden by the old either/or display)',
+      editMixedHtml.includes('id="edit_size_type"')
+      && editMixedHtml.includes('Product Size Variants'));
+    const managerBlock = editMixedHtml.slice(
+      editMixedHtml.indexOf('Product Options — Color / Weight'),
+      editMixedHtml.indexOf('/options/add')
+    );
+    check('(4) edit mixed: the Color/Weight manager lists Red + 1kg but NOT the size S (sizes stay in the size editor)',
+      managerBlock.includes('>Red<') && managerBlock.includes('>1kg<') && !managerBlock.includes('>S<'));
+    check('(4) edit mixed: the options/add form lets the admin pick Color or Weight for the new value',
+      /<select name="option_label"[\s\S]{0,200}?<option value="Color"/.test(editMixedHtml)
+      && /<option value="Weight"/.test(editMixedHtml));
+  }
+  if (editColorOnlyHtml) {
+    check('(4) edit color-only: the size editor is STILL shown (sizes can be added later) and the manager lists Blue',
+      editColorOnlyHtml.includes('id="edit_size_type"')
+      && editColorOnlyHtml.includes('>Blue<'));
+  }
+
+  // (5) Storefront: once variants exist, the simple option pills
+  //     hide (the variant dropdowns are the selectors) and the
+  //     hidden option_id is cleared — otherwise a Size+Color
+  //     product would offer the same choice twice, with sizes and
+  //     colors mixed under one label.
+  check('(5) storefront: option pills render ONLY when there are no variants',
+    /<% if \(options && options\.length > 0 && !\(variants && variants\.length > 0\)\) \{ %>\s*<div class="option-selectors"/.test(productEjs));
+  check('(5) storefront: option_id hidden input is empty when variants exist (no stray "Size: S" on a variant order)',
+    /value="<%= \(options && options\.length > 0 && !\(variants && variants\.length > 0\)\) \? options\[0\]\.id : '' %>"/.test(productEjs));
+  check('(5) storefront: the first-option-selected script is guarded the same way (no null-element error)',
+    /<% if \(options && options\.length > 0 && !\(variants && variants\.length > 0\)\) \{ %>\s*\/\/ Page load hote-i prothom option-ta selected dekhano/.test(productEjs));
+
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) { console.log('FAILED: ' + failures.join(' | ')); process.exit(1); }
 })();

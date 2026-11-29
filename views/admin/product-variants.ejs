@@ -5,6 +5,10 @@
   <a href="/admin/products">&larr; Back to Products</a>
 </div>
 
+<% if (typeof fromAdd !== 'undefined' && fromAdd) { %>
+  <p style="background:#e8f5e9; border:1px solid #a5d6a7; padding:10px 14px; border-radius:6px;">✅ Your product was saved with sizes and colors — the Size × Color combinations are listed below. Now set a price and stock for each combination, then click Save on its row. Leave the price blank to use the product's own price.</p>
+<% } %>
+
 <% if (attributes.length === 0) { %>
   <p style="color:#666;">No attributes (Size/Color) have been created yet. First create attributes and values on the <a href="/admin/attributes">Attributes</a> page, then come back here.</p>
 <% } else { %>

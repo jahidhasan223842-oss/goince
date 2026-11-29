@@ -113,7 +113,14 @@
       </div>
     <% } %>
 
-    <% if (options && options.length > 0) { %>
+    <% /* Simple options are hidden once variant combinations exist:
+          the Size / Color dropdowns below ARE the selectors then —
+          showing the single-label option pills as well would offer
+          the same choice twice (and the pills mix sizes and colors
+          under one label when a product has both). The hidden
+          option_id input is cleared too, so a variant add-to-cart
+          never also records the first option (e.g. "Size: S"). */ %>
+    <% if (options && options.length > 0 && !(variants && variants.length > 0)) { %>
       <div class="option-selectors" style="margin-bottom:15px;">
         <label style="font-weight:600; display:block; margin-bottom:6px;"><%= optionLabel %>: <span id="selected-option-name">-</span></label>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -151,7 +158,7 @@
 
     <form action="/cart/add/<%= product.id %>" method="POST" class="add-to-cart-form" id="add-to-cart-form" <%= (variants && variants.length > 0) ? 'style="display:none;"' : '' %>><%- include('partials/csrf-field') %>
       <input type="hidden" name="variant_id" id="variant_id_input" value="">
-      <input type="hidden" name="option_id" id="option_id_input" value="<%= (options && options.length > 0) ? options[0].id : '' %>">
+      <input type="hidden" name="option_id" id="option_id_input" value="<%= (options && options.length > 0 && !(variants && variants.length > 0)) ? options[0].id : '' %>">
       <label for="quantity">Quantity:</label>
       <input type="number" name="quantity" id="quantity" value="1" min="1" max="<%= product.stock %>">
       <button type="submit" class="btn-primary btn-add-cart" id="add-to-cart-btn" <%= product.stock === 0 && !product.allow_backorder ? 'disabled' : '' %>><%= product.stock > 0 ? 'Add to Cart' : (product.allow_backorder ? 'Pre-order Now' : 'Out of Stock') %></button>
@@ -563,7 +570,7 @@
     }
   }
 
-  <% if (options && options.length > 0) { %>
+  <% if (options && options.length > 0 && !(variants && variants.length > 0)) { %>
   // Page load hote-i prothom option-ta selected dekhano
   document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('selected-option-name').textContent = <%- JSON.stringify(options[0].value_name) %>;
