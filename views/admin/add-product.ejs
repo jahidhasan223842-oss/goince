@@ -35,6 +35,19 @@
   <span style="align-self:center; font-size:13px; color:var(--text-muted);">⠿ Drag sections to reorder them — your order is saved.</span>
 </div>
 <form action="<%= product ? '/admin/products/edit/' + product.id : '/admin/products/add' %><%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" enctype="multipart/form-data" class="admin-form" id="product-main-form"><%- include('../partials/csrf-field') %>
+<% // Custom Size Types (feat/size-type-manager): ONE shared source
+   // for the Size Type dropdowns on Add + Edit — the four built-ins
+   // + donal's own custom types, merged on the server
+   // (routes/admin.js loadSizeTypes()). The two inline size scripts
+   // below read this blob, so a type added once works on both pages
+   // and the old duplicated hardcoded preset objects can never drift
+   // apart again. The literals below are only a fallback for a page
+   // rendered without the server data (old cached page) — the blob
+   // always wins when present. %>
+<% const __builtinSizePresets = { clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'], shoes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'], kids: ['0-3 Months', '3-6 Months', '6-12 Months', '1-2 Years', '2-3 Years', '3-4 Years', '5-6 Years', '7-8 Years', '9-10 Years', '11-12 Years'], general: ['Small', 'Medium', 'Large', 'Extra Large', 'One Size'] }; %>
+<% const __sizeTypePresets = (typeof sizeTypePresets !== 'undefined' && sizeTypePresets) || __builtinSizePresets; %>
+<% const __sizeTypeOptions = (typeof sizeTypeOptions !== 'undefined' && sizeTypeOptions) || [{ key: 'clothing', label: 'Clothing', builtin: true }, { key: 'shoes', label: 'Shoes', builtin: true }, { key: 'kids', label: 'Kids Clothing', builtin: true }, { key: 'general', label: 'General', builtin: true }]; %>
+<script id="size-type-data" type="application/json"><%- JSON.stringify({ presets: __sizeTypePresets, types: __sizeTypeOptions }).replace(/</g, '\\u003c') %></script>
 <div class="collapsible-section" data-section="basic">
   <div class="section-header">
     <span class="drag-handle" draggable="true" title="Drag to move this section">⠿</span>
@@ -207,11 +220,27 @@
     <label for="size_type">Size Type</label>
     <select id="size_type">
       <option value="">-- Select Size Type --</option>
-      <option value="clothing">Clothing</option>
-      <option value="shoes">Shoes</option>
-      <option value="kids">Kids Clothing</option>
-      <option value="general">General</option>
+      <% __sizeTypeOptions.forEach(function (t) { %>
+      <option value="<%= t.key %>"><%= t.label %><%= t.builtin === false ? ' (Custom)' : '' %></option>
+      <% }) %>
     </select>
+
+    <div style="margin:8px 0 4px;">
+      <button type="button" id="add_size_type_toggle" class="btn-secondary">+ Add Size Type</button>
+    </div>
+    <div id="add_size_type_form" style="display:none; border:1px solid #ddd; border-radius:6px; padding:10px; margin:6px 0;">
+      <label style="margin-top:0;">New Size Type Name</label>
+      <input type="text" id="add_size_type_name" placeholder="e.g. Jeans Waist" style="margin-bottom:8px;">
+      <label>Sizes (comma-separated)</label>
+      <input type="text" id="add_size_type_sizes" placeholder="e.g. 28, 30, 32, 34" style="margin-bottom:8px;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="add_size_type_save" class="btn-secondary">Save Size Type</button>
+        <button type="button" id="add_size_type_cancel" class="link-btn-danger">Cancel</button>
+      </div>
+      <small id="add_size_type_error" style="display:none; color:#b91c1c; margin-top:6px;"></small>
+    </div>
+    <div id="add_size_type_list" style="margin:4px 0 0;"></div>
+    <small style="display:block; color:var(--text-muted); margin:2px 0 0;">Your own size types show here with a Remove button. Clothing, Shoes, Kids Clothing and General are built-in and cannot be removed. Removing a size type never removes sizes from your products.</small>
 
     <label style="margin-top:12px;">Available Sizes</label>
     <div id="size_options" style="display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 14px;">
@@ -245,9 +274,18 @@
     // WHICH presets are offered for adding more. Nothing is
     // pre-selected on Add: the type starts unselected, no preset
     // is ticked, no chip exists. 'null' / 'undefined' (typed, or
-    // coerced from a real null) can never become a chip.
+    // coerced from a real null) can never become a chip. The preset
+    // map comes from the server — the #size-type-data blob at the top
+    // of this template (built-ins + donal's custom types, merged in
+    // routes/admin.js) — so Add and Edit can never drift apart again.
+    // The literal below is only a fallback for a page rendered
+    // without that blob (old cached page); the blob always wins when
+    // present. The Size Type manager script (bottom of this template)
+    // rewrites the blob when a type is added/removed, and
+    // renderPresets() re-reads it every time — so a new type works
+    // immediately, no reload.
     (function () {
-      const presets = {
+      var BUILTIN_PRESETS = {
         clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'],
         shoes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'],
         kids: [
@@ -257,6 +295,16 @@
         ],
         general: ['Small', 'Medium', 'Large', 'Extra Large', 'One Size']
       };
+      function getPresets() {
+        try {
+          var blob = document.getElementById('size-type-data');
+          if (blob && blob.textContent) {
+            var parsed = JSON.parse(blob.textContent);
+            if (parsed && parsed.presets) return parsed.presets;
+          }
+        } catch (e) { /* old page / bad blob: built-ins still work */ }
+        return BUILTIN_PRESETS;
+      }
 
       const typeSelect = document.getElementById('size_type');
       const presetContainer = document.getElementById('size_options');
@@ -356,7 +404,7 @@
       }
 
       function renderPresets() {
-        const sizes = presets[typeSelect.value] || [];
+        const sizes = getPresets()[typeSelect.value] || [];
         presetContainer.innerHTML = '';
 
         if (!sizes.length) {
@@ -968,11 +1016,27 @@
     <label for="edit_size_type">Size Type</label>
     <select id="edit_size_type">
       <option value="">-- Select Size Type --</option>
-      <option value="clothing">Clothing</option>
-      <option value="shoes">Shoes</option>
-      <option value="kids">Kids Clothing</option>
-      <option value="general">General</option>
+      <% __sizeTypeOptions.forEach(function (t) { %>
+      <option value="<%= t.key %>"><%= t.label %><%= t.builtin === false ? ' (Custom)' : '' %></option>
+      <% }) %>
     </select>
+
+    <div style="margin:8px 0 4px;">
+      <button type="button" id="edit_size_type_toggle" class="btn-secondary">+ Add Size Type</button>
+    </div>
+    <div id="edit_size_type_form" style="display:none; border:1px solid #ddd; border-radius:6px; padding:10px; margin:6px 0;">
+      <label style="margin-top:0;">New Size Type Name</label>
+      <input type="text" id="edit_size_type_name" placeholder="e.g. Jeans Waist" style="margin-bottom:8px;">
+      <label>Sizes (comma-separated)</label>
+      <input type="text" id="edit_size_type_sizes" placeholder="e.g. 28, 30, 32, 34" style="margin-bottom:8px;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="edit_size_type_save" class="btn-secondary">Save Size Type</button>
+        <button type="button" id="edit_size_type_cancel" class="link-btn-danger">Cancel</button>
+      </div>
+      <small id="edit_size_type_error" style="display:none; color:#b91c1c; margin-top:6px;"></small>
+    </div>
+    <div id="edit_size_type_list" style="margin:4px 0 0;"></div>
+    <small style="display:block; color:var(--text-muted); margin:2px 0 0;">Your own size types show here with a Remove button. Clothing, Shoes, Kids Clothing and General are built-in and cannot be removed. Removing a size type never removes sizes from your products.</small>
 
     <label style="margin-top:12px;">Available Sizes</label>
     <div id="edit_size_options" style="display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 14px;">
@@ -1010,9 +1074,19 @@
     // must never wipe them. 'null' / 'undefined' rows stored in
     // the database are filtered out of `existing` here, so a bad
     // row never again shows as "null" in a box — and the next
-    // Update Product deletes it from the database.
+    // Update Product deletes it from the database. The preset map
+    // comes from the server — the #size-type-data blob at the top of
+    // this template (built-ins + donal's custom types, merged in
+    // routes/admin.js) — so Add and Edit can never drift apart
+    // again. The literal below is only a fallback for a page
+    // rendered without that blob (old cached page); the blob always
+    // wins when present. The Size Type manager script (bottom of
+    // this template) rewrites the blob when a type is added/removed,
+    // and renderSizes()/bestType re-read it every time — so a new
+    // type works immediately, no reload, and bestType auto-selects
+    // a custom type when the product's sizes match it.
     (function () {
-      const presets = {
+      var BUILTIN_PRESETS = {
         clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'],
         shoes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'],
         kids: [
@@ -1022,6 +1096,16 @@
         ],
         general: ['Small', 'Medium', 'Large', 'Extra Large', 'One Size']
       };
+      function getPresets() {
+        try {
+          var blob = document.getElementById('size-type-data');
+          if (blob && blob.textContent) {
+            var parsed = JSON.parse(blob.textContent);
+            if (parsed && parsed.presets) return parsed.presets;
+          }
+        } catch (e) { /* old page / bad blob: built-ins still work */ }
+        return BUILTIN_PRESETS;
+      }
 
       function normalise(value) { return String(value || '').trim(); }
       function isBadValue(value) {
@@ -1125,7 +1209,7 @@
         return addSizeChip(size);
       }
 
-      const bestType = Object.entries(presets)
+      const bestType = Object.entries(getPresets())
         .map(([type, sizes]) => ({
           type,
           score: existing.filter(value => sizes.includes(value)).length
@@ -1175,7 +1259,7 @@
       }
 
       function renderSizes(type) {
-        const sizes = presets[type] || [];
+        const sizes = getPresets()[type] || [];
         container.innerHTML = '';
 
         if (!sizes.length) {
@@ -1280,6 +1364,242 @@
   </select>
   <button type="submit">Add Category</button>
 </form>
+
+<script>
+// Size Type manager (feat/size-type-manager) — ONE script shared by
+// the Add and Edit pages (it detects which page it is on from the
+// size_type select). Donal adds his OWN Size Types here and removes
+// the ones he does not use; the four built-ins (Clothing, Shoes,
+// Kids Clothing, General) are never listed with a Remove button and
+// can never be deleted — he simply does not select them.
+//
+// How it works: the Add/Edit size scripts above read their preset
+// map from the #size-type-data blob every time they render. This
+// manager is the only writer of that blob: on a successful save it
+// adds the new type to the blob, adds the option to the dropdown,
+// selects it and fires a change (so its sizes render as presets
+// right away, no reload); on a successful remove it deletes the
+// type from the blob and the dropdown. Removing a type deletes ONLY
+// its size_type_presets row (POST /admin/products/size-types/:id/
+// delete) — product_options is never touched, so products that used
+// the type keep their stored sizes (they still render as selected
+// chips on Edit). Both endpoints are JSON fetch() calls with the
+// x-csrf-token header (same pattern as /categories/reorder); the
+// server re-validates everything (name required + unique
+// case-insensitively, at least 1 size) and the form shows the
+// server's plain-English error inline when a save is refused.
+// Empty / duplicate / 'null' / 'undefined' sizes are dropped before
+// sending, and the server drops them again (collectOptionValues).
+// Every element lookup is guarded: on a page without the manager
+// markup (old cached page) this script silently does nothing, so
+// it can never break the size editors.
+(function () {
+  var isEdit = !!document.getElementById('edit_size_type');
+  var p = isEdit ? 'edit_' : 'add_';
+  // Note the select ids are NOT prefixed the same way as the manager
+  // ids: Add uses plain 'size_type', Edit uses 'edit_size_type'.
+  var typeSelect = document.getElementById(isEdit ? 'edit_size_type' : 'size_type');
+  if (!typeSelect) return;
+  var blob = document.getElementById('size-type-data');
+  var toggleBtn = document.getElementById(p + 'size_type_toggle');
+  var form = document.getElementById(p + 'size_type_form');
+  var nameInput = document.getElementById(p + 'size_type_name');
+  var sizesInput = document.getElementById(p + 'size_type_sizes');
+  var saveBtn = document.getElementById(p + 'size_type_save');
+  var cancelBtn = document.getElementById(p + 'size_type_cancel');
+  var errorEl = document.getElementById(p + 'size_type_error');
+  var listEl = document.getElementById(p + 'size_type_list');
+  if (!toggleBtn || !form || !nameInput || !sizesInput || !saveBtn || !listEl) return;
+
+  var BUILTIN_PRESETS = {
+    clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'],
+    shoes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'],
+    kids: ['0-3 Months', '3-6 Months', '6-12 Months', '1-2 Years', '2-3 Years', '3-4 Years', '5-6 Years', '7-8 Years', '9-10 Years', '11-12 Years'],
+    general: ['Small', 'Medium', 'Large', 'Extra Large', 'One Size']
+  };
+  var BUILTIN_TYPES = [
+    { key: 'clothing', label: 'Clothing', builtin: true },
+    { key: 'shoes', label: 'Shoes', builtin: true },
+    { key: 'kids', label: 'Kids Clothing', builtin: true },
+    { key: 'general', label: 'General', builtin: true }
+  ];
+
+  function readData() {
+    var data = { presets: BUILTIN_PRESETS, types: BUILTIN_TYPES };
+    try {
+      if (blob && blob.textContent) {
+        var parsed = JSON.parse(blob.textContent);
+        if (parsed && parsed.presets) data.presets = parsed.presets;
+        if (parsed && Array.isArray(parsed.types)) data.types = parsed.types;
+      }
+    } catch (e) { /* old page / bad blob: built-ins still work */ }
+    return data;
+  }
+  function writeData(data) {
+    if (blob) blob.textContent = JSON.stringify(data);
+  }
+  function normalise(value) { return String(value || '').trim(); }
+  function isBadSize(value) {
+    var v = normalise(value).toLowerCase();
+    return !v || v === 'null' || v === 'undefined';
+  }
+  // Split on commas, trim, drop empties / 'null' / 'undefined',
+  // de-duplicate case-insensitively (keeps the first casing).
+  function cleanSizes(text) {
+    var seen = {};
+    var out = [];
+    String(text || '').split(',').forEach(function (raw) {
+      var size = normalise(raw);
+      if (isBadSize(size)) return;
+      var lower = size.toLowerCase();
+      if (seen[lower]) return;
+      seen[lower] = true;
+      out.push(size);
+    });
+    return out;
+  }
+  function showError(msg) {
+    if (errorEl) { errorEl.textContent = msg; errorEl.style.display = 'block'; }
+  }
+  function hideError() {
+    if (errorEl) { errorEl.style.display = 'none'; errorEl.textContent = ''; }
+  }
+  function csrfToken() {
+    var meta = (document.querySelector) ? document.querySelector('meta[name="csrf-token"]') : null;
+    if (!meta) return '';
+    return meta.content || (meta.getAttribute ? meta.getAttribute('content') : '') || '';
+  }
+  function fireChange() {
+    if (typeof typeSelect.fire === 'function') typeSelect.fire('change', {});
+    else if (typeof document.createEvent === 'function') {
+      var ev = document.createEvent('HTMLEvents');
+      ev.initEvent('change', true, false);
+      typeSelect.dispatchEvent(ev);
+    } else if (typeof Event !== 'undefined') {
+      typeSelect.dispatchEvent(new Event('change'));
+    } else if (typeSelect.onchange) typeSelect.onchange();
+  }
+  function addOptionToSelect(t) {
+    var opt = document.createElement('option');
+    opt.value = t.key;
+    opt.textContent = t.label + ' (Custom)';
+    if (typeof typeSelect.appendChild === 'function') typeSelect.appendChild(opt);
+    typeSelect.value = t.key;
+  }
+  function removeOptionFromSelect(key) {
+    if (typeSelect.options) {
+      for (var i = typeSelect.options.length - 1; i >= 0; i--) {
+        if (typeSelect.options[i].value === key && typeSelect.remove) typeSelect.remove(i);
+      }
+    } else if (typeSelect.children) {
+      typeSelect.children.slice().forEach(function (c) {
+        if (c.value === key && c.remove) c.remove();
+      });
+    }
+    if (typeSelect.value === key) typeSelect.value = '';
+  }
+  // The manage list shows CUSTOM types only, each with a Remove
+  // button. Built-ins are never listed here, so there is no way to
+  // remove one from this UI (or from the server — the delete
+  // endpoint only deletes a size_type_presets row by numeric id,
+  // and built-ins have no row).
+  function renderList() {
+    var data = readData();
+    listEl.innerHTML = '';
+    data.types.filter(function (t) { return t.builtin === false; }).forEach(function (t) {
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0;';
+      var text = document.createElement('span');
+      text.style.fontSize = '13px';
+      text.textContent = t.label + ' (' + (t.sizes || []).join(', ') + ') ';
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.className = 'link-btn-danger';
+      remove.setAttribute('aria-label', 'Remove size type ' + t.label);
+      remove.addEventListener('click', function () { removeType(t); });
+      row.appendChild(text);
+      row.appendChild(remove);
+      listEl.appendChild(row);
+    });
+  }
+  function removeType(t) {
+    var confirmed = true;
+    if (typeof window !== 'undefined' && window.confirm) {
+      confirmed = window.confirm('Remove the "' + t.label + '" size type? Your products keep their sizes.');
+    }
+    if (!confirmed) return;
+    var id = String(t.key || '').split(':')[1];
+    if (!id) return;
+    if (typeof fetch !== 'function') { showError('Could not remove — please reload the page and try again.'); return; }
+    var headers = { 'Content-Type': 'application/json' };
+    var token = csrfToken();
+    if (token) headers['x-csrf-token'] = token;
+    fetch('/admin/products/size-types/' + encodeURIComponent(id) + '/delete', { method: 'POST', headers: headers })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) { showError((data && data.error) || 'Could not remove the size type.'); return; }
+        var d = readData();
+        delete d.presets[t.key];
+        d.types = d.types.filter(function (x) { return x.key !== t.key; });
+        writeData(d);
+        removeOptionFromSelect(t.key);
+        renderList();
+        fireChange();
+      })
+      .catch(function () { showError('Could not remove the size type — please try again.'); });
+  }
+
+  toggleBtn.addEventListener('click', function () {
+    hideError();
+    form.style.display = form.style.display === 'block' ? 'none' : 'block';
+  });
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', function () {
+      hideError();
+      nameInput.value = '';
+      sizesInput.value = '';
+      form.style.display = 'none';
+    });
+  }
+  saveBtn.addEventListener('click', function () {
+    hideError();
+    var name = normalise(nameInput.value);
+    var sizes = cleanSizes(sizesInput.value);
+    if (!name) { showError('Please type a name for the size type.'); return; }
+    if (!sizes.length) { showError('Please add at least one size (comma-separated, e.g. 28, 30, 32, 34).'); return; }
+    var data = readData();
+    var nameTaken = data.types.some(function (t) { return String(t.label).toLowerCase() === name.toLowerCase(); })
+      || BUILTIN_TYPES.some(function (t) { return t.label.toLowerCase() === name.toLowerCase(); });
+    if (nameTaken) { showError('A size type with this name already exists.'); return; }
+    if (typeof fetch !== 'function') { showError('Could not save — please reload the page and try again.'); return; }
+    var headers = { 'Content-Type': 'application/json' };
+    var token = csrfToken();
+    if (token) headers['x-csrf-token'] = token;
+    fetch('/admin/products/size-types', {
+      method: 'POST', headers: headers,
+      body: JSON.stringify({ name: name, sizes: sizes })
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (resp) {
+        if (!resp || !resp.ok) { showError((resp && resp.error) || 'Could not save the size type.'); return; }
+        var d = readData();
+        d.presets[resp.type.key] = resp.type.sizes;
+        d.types.push(resp.type);
+        writeData(d);
+        addOptionToSelect(resp.type);
+        renderList();
+        nameInput.value = '';
+        sizesInput.value = '';
+        form.style.display = 'none';
+        fireChange();
+      })
+      .catch(function () { showError('Could not save the size type — please try again.'); });
+  });
+
+  renderList();
+})();
+</script>
 
 <%- include('../partials/admin-footer') %>
 

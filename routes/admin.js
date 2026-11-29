@@ -844,7 +844,8 @@ router.get('/products/add', requireAdmin, requirePermission('products.manage'), 
   const [categories] = await db.query('SELECT * FROM categories ORDER BY (parent_id IS NULL) DESC, parent_id, name');
   const [allProducts] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   const { roots } = buildCategoryTree(categories);
-  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: null, galleryImages: [], options: [], relatedIds: [], allProducts, videos: [], siteName: 'Goince' });
+  const sizeTypes = await loadSizeTypes();
+  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: null, galleryImages: [], options: [], relatedIds: [], allProducts, videos: [], sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, siteName: 'Goince' });
 });
 
 // Category dropdown-er jonno group kora list: prottek main category ekta
@@ -896,6 +897,129 @@ function collectOptionValues(values, custom) {
       .map(value => String(value).trim())
   )];
 }
+
+// ---------- CUSTOM SIZE TYPES (feat/size-type-manager) ----------
+// Donal asked to add and remove Size Types himself, in the admin,
+// without code. The Size Type dropdown used to be four hardcoded
+// types, duplicated in the Add + Edit inline scripts (which could
+// drift apart). Now:
+//   - BUILTIN_SIZE_TYPES is the single server-side source for the
+//     four built-ins (Clothing, Shoes, Kids Clothing, General).
+//     They are constants, never database rows, so they can never
+//     be deleted — donal just does not select them if he does not
+//     use them. (Hiding a built-in was left out on purpose: it
+//     would need a hidden-list store and risks confusing the
+//     preset mapping; see the PR body.)
+//   - Donal's own types live in size_type_presets (sql/
+//     size_type_presets.sql, auto-created on boot in server.js).
+//   - loadSizeTypes() merges built-ins + customs into one
+//     { options, presets } pair, which the Add/Edit GET routes pass
+//     to the template; the template renders it ONCE as the
+//     #size-type-data JSON blob, and both inline size scripts read
+//     that blob — so a type added once works on both pages.
+//   - POST /products/size-types (add) and POST
+//     /products/size-types/:id/delete (remove) are JSON fetch
+//     endpoints, CSRF-protected via the x-csrf-token header (see
+//     lib/csrf.js — the same pattern as /categories/reorder).
+//     Removing a type deletes ONLY its size_type_presets row:
+//     products that used it keep their stored sizes in
+//     product_options, which keep rendering as selected chips /
+//     custom values on Edit.
+// A custom type's dropdown key is 'custom:<id>' — it can never
+// collide with a built-in key ('clothing', 'shoes', 'kids',
+// 'general').
+const BUILTIN_SIZE_TYPES = {
+  clothing: { label: 'Clothing', sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Free Size'] },
+  shoes: { label: 'Shoes', sizes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'] },
+  kids: { label: 'Kids Clothing', sizes: ['0-3 Months', '3-6 Months', '6-12 Months', '1-2 Years', '2-3 Years', '3-4 Years', '5-6 Years', '7-8 Years', '9-10 Years', '11-12 Years'] },
+  general: { label: 'General', sizes: ['Small', 'Medium', 'Large', 'Extra Large', 'One Size'] },
+};
+function parseSizeTypeSizes(input) {
+  // Accepts the JSON array from the form ("28, 30, 32") as a string
+  // or an array; runs through the shared 'null' guard, so empty /
+  // 'null' / 'undefined' entries are dropped, never stored.
+  const joined = Array.isArray(input) ? input.join(',') : String(input || '');
+  return collectOptionValues([], joined);
+}
+async function loadSizeTypes() {
+  const options = Object.entries(BUILTIN_SIZE_TYPES).map(([key, t]) => ({ key, label: t.label, builtin: true, sizes: t.sizes.slice() }));
+  const presets = {};
+  options.forEach(o => { presets[o.key] = o.sizes.slice(); });
+  try {
+    const [rows] = await db.query('SELECT id, name, sizes FROM size_type_presets ORDER BY sort_order ASC, id ASC');
+    for (const row of rows) {
+      let sizes = [];
+      try { sizes = parseSizeTypeSizes(JSON.parse(row.sizes)); }
+      catch (e) { sizes = parseSizeTypeSizes(row.sizes); }
+      if (!sizes.length) continue;
+      const key = 'custom:' + row.id;
+      options.push({ key, label: row.name, builtin: false, sizes });
+      presets[key] = sizes;
+    }
+  } catch (err) {
+    // Table not created yet (very first boot, or an old database):
+    // the form must still work with the built-ins only.
+    console.error('Size types load skipped:', err.message);
+  }
+  return { options, presets };
+}
+
+// POST /admin/products/size-types — add a custom Size Type.
+// JSON body: { name, sizes } where sizes is a comma-separated
+// string or an array. Returns { ok, type: { key, label, sizes } }.
+// Validation: name required (max 100 chars), unique case-
+// insensitively against built-in labels AND existing custom names,
+// at least 1 size after the 'null' guard. Failures are 400 with a
+// plain-English error the form shows inline; nothing is saved.
+router.post('/products/size-types', requireAdmin, requirePermission('products.manage'), async (req, res) => {
+  try {
+    const name = String((req.body && req.body.name) || '').trim();
+    const sizes = parseSizeTypeSizes(req.body && req.body.sizes);
+    if (!name) return res.status(400).json({ ok: false, error: 'Please type a name for the size type.' });
+    if (name.length > 100) return res.status(400).json({ ok: false, error: 'The name is too long (max 100 characters).' });
+    if (sizes.length === 0) return res.status(400).json({ ok: false, error: 'Please add at least one size (comma-separated, e.g. 28, 30, 32, 34).' });
+    const lower = name.toLowerCase();
+    if (Object.values(BUILTIN_SIZE_TYPES).some(t => t.label.toLowerCase() === lower)) {
+      return res.status(400).json({ ok: false, error: 'A built-in size type already has this name.' });
+    }
+    let existing = [];
+    try {
+      [existing] = await db.query('SELECT id FROM size_type_presets WHERE LOWER(name) = ?', [lower]);
+    } catch (e) {
+      return res.status(500).json({ ok: false, error: 'Size types are not set up yet — please reload the page and try again.' });
+    }
+    if (existing.length) return res.status(400).json({ ok: false, error: 'A size type with this name already exists.' });
+    const [[maxRow]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM size_type_presets');
+    const [result] = await db.query(
+      'INSERT INTO size_type_presets (name, sizes, sort_order) VALUES (?, ?, ?)',
+      [name, JSON.stringify(sizes), (maxRow ? maxRow.m : 0) + 1]
+    );
+    await audit(req, 'size-type.add', 'size_type', result.insertId, { name, sizes });
+    res.json({ ok: true, type: { key: 'custom:' + result.insertId, label: name, builtin: false, sizes } });
+  } catch (err) {
+    console.error('Add size type error:', err);
+    res.status(500).json({ ok: false, error: 'Could not save the size type.' });
+  }
+});
+
+// POST /admin/products/size-types/:id/delete — remove a CUSTOM Size
+// Type. Only a numeric id can match a size_type_presets row, so a
+// built-in (which has no row) can never be deleted through this
+// endpoint. Deletes ONLY the preset row — product_options is never
+// touched, so products that used the type keep their sizes.
+router.post('/products/size-types/:id/delete', requireAdmin, requirePermission('products.manage'), async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10) || 0;
+    if (!id) return res.status(400).json({ ok: false, error: 'Invalid size type.' });
+    const [result] = await db.query('DELETE FROM size_type_presets WHERE id = ?', [id]);
+    if (!result.affectedRows) return res.status(404).json({ ok: false, error: 'That size type no longer exists.' });
+    await audit(req, 'size-type.delete', 'size_type', id, {});
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete size type error:', err);
+    res.status(500).json({ ok: false, error: 'Could not remove the size type.' });
+  }
+});
 
 // Find-or-create one value of a global attribute (attributes.name
 // is UNIQUE; attribute_values has no unique key, so SELECT first —
@@ -1052,7 +1176,8 @@ router.get('/products/edit/:id', requireAdmin, requirePermission('products.manag
   const [allProducts] = await db.query('SELECT id, name FROM products WHERE id != ? ORDER BY created_at DESC', [req.params.id]);
   const [videos] = await db.query('SELECT * FROM product_videos WHERE product_id = ?', [req.params.id]);
   const { roots } = buildCategoryTree(categories);
-  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: rows[0], galleryImages, options, relatedIds: relatedRows.map(r => r.related_id), allProducts, videos, siteName: 'Goince' });
+  const sizeTypes = await loadSizeTypes();
+  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: rows[0], galleryImages, options, relatedIds: relatedRows.map(r => r.related_id), allProducts, videos, sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, siteName: 'Goince' });
 });
 
 router.post('/products/edit/:id', requireAdmin, requirePermission('products.manage'), upload.fields([{ name: 'image', maxCount: 1 }, { name: 'gallery', maxCount: 10 }, { name: 'video', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
