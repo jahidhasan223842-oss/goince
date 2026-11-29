@@ -3982,18 +3982,26 @@ img, video { max-width: 100%; }
 .btn-buy-now:disabled { background: var(--border-strong); color: var(--text-muted); cursor: not-allowed; transform: none; box-shadow: none; opacity: .7; }
 .btn-buy-now:active { transform: translateY(0); }
 
-/* --- Product-page Add to Cart (fix/product-page-buttons):
+/* --- Product-page Add to Cart (fix/cart-green-custom-size-add):
    buy box-er Add to Cart button + sticky bar-er button
    — dujonei .btn-add-cart share kore, tai style ekebarei
-   ekoi. Global .btn-primary (sonali) bodlano hoy ni — shudhu
-   product page-er du button-e ei class jog kora hoyeche.
-   Solid navy (site-er navy identity), sada lekha
-   (contrast 17.06:1), hover-e sonali + lift. --- */
-.btn-add-cart { background: var(--navy); color: #fff; border: 1px solid transparent; padding: 13px 26px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; display: inline-block; box-shadow: 0 2px 8px rgba(26, 26, 46, .25); transition: transform .25s ease, box-shadow .25s ease, background-color .25s ease, color .25s ease; }
+   ekoi. Global .btn-primary (sonali) bodlano hoy ni, homepage
+   card-er .btn-card-o bodlano hoy ni — shudhu product page.
+   Donal-er kotha: button-e age thekei ekta sposhto background
+   rong thakte hobe — solid navy dark mode-e pray kalo/invisible
+   lagto. Ekhon vivid GREEN gradient default-e (sobuj ei site-e
+   age thekei "cart/added" bojhay — PR #77 Add to Cart hover
+   sobuj; ar sobuj navy/sonali/purple/magenta/burgundy theke
+   alada). Sada bold lekhar contrast: #16a34a 3.30:1 (AA
+   large/bold 3:1), #15803d 5.02:1, #166534 7.13:1 — mane
+   gradient-er beshirbhag jaygay AA normal (4.5:1). Hover-e
+   lift + brighten (sonali hover ar nei); Buy Now-er sunset
+   gradient ekebarei bodlano hoy ni. --- */
+.btn-add-cart { background: linear-gradient(135deg, #16a34a 0%, #15803d 52%, #166534 100%); color: #fff; border: 1px solid transparent; padding: 13px 26px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; display: inline-block; box-shadow: 0 2px 8px rgba(22, 163, 74, .30); transition: transform .25s ease, box-shadow .25s ease, filter .25s ease, background-color .25s ease, color .25s ease; }
 @media (hover: hover) {
-  .btn-add-cart:hover { background: var(--accent); color: var(--navy); transform: translateY(-2px); box-shadow: 0 8px 18px rgba(240, 165, 0, .35); }
+  .btn-add-cart:hover { filter: brightness(1.08); transform: translateY(-2px); box-shadow: 0 8px 18px rgba(22, 163, 74, .40); }
 }
-.btn-add-cart:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn-add-cart:focus-visible { outline: 3px solid #16a34a; outline-offset: 2px; }
 .btn-add-cart:disabled { background: var(--border-strong); color: var(--text-muted); cursor: not-allowed; transform: none; box-shadow: none; opacity: .7; }
 .btn-add-cart:active { transform: translateY(0); }
 /* AJAX add-to-cart (PR #80 / A3): footer JS prothom submit

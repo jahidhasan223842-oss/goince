@@ -48,13 +48,16 @@ function check(name, ok, detail) {
   // HONEST UPDATE (fix/product-page-buttons): donal explicitly
   // asked for a COLOURFUL Buy Now background — the sunset
   // gradient (later in the same appended section) adds exactly
-  // three new hex stops (#ea580c, #dc2626, #be123c). Nothing
-  // else new may appear.
-  check('global: NO new colour in the batch CSS except the three Buy Now gradient stops (#ea580c, #dc2626, #be123c)',
+  // three new hex stops (#ea580c, #dc2626, #be123c).
+  // HONEST UPDATE (fix/cart-green-custom-size-add): the green
+  // Add to Cart gradient (same appended section) adds three
+  // more stops (#16a34a, #15803d, #166534). Nothing else new
+  // may appear.
+  check('global: NO new colour in the batch CSS except the three Buy Now gradient stops + the three green Add to Cart stops',
     animCssStart >= 0 && (() => {
       const hexes = [...new Set((animCss.match(/#[0-9a-fA-F]{3,8}\b/g) || []).map(h => h.toLowerCase()))]
         .filter(h => h !== '#fff' && h !== '#ffffff');
-      const allowed = ['#ea580c', '#dc2626', '#be123c'];
+      const allowed = ['#ea580c', '#dc2626', '#be123c', '#16a34a', '#15803d', '#166534'];
       return hexes.every(h => allowed.includes(h)) && allowed.every(h => hexes.includes(h));
     })());
   check('global: prefers-reduced-motion block disables every new animation (fly, shimmer, spinner, bump, alt swap, reveal, stepper fill, tick, confetti)',
