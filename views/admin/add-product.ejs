@@ -196,11 +196,11 @@
   </div>
 </div>
   <% if (!product) { %>
-<div class="collapsible-section collapsed" data-section="sizes">
+<div class="collapsible-section" data-section="sizes">
   <div class="section-header">
     <span class="drag-handle" draggable="true" title="Drag to move this section">⠿</span>
     <span class="section-move"><button type="button" data-move="up" title="Move up">▲</button><button type="button" data-move="down" title="Move down">▼</button></span>
-    <button type="button" class="section-toggle" aria-expanded="false"><span>🧩 Product Size Variants <span class="section-optional">(Optional)</span></span><span class="section-chevron">▼</span></button>
+    <button type="button" class="section-toggle" aria-expanded="true"><span>🧩 Product Size, Color &amp; Weight Options <span class="section-optional">(Optional)</span></span><span class="section-chevron">▼</span></button>
   </div>
   <div class="section-body">
 
@@ -380,6 +380,190 @@
       addCustomField('');
     })();
     </script>
+
+    <label style="margin-top:16px;">Colors</label>
+    <div id="color_options" style="display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 14px;"></div>
+    <label>Custom Colors</label>
+    <div id="add_custom_color_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
+    <button type="button" id="add_custom_color_button" class="btn-secondary">+ Add Another Color</button>
+    <div id="add_added_colors_wrap" style="display:none;margin:10px 0 0;">
+      <small style="color:var(--text-muted);">Added colors:</small>
+      <div id="add_added_colors" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
+    </div>
+    <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
+      Tick a color, or type one and click Add — it appears as a selected color right away. Click Add Product to save.
+    </small>
+
+    <label style="margin-top:16px;">Weights</label>
+    <div id="weight_options" style="display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 14px;"></div>
+    <label>Custom Weights</label>
+    <div id="add_custom_weight_fields" style="display:grid;gap:8px;margin:8px 0;"></div>
+    <button type="button" id="add_custom_weight_button" class="btn-secondary">+ Add Another Weight</button>
+    <div id="add_added_weights_wrap" style="display:none;margin:10px 0 0;">
+      <small style="color:var(--text-muted);">Added weights:</small>
+      <div id="add_added_weights" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;"></div>
+    </div>
+    <small style="display:block;color:var(--text-muted);margin:8px 0 12px;">
+      Tick a weight, or type one and click Add — it appears as a selected weight right away. Click Add Product to save.
+    </small>
+    <small style="display:block;color:var(--text-muted);margin:8px 0 0;">
+      If you add both sizes and colors, after saving you will be taken to Manage Variants to set a price and stock for each Size × Color combination.
+    </small>
+
+    <script>
+    // Color + Weight editors (Add page only): the SAME immediate-Add
+    // pattern as the size editor above — preset checkboxes shown on
+    // load, plus a free-text box with an Add button (+ Enter). A
+    // typed value becomes a CHECKED color_values / weight_values
+    // chip right away in its own "Added" row, so Add Product saves
+    // it through the existing server logic (routes/admin.js unions
+    // *_values + custom_*). Empty/duplicate Adds do nothing; a
+    // chip's × removes it. One generic wiring covers both editors.
+    (function () {
+      const editors = [
+        {
+          presets: ['Black', 'White', 'Red', 'Blue', 'Green', 'Yellow', 'Orange', 'Pink', 'Purple', 'Brown', 'Grey', 'Navy'],
+          presetContainerId: 'color_options',
+          customFieldsId: 'add_custom_color_fields',
+          addButtonId: 'add_custom_color_button',
+          addedWrapId: 'add_added_colors_wrap',
+          addedContainerId: 'add_added_colors',
+          valuesName: 'color_values',
+          customName: 'custom_colors',
+          placeholder: 'Example: Maroon or Sky Blue'
+        },
+        {
+          presets: ['100g', '250g', '500g', '750g', '1kg', '2kg', '5kg'],
+          presetContainerId: 'weight_options',
+          customFieldsId: 'add_custom_weight_fields',
+          addButtonId: 'add_custom_weight_button',
+          addedWrapId: 'add_added_weights_wrap',
+          addedContainerId: 'add_added_weights',
+          valuesName: 'weight_values',
+          customName: 'custom_weights',
+          placeholder: 'Example: 3kg or 10 pcs'
+        }
+      ];
+
+      function normalise(value) { return String(value || '').trim(); }
+      function sameValue(a, b) { return normalise(a).toLowerCase() === normalise(b).toLowerCase(); }
+
+      editors.forEach(function (ed) {
+        const presetContainer = document.getElementById(ed.presetContainerId);
+        const container = document.getElementById(ed.customFieldsId);
+        const addButton = document.getElementById(ed.addButtonId);
+        const addedWrap = document.getElementById(ed.addedWrapId);
+        const addedContainer = document.getElementById(ed.addedContainerId);
+
+        // Preset checkboxes, rendered on load (appendChild, never
+        // innerHTML = fragment — that stringifies to
+        // "[object DocumentFragment]", the PR #95 bug).
+        presetContainer.appendChild(ed.presets.map(function (preset) {
+          const label = document.createElement('label');
+          label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.name = ed.valuesName;
+          checkbox.value = preset;
+
+          label.appendChild(checkbox);
+          label.appendChild(document.createTextNode(preset));
+          return label;
+        }).reduce(function (fragment, label) {
+          fragment.appendChild(label);
+          return fragment;
+        }, document.createDocumentFragment()));
+
+        function isAlreadySelected(value) {
+          const presetBoxes = presetContainer.querySelectorAll('input[name="' + ed.valuesName + '"]');
+          for (const box of presetBoxes) { if (box.checked && sameValue(box.value, value)) return true; }
+          const chips = addedContainer.querySelectorAll('input[name="' + ed.valuesName + '"]');
+          for (const box of chips) { if (sameValue(box.value, value)) return true; }
+          return false;
+        }
+        function syncAddedWrap() {
+          addedWrap.style.display = addedContainer.children.length ? '' : 'none';
+        }
+        function addValueChip(value) {
+          const label = document.createElement('label');
+          label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #ddd;border-radius:5px;font-size:13px;cursor:pointer;';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.name = ed.valuesName;
+          checkbox.value = value;
+          checkbox.checked = true;
+
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = '×';
+          remove.className = 'link-btn-danger';
+          remove.setAttribute('aria-label', 'Remove ' + value);
+          remove.addEventListener('click', function () {
+            label.remove();
+            syncAddedWrap();
+          });
+
+          label.appendChild(checkbox);
+          label.appendChild(document.createTextNode(value + ' '));
+          label.appendChild(remove);
+          addedContainer.appendChild(label);
+          syncAddedWrap();
+        }
+        // Returns true when the typed value became a selected value.
+        function addTypedValue(value) {
+          const v = normalise(value);
+          if (!v || isAlreadySelected(v)) return false;
+          addValueChip(v);
+          return true;
+        }
+
+        function addCustomField(value) {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;gap:8px;align-items:center;';
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.name = ed.customName;
+          input.placeholder = ed.placeholder;
+          input.value = value || '';
+          input.style.flex = '1';
+
+          const add = document.createElement('button');
+          add.type = 'button';
+          add.textContent = 'Add';
+          add.className = 'btn-secondary';
+          add.addEventListener('click', function () {
+            if (addTypedValue(input.value)) input.value = '';
+          });
+          input.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              if (addTypedValue(input.value)) input.value = '';
+            }
+          });
+
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Remove';
+          remove.className = 'link-btn-danger';
+          remove.addEventListener('click', function () {
+            row.remove();
+          });
+
+          row.append(input, add, remove);
+          container.appendChild(row);
+        }
+
+        addButton.addEventListener('click', function () {
+          addCustomField('');
+        });
+
+        addCustomField('');
+      });
+    })();
+    </script>
   </div>
 </div>
   <% } %>
@@ -516,6 +700,13 @@
       var KEY = 'goince-product-sections';
       var saved = {};
       try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+      // Add page: the Size / Color / Weight section must be OPEN on
+      // first sight (it used to be collapsed by default, so donal
+      // could not see the size options — and a saved closed state
+      // kept it that way). The toggle still closes it, and the
+      // remembered state for every other section — and for Edit,
+      // which has no sizes section — is untouched.
+      var isAddPage = <%= !product ? 'true' : 'false' %>;
       function save() {
         var state = {};
         document.querySelectorAll('.collapsible-section').forEach(function (sec) {
@@ -529,7 +720,9 @@
       }
       document.querySelectorAll('.collapsible-section').forEach(function (sec) {
         var id = sec.getAttribute('data-section');
-        var open = saved.hasOwnProperty(id) ? saved[id] : !sec.classList.contains('collapsed');
+        var open = (isAddPage && id === 'sizes')
+          ? true
+          : (saved.hasOwnProperty(id) ? saved[id] : !sec.classList.contains('collapsed'));
         setSection(sec, open);
         sec.querySelector('.section-toggle').addEventListener('click', function () {
           setSection(sec, sec.classList.contains('collapsed'));
@@ -662,9 +855,14 @@
 
 <% if (product) { %>
   <hr>
-  <% const currentOptionLabel = options && options.length ? String(options[0].option_label).toLowerCase() : ''; %>
+  <% // Sizes are always managed here; Color/Weight options (if any)
+     // are managed in the section below. A product can now carry
+     // Size + Color/Weight options at once (the Add page saves them
+     // that way), so the old either/or display would have hidden
+     // one of them. %>
+  <% const otherOptions = (options || []).filter(o => String(o.option_label).toLowerCase() !== 'size'); %>
+  <% const otherLabel = otherOptions.length ? otherOptions[0].option_label : 'Color'; %>
 
-  <% if (!currentOptionLabel || currentOptionLabel === 'size') { %>
     <h3>Product Size Variants</h3>
     <p style="font-size:13px;color:var(--text-muted);">Your existing sizes will stay selected. Use the checkboxes to add or remove sizes, then click Update Product.</p>
 
@@ -870,15 +1068,14 @@
     })();
     </script>
 
-  <% } else { %>
-    <h3>Product Options — <%= options[0].option_label %></h3>
+    <h3>Product Options — Color / Weight</h3>
     <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">
-      Manage the existing Color / Weight options here. The size editor does not affect them.
+      Manage the existing Color / Weight options here. Add more below — you can still add colors or weights to a size-only product later. The size editor above does not affect them.
     </p>
 
-    <% if (options && options.length > 0) { %>
+    <% if (otherOptions.length > 0) { %>
       <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px;">
-        <% options.forEach(o => { %>
+        <% otherOptions.forEach(o => { %>
           <div style="text-align:center;position:relative;">
             <% if (o.image) { %>
               <img src="/uploads/<%= o.image %>" class="admin-thumb" style="display:block;margin:0 auto 4px;">
@@ -895,6 +1092,10 @@
     <% } %>
 
     <form action="/admin/products/<%= product.id %>/options/add<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" enctype="multipart/form-data" class="inline-form" style="flex-wrap:wrap;"><%- include('../partials/csrf-field') %>
+      <select name="option_label" title="Option type" style="width:auto;">
+        <option value="Color" <%= otherLabel === 'Color' ? 'selected' : '' %>>Color</option>
+        <option value="Weight" <%= otherLabel === 'Weight' ? 'selected' : '' %>>Weight</option>
+      </select>
       <input type="text" name="value_name" placeholder="Value (e.g. Red / 1kg)" required>
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:normal;">
         <input type="checkbox" name="use_color_hex" value="1" onchange="document.getElementById('color_hex_input').style.display = this.checked ? 'inline-block' : 'none';">
@@ -904,10 +1105,9 @@
       <input type="file" name="option_image" accept="image/*" title="Optional: ei value-er product photo">
       <button type="submit">Add</button>
     </form>
-  <% } %>
 
 <% } else { %>
-  <p style="color:var(--text-muted);font-size:13px;margin-top:20px;">After saving the product, you can manage Size Variants, Color, or Weight options from the Edit page.</p>
+  <p style="color:var(--text-muted);font-size:13px;margin-top:20px;">Sizes, colors and weights can be set above when you create the product — and you can still add or change them later from the Edit page. If you add both sizes and colors, you will be taken to Manage Variants after saving to set a price and stock for each Size × Color combination.</p>
 <% } %>
 
 <hr>

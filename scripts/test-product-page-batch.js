@@ -293,6 +293,37 @@ const dress = { id: 7, name: 'A.T.Z Two-Piece Tops', price: 310, image: 'dress.j
       && dressPage.includes('<td>XL</td><td>42"</td><td>37"</td>')
       && dressPage.includes('How do I choose the right size?'));
   }
+  // (feat/add-product-complete) a product with BOTH simple options
+  // (Size + Color in product_options) AND variant combinations:
+  // the variant dropdowns are the selectors, so the single-label
+  // option pills must NOT render — otherwise sizes and colors
+  // would be offered twice, mixed under one "Size:" label — and
+  // the hidden option_id must be empty (no stray first option on
+  // the order). Options WITHOUT variants still show pills (the
+  // A.T.Z render in test-size-guide.js proves that side).
+  let mixedPage = '';
+  try {
+    mixedPage = await renderProduct({
+      options: [
+        { id: 21, option_label: 'Size', value_name: 'S', color_hex: null, image: null },
+        { id: 22, option_label: 'Color', value_name: 'Red', color_hex: null, image: null },
+      ],
+      optionLabel: 'Size',
+      variantAttributes: [
+        { id: 1, name: 'Size', values: [{ id: 1, value: 'S' }] },
+        { id: 2, name: 'Color', values: [{ id: 2, value: 'Red' }] },
+      ],
+      variants: [{ id: 11, attrs: [], price: 310, compare_at_price: null, image: null, stock: 10, label: 'Size: S, Color: Red' }],
+      showSizeGuide: pp.hasSizeChoice([{ name: 'Size' }], [], null),
+    }, dress);
+  } catch (e) { check('render: mixed options + variants page renders', false, String(e && e.message)); }
+  if (mixedPage) {
+    check('render: options + variants → NO option pills, variant dropdowns shown, option_id empty',
+      !/class="option-pill/.test(mixedPage) && !mixedPage.includes('data-option-name="S"')
+      && !mixedPage.includes('data-option-name="Red"')
+      && mixedPage.includes('variant-attr-select')
+      && /id="option_id_input" value=""/.test(mixedPage));
+  }
   if (noVideoPage) {
     check('D5 render: watch page (no Size attribute) shows NO size guide and NO size FAQ',
       !noVideoPage.includes('Size Guide') && !noVideoPage.includes('How do I choose the right size?'));
