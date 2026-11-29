@@ -405,8 +405,13 @@ function check(name, ok, detail) {
     }));
   } catch (e) { check('render hidden: checkout renders with village Hidden', false, String(e && e.message)); }
   if (hiddenHtml) {
+    // HONEST UPDATE (fix/village-picker-live-2): the bare 'village-picker'
+    // substring now also matches the stale-script self-heal guard's
+    // comment (fix/village-picker-live-2), which renders unconditionally
+    // after the checkout.js tag — it is a script, not village UI. The
+    // check now pins the exact picker WRAPPER element instead.
     check('modes (f): village Hidden renders NO village input, NO picker wrapper, NO hint',
-      !hiddenHtml.includes('id="village"') && !hiddenHtml.includes('village-picker')
+      !hiddenHtml.includes('id="village"') && !hiddenHtml.includes('<div class="search-picker village-picker"')
       && !hiddenHtml.includes('Pick your village from the list'));
   }
   let requiredHtml = '';

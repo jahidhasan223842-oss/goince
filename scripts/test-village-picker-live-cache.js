@@ -135,8 +135,13 @@ function check(name, ok, detail) {
   }
 
   // ---------- 4. SW cache bumped to v3 — stale v2 caches are purged ----------
-  check('cache-bust (4): SW cache version is v3 (v2 bumped so activate() purges the stale v2 cache holding the pre-#104 checkout.js)',
-    swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v3'") && !swJs.includes('goince-shop-v2'));
+  // HONEST UPDATE (fix/village-picker-live-2): the SW cache is now v4 —
+  // v3 never activated in the deploy browser (the /sw.js script itself
+  // was HTTP-cached), so the version was bumped again and /sw.js is
+  // now served no-cache/no-store (lib/static.js). The purge still
+  // covers every older goince-* cache.
+  check('cache-bust (4): SW cache version is v4 (v3 bumped so activate() purges the stale v3/v2 caches)',
+    swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v4'") && !swJs.includes('goince-shop-v3'));
   check('cache-bust (4): SW activate still deletes every non-current goince-* cache (so the v2 purge actually happens)',
     swJs.includes("key.indexOf('goince-') === 0") && swJs.includes('key !== GOINCE_STATIC_CACHE') && swJs.includes('key !== GOINCE_IMAGE_CACHE'));
   check('cache-bust (4): lib/assets.js no longer versions ONLY from a hardcoded list — an unlisted public file still gets its mtime version (on-demand)',

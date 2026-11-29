@@ -293,6 +293,46 @@
   window.CHECKOUT_SETTINGS = <%- _csJson %>;
 </script>
 <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/checkout.js') : '/js/checkout.js' %>"></script>
+<script>
+  // STALE-SCRIPT SELF-HEAL (fix/village-picker-live-2): the checkout
+  // page must not depend on service-worker update timing. The script
+  // tag above just executed — if it was a STALE cached copy, the
+  // Village dropdown never opens and nothing on the page can tell.
+  // Stale iff !(window.GoinceCheckout && window.GoinceCheckout.VillagePicker):
+  // the pre-#104 file defines GoinceCheckout but no VillagePicker,
+  // and a missing GoinceCheckout means the script did not execute at
+  // all. In either case unregister the service worker and reload
+  // ONCE per session, so the next load fetches the file fresh from
+  // the origin. If it is still stale after that retry, stay as-is —
+  // the village box remains a plain free-text field, exactly as
+  // before. Never throws; a fresh script returns immediately.
+  (function () {
+    try {
+      if (typeof window !== 'undefined' && window.GoinceCheckout && window.GoinceCheckout.VillagePicker) return;
+      var KEY = 'goince-checkout-fresh-retry';
+      var tried = false;
+      try { tried = !!window.sessionStorage.getItem(KEY); } catch (e) {}
+      if (tried) return;
+      try { window.sessionStorage.setItem(KEY, '1'); } catch (e) {}
+      var done = false;
+      function reload() {
+        if (done) return;
+        done = true;
+        try { window.location.reload(); } catch (e) {}
+      }
+      try {
+        if (typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+          navigator.serviceWorker.getRegistration().then(function (reg) {
+            if (reg && reg.unregister) return reg.unregister();
+          }).then(reload, reload);
+          setTimeout(reload, 1500);
+        } else {
+          reload();
+        }
+      } catch (e) { reload(); }
+    } catch (e) { /* never break checkout */ }
+  })();
+</script>
 
 <script>
   // Place Order button lock (feat/animations-delight, A3): submit
