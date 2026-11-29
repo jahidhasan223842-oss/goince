@@ -8,8 +8,10 @@
 //       ADMIN manifest (start_url /admin/dashboard, scope /admin/)
 //       linked from the admin header only. public/sw.js keeps the
 //       admin push handlers verbatim and GAINS shop caching:
-//       static assets stale-while-revalidate (?v= ignored), product
-//       photos stale-while-revalidate (cap 60), navigations
+//       static assets stale-while-revalidate (EXACT URL match,
+//       so assetUrl ?v= cache-busting works — PR #94 fixed the
+//       old ignoreSearch bug that served stale CSS/JS forever),
+//       product photos stale-while-revalidate (cap 60), navigations
 //       network-first with /offline.html fallback, and NETWORK-ONLY
 //       for /admin/*, /cart, /checkout, /login, /signup, /account*,
 //       /track-order, /api/*, /push-*, /newsletter/* — so prices,
@@ -46,6 +48,16 @@
 //   - test-full-width-hero-cleanup.js: mobile WhatsApp float bottom
 //     is now 140px (was 88px) — it must clear nav (60px) + the
 //     raised sticky bar (~64px), or it would cover the bar.
+// HONEST UPDATE by PR #94 (fix/sw-cache-versioning — this file):
+//   - The SW used to match static assets with ignoreSearch:true,
+//     so a ?v= versioned request matched the FIRST (oldest)
+//     cached entry forever and every CSS/JS deploy since PR #89
+//     stayed stale for returning visitors. staleWhileRevalidate
+//     now matches the EXACT URL, the cache version is v2 (activate
+//     purges all v1 caches), and the stubbed Cache below stores
+//     put() under the FULL URL like the real Cache API — the old
+//     "precached CSS matches even with a ?v=" check is replaced by
+//     exact-match checks + a behavioural old-?v=/new-?v= test.
 //
 // No live MySQL needed: CSS/EJS source checks + direct EJS renders
 // + the REAL sw.js / shop-pwa.js / product-gallery.js run in
@@ -192,7 +204,11 @@ const baseLocals = {
   for (const p of ['/admin', '/cart', '/checkout', '/login', '/account', '/api/', '/push-', '/newsletter']) {
     check(`sw: network-only list includes ${p} (never cached, never stale)`, swJs.includes(`'${p}'`) || swJs.includes(`'${p}/'`) || swJs.includes(`"${p}"`));
   }
-  check('sw: static assets (/css /js /icons) are stale-while-revalidate (?v= ignored)', swJs.includes('isStaticAsset') && swJs.includes('/css/') && swJs.includes('ignoreSearch: true'));
+  check('sw: static assets (/css /js /icons) are stale-while-revalidate with EXACT-URL matching (PR #94 — ?v= busting must work, no ignoreSearch for assets)', swJs.includes('isStaticAsset') && swJs.includes('/css/') && swJs.includes('cache.match(request)'));
+  check('sw (PR #94): cache version is v2 — v1 caches are purged by activate, nothing still says v1', swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v2'") && !swJs.includes('goince-shop-v1'));
+  check('sw (PR #94): staleWhileRevalidate never passes ignoreSearch (exact match only)', (() => { const fn = swJs.slice(swJs.indexOf('function staleWhileRevalidate'), swJs.indexOf("self.addEventListener('install'")).replace(/\/\/[^\n]*/g, ''); return fn.includes('cache.match(request)') && !fn.includes('ignoreSearch'); })());
+  check('sw (PR #94): the ONLY ignoreSearch left in code is the offline-fallback match for the fixed /offline.html URL', (() => { const code = swJs.replace(/\/\/[^\n]*/g, ''); const hits = code.match(/ignoreSearch: true/g) || []; return hits.length === 1 && code.includes('caches.match(GOINCE_OFFLINE_URL, { ignoreSearch: true })'); })());
+  check('sw (PR #94): activate deletes every non-current goince-* cache, so v1 static+image caches are purged', swJs.includes("key.indexOf('goince-') === 0") && swJs.includes('key !== GOINCE_STATIC_CACHE') && swJs.includes('key !== GOINCE_IMAGE_CACHE'));
   check('sw: product photos (/uploads /images) are stale-while-revalidate with a cap', swJs.includes('isImageAsset') && swJs.includes('/uploads/') && swJs.includes('60'));
   check('sw: navigations are network-first with the offline page as fallback', swJs.includes("request.mode === 'navigate'") && swJs.includes('caches.match(GOINCE_OFFLINE_URL'));
   check('sw: admin navigations do NOT get the shop offline page', swJs.includes("pathname.indexOf('/admin') === 0"));
@@ -202,7 +218,7 @@ const baseLocals = {
   // ---------- H1c. Service worker — REAL routing behaviour (stubbed SW) ----------
   function runServiceWorker(fetchImpl) {
     const listeners = {};
-    const store = new Map(); // cacheName -> Map(urlNoQuery -> response)
+    const store = new Map(); // cacheName -> Map(fullRequestUrl -> response)
     function stripQuery(u) { return String(u).split('?')[0]; }
     function cacheObj(name) {
       if (!store.has(name)) store.set(name, new Map());
@@ -212,7 +228,11 @@ const baseLocals = {
           const key = (opts && opts.ignoreSearch) ? stripQuery(req.url || req) : (req.url || req);
           return Promise.resolve(m.get(key) || undefined);
         },
-        put(req, res) { m.set(stripQuery(req.url || req), res); return Promise.resolve(); },
+        // Faithful to the real Cache API: put() keys by the FULL
+        // request URL (query shoho) — this is what made the old
+        // ignoreSearch bug possible (match ignored ?v=, put kept
+        // it), so the stub must NOT strip the query here.
+        put(req, res) { m.set(req.url || req, res); return Promise.resolve(); },
         keys() { return Promise.resolve(Array.from(m.keys())); },
         delete(k) { m.delete(typeof k === 'string' ? k : stripQuery(k.url || k)); return Promise.resolve(true); },
         addAll(list) {
@@ -223,8 +243,9 @@ const baseLocals = {
     }
     const cachesStub = {
       open(name) { return Promise.resolve(cacheObj(name)); },
-      match(url) {
-        for (const m of store.values()) { const hit = m.get(stripQuery(url)); if (hit) return Promise.resolve(hit); }
+      match(url, opts) {
+        const key = (opts && opts.ignoreSearch) ? stripQuery(url.url || url) : (url.url || url);
+        for (const m of store.values()) { const hit = m.get(key); if (hit) return Promise.resolve(hit); }
         return Promise.resolve(undefined);
       },
       keys() { return Promise.resolve(Array.from(store.keys())); },
@@ -257,17 +278,23 @@ const baseLocals = {
     await ev._p;
     const cached = await sw.cachesStub.match('/offline.html');
     check('sw behaviour: install precaches /offline.html', !!cached && cached.status === 200);
-    const cssCached = await sw.cachesStub.match('/css/style.css?v=12345');
-    check('sw behaviour: precached CSS matches even with a ?v= cache-buster (ignoreSearch)', !!cssCached);
+    const cssCachedExact = await sw.cachesStub.match('/css/style.css');
+    check('sw behaviour: precached CSS matches its EXACT precache URL (no query)', !!cssCachedExact);
+    const cssCachedVersioned = await sw.cachesStub.match('/css/style.css?v=12345');
+    check('sw behaviour (PR #94): a ?v= versioned CSS URL does NOT match the precached unversioned entry — exact matching, so an old ?v= can never shadow a new deploy', !cssCachedVersioned);
   }
-  // Activate drops old caches.
+  // Activate drops old caches — including the whole stale v1 set.
   {
     await sw.cachesStub.open('goince-shop-v0-static');
+    await sw.cachesStub.open('goince-shop-v1-static');
+    await sw.cachesStub.open('goince-shop-v1-images');
     const ev = swEvent(null);
     sw.listeners.activate[0](ev);
     await ev._p;
     const keys = await sw.cachesStub.keys();
     check('sw behaviour: activate deletes old goince-* caches', !keys.includes('goince-shop-v0-static'));
+    check('sw behaviour (PR #94): activate purges the stale v1 static + image caches', !keys.includes('goince-shop-v1-static') && !keys.includes('goince-shop-v1-images'));
+    check('sw behaviour (PR #94): activate keeps the current v2 caches', keys.includes('goince-shop-v2-static'));
   }
   async function swFetchResult(request) {
     const ev = swEvent(request);
@@ -293,6 +320,23 @@ const baseLocals = {
   check('sw behaviour: product page navigation goes to the network (never stale prices/stock)', r.handled === true && !!r.value && r.value.url === 'https://goince.com/product/3');
   r = await swFetchResult(getReq('https://goince.com/css/style.css?v=999'));
   check('sw behaviour: versioned CSS is served (stale-while-revalidate)', r.handled === true && !!r.value);
+  // PR #94 behavioural test — the exact bug: a cache holding an
+  // OLD-?v= entry AND a NEW-?v= entry must serve the NEW one for
+  // the NEW-?v= request (with ignoreSearch the OLD one won
+  // forever, because match ignored the query while put kept it).
+  {
+    const staticCache = await sw.cachesStub.open('goince-shop-v2-static');
+    const oldUrl = 'https://goince.com/css/style.css?v=1795868564304'; // PR #93 deploy-er ager ?v=
+    const newUrl = 'https://goince.com/css/style.css?v=1795925265539'; // PR #93 deploy-er notun ?v= (29 Nov 10:07 AM)
+    const oldResp = { status: 200, type: 'basic', url: oldUrl, body: 'OLD-CSS-no-gradient', clone() { return this; } };
+    const newResp = { status: 200, type: 'basic', url: newUrl, body: 'NEW-CSS-gradient-buttons', clone() { return this; } };
+    await staticCache.put({ url: oldUrl }, oldResp);
+    await staticCache.put({ url: newUrl }, newResp);
+    const rNew = await swFetchResult(getReq(newUrl));
+    check('sw behaviour (PR #94): cache holding OLD-?v= + NEW-?v= serves the NEW entry for the NEW-?v= request', rNew.handled === true && !!rNew.value && rNew.value.body === 'NEW-CSS-gradient-buttons');
+    const rOld = await swFetchResult(getReq(oldUrl));
+    check('sw behaviour (PR #94): the OLD-?v= request still serves its own OLD entry (exact match, no cross-talk)', rOld.handled === true && !!rOld.value && rOld.value.body === 'OLD-CSS-no-gradient');
+  }
   r = await swFetchResult(getReq('https://goince.com/uploads/watch.jpg'));
   check('sw behaviour: product photo is served via the image cache path', r.handled === true && !!r.value);
   // Offline navigation falls back to the cached offline page.

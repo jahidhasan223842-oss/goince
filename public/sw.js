@@ -17,15 +17,20 @@
 //     /offline.html (sekhane last-known cart snapshot dekhay).
 //     Admin navigation offline hole offline page dekhano hoy NA —
 //     admin-er kaj offline-e hoy na, browser-er nijer error-i thik.
-//   - /css/, /js/, /icons/ (assetUrl ?v= cache-bust thakleo
-//     ignoreSearch-e match hoy): stale-while-revalidate.
+//   - /css/, /js/, /icons/: stale-while-revalidate — EXACT URL
+//     match (query shoho), jate assetUrl-er ?v= cache-busting kaj
+//     kore. ?v= ignore korle purono deploy-er CSS/JS chirokal
+//     serve hoto (PR #94-er age ei bug chilo: cache.match
+//     ignoreSearch:true diye purono entry dito, ar cache.put
+//     notun ?v= URL-e notun entry rakhto — notun entry kokhono
+//     serve hoto na).
 //   - /uploads/, /images/: stale-while-revalidate, runtime cache
 //     ~60-ta chobi porjonto (cap best-effort).
 //   - Baki shob (product page, homepage, search...): network only,
 //     kono cache noy — daam/stock sob somoy TAZA.
 //   - Shudhu 200 + basic response-i cache hoy.
 
-var GOINCE_CACHE_VERSION = 'goince-shop-v1';
+var GOINCE_CACHE_VERSION = 'goince-shop-v2';
 var GOINCE_STATIC_CACHE = GOINCE_CACHE_VERSION + '-static';
 var GOINCE_IMAGE_CACHE = GOINCE_CACHE_VERSION + '-images';
 var GOINCE_OFFLINE_URL = '/offline.html';
@@ -96,7 +101,14 @@ function trimCache(cacheName, maxEntries) {
 
 function staleWhileRevalidate(cacheName, request, maxEntries) {
   return caches.open(cacheName).then(function (cache) {
-    return cache.match(request, { ignoreSearch: true }).then(function (cached) {
+    // EXACT URL match (query shoho) — ?v= cache-busting kaj korte
+    // hobe: /css/style.css?v=NOTUN kokhono /css/style.css?v=PURONO
+    // entry-r sathe match korte parbe na. ignoreSearch:true
+    // ekhane byabohar kora JABE NA — shetai PR #94-er age shob
+    // CSS/JS deploy returning visitor-der jonno stale kore
+    // rekhechilo (match purono entry dito, put notun URL-e
+    // notun entry rakhto, notun entry kokhono serve hoto na).
+    return cache.match(request).then(function (cached) {
       var network = fetch(request).then(function (response) {
         if (cacheableResponse(response)) {
           cache.put(request, response.clone());
@@ -158,13 +170,16 @@ self.addEventListener('fetch', function (event) {
     if (pathname.indexOf('/admin') === 0) return;
     event.respondWith(
       fetch(request).catch(function () {
+        // ignoreSearch shudhu ekhanei — GOINCE_OFFLINE_URL ekta
+        // FIXED URL, kono ?v= nei, tai ekhane eta nirapod.
         return caches.match(GOINCE_OFFLINE_URL, { ignoreSearch: true });
       })
     );
     return;
   }
 
-  // Static asset: stale-while-revalidate (?v= ignore kore).
+  // Static asset: stale-while-revalidate, EXACT URL (?v= busting
+  // kaj kore — ignoreSearch noy, dekhun staleWhileRevalidate).
   if (isStaticAsset(pathname)) {
     event.respondWith(staleWhileRevalidate(GOINCE_STATIC_CACHE, request));
     return;
