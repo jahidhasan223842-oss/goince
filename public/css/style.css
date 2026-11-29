@@ -3056,6 +3056,55 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .shop-profile-menu a.shop-profile-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .shop-profile-divider { height: 1px; background: var(--border); margin: 4px 8px; }
 
+/* --- My Account modal (feat/my-account-modal) --- */
+/* donal: header-er "My Account" chaple onno page-e na giye eki
+   page-e login/signup panel khulbe. Backdrop + panel — duitai
+   transition-e khole/bondho hoy (donal: "sundor transition hobe"):
+   backdrop .3s fade; panel halka niche theke uthe + scale/fade —
+   khola .32s PR #64-er spring ease cubic-bezier(.22, 1.25, .36, 1)
+   (mega menu / profile dropdown-er motoi), bondho .25s ease-e
+   ulto dike (base transition-e visibility delay .25s, tai bondho
+   howar age fade-out-ta shesh hoy). Tab bodol-e pane .25s-e halka
+   fade/slide hoy (account-modal-pane-in keyframes — hidden soralei
+   animation abar chole). Rong navy/gold shop palette-i — notun
+   kono page colour nei. z-index 1300: mini-cart drawer (1001),
+   cart toast (1100), side-cart tab (600), WhatsApp float (999),
+   sticky buy bar (450) ar header (500) — shobar UPORE boshe,
+   bondho hole shob ager motoi fire ashe. Mobile-e panel
+   viewport-er 16px vitore, 400px-er beshi chowra hoy na.
+   prefers-reduced-motion-e transition/animation none — nicher
+   reduced-motion block-e selector-gulo jog kora ache. */
+.account-modal { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 10, 30, 0.55); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .3s ease, visibility 0s linear .3s; }
+.account-modal.open { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .3s ease, visibility 0s; }
+.account-modal-panel { position: relative; width: 100%; max-width: 400px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); padding: 28px 28px 24px; opacity: 0; translate: 0 12px; scale: .96; transform-origin: center; transition: opacity .25s ease, translate .25s ease, scale .25s ease; }
+.account-modal.open .account-modal-panel { opacity: 1; translate: 0 0; scale: 1; transition: opacity .32s cubic-bezier(.22, 1.25, .36, 1), translate .32s cubic-bezier(.22, 1.25, .36, 1), scale .32s cubic-bezier(.22, 1.25, .36, 1); }
+.account-modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border: none; border-radius: 50%; background: var(--bg-hover); color: var(--text); font-size: 15px; line-height: 1; cursor: pointer; transition: background .2s ease, transform .2s ease; }
+@media (hover: hover) {
+  .account-modal-close:hover { background: var(--border); transform: scale(1.08); }
+}
+.account-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.account-modal-title { text-align: center; margin: 0 0 16px; color: var(--text-strong); font-size: 22px; }
+.account-modal-tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+.account-modal-tab { flex: 1; background: none; border: none; padding: 10px 8px; font: inherit; font-weight: 600; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .2s ease, border-color .2s ease; }
+.account-modal-tab[aria-selected="true"] { color: var(--text-strong); border-bottom-color: var(--accent); }
+.account-modal-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.account-modal-pane[hidden] { display: none; }
+.account-modal-pane { animation: account-modal-pane-in .25s ease; }
+@keyframes account-modal-pane-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.account-modal-form { display: flex; flex-direction: column; gap: 12px; }
+.account-modal-form label { font-weight: 600; }
+.account-modal-form input { padding: 10px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
+.account-modal-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.account-modal-form .password-wrapper input { padding-right: 55px; }
+.account-modal-form .btn-primary:disabled { opacity: .6; cursor: wait; }
+.account-modal-error { margin: 0; }
+.account-modal .switch-link { text-align: center; margin-top: 15px; }
+body.account-modal-open { overflow: hidden; }
+@media (max-width: 480px) {
+  .account-modal-panel { padding: 22px 18px 18px; }
+  .account-modal-title { font-size: 20px; }
+}
+
 /* --- Logo: khub halka brightness + lift (flashy kichhu na) --- */
 .logo { transition: filter .2s ease, transform .2s ease; }
 .logo-mark { transition: transform .2s ease; }
@@ -3134,6 +3183,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .site-header .theme-toggle-btn, .logo, .logo-mark,
   .mega-menu-panel, .cat-pill-menu,
   .shop-profile-btn, .shop-profile-menu, .shop-profile-menu a.shop-profile-link,
+  .account-modal, .account-modal-panel, .account-modal-close, .account-modal-tab,
   .mega-col-title, .mega-col-list a, .mega-sub-list a,
   .mega-menu-footer a, .mega-col-toggle, .mega-col-toggle .mega-col-caret,
   .shop-menu-btn, .shop-search-btn,
@@ -3149,6 +3199,9 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .mega-menu-panel .mega-col, .mega-menu-panel .mega-menu-footer,
   .mega-col.open .mega-col-list,
   .cat-pill-menu > ul > li { animation: none; }
+  /* My Account modal (feat/my-account-modal): reduced-motion-e
+     khola/bondho ar tab fade instant — kono animation noy. */
+  .account-modal-pane { animation: none; }
   .mega-menu-panel a.mega-col-title:hover, .mega-menu-panel a.mega-col-title:focus-visible,
   .mega-menu-panel .mega-col-list a:hover, .mega-menu-panel .mega-col-list a:focus-visible,
   .mega-menu-panel .mega-sub-list a:hover, .mega-menu-panel .mega-sub-list a:focus-visible,

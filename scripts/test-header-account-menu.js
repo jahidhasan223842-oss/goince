@@ -155,7 +155,8 @@ function inOrder(html, pieces) {
   // ---------- 1. Header source ----------
   check('header source: no separate Login (outline) button any more', !headerEjs.includes('btn-nav-outline'));
   check('header source: no separate Sign Up link in the nav', !headerEjs.includes('href="/signup" class="btn-nav-solid"'));
-  check('header source: ONE "My Account" button linking to /login (fix/my-account-button — was "Login / Sign Up")', headerEjs.includes('href="/login" class="btn-nav-solid">My Account</a>') && !headerEjs.includes('btn-nav-solid">Login / Sign Up'));
+  check('header source: ONE "My Account" button linking to /login (fix/my-account-button — was "Login / Sign Up")', /<a[^>]*href="\/login"[^>]*class="btn-nav-solid"[^>]*>My Account<\/a>/.test(headerEjs) && !headerEjs.includes('btn-nav-solid">Login / Sign Up'));
+  check('header source: "My Account" button opens the modal on the same page (feat/my-account-modal: id + data-account-modal, href /login stays as the no-JS fallback)', headerEjs.includes('id="shop-my-account-btn"') && headerEjs.includes('data-account-modal="login"'));
   check('header source: no Wishlist text link in the desktop nav', !/<a href="\/wishlist">Wishlist<\/a>/.test(headerEjs));
   check('header source: no Logout text link in the desktop nav', !/<a href="\/logout">Logout<\/a>/.test(headerEjs));
   check('header source: profile pill button exists (aria-haspopup + controls)', headerEjs.includes('id="shop-profile-btn"') && headerEjs.includes('aria-haspopup="true"') && headerEjs.includes('aria-controls="shop-profile-menu"'));
@@ -163,7 +164,7 @@ function inOrder(html, pieces) {
   check('header source: dropdown items in order My Profile / My Orders / Wishlist / Track Order / Logout',
     inOrder(headerEjs, ['href="/account/profile" class="shop-profile-link"', 'href="/account" class="shop-profile-link"', 'href="/wishlist" class="shop-profile-link"', 'href="/track-order" class="shop-profile-link"', 'shop-profile-divider', 'href="/logout" class="shop-profile-link"']));
   check('header source: My Orders links to /account (the real orders-list URL, not /account/orders)', headerEjs.includes('href="/account" class="shop-profile-link"'));
-  check('header source: theme toggle comes BEFORE the account control in the markup', headerEjs.indexOf('class="theme-toggle-btn"') < headerEjs.indexOf('shop-profile-wrap') && headerEjs.indexOf('class="theme-toggle-btn"') < headerEjs.indexOf('btn-nav-solid">My Account'));
+  check('header source: theme toggle comes BEFORE the account control in the markup', headerEjs.indexOf('class="theme-toggle-btn"') < headerEjs.indexOf('shop-profile-wrap') && headerEjs.indexOf('class="theme-toggle-btn"') < headerEjs.indexOf('>My Account</a>'));
   check('header source: drawer keeps Login / Sign Up links (mobile unchanged)', headerEjs.includes('href="/login" class="shop-drawer-link"') && headerEjs.includes('href="/signup" class="shop-drawer-link"'));
   check('header source: drawer keeps the account block + theme toggle (mobile unchanged)', headerEjs.includes('shop-drawer-account') && headerEjs.includes('shop-drawer-theme'));
 
@@ -234,8 +235,8 @@ function inOrder(html, pieces) {
     check('render logged-out: no separate Login or Sign Up buttons anywhere in the nav', !nav.includes('>Login</a>') && !nav.includes('>Sign Up</a>'));
     check('render logged-out: no avatar in the nav', !nav.includes('shop-user-avatar'));
     check('render logged-out: theme toggle sits immediately before the account button (toggle, then button, nothing between)',
-      inOrder(nav, ['class="theme-toggle-btn"', 'href="/login" class="btn-nav-solid">My Account</a>'])
-      && nav.indexOf('btn-nav-solid">My Account') > nav.indexOf('theme-toggle-btn'));
+      inOrder(nav, ['class="theme-toggle-btn"', '>My Account</a>'])
+      && nav.indexOf('>My Account</a>') > nav.indexOf('theme-toggle-btn'));
     check('render logged-out: the account button is the LAST element in the header nav', nav.trimEnd().endsWith('My Account</a>'));
     check('render logged-out: no login button in the mobile top row (drawer only)', !mobileTopRow(outHtml).includes('href="/login"'));
     check('render logged-out: drawer still has Login / Sign Up links', outHtml.includes('href="/login" class="shop-drawer-link"') && outHtml.includes('href="/signup" class="shop-drawer-link"'));
