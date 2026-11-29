@@ -76,6 +76,18 @@
 //       1 size; empty / duplicate / 'null' / 'undefined' sizes are
 //       dropped (same guard discipline as (4)). bestType on Edit
 //       auto-selects a custom type when the sizes match it.
+//   (6) Option-group collapse (fix/options-collapse-colors-
+//       weights): donal asked that Colors/Weights NOT show
+//       automatically — "default vabe only size type dekhabe".
+//       Colors + Weights now start COLLAPSED behind header
+//       toggles ("🎨 Colors — 0 selected ▸") on Add and Edit; the
+//       header summary names the selection (live on Add, server-
+//       rendered on Edit); collapsing only hides the body, so
+//       selections still submit. No localStorage memory —
+//       collapsed every load. Sizes are unchanged and always
+//       visible. Section 11 below proves it; sections 7 + 10
+//       still prove the PR #97 chip/'null' behaviour and the
+//       PR #98 custom size types on the same renders.
 //
 // No live MySQL needed: source + CSS checks, direct EJS renders,
 // and the REAL inline size scripts run in a stubbed DOM (vm sandbox,
@@ -365,15 +377,28 @@ const sizeOptions = [
   } catch (e) { check('render: Edit Product (custom-type sizes 28/30) renders (EJS)', false, String(e && e.message)); }
 
   // Source-level markers for the new flow (both sections).
+  // CHANGED in fix/options-collapse-colors-weights (honest
+  // update, not a weakening): the Selected COLORS / WEIGHTS rows
+  // are no longer always visible — they live inside the collapsed
+  // option-group bodies now (that IS the batch: donal asked that
+  // Colors/Weights not show automatically). The Selected SIZES
+  // rows are still ALWAYS visible, and the colors/weights rows
+  // themselves are unchanged — only their parent body starts
+  // display:none, behind a header that names the selection.
   check('source: BOTH sections have a dedicated "Selected sizes" container, separate from the preset container, and it is NEVER hidden (always visible, no display:none)',
     /id="add_added_sizes"/.test(adminFormEjs) && /id="edit_added_sizes"/.test(adminFormEjs)
     && adminFormEjs.indexOf('id="add_added_sizes"') > adminFormEjs.indexOf('id="add_custom_size_fields"')
     && adminFormEjs.indexOf('id="edit_added_sizes"') > adminFormEjs.indexOf('id="edit_custom_size_fields"')
     && !/id="add_added_sizes_wrap" style="display:none/.test(adminFormEjs)
     && !/id="edit_added_sizes_wrap" style="display:none/.test(adminFormEjs)
-    && !/id="add_added_colors_wrap" style="display:none/.test(adminFormEjs)
-    && !/id="add_added_weights_wrap" style="display:none/.test(adminFormEjs)
     && /Selected sizes:/.test(adminFormEjs) && /Selected colors:/.test(adminFormEjs) && /Selected weights:/.test(adminFormEjs));
+  check('source: the Selected colors/weights rows now sit INSIDE the collapsed option-group bodies (the batch behaviour) — the rows themselves carry no display:none of their own, only the parent body starts hidden',
+    /<div id="add_colors_body" class="option-group-body" style="display:none;">/.test(adminFormEjs)
+    && /<div id="add_weights_body" class="option-group-body" style="display:none;">/.test(adminFormEjs)
+    && adminFormEjs.indexOf('id="add_colors_body"') < adminFormEjs.indexOf('id="add_added_colors_wrap"')
+    && adminFormEjs.indexOf('id="add_weights_body"') < adminFormEjs.indexOf('id="add_added_weights_wrap"')
+    && !/id="add_added_colors_wrap" style="display:none/.test(adminFormEjs)
+    && !/id="add_added_weights_wrap" style="display:none/.test(adminFormEjs));
   check('source: helper text explains the new flow in plain English (both sections)',
     /Type a size and click Add — it appears as a selected size right away/.test(adminFormEjs)
     && (adminFormEjs.match(/Type a size and click Add — it appears as a selected size right away/g) || []).length === 2);
@@ -1391,6 +1416,268 @@ const sizeOptions = [
       && JSON.stringify(ctx.result.array) === JSON.stringify(['32'])
       && JSON.stringify(ctx.result.empty) === JSON.stringify([])
       && JSON.stringify(ctx.result.nullInput) === JSON.stringify([]));
+  }
+
+  // ---------- 11. Option-group collapse (fix/options-collapse-colors-weights) ----------
+  // donal's screenshot + words: "egulo automatic rekho na. ami je
+  // size type select korbo seta dekhabe. default vabe only size
+  // type dekhabe and select korte parbe." — the Colors and Weights
+  // preset grids showed automatically and cluttered the form. Now:
+  // by default ONLY the Size Type (+ its sizes) shows; Colors and
+  // Weights each start COLLAPSED behind a header toggle that names
+  // the selection ("0 selected" / "2 selected: Red, Blue"), and
+  // expand on click. No localStorage memory — collapsed every
+  // load, exactly as he asked. Collapsing only hides the body
+  // (display:none): the chip checkboxes stay in the DOM and in
+  // the form, so a collapsed group's selections still submit. On
+  // Edit, the Color/Weight manager is ONE combined section (saved
+  // list + add form — there is no preset grid on Edit), so it gets
+  // ONE toggle whose summary is server-rendered from the saved
+  // options. (g) below is the PR #97 + PR #98 proof inside the
+  // new collapsed context; sections 7 + 10 above are the full
+  // regression net for those batches on the same renders.
+  // (a) Add renders Colors/Weights collapsed, sizes visible.
+  if (addHtml) {
+    check('(k-a) add render: Colors + Weights bodies start collapsed (display:none), with a header toggle each (aria-expanded=false, chevron ▸)',
+      /<div id="add_colors_body" class="option-group-body" style="display:none;">/.test(addHtml)
+      && /<div id="add_weights_body" class="option-group-body" style="display:none;">/.test(addHtml)
+      && /id="add_colors_toggle"[^>]*aria-expanded="false"[^>]*aria-controls="add_colors_body"/.test(addHtml)
+      && /id="add_weights_toggle"[^>]*aria-expanded="false"[^>]*aria-controls="add_weights_body"/.test(addHtml)
+      && /id="add_colors_chevron">▸</.test(addHtml)
+      && /id="add_weights_chevron">▸</.test(addHtml));
+    check('(k-a) add render: the Size Type dropdown + Available Sizes stay visible (NOT inside a collapsed group — sizes are the default)',
+      /<select id="size_type">/.test(addHtml)
+      && /<div id="size_options" style="display:flex;/.test(addHtml)
+      && !/data-option-group="sizes"/.test(addHtml)
+      && addHtml.indexOf('id="size_type"') < addHtml.indexOf('id="add_colors_body"'));
+    check('(k-a) add render: both collapsed headers start at "0 selected"',
+      /id="add_colors_summary">0 selected</.test(addHtml)
+      && /id="add_weights_summary">0 selected</.test(addHtml));
+    const toggleCode = extractScript(addHtml, 'Option-group collapse toggle');
+    check('(k-a) toggle script found in rendered Add HTML', !!toggleCode);
+    check('(k-a) the toggle script keeps NO memory: no localStorage read/write anywhere in it (collapsed every load, as donal asked)',
+      !!toggleCode && !/localStorage\.(getItem|setItem|removeItem)/.test(toggleCode));
+    check('(k-a) the toggle script only hides the body (display none/empty) — it never removes or unchecks anything',
+      !!toggleCode && /body\.style\.display = open \? '' : 'none';/.test(toggleCode)
+      && !/\.remove\(\)/.test(toggleCode) && !/checked = false/.test(toggleCode));
+  }
+
+  // Runs the Add color/weight editor IIFE + the toggle script in
+  // ONE stub doc, with the new toggle/body/summary/chevron
+  // elements present and the bodies starting display:none (as the
+  // render sets them). The editor's syncSummary() updates the
+  // header spans, so the summary behaviour is exercised for real.
+  function runAddCollapse(html) {
+    const els = {};
+    ['color_options', 'add_custom_color_fields', 'add_custom_color_button',
+      'add_added_colors_wrap', 'add_added_colors',
+      'weight_options', 'add_custom_weight_fields', 'add_custom_weight_button',
+      'add_added_weights_wrap', 'add_added_weights',
+      'add_colors_toggle', 'add_colors_summary', 'add_colors_chevron', 'add_colors_body',
+      'add_weights_toggle', 'add_weights_summary', 'add_weights_chevron', 'add_weights_body'].forEach((id) => {
+      els[id] = makeStubEl(id.indexOf('_button') >= 0 || id.indexOf('_toggle') >= 0 ? 'button'
+        : (id.indexOf('_summary') >= 0 || id.indexOf('_chevron') >= 0 ? 'span' : 'div'));
+      els[id].id = id;
+    });
+    els.add_colors_body.style.display = 'none';
+    els.add_weights_body.style.display = 'none';
+    els.add_colors_summary.textContent = '0 selected';
+    els.add_weights_summary.textContent = '0 selected';
+    els.add_colors_chevron.textContent = '▸';
+    els.add_weights_chevron.textContent = '▸';
+    els.add_colors_toggle.setAttribute('aria-expanded', 'false');
+    els.add_weights_toggle.setAttribute('aria-expanded', 'false');
+    const doc = makeDoc(els);
+    const optionsCode = extractScript(html, 'add_custom_color_fields');
+    const toggleCode = extractScript(html, 'Option-group collapse toggle');
+    if (optionsCode) runScript(optionsCode, doc);
+    if (toggleCode) runScript(toggleCode, doc);
+    return { els, optionsCode, toggleCode };
+  }
+  if (addHtml) {
+    const { els, optionsCode, toggleCode } = runAddCollapse(addHtml);
+    check('(k-b/c) collapse scripts found (options editor + toggle)', !!optionsCode && !!toggleCode);
+    if (optionsCode && toggleCode) {
+      check('(k-b/c) on load the preset grids are hidden (bodies display:none) while the editor still rendered the presets into them',
+        els.add_colors_body.style.display === 'none'
+        && els.add_weights_body.style.display === 'none'
+        && valuesNamed(els.color_options, 'color_values').length === 12
+        && valuesNamed(els.weight_options, 'weight_values').length === 7);
+      // (b) Colors toggle opens + closes.
+      els.add_colors_toggle.fire('click', {});
+      check('(k-b) clicking the Colors toggle reveals the grid + custom + selected rows (body shown, chevron ▾, aria-expanded true)',
+        els.add_colors_body.style.display === ''
+        && els.add_colors_chevron.textContent === '▾'
+        && els.add_colors_toggle.getAttribute('aria-expanded') === 'true'
+        && els.add_weights_body.style.display === 'none');
+      els.add_colors_toggle.fire('click', {});
+      check('(k-b) clicking the Colors toggle again hides them (body display:none, chevron ▸, aria-expanded false)',
+        els.add_colors_body.style.display === 'none'
+        && els.add_colors_chevron.textContent === '▸'
+        && els.add_colors_toggle.getAttribute('aria-expanded') === 'false');
+      // (c) Weights toggle, same.
+      els.add_weights_toggle.fire('click', {});
+      check('(k-c) clicking the Weights toggle reveals it (chevron ▾, aria-expanded true) while Colors stays collapsed',
+        els.add_weights_body.style.display === ''
+        && els.add_weights_chevron.textContent === '▾'
+        && els.add_weights_toggle.getAttribute('aria-expanded') === 'true'
+        && els.add_colors_body.style.display === 'none');
+      els.add_weights_toggle.fire('click', {});
+      check('(k-c) clicking the Weights toggle again hides it',
+        els.add_weights_body.style.display === 'none'
+        && els.add_weights_chevron.textContent === '▸'
+        && els.add_weights_toggle.getAttribute('aria-expanded') === 'false');
+      // (e) selections survive collapse — tick while open, then collapse.
+      els.add_colors_toggle.fire('click', {});
+      els.add_weights_toggle.fire('click', {});
+      clickPreset(els.color_options, 'Red');
+      clickPreset(els.weight_options, '1kg');
+      check('(k-e) ticking presets while open creates the chips AND names them in the collapsed-header summaries',
+        chipValuesNamed(els.add_added_colors, 'color_values').join(',') === 'Red'
+        && chipValuesNamed(els.add_added_weights, 'weight_values').join(',') === '1kg'
+        && els.add_colors_summary.textContent === '1 selected: Red'
+        && els.add_weights_summary.textContent === '1 selected: 1kg');
+      els.add_colors_toggle.fire('click', {});
+      els.add_weights_toggle.fire('click', {});
+      check('(k-e) collapsing does NOT remove the chip inputs: both chips are still present AND checked in the DOM while hidden (they still submit)',
+        els.add_colors_body.style.display === 'none'
+        && els.add_weights_body.style.display === 'none'
+        && chipValuesNamed(els.add_added_colors, 'color_values').join(',') === 'Red'
+        && chipsNamed(els.add_added_colors, 'color_values').every((b) => b.checked)
+        && chipValuesNamed(els.add_added_weights, 'weight_values').join(',') === '1kg'
+        && chipsNamed(els.add_added_weights, 'weight_values').every((b) => b.checked)
+        && submittedValues(els.color_options, els.add_added_colors, 'color_values').join(',') === 'Red'
+        && submittedValues(els.weight_options, els.add_added_weights, 'weight_values').join(',') === '1kg');
+      check('(k-e) the header summaries still name the selections while collapsed (nothing is invisible)',
+        els.add_colors_summary.textContent === '1 selected: Red'
+        && els.add_weights_summary.textContent === '1 selected: 1kg');
+      els.add_colors_toggle.fire('click', {});
+      check('(k-e) expanding again shows the same chips (collapse/expand is lossless)',
+        els.add_colors_body.style.display === ''
+        && chipValuesNamed(els.add_added_colors, 'color_values').join(',') === 'Red');
+      // (g) the editors still work in the new context: typed
+      // 'null' adds nothing, a typed value still becomes a chip,
+      // and removing chips returns the summary to 0.
+      const colorBox = customInputsNamed(els.add_custom_color_fields, 'custom_colors')[0];
+      typeIntoAdd(colorBox, 'null');
+      check('(k-g) PR #97 null guard still holds inside the collapsed group: typing "null" adds no chip',
+        chipValuesNamed(els.add_added_colors, 'color_values').join(',') === 'Red');
+      typeIntoAdd(colorBox, 'Maroon');
+      check('(k-g) typing "Maroon" + Add adds its chip and the summary becomes "2 selected: Red, Maroon"',
+        chipValuesNamed(els.add_added_colors, 'color_values').join(',') === 'Red,Maroon'
+        && els.add_colors_summary.textContent === '2 selected: Red, Maroon');
+      clickChipX(els.add_added_colors, 'color_values', 'Red');
+      clickChipX(els.add_added_colors, 'color_values', 'Maroon');
+      check('(k-g) removing both chips returns the summary to "0 selected"',
+        els.add_colors_summary.textContent === '0 selected'
+        && chipsNamed(els.add_added_colors, 'color_values').length === 0);
+    }
+  }
+
+  // (f) Size Type behaviour: selecting a type shows ONLY that
+  // type's presets (renderSizes, unchanged by this batch).
+  if (addHtml) {
+    const { els, presetsCode } = runAdd(addHtml);
+    if (presetsCode) {
+      els.size_type.value = 'clothing';
+      els.size_type.fire('change', {});
+      check('(k-f) selecting Size Type Clothing shows ONLY its 9 presets (XS–Free Size)',
+        presetValues(els.size_options).join(',') === 'XS,S,M,L,XL,XXL,3XL,4XL,Free Size');
+      els.size_type.value = 'shoes';
+      els.size_type.fire('change', {});
+      check('(k-f) switching to Shoes shows ONLY shoe sizes (36–47) — no clothing preset leaks through',
+        presetValues(els.size_options).join(',') === '36,37,38,39,40,41,42,43,44,45,46,47');
+    }
+    // The custom type lives in the #size-type-data blob, which
+    // runAdd's stub doc does not carry — runWithManager does (the
+    // same helper section 10 uses), so the custom-type leg runs
+    // there instead of in the blob-less stub.
+    const fetchStub = makeFetchStub();
+    const withManager = runWithManager(addHtml, 'add', fetchStub);
+    if (withManager.sizeCode && withManager.managerCode) {
+      withManager.els.size_type.value = 'custom:3';
+      withManager.els.size_type.fire('change', {});
+      check('(k-f) selecting the custom Jeans Waist type shows ONLY its sizes (28/30/32/34) — PR #98 custom types still work',
+        presetValues(withManager.els.size_options).join(',') === '28,30,32,34');
+    }
+  }
+
+  // (d) Edit: saved values are named in the collapsed header;
+  // expanding shows the manager (list + add form).
+  let editSavedOptionsHtml = '';
+  let editNoOptionsHtml = '';
+  let editNullOptionHtml = '';
+  try {
+    editSavedOptionsHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, {
+      product: { id: 7, name: 'Tee', free_shipping: 0 },
+      options: [
+        { option_label: 'Size', value_name: 'S', id: 1 },
+        { option_label: 'Color', value_name: 'Red', id: 2 },
+        { option_label: 'Color', value_name: 'Blue', id: 6 },
+        { option_label: 'Weight', value_name: '500g', id: 3 },
+      ],
+    }));
+  } catch (e) { check('render: Edit Product (saved Red/Blue + 500g) renders (EJS)', false, String(e && e.message)); }
+  try {
+    editNoOptionsHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, {
+      product: { id: 9, name: 'Plain Tee', free_shipping: 0 }, options: [],
+    }));
+  } catch (e) { check('render: Edit Product (no options) renders (EJS)', false, String(e && e.message)); }
+  try {
+    editNullOptionHtml = await renderFile(adminFormPath, Object.assign({}, adminLocals, {
+      product: { id: 9, name: 'Tee', free_shipping: 0 },
+      options: [
+        { option_label: 'Color', value_name: 'null', id: 2 },
+        { option_label: 'Weight', value_name: '1kg', id: 3 },
+      ],
+    }));
+  } catch (e) { check('render: Edit Product (stored null color + 1kg) renders (EJS)', false, String(e && e.message)); }
+  if (editSavedOptionsHtml) {
+    check('(k-d) edit render: the collapsed header names the saved values — "Colors: Red, Blue · Weights: 500g"',
+      /id="edit_options_summary">Colors: Red, Blue · Weights: 500g</.test(editSavedOptionsHtml));
+    check('(k-d) edit render: the Color/Weight manager starts collapsed (body display:none, toggle aria-expanded=false, chevron ▸)',
+      /<div id="edit_options_body" class="option-group-body" style="display:none;">/.test(editSavedOptionsHtml)
+      && /id="edit_options_toggle"[^>]*aria-expanded="false"[^>]*aria-controls="edit_options_body"/.test(editSavedOptionsHtml)
+      && /id="edit_options_chevron">▸</.test(editSavedOptionsHtml));
+    check('(k-d) edit render: the saved values are still in the collapsed body (list shows Red, Blue, 500g with Remove buttons)',
+      editSavedOptionsHtml.includes('>Red<') && editSavedOptionsHtml.includes('>Blue<') && editSavedOptionsHtml.includes('>500g<')
+      && (editSavedOptionsHtml.match(/Remove<\/button>/g) || []).length >= 3);
+    // Toggle in a stubbed DOM: the manager content is server HTML,
+    // so the stub only proves the toggle itself opens/closes the
+    // body — the content assertions above cover what it reveals.
+    const els = {};
+    ['edit_options_toggle', 'edit_options_summary', 'edit_options_chevron', 'edit_options_body'].forEach((id) => {
+      els[id] = makeStubEl(id.indexOf('_toggle') >= 0 ? 'button'
+        : (id.indexOf('_summary') >= 0 || id.indexOf('_chevron') >= 0 ? 'span' : 'div'));
+      els[id].id = id;
+    });
+    els.edit_options_body.style.display = 'none';
+    els.edit_options_chevron.textContent = '▸';
+    els.edit_options_toggle.setAttribute('aria-expanded', 'false');
+    const toggleCode = extractScript(editSavedOptionsHtml, 'Option-group collapse toggle');
+    check('(k-d) toggle script found in rendered Edit HTML', !!toggleCode);
+    if (toggleCode) {
+      runScript(toggleCode, makeDoc(els));
+      els.edit_options_toggle.fire('click', {});
+      check('(k-d) clicking the Edit toggle expands the manager (body shown, chevron ▾, aria-expanded true)',
+        els.edit_options_body.style.display === ''
+        && els.edit_options_chevron.textContent === '▾'
+        && els.edit_options_toggle.getAttribute('aria-expanded') === 'true');
+      els.edit_options_toggle.fire('click', {});
+      check('(k-d) clicking again collapses it (body display:none, chevron ▸)',
+        els.edit_options_body.style.display === 'none'
+        && els.edit_options_chevron.textContent === '▸'
+        && els.edit_options_toggle.getAttribute('aria-expanded') === 'false');
+    }
+  }
+  if (editNoOptionsHtml) {
+    check('(k-d) edit render (no saved options): the header says "0 selected" and the manager still starts collapsed',
+      /id="edit_options_summary">0 selected</.test(editNoOptionsHtml)
+      && /<div id="edit_options_body" class="option-group-body" style="display:none;">/.test(editNoOptionsHtml));
+  }
+  if (editNullOptionHtml) {
+    check('(k-d) edit render: a stored literal "null" Color row is NOT named in the header summary (only "Weights: 1kg")',
+      /id="edit_options_summary">Weights: 1kg</.test(editNullOptionHtml));
   }
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
