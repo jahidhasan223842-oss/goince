@@ -797,8 +797,8 @@
   <label style="display:flex;align-items:center;gap:8px;font-weight:normal;"><input type="checkbox" name="cod_allowed" value="0" <%= product && !product.cod_allowed ? 'checked' : '' %>> Disable Cash on Delivery for this product (prepaid only)</label>
   <label>Barcode (for warehouse scanning — optional)</label>
   <input type="text" name="barcode" value="<%= product && product.barcode ? product.barcode : '' %>" placeholder="e.g. 8901234567890">
-  <label>Delivery Time for this product (e.g. "2-3 din", "Same day Dhaka") — shown on the product page</label>
-  <input type="text" name="delivery_time" value="<%= product && product.delivery_time ? product.delivery_time : '' %>" placeholder="e.g. 2-3 din">
+  <label>Delivery Time for this product (e.g. "2-3 days", "Same day Dhaka") — shown on the product page</label>
+  <input type="text" name="delivery_time" value="<%= product && product.delivery_time ? product.delivery_time : '' %>" placeholder="e.g. 2-3 days">
   <label style="display:flex;align-items:center;gap:8px;font-weight:normal;"><input type="checkbox" name="allow_backorder" value="1" <%= product && product.allow_backorder ? 'checked' : '' %>> Allow Pre-order — customers can order even when stock is 0 (you deliver when stock arrives)</label>
 
   </div>

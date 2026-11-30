@@ -13,7 +13,7 @@
     <% if (message) { %><p><%= message %></p><% } %>
     <% if (error === 'init') { %><p style="color:#b91c1c;">The payment page could not be opened — please try again. If it keeps failing, pay by Cash on Delivery or bKash on a new order, or call us.</p><% } %>
     <p>Total to pay: <strong><%= _tk(order.total_amount) %></strong> (<%= order.payment_method %>)</p>
-    <p>Order-er status jante <a href="/track-order">Track Order</a> page-e Order ID ar phone number dao.</p>
+    <p>To check your order status, enter your Order ID and phone number on the <a href="/track-order">Track Order</a> page.</p>
     <% /* E1 (feat/payments-messaging): retry starts a FRESH
          SSLCommerz session for the same unpaid order — it never
          marks anything paid by itself. CSRF token included: this

@@ -14,7 +14,7 @@
   <h1>Order Placed Successfully!</h1>
   <p>Thank you for shopping with <%= siteName %>.</p>
   <p>Your Order ID: <strong>#<%= orderId %></strong></p>
-  <p>Order-er status jante <a href="/track-order">Track Order</a> page-e Order ID ar phone number dao.</p>
+  <p>To check your order status, enter your Order ID and phone number on the <a href="/track-order">Track Order</a> page.</p>
   <a href="/track-order" class="btn-primary">Track Order</a>
   <a href="/" class="btn-primary">Continue Shopping</a>
 
@@ -29,7 +29,7 @@
   <% if ((typeof guestCheckout !== 'undefined' && guestCheckout) || (typeof accountError !== 'undefined' && accountError)) { %>
     <div class="save-details-box">
       <h3>Save your details for next time</h3>
-      <p>Next time checkout-e naam, phone ar thikana abar likhte hobe na — ekta password dao, account toiri hoye jabe.</p>
+      <p>Next time, you won't have to type your name, phone and address at checkout again — just set a password and your account will be created.</p>
       <% if (typeof accountError !== 'undefined' && accountError) { %>
         <p class="error-msg"><%= accountError %></p>
       <% } %>

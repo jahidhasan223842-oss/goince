@@ -7,7 +7,7 @@
   <meta name="description" content="<%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Goince - Online shop in Bangladesh. Cash on Delivery, delivery in 1-2 days inside Dhaka, 3-5 days outside Dhaka.' %>">
   <meta property="og:site_name" content="<%= siteName %>">
   <meta property="og:title" content="<%= typeof pageTitle !== 'undefined' && pageTitle ? pageTitle : siteName + ' - Online Shop' %>">
-  <meta property="og:description" content="<%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Goince - Bangladesh-er online shop. Cash on Delivery.' %>">
+  <meta property="og:description" content="<%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Goince - Online shop in Bangladesh. Cash on Delivery.' %>">
   <meta property="og:type" content="website">
   <!-- Google Analytics (GA4) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-QZ3JV5Z2BV"></script>
@@ -55,7 +55,7 @@
   <meta property="og:image" content="<%= (typeof siteOgImageAbs !== 'undefined' && siteOgImageAbs) ? siteOgImageAbs : '/icons/icon-512.png' %>">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="<%= typeof pageTitle !== 'undefined' && pageTitle ? pageTitle : siteName + ' - Online Shop' %>">
-  <meta name="twitter:description" content="<%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Goince - Bangladesh-er online shop. Cash on Delivery.' %>">
+  <meta name="twitter:description" content="<%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Goince - Online shop in Bangladesh. Cash on Delivery.' %>">
   <meta name="twitter:image" content="<%= (typeof siteOgImageAbs !== 'undefined' && siteOgImageAbs) ? siteOgImageAbs : '/icons/icon-512.png' %>">
   <% /* Google search-e logo dekhate Organization structured data — logo
         Admin > Settings > Logo theke bodlano jay (Main Logo). Google nije
@@ -166,7 +166,7 @@
               thakle logged-out visitor khujei peto na; (c) search-er
               pashe ba logo-r kachhe bosale search chapa hoye jeto ar
               pattern vangto. */ %>
-        <button type="button" class="theme-toggle-btn" onclick="toggleGoinceTheme()" title="ডার্ক মোড">🌙</button>
+        <button type="button" class="theme-toggle-btn" onclick="toggleGoinceTheme()" title="Dark mode">🌙</button>
         <% if (userName) { %>
           <% const _uPhoto = (typeof userPhotoUrl !== 'undefined' && userPhotoUrl) ? String(userPhotoUrl) : null; %>
           <% const _uEmail = (typeof userEmail !== 'undefined' && userEmail) ? String(userEmail) : ''; %>

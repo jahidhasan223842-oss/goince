@@ -623,7 +623,7 @@ async function renderCheckout(overrides, settingsOverride) {
     orderInserts.length = 0;
     const reqEmailPost = await reqRaw(port, 'POST', '/checkout', enc(Object.assign({}, goodPost, { email: '' })));
     check('e2e email required: a POST without an email is refused with the form error (no order created)',
-      reqEmailPost.status === 200 && reqEmailPost.body.includes('Sothik naam, thikana ar Bangladeshi mobile number') && orderInserts.length === 0);
+      reqEmailPost.status === 200 && reqEmailPost.body.includes('Enter your correct name, address and a valid Bangladeshi mobile number') && orderInserts.length === 0);
     // --- 8k. Defaults again: a normal guest COD order places, note column is null.
     setCheckoutSettings({});
     testSession.cart = [Object.assign({}, freeItem)];

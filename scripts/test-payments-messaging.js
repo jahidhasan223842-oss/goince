@@ -281,7 +281,7 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
     checkoutEjs.includes('typeof expressGateway') && checkoutEjs.includes("expressGateway) ? 'selected' : ''")
     && /if \(document\.getElementById\('payment_method'\)\) toggleTxnField\(\);/.test(checkoutEjs));
   check('E6 view: gateway box tells the truth — order stays Unpaid until SSLCommerz verifies it',
-    checkoutEjs.includes('Order-ta') && checkoutEjs.includes('Unpaid') && checkoutEjs.includes('verify na kore'));
+    checkoutEjs.includes('Your order stays') && checkoutEjs.includes('Unpaid') && checkoutEjs.includes('until SSLCommerz verifies the payment'));
 
   // EJS renders: cart with / without a configured gateway.
   const cartLocals = {
@@ -327,7 +327,7 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
       }));
     check('render: express checkout pre-selects Online Payment (Gateway) on the checkout page',
       /<option value="Online Payment \(Gateway\)" data-gateway="1" selected>/.test(html)
-      && html.includes('Order-ta') && html.includes('Unpaid'));
+      && html.includes('Your order stays') && html.includes('Unpaid'));
   } catch (e) { check('render: express checkout renders', false, e.message); }
 
   // EJS render: payment-pending page (paid + unpaid).

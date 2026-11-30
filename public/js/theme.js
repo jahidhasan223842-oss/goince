@@ -8,7 +8,7 @@
   function updateIcons(theme) {
     document.querySelectorAll('.theme-toggle-btn').forEach(function (btn) {
       btn.textContent = theme === 'dark' ? '☀️' : '🌙';
-      btn.title = theme === 'dark' ? 'লাইট মোড' : 'ডার্ক মোড';
+      btn.title = theme === 'dark' ? 'Light mode' : 'Dark mode';
     });
     // Mobile drawer-er theme button (header-e jayga pay na bole drawer-e):
     // icon + label dutoi theme onujayi bodlay.
