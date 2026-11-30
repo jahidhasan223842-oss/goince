@@ -19,12 +19,19 @@
 <% const _csMode = (k, d) => (typeof _cs[k] === 'string' && _cs[k] ? _cs[k] : d); %>
 <% const _csBool = (k, d) => (typeof _cs[k] !== 'undefined' ? !!_cs[k] : d); %>
 <% const _emailMode = _csMode('emailMode', 'optional'); %>
-<% const _villageMode = _csMode('villageMode', 'optional'); %>
+<% /* fix/checkout-merge-address-village: the village mode key
+     (checkout_village_mode) is STORED but INERT — it no longer
+     affects this page. donal decided the two address fields are
+     ONE box now (house / road / landmark AND village typed
+     together), so the merged address_line field below follows
+     ONLY the address_line mode. The key stays in the DB for now;
+     a follow-up PR removes its dead row from Admin > Settings
+     (a parallel PR owns settings.ejs — do not touch it here). */ %>
 <% const _areaMode = _csMode('areaMode', 'required'); %>
 <% const _addressLineMode = _csMode('addressLineMode', 'required'); %>
 <% const _minOrder = Number(_cs.minOrderAmount || 0); %>
 <% const _belowMin = _minOrder > 0 && (typeof subtotal !== 'undefined' ? subtotal : 0) < _minOrder; %>
-<% const _csJson = JSON.stringify({ emailMode: _emailMode, villageMode: _villageMode, areaMode: _areaMode, addressLineMode: _addressLineMode, minOrderAmount: _minOrder, subtotal: (typeof subtotal !== 'undefined' ? subtotal : 0) }); %>
+<% const _csJson = JSON.stringify({ emailMode: _emailMode, areaMode: _areaMode, addressLineMode: _addressLineMode, minOrderAmount: _minOrder, subtotal: (typeof subtotal !== 'undefined' ? subtotal : 0) }); %>
 
 <h1 class="page-title">Checkout</h1>
 <%- include('partials/checkout-steps', { step: 2 }) %>
@@ -138,34 +145,18 @@
       </div>
 
       <% /* feat/checkout-admin-controls: house/road line mode —
-           Required (today) / Optional / Hidden. */ %>
+           Required (today) / Optional / Hidden.
+           fix/checkout-merge-address-village: this is now the
+           ONLY address-text field — the separate Village field
+           is retired (donal's decision). The customer types
+           house, road, landmark AND village together in this
+           one box; it composes into the saved address as-is
+           (lib/checkout.js). The village mode key no longer
+           governs anything here — only this mode does. */ %>
       <% if (_addressLineMode !== 'hidden') { %>
-      <label for="address_line">House / Road / Landmark<% if (_addressLineMode === 'optional') { %> <span class="field-optional">(optional)</span><% } %></label>
-      <input type="text" id="address_line" name="address_line" value="<%= _fv('address_line') %>"<%= _addressLineMode === 'required' ? ' required' : '' %> placeholder="e.g. House 12, Road 5, Dhanmondi">
+      <label for="address_line">House / Road / Landmark & Village<% if (_addressLineMode === 'optional') { %> <span class="field-optional">(optional)</span><% } %></label>
+      <input type="text" id="address_line" name="address_line" value="<%= _fv('address_line') %>"<%= _addressLineMode === 'required' ? ' required' : '' %> placeholder="e.g. House 12, Road 5, Rampura Village">
       <span class="field-msg" id="address_line-msg" role="alert"></span>
-      <% } %>
-
-      <% /* Village (feat/checkout-village-district-search): a
-           separate OPTIONAL field under the house/road line, so
-           customers know to write their village here. It composes
-           into the saved address (lib/checkout.js) and shows on
-           the order page, invoice and admin orders list.
-           feat/checkout-admin-controls: the admin panel can also
-           make it Required or Hidden.
-           feat/checkout-village-dropdown: public/js/checkout.js
-           turns this plain text input into a searchable picker —
-           once a District + Area are chosen, typing queries OUR
-           OWN GET /api/villages and shows matching villages of
-           that area to pick from. The input itself STAYS the
-           submitted control and the no-JS fallback: whatever is
-           typed (picked or free text) is what the order saves. */ %>
-      <% if (_villageMode !== 'hidden') { %>
-      <label for="village">Village<% if (_villageMode === 'optional') { %> <span class="field-optional">(optional)</span><% } %></label>
-      <div class="search-picker village-picker" data-picker-field="village">
-        <input type="text" id="village" name="village" value="<%= _fv('village') %>" placeholder="Type to search villages, or type your own"<%= _villageMode === 'required' ? ' required' : '' %>>
-      </div>
-      <p class="field-hint">Pick your village from the list once you choose a district and area — or just type it if it is not listed.</p>
-      <span class="field-msg" id="village-msg" role="alert"></span>
       <% } %>
     </div>
 
@@ -293,46 +284,6 @@
   window.CHECKOUT_SETTINGS = <%- _csJson %>;
 </script>
 <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/checkout.js') : '/js/checkout.js' %>"></script>
-<script>
-  // STALE-SCRIPT SELF-HEAL (fix/village-picker-live-2): the checkout
-  // page must not depend on service-worker update timing. The script
-  // tag above just executed — if it was a STALE cached copy, the
-  // Village dropdown never opens and nothing on the page can tell.
-  // Stale iff !(window.GoinceCheckout && window.GoinceCheckout.VillagePicker):
-  // the pre-#104 file defines GoinceCheckout but no VillagePicker,
-  // and a missing GoinceCheckout means the script did not execute at
-  // all. In either case unregister the service worker and reload
-  // ONCE per session, so the next load fetches the file fresh from
-  // the origin. If it is still stale after that retry, stay as-is —
-  // the village box remains a plain free-text field, exactly as
-  // before. Never throws; a fresh script returns immediately.
-  (function () {
-    try {
-      if (typeof window !== 'undefined' && window.GoinceCheckout && window.GoinceCheckout.VillagePicker) return;
-      var KEY = 'goince-checkout-fresh-retry';
-      var tried = false;
-      try { tried = !!window.sessionStorage.getItem(KEY); } catch (e) {}
-      if (tried) return;
-      try { window.sessionStorage.setItem(KEY, '1'); } catch (e) {}
-      var done = false;
-      function reload() {
-        if (done) return;
-        done = true;
-        try { window.location.reload(); } catch (e) {}
-      }
-      try {
-        if (typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-          navigator.serviceWorker.getRegistration().then(function (reg) {
-            if (reg && reg.unregister) return reg.unregister();
-          }).then(reload, reload);
-          setTimeout(reload, 1500);
-        } else {
-          reload();
-        }
-      } catch (e) { reload(); }
-    } catch (e) { /* never break checkout */ }
-  })();
-</script>
 
 <script>
   // Place Order button lock (feat/animations-delight, A3): submit

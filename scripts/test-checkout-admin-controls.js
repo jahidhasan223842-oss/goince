@@ -95,7 +95,7 @@ async function renderCheckout(overrides, settingsOverride) {
   check('lib: 13 setting keys, all prefixed checkout_ (no other namespace)',
     cs.CHECKOUT_SETTING_KEYS.length === 13
     && cs.CHECKOUT_SETTING_KEYS.every((k) => k.startsWith('checkout_')));
-  check('lib: defaults = today\'s behaviour (email/village optional, area/address_line required, all sections shown, guest + COD on, min 0, notes off)',
+  check('lib: defaults = today\'s behaviour (email optional, village mode stored but inert, area/address_line required, all sections shown, guest + COD on, min 0, notes off)',
     cs.CHECKOUT_DEFAULTS.checkout_email_mode === 'optional'
     && cs.CHECKOUT_DEFAULTS.checkout_village_mode === 'optional'
     && cs.CHECKOUT_DEFAULTS.checkout_area_mode === 'required'
@@ -166,11 +166,17 @@ async function renderCheckout(overrides, settingsOverride) {
     && co.validateCheckoutFields(bodyNoEmail, { checkout_email_mode: 'required' }).errors.email === 'Enter your email address.'
     && co.validateCheckoutFields(Object.assign({}, validBody, { email: 'bad' }), { checkout_email_mode: 'optional' }).ok === false
     && co.validateCheckoutFields(bodyNoEmail, { checkout_email_mode: 'optional' }).ok === true);
-  check('server: village required -> empty fails; village hidden/optional -> empty passes, any text passes',
-    co.validateCheckoutFields(bodyNoVillage, { checkout_village_mode: 'required' }).ok === false
+  // fix/checkout-merge-address-village: the village mode is
+  // INERT — it never fails a form any more. Only the
+  // address_line mode governs the merged field (last line:
+  // village Required + address_line Required + empty line
+  // still fails — via the address_line rule, not village).
+  check('server: the village mode is INERT — village required/hidden/optional never fail a form; only the address_line mode governs the merged field',
+    co.validateCheckoutFields(bodyNoVillage, { checkout_village_mode: 'required' }).ok === true
     && co.validateCheckoutFields(bodyNoVillage, { checkout_village_mode: 'hidden' }).ok === true
     && co.validateCheckoutFields(bodyNoVillage, { checkout_village_mode: 'optional' }).ok === true
-    && co.validateCheckoutFields(validBody, { checkout_village_mode: 'required' }).ok === true);
+    && co.validateCheckoutFields(validBody, { checkout_village_mode: 'required' }).ok === true
+    && co.validateCheckoutFields(bodyNoLine, { checkout_village_mode: 'required', checkout_address_line_mode: 'required' }).ok === false);
   check('server: area optional/hidden -> empty area passes with a district; address_line optional/hidden -> empty line passes',
     co.validateCheckoutFields(bodyNoArea, { checkout_area_mode: 'optional' }).ok === true
     && co.validateCheckoutFields(bodyNoArea, { checkout_area_mode: 'hidden' }).ok === true
@@ -183,9 +189,10 @@ async function renderCheckout(overrides, settingsOverride) {
 
   // ---------- 4. EJS renders — each toggle changes the checkout ----------
   const defHtml = await renderCheckout();
-  check('render defaults: email + village + area + house-line all present, summary + reassurance + review present, no notes field, Place Order enabled',
-    defHtml.includes('id="email" name="email"') && defHtml.includes('id="village" name="village"')
+  check('render defaults: email + area + merged house-line all present, NO village field, summary + reassurance + review present, no notes field, Place Order enabled',
+    defHtml.includes('id="email" name="email"') && !defHtml.includes('id="village" name="village"')
     && defHtml.includes('<select name="area" id="area"') && defHtml.includes('id="address_line"')
+    && defHtml.includes('House / Road / Landmark & Village')
     && defHtml.includes('class="checkout-summary"') && defHtml.includes('checkout-reassure')
     && defHtml.includes('id="checkout-section-review"') && !defHtml.includes('checkout-section-notes')
     && !defHtml.includes('Minimum order amount is') && defHtml.includes('class="btn-primary btn-place-order">Place Order'));
@@ -193,7 +200,7 @@ async function renderCheckout(overrides, settingsOverride) {
     checkout_email_mode: 'hidden', checkout_village_mode: 'hidden',
     checkout_area_mode: 'hidden', checkout_address_line_mode: 'hidden',
   });
-  check('render hidden: email + village + area + house-line inputs are ALL absent from the checkout form (no hidden inputs left behind)',
+  check('render hidden: email + area + house-line inputs are ALL absent from the checkout form (no hidden inputs left behind); the village field is absent in every mode',
     (() => {
       const formBlock = (hiddenHtml.match(/<form action="\/checkout"[\s\S]*?<\/form>/) || [''])[0];
       return !formBlock.includes('id="email"') && !formBlock.includes('id="village"')
@@ -201,14 +208,18 @@ async function renderCheckout(overrides, settingsOverride) {
         && !formBlock.includes('name="email"') && !formBlock.includes('name="village"')
         && !formBlock.includes('name="area"') && !formBlock.includes('name="address_line"');
     })());
+  const villageHiddenOnlyHtml = await renderCheckout({}, { checkout_village_mode: 'hidden' });
+  check('render village-hidden alone: the merged address field is STILL there (the village mode no longer changes checkout rendering)',
+    villageHiddenOnlyHtml.includes('id="address_line"') && villageHiddenOnlyHtml.includes('House / Road / Landmark & Village')
+    && !villageHiddenOnlyHtml.includes('id="village"'));
   const reqHtml = await renderCheckout({}, { checkout_email_mode: 'required', checkout_village_mode: 'required' });
-  check('render required: email + village carry the required attribute; house-line is required by default',
-    /id="email"[^>]*required/.test(reqHtml) && /id="village"[^>]*required/.test(reqHtml)
+  check('render required: email carries the required attribute; the village mode adds NO village field and NO required village — house-line is required by default',
+    /id="email"[^>]*required/.test(reqHtml) && !reqHtml.includes('id="village"')
     && /id="address_line"[^>]*required/.test(defHtml));
   const optHtml = await renderCheckout({}, { checkout_address_line_mode: 'optional', checkout_area_mode: 'optional' });
   check('render optional: house-line + area lose required and gain the (optional) label',
     !/id="address_line"[^>]*required/.test(optHtml)
-    && optHtml.includes('House / Road / Landmark <span class="field-optional">(optional)</span>')
+    && optHtml.includes('House / Road / Landmark & Village <span class="field-optional">(optional)</span>')
     && optHtml.includes('Area / Thana <span class="field-optional">(optional)</span>'));
   const noSectionsHtml = await renderCheckout({}, {
     checkout_show_order_summary: '0', checkout_show_reassurance: '0', checkout_show_review: '0',
@@ -251,21 +262,21 @@ async function renderCheckout(overrides, settingsOverride) {
   check('render min-order met (subtotal 990 >= 500): no notice, Place Order enabled',
     !minOkHtml.includes('Minimum order amount is') && minOkHtml.includes('class="btn-primary btn-place-order">Place Order'));
   check('render: checkout inlines window.CHECKOUT_SETTINGS with the modes + minimum + subtotal for the client JS',
-    defHtml.includes('window.CHECKOUT_SETTINGS = {"emailMode":"optional","villageMode":"optional","areaMode":"required","addressLineMode":"required","minOrderAmount":0,"subtotal":990}')
+    defHtml.includes('window.CHECKOUT_SETTINGS = {"emailMode":"optional","areaMode":"required","addressLineMode":"required","minOrderAmount":0,"subtotal":990}')
     && minHtml.includes('"minOrderAmount":2000'));
 
   // ---------- 5. public/js/checkout.js — client mirrors the server ----------
   const get = (values) => (name) => (values[name] === undefined ? '' : values[name]);
   const full = { customer_name: 'Rohim', email: 'rohim@example.com', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village', payment_method: 'Cash on Delivery' };
   cj.configureCheckoutSettings({});
-  check('js: defaults (no settings) — valid form validates, empty area with a district errors, empty village does not',
+  check('js: defaults (no settings) — valid form validates, empty area with a district errors, empty village never errors (no village rule any more)',
     cj.validateField('area', get(Object.assign({}, full, { area: '' }))) === 'Choose your area / thana.'
     && cj.validateField('village', get(Object.assign({}, full, { village: '' }))) === ''
     && cj.validateField('email', get(Object.assign({}, full, { email: '' }))) === '');
   cj.configureCheckoutSettings({ emailMode: 'hidden', villageMode: 'required', areaMode: 'hidden', addressLineMode: 'optional' });
-  check('js: modes applied — hidden email never errors (even bad), required village errors when empty, hidden area never errors, optional house-line never errors',
+  check('js: modes applied — hidden email never errors (even bad), required village mode errors NOTHING (inert), hidden area never errors, optional house-line never errors',
     cj.validateField('email', get(Object.assign({}, full, { email: 'bad' }))) === ''
-    && cj.validateField('village', get(Object.assign({}, full, { village: '' }))) === 'Enter your village.'
+    && cj.validateField('village', get(Object.assign({}, full, { village: '' }))) === ''
     && cj.validateField('area', get(Object.assign({}, full, { area: '' }))) === ''
     && cj.validateField('address_line', get(Object.assign({}, full, { address_line: '' }))) === '');
   cj.configureCheckoutSettings({ emailMode: 'required' });
@@ -304,8 +315,8 @@ async function renderCheckout(overrides, settingsOverride) {
   }
   function fakeDocWith(values) {
     const els = {};
-    ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'village', 'txn-input', 'delivery_area', 'payment_method', 'place-order-hint'].forEach((id) => { els[id] = fakeEl(); });
-    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg'].forEach((id) => { els[id] = fakeEl(); });
+    ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'txn-input', 'delivery_area', 'payment_method', 'place-order-hint'].forEach((id) => { els[id] = fakeEl(); });
+    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'transaction_id-msg'].forEach((id) => { els[id] = fakeEl(); });
     const form = fakeEl(); const btn = fakeEl();
     Object.entries(values).forEach(([k, v]) => { if (els[k]) els[k].value = v; });
     els.area.setAttribute('data-selected', values.area || '');
@@ -335,14 +346,14 @@ async function renderCheckout(overrides, settingsOverride) {
     return sandbox.GoinceCheckout;
   }
   const minDoc = fakeDocWith(full);
-  const minGC = bootInSandbox(minDoc, { emailMode: 'optional', villageMode: 'optional', areaMode: 'required', addressLineMode: 'required', minOrderAmount: 2000, subtotal: 990 });
+  const minGC = bootInSandbox(minDoc, { emailMode: 'optional', areaMode: 'required', addressLineMode: 'required', minOrderAmount: 2000, subtotal: 990 });
   const minInst = minGC.booted;
   const minResult = minInst.validateForm(true);
   check('js dom: below-minimum subtotal keeps Place Order disabled with the minimum hint, even with every field valid',
     minResult.valid === false && minResult.errors.min_order === 'Minimum order amount is ৳2000 — add ৳1010 more to place this order.'
     && minDoc.btn.disabled === true && minDoc.els['place-order-hint'].textContent.includes('Minimum order amount'));
   const okDoc = fakeDocWith(full);
-  const okGC = bootInSandbox(okDoc, { emailMode: 'optional', villageMode: 'optional', areaMode: 'required', addressLineMode: 'required', minOrderAmount: 500, subtotal: 990 });
+  const okGC = bootInSandbox(okDoc, { emailMode: 'optional', areaMode: 'required', addressLineMode: 'required', minOrderAmount: 500, subtotal: 990 });
   const okInst = okGC.booted;
   check('js dom: minimum met (990 >= 500) — the same valid form validates and Place Order enables',
     okInst.validateForm(true).valid === true && okDoc.btn.disabled === false);
@@ -615,6 +626,8 @@ async function renderCheckout(overrides, settingsOverride) {
     const defPost = await reqRaw(port, 'POST', '/checkout', enc(goodPost));
     check('e2e defaults: a normal guest COD order places exactly as before (total ৳990, customer_notes null)',
       defPost.status === 200 && orderInserts.length === 1 && orderInserts[0][11] === 990 && orderInserts[0][14] === null);
+    check('e2e defaults: the stale separate village field in that POST is ignored — the stored address has no village segment',
+      defPost.status === 200 && orderInserts.length === 1 && orderInserts[0][4] === 'House 12, Road 5, Dhanmondi, Dhaka');
   } finally {
     server.close();
     delete require.cache[dbPath];
