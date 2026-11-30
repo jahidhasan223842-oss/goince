@@ -41,7 +41,7 @@ router.get('/chat/messages', async (req, res) => {
 router.post('/chat/send', async (req, res) => {
   try {
     const message = (req.body.message || '').trim();
-    if (!message) return res.status(400).json({ error: 'Message khali thakte parbe na' });
+    if (!message) return res.status(400).json({ error: 'Message cannot be empty' });
 
     const conversation = await getOrCreateConversation(req.chatId, req);
 
@@ -62,7 +62,7 @@ router.post('/chat/send', async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     console.error('Chat send error:', err);
-    res.status(500).json({ error: 'Message pathano jay ni' });
+    res.status(500).json({ error: 'The message could not be sent. Please try again.' });
   }
 });
 

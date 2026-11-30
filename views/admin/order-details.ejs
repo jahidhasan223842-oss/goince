@@ -155,9 +155,9 @@
       <% if (order.delivery_zone) { %><p><span>Delivery Zone</span> <%= order.delivery_zone %></p><% } %>
 
       <h4>💬 WhatsApp</h4>
-      <% const _waMsg = 'আসসালামু আলাইকুম ' + order.customer_name + ', আপনার অর্ডার #' + order.id + ' ' + order.status + ' হয়েছে। মোট ৳' + Number(order.total_amount).toFixed(0) + ' (ডেলিভারি চার্জ ৳' + Number(order.delivery_charge || 0).toFixed(0) + ' সহ)। ধন্যবাদ — Goince।'; %>
+      <% const _waMsg = 'Hello ' + order.customer_name + ', your order #' + order.id + ' is ' + order.status + '. Total ৳' + Number(order.total_amount).toFixed(0) + ' (including delivery charge ৳' + Number(order.delivery_charge || 0).toFixed(0) + '). Thank you — Goince.'; %>
       <% const _waDigits = String(order.phone || '').replace(/\D/g, '').replace(/^0/, '880'); %>
-      <p class="field-hint">Ready message in Bengali — copy it or open WhatsApp with the message prefilled.</p>
+      <p class="field-hint">Ready message in English — copy it or open WhatsApp with the message prefilled.</p>
       <textarea id="wa-msg" rows="3" readonly style="width:100%;max-width:500px;"><%= _waMsg %></textarea>
       <div style="margin-top:8px;">
         <button type="button" class="btn-primary" id="wa-copy-btn" onclick="copyWaMsg()">📋 Copy WhatsApp Message</button>

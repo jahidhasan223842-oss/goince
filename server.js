@@ -38,8 +38,8 @@ const { createStaticMiddleware } = require('./lib/static');
 // address, Facebook link — kono code change chara-i homepage/footer bodle jabe.
 const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'login_lockout_max_attempts', 'login_lockout_minutes'];
 const SITE_SETTING_DEFAULTS = {
-  hero_title: 'সেরা পণ্য, ক্যাশ অন ডেলিভারি',
-  hero_subtitle: 'ঢাকার ভিতরে ১–২ দিনে, ঢাকার বাইরে ৩–৫ দিনে ডেলিভারি। অর্ডারের আগে ফোনে কনফার্ম করা হয়।',
+  hero_title: 'Best Products, Cash on Delivery',
+  hero_subtitle: 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka. Every order is confirmed by phone before dispatch.',
   announcement_text: '',
   shop_address: '',
   facebook_url: '',
@@ -81,7 +81,7 @@ const SITE_SETTING_DEFAULTS = {
       const [srows] = await db.query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('delivery_charge_inside', 'delivery_charge_outside')");
       const get = (k, fb) => { const r = srows.find(x => x.setting_key === k); return r ? parseFloat(r.setting_value) || fb : fb; };
       await db.query('INSERT INTO delivery_zones (name, slug, charge, delivery_time, sort_order) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)',
-        ['Inside Dhaka', 'inside_dhaka', get('delivery_charge_inside', 60), '1-2 din', 1, 'Outside Dhaka', 'outside_dhaka', get('delivery_charge_outside', 120), '3-5 din', 2]);
+        ['Inside Dhaka', 'inside_dhaka', get('delivery_charge_inside', 60), '1–2 days', 1, 'Outside Dhaka', 'outside_dhaka', get('delivery_charge_outside', 120), '3–5 days', 2]);
     }
     // Product advanced fields (purono table-e na thakle jog kora) — Add Product form-er
     // notun section gulo (SKU, cost, brand, status, SEO, shipping) ekhane save hoy
@@ -944,7 +944,7 @@ function createRateLimiter({ windowMs, max, message }) {
 }
 app.use(createRateLimiter({
   windowMs: 15 * 60 * 1000, max: 60,
-  message: 'Too many requests — 15 minute pore abar try koro.'
+  message: 'Too many requests — please try again in 15 minutes.'
 }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
@@ -957,7 +957,7 @@ app.use(cookieParser());
 const sessionSecret = process.env.SESSION_SECRET;
 if (!sessionSecret) {
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('SESSION_SECRET .env-e set koro — production-e eta chara server cholbe na.');
+    throw new Error('Set SESSION_SECRET in .env — the server cannot run in production without it.');
   }
   console.warn('WARNING: SESSION_SECRET set kora nei — development-er jonno temporary random secret use hocche. Live-e obosshoi .env-e lomba random secret dite hobe.');
 }
@@ -1165,13 +1165,13 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);
   const detail = err.sqlMessage ? `<p><strong>Database error:</strong> ${err.sqlMessage}</p>
-    <p>Shombhoboto <code>sql/update.sql</code> file ta shesh bar shothik vabe run kora hoyni. Ei command ta try koro:<br><code>mysql -u root -p -f goince_db < sql/update.sql</code></p>` : '';
+    <p>It looks like the <code>sql/update.sql</code> file was not run correctly the last time. Try this command:<br><code>mysql -u root -p -f goince_db < sql/update.sql</code></p>` : '';
   res.status(500).send(`
     <div style="font-family:sans-serif; max-width:600px; margin:60px auto; padding:20px;">
-      <h1>😕 Kichu ekta shomossha hoyeche</h1>
-      <p>Server crash kore ni, shudhu ei ekta request e error hoyeche.</p>
+      <h1>😕 Something went wrong</h1>
+      <p>The server did not crash — only this request failed.</p>
       ${detail}
-      <a href="/" style="color:#f0a500; font-weight:bold;">&larr; Homepage e ferot jao</a>
+      <a href="/" style="color:#f0a500; font-weight:bold;">&larr; Back to homepage</a>
     </div>
   `);
 });

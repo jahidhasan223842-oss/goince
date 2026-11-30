@@ -190,7 +190,7 @@ const products = [
 const baseLocals = {
   cartCount: 0,
   userName: null,
-  siteSettings: { hero_title: 'সেরা পণ্য, ক্যাশ অন ডেলিভারি', hero_subtitle: 'ঢাকার ভিতরে ১–২ দিনে, ঢাকার বাইরে ৩–৫ দিনে ডেলিভারি।', announcement_text: '', logo_url: '/icons/icon-192.png', facebook_url: '' },
+  siteSettings: { hero_title: 'Best Products, Cash on Delivery', hero_subtitle: 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka. Every order is confirmed by phone before dispatch.', announcement_text: '', logo_url: '/icons/icon-192.png', facebook_url: '' },
   theme: 'dark',
   shopPhone: '01814697896',
   csrfToken: 'test-csrf',

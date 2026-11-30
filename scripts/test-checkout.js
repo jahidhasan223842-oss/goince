@@ -369,7 +369,7 @@ const checkoutLocals = {
     && successEjs.includes('<input type="hidden" name="order_id" value="<%= orderId %>">')
     && successEjs.includes('name="password"') && successEjs.includes('Save your details for next time'));
   check('E9 view: the box says sign-up is AFTER purchase (no pre-payment forcing copy)',
-    successEjs.includes('Next time checkout-e naam, phone ar thikana abar likhte hobe na'));
+    successEjs.includes("you won't have to type your name, phone and address at checkout again"));
   check('E10 view: upsell box ("You may also like") renders only when upsell products exist',
     /<% if \(typeof upsell !== 'undefined' && upsell && upsell\.length > 0\) \{ %>/.test(successEjs)
     && successEjs.includes('You may also like'));
@@ -519,14 +519,14 @@ const checkoutLocals = {
   let errorHtml = '';
   try {
     errorHtml = await renderFile(checkoutPath, Object.assign({}, baseLocals, checkoutLocals, {
-      error: 'Sothik naam, thikana ar Bangladeshi mobile number (01XXXXXXXXX) dao.',
+      error: 'Enter your correct name, address and a valid Bangladeshi mobile number (01XXXXXXXXX).',
       form: { customer_name: 'Rohim', email: '', phone: 'bad', district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'H 1, Rampura Village' },
       prefill: null, isLoggedIn: false,
     }));
   } catch (e) { check('render: error checkout renders (EJS)', false, String(e && e.message)); }
   if (errorHtml) {
     check('render error: the error message shows AND the typed district/area/merged line survive the re-render',
-      errorHtml.includes('Sothik naam, thikana ar Bangladeshi mobile number')
+      errorHtml.includes('Enter your correct name, address and a valid Bangladeshi mobile number')
       && errorHtml.includes('<option value="Sylhet" selected>Sylhet</option>')
       && errorHtml.includes('value="Sylhet Sadar" selected') && errorHtml.includes('value="H 1, Rampura Village"'));
     check('render error: the typed village text survives INSIDE the merged address line (no separate village field to keep)',
@@ -856,7 +856,7 @@ const checkoutLocals = {
       payment_method: 'Cash on Delivery', delivery_area: 'inside_dhaka',
     }), false);
     check('e2e checkout POST invalid: bad phone + unknown district re-renders the error, typed values (incl. the village text inside the merged line) kept, no order created',
-      poBad.status === 200 && poBad.body.includes('Sothik naam, thikana ar Bangladeshi mobile number')
+      poBad.status === 200 && poBad.body.includes('Enter your correct name, address and a valid Bangladeshi mobile number')
       && poBad.body.includes('value="H 1, Rampura Village"') && !poBad.body.includes('id="village"') && orderInserts.length === 0);
     // --- 9g. E9: short password → error on the thank-you page, no account created.
     testSession.lastOrderId = 42;

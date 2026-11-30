@@ -324,7 +324,7 @@ router.get('/account', requireCustomer, async (req, res) => {
     res.render('auth/account', { orders, siteName: 'Goince' });
   } catch (err) {
     console.error('Account load error:', err);
-    res.status(500).send('Account load korte problem hoyeche.');
+    res.status(500).send('There was a problem loading your account. Please try again.');
   }
 });
 
@@ -348,7 +348,7 @@ router.get('/account/orders/:id', requireCustomer, async (req, res) => {
     res.render('auth/order-detail', { order, items, returns, returnMsg, returnErr, siteName: 'Goince' });
   } catch (err) {
     console.error('Order detail error:', err);
-    res.status(500).send('Order details load korte problem hoyeche.');
+    res.status(500).send('There was a problem loading the order details. Please try again.');
   }
 });
 
@@ -513,7 +513,7 @@ router.post('/account/profile', requireCustomer, async (req, res) => {
     return res.redirect('/account/profile?saved=details');
   } catch (err) {
     console.error('Profile update error:', err);
-    res.status(500).send('Profile update korte problem hoyeche.');
+    res.status(500).send('There was a problem updating your profile. Please try again.');
   }
 });
 
@@ -546,7 +546,7 @@ router.post('/account/profile/email', requireCustomer, async (req, res) => {
     return res.redirect('/account/profile?saved=email');
   } catch (err) {
     console.error('Customer email change error:', err);
-    res.status(500).send('Email change korte problem hoyeche.');
+    res.status(500).send('There was a problem changing your email. Please try again.');
   }
 });
 
@@ -624,7 +624,7 @@ router.post('/account/change-password', requireCustomer, async (req, res) => {
     return res.redirect('/account/profile?pw=ok');
   } catch (err) {
     console.error('Change password error:', err);
-    res.status(500).send('Password change korte problem hoyeche.');
+    res.status(500).send('There was a problem changing your password. Please try again.');
   }
 });
 

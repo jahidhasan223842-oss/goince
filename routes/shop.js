@@ -440,8 +440,8 @@ router.get('/', async (req, res) => {
         ? `Search: ${search} - Goince`
         : (selected ? (selected.meta_title || `${selected.name} - Goince`) : 'Goince - Online Shop | Cash on Delivery in Bangladesh'),
       metaDescription: search
-        ? 'Goince - Bangladesh-er online shop. Cash on Delivery, Dhaka-r vitore 1-2 din, Dhaka-r baire 3-5 dine delivery.'
-        : (selected ? (selected.meta_description || selected.description || 'Goince - Bangladesh-er online shop. Cash on Delivery, Dhaka-r vitore 1-2 din, Dhaka-r baire 3-5 dine delivery.') : 'Goince - Bangladesh-er online shop. Cash on Delivery, Dhaka-r vitore 1-2 din, Dhaka-r baire 3-5 dine delivery.'),
+        ? 'Goince — online shop in Bangladesh. Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.'
+        : (selected ? (selected.meta_description || selected.description || 'Goince — online shop in Bangladesh. Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.') : 'Goince — online shop in Bangladesh. Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.'),
       products,
       categories,
       mainCategories,
@@ -888,7 +888,7 @@ router.post('/product/:id/review', upload.single('review_photo'), upload.convert
     res.redirect('/product/' + req.params.id + '?review=pending');
   } catch (err) {
     console.error(err);
-    res.status(500).send('Review submit korte problem hoyeche.');
+    res.status(500).send('There was a problem submitting your review. Please try again.');
   }
 });
 
@@ -961,7 +961,7 @@ router.post('/product/:id/question', async (req, res) => {
     res.redirect('/product/' + prows[0].id + '?question=pending');
   } catch (err) {
     console.error(err);
-    res.status(500).send('Question submit korte problem hoyeche.');
+    res.status(500).send('There was a problem submitting your question. Please try again.');
   }
 });
 
@@ -1723,7 +1723,7 @@ router.post('/checkout', async (req, res) => {
     return renderCheckoutError('Invalid payment method.');
   }
   if (selectedMethod === gatewayMethodName && !gateway.configured) {
-    return renderCheckoutError('Online payment ekhono setup kora hoyni — Cash on Delivery ba bKash/Nagad diye order koro.');
+    return renderCheckoutError('Online payment is not set up yet — please order with Cash on Delivery or bKash/Nagad.');
   }
   // E4/E5 server mirror: naam + thikana (district thakle house-line
   // soho) + BD phone — client-er inline validation-er motoi niyom.
@@ -1733,7 +1733,7 @@ router.post('/checkout', async (req, res) => {
   // optional one is never required, a required one is.
   const fieldErrors = validateCheckoutFields({ customer_name, email, phone, district, area, address_line, village, address: fullAddress }, checkoutSettings);
   if (!customer_name || !fullAddress || !isValidBdPhone(phone) || !fieldErrors.ok) {
-    return renderCheckoutError('Sothik naam, thikana ar Bangladeshi mobile number (01XXXXXXXXX) dao.');
+    return renderCheckoutError('Enter your correct name, address and a valid Bangladeshi mobile number (01XXXXXXXXX).');
   }
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   // feat/checkout-admin-controls: minimum order amount — checked
@@ -1884,7 +1884,7 @@ router.post('/checkout', async (req, res) => {
 
     // Admin-er phone/browser-e Push Notification (background e, response delay korbe na)
     notifyAdmins(db, {
-      title: '🛒 নতুন অর্ডার এসেছে!',
+      title: '🛒 New order received!',
       body: `${customer_name} — ৳${total.toFixed(2)} (${selectedMethod})`,
       url: `/admin/orders/${orderId}`
     });
@@ -2138,43 +2138,43 @@ router.get('/api/search-suggestions', async (req, res) => {
 
 // ---------- ABOUT / CONTACT ----------
 router.get('/about', (req, res) => {
-  res.render('about', { siteName: 'Goince', pageTitle: 'About Us - Goince', metaDescription: 'Goince somporke jano — Bangladesh-er online shop, Cash on Delivery, fast delivery.' });
+  res.render('about', { siteName: 'Goince', pageTitle: 'About Us - Goince', metaDescription: 'About Goince — online shop in Bangladesh, Cash on Delivery, fast delivery.' });
 });
 router.get('/contact', (req, res) => {
-  res.render('contact', { siteName: 'Goince', pageTitle: 'Contact Us - Goince', metaDescription: 'Goince-er sathe jogajog koro — phone, WhatsApp, order support.', success: null, error: null });
+  res.render('contact', { siteName: 'Goince', pageTitle: 'Contact Us - Goince', metaDescription: 'Contact Goince — phone, WhatsApp and order support.', success: null, error: null });
 });
 router.post('/contact', async (req, res) => {
-  const render = (success, error) => res.render('contact', { siteName: 'Goince', pageTitle: 'Contact Us - Goince', metaDescription: 'Goince-er sathe jogajog koro — phone, WhatsApp, order support.', success, error });
+  const render = (success, error) => res.render('contact', { siteName: 'Goince', pageTitle: 'Contact Us - Goince', metaDescription: 'Contact Goince — phone, WhatsApp and order support.', success, error });
   const name = (req.body.name || '').trim();
   const phone = (req.body.phone || '').trim();
   const email = (req.body.email || '').trim();
   const subject = (req.body.subject || '').trim();
   const message = (req.body.message || '').trim();
-  if (name.length < 2 || message.length < 5) return render(null, 'Naam ar message-ta thik moto likho.');
-  if (phone && !isValidBdPhone(phone)) return render(null, 'Sothik Bangladeshi mobile number (01XXXXXXXXX) dao — na thakle khali rakho.');
+  if (name.length < 2 || message.length < 5) return render(null, 'Please enter your name and write your message properly.');
+  if (phone && !isValidBdPhone(phone)) return render(null, 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX), or leave it blank.');
   try {
     await db.query(
       'INSERT INTO contact_messages (name, phone, email, subject, message) VALUES (?, ?, ?, ?, ?)',
       [name, phone || null, email || null, subject || null, message]);
-    return render('Dhonnobad! Tomar message peyechi — amra shigghroi jogajog korbo.', null);
-  } catch (err) { console.error(err); return render(null, 'Message pathate problem hoyeche — pore abar try koro, ba WhatsApp-e likho.'); }
+    return render('Thank you! We received your message — we will get back to you soon.', null);
+  } catch (err) { console.error(err); return render(null, 'There was a problem sending your message — please try again later, or message us on WhatsApp.'); }
 });
 
 // ---------- TRACK ORDER (guest — Order ID + phone) ----------
 router.get('/track-order', (req, res) => {
-  res.render('track-order', { siteName: 'Goince', pageTitle: 'Track Order - Goince', metaDescription: 'Order ID ar phone number diye tomar order-er status dekho.', order: null, items: [], error: null });
+  res.render('track-order', { siteName: 'Goince', pageTitle: 'Track Order - Goince', metaDescription: 'Check your order status with your Order ID and phone number.', order: null, items: [], error: null });
 });
 router.post('/track-order', async (req, res) => {
   const orderId = parseInt(req.body.order_id) || 0;
   const phone = normalizeBdPhone(req.body.phone || '');
-  const render = (order, items, error) => res.render('track-order', { siteName: 'Goince', pageTitle: 'Track Order - Goince', metaDescription: 'Order ID ar phone number diye tomar order-er status dekho.', order, items, error });
-  if (!orderId || !isValidBdPhone(phone)) return render(null, [], 'Order ID ar sothik mobile number (01XXXXXXXXX) dao.');
+  const render = (order, items, error) => res.render('track-order', { siteName: 'Goince', pageTitle: 'Track Order - Goince', metaDescription: 'Check your order status with your Order ID and phone number.', order, items, error });
+  if (!orderId || !isValidBdPhone(phone)) return render(null, [], 'Enter your Order ID and a valid mobile number (01XXXXXXXXX).');
   try {
     const [[order]] = await db.query('SELECT * FROM orders WHERE id = ?', [orderId]);
-    if (!order || normalizeBdPhone(order.phone) !== phone) return render(null, [], 'Ei Order ID / phone number-e kono order pawa jayni.');
+    if (!order || normalizeBdPhone(order.phone) !== phone) return render(null, [], 'No order was found for this Order ID / phone number.');
     const [items] = await db.query('SELECT * FROM order_items WHERE order_id = ?', [orderId]);
     return render(order, items, null);
-  } catch (err) { console.error(err); return render(null, [], 'Order khujte problem hoyeche — pore abar try koro.'); }
+  } catch (err) { console.error(err); return render(null, [], 'There was a problem looking up your order — please try again later.'); }
 });
 
 // ---------- STATIC POLICY PAGES (Google Merchant Center-er jonno dorkar) ----------
@@ -2240,7 +2240,7 @@ router.get('/product-feed.xml', async (req, res) => {
     res.send(xml);
   } catch (err) {
     console.error(err);
-    res.status(500).send('Product feed generate korte problem hoyeche.');
+    res.status(500).send('There was a problem generating the product feed.');
   }
 });
 
@@ -2276,7 +2276,7 @@ router.get('/sitemap.xml', async (req, res) => {
     res.send(xml);
   } catch (err) {
     console.error(err);
-    res.status(500).send('Sitemap generate korte problem hoyeche.');
+    res.status(500).send('There was a problem generating the sitemap.');
   }
 });
 

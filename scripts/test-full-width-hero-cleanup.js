@@ -86,8 +86,8 @@ async function testContentFixes() {
   const db = makeFakeDb(settings, products);
   await fixes.fixHeroCopy(db);
   await fixes.fixProductName(db);
-  check('hero title Hi -> new Bangla title', settings.get('hero_title') === fixes.HERO_TITLE_NEW, settings.get('hero_title'));
-  check('hero subtitle Banglish -> new Bangla subtitle', settings.get('hero_subtitle') === fixes.HERO_SUBTITLE_NEW, settings.get('hero_subtitle'));
+  check('hero title Hi -> new English title', settings.get('hero_title') === fixes.HERO_TITLE_NEW, settings.get('hero_title'));
+  check('hero subtitle Banglish -> new English subtitle', settings.get('hero_subtitle') === fixes.HERO_SUBTITLE_NEW, settings.get('hero_subtitle'));
   check('product typo name fixed', products[0].name === fixes.PRODUCT_NEW_NAME, products[0].name);
   check('other product name untouched', products[1].name === 'BINBOND 2521 Men’s Luxury Quartz Watch');
   check('fixes use parameterised queries (no text in SQL)', db.calls.every(([sql]) => sql.includes('?')) && db.calls.length === 3, db.calls.length + ' calls');
@@ -284,8 +284,8 @@ async function waitForServer(tries = 50) {
 
   const home = await get('/');
   check('homepage renders 200', home.status === 200, 'got ' + home.status);
-  check('homepage shows new Bangla hero title', has(home.text, 'সেরা পণ্য, ক্যাশ অন ডেলিভারি'));
-  check('homepage shows new Bangla hero subtitle', has(home.text, 'ঢাকার ভিতরে ১–২ দিনে, ঢাকার বাইরে ৩–৫ দিনে ডেলিভারি'));
+  check('homepage shows new English hero title', has(home.text, 'Best Products, Cash on Delivery'));
+  check('homepage shows new English hero subtitle', has(home.text, 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka'));
   check('homepage has no <h1>Hi</h1> any more', !has(home.text, '<h1>Hi</h1>'));
   check('homepage shows test product', has(home.text, 'Test Watch'));
   check('hero caption shows product name + price', has(home.text, 'Test Watch — ৳990'));
@@ -405,7 +405,7 @@ async function waitForServer(tries = 50) {
     banners: [],
   });
   check('EJS homepage renders hero caption', has(html, 'BINBOND 2521 Men’s Luxury Quartz Watch — ৳990'));
-  check('EJS homepage renders new hero title', has(html, 'সেরা পণ্য, ক্যাশ অন ডেলিভারি'));
+  check('EJS homepage renders new hero title', has(html, 'Best Products, Cash on Delivery'));
   check('EJS homepage renders price filter labels', has(html, 'placeholder="Min ৳"') && has(html, 'aria-label="Maximum price"'));
   check('EJS homepage pills show only non-empty categories', has(html, 'Home Appliances') && has(html, 'Winter Collection') && !has(html, 'Seasonal Products'));
 

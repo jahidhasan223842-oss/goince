@@ -25,8 +25,8 @@
     banner.id = 'push-enable-banner';
     banner.className = 'push-enable-banner';
     banner.innerHTML =
-      '<span>🔔 Notun Order asle notification pete চাও?</span>' +
-      '<button type="button" id="push-enable-btn">চালু করো</button>' +
+      '<span>🔔 Want a notification when a new order arrives?</span>' +
+      '<button type="button" id="push-enable-btn">Turn on</button>' +
       '<button type="button" id="push-dismiss-btn" aria-label="Close">✕</button>';
     document.body.appendChild(banner);
 

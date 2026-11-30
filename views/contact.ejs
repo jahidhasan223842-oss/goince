@@ -2,18 +2,18 @@
 
 <div class="container policy-page">
   <h1>Contact Us</h1>
-  <p>Kono proshno, order, ba return niye kotha bolte chaile niche jekono ekta upaye jogajog koro:</p>
+  <p>To ask about a question, an order, or a return, reach us through any of the options below:</p>
   <ul>
     <li><strong>Phone:</strong> <a href="tel:<%= shopPhone %>"><%= shopPhone %></a></li>
-    <li><strong>WhatsApp:</strong> site-er dan diker niche WhatsApp button-e click koro — product-er link soho message jabe.</li>
-    <li><strong>Order track:</strong> <a href="/track-order">Track Order</a> page-e Order ID ar phone number dao.</li>
+    <li><strong>WhatsApp:</strong> tap the WhatsApp button at the bottom right of the site — your message will include the product link.</li>
+    <li><strong>Order track:</strong> enter your Order ID and phone number on the <a href="/track-order">Track Order</a> page.</li>
   </ul>
-  <p class="field-hint">Order niye likhle Order ID-ta sathe dio — tahole amra taratari khuje ber korte parbo.</p>
+  <p class="field-hint">If you write about an order, include your Order ID — it helps us find your order quickly.</p>
 
   <% if (success) { %><p class="success-msg"><%= success %></p><% } %>
   <% if (error) { %><p class="error-msg"><%= error %></p><% } %>
 
-  <h3>Message Pathao</h3>
+  <h3>Send a Message</h3>
   <form action="/contact" method="POST" class="admin-form" style="max-width:480px;"><%- include('partials/csrf-field') %>
     <label>Your Name *</label>
     <input type="text" name="name" required>
@@ -22,13 +22,13 @@
     <label>Email (optional)</label>
     <input type="email" name="email" placeholder="you@example.com">
     <label>Subject</label>
-    <input type="text" name="subject" placeholder="jemon: Order, Return, Product question">
+    <input type="text" name="subject" placeholder="e.g. Order, Return, Product question">
     <label>Message *</label>
     <textarea name="message" rows="4" required></textarea>
     <button type="submit" class="btn-primary">Send Message</button>
   </form>
-  <h3>Delivery somoy</h3>
-  <p>Dhaka-r vitore 1–2 din, Dhaka-r baire 3–5 din. Chhuti ba courier-er deri hole ektu somoy beshi lagte pare.</p>
+  <h3>Delivery time</h3>
+  <p>1–2 days inside Dhaka, 3–5 days outside Dhaka. Public holidays or courier delays may add a little extra time.</p>
 </div>
 
 <%- include('partials/footer') %>

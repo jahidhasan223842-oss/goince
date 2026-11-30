@@ -459,7 +459,7 @@ const baseLocals = {
     testSession.cart = [Object.assign({}, freeItem)];
     const poErrFree = await reqRaw(port, 'POST', '/checkout', enc({ _csrf: CSRF_TOKEN, customer_name: 'Rohim', phone: 'bad', address: 'Dhaka', payment_method: 'Cash on Delivery', delivery_area: 'outside_dhaka' }), false);
     check('e2e checkout POST error: all-free cart + invalid phone re-renders with FREE 🚚 (error path agrees with the real total)',
-      poErrFree.status === 200 && poErrFree.body.includes('FREE 🚚') && poErrFree.body.includes('Sothik naam'));
+      poErrFree.status === 200 && poErrFree.body.includes('FREE 🚚') && poErrFree.body.includes('Enter your correct name, address'));
     testSession.cart = [Object.assign({}, freeItem), Object.assign({}, chargedItem)];
     const poErrMixed = await reqRaw(port, 'POST', '/checkout', enc({ _csrf: CSRF_TOKEN, customer_name: 'Rohim', phone: 'bad', address: 'Dhaka', payment_method: 'Cash on Delivery', delivery_area: 'outside_dhaka' }), false);
     check('e2e checkout POST error: mixed cart + invalid phone re-renders with the ৳120 zone charge',

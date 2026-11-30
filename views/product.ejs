@@ -197,17 +197,17 @@
 
     <% if (product.stock === 0 && !product.allow_backorder) { %>
     <div class="notify-me-box" style="margin-top:16px; padding:14px; border:1px solid #f0a500; border-radius:8px; background:#fff8e6;">
-      <p style="margin:0 0 8px; font-weight:600;">🔔 Stock শেষ — আসলেই জানতে চান?</p>
-      <% if (typeof notify !== 'undefined' && notify === 'ok') { %><p style="color:green;">ধন্যবাদ! স্টক আসলেই আপনাকে জানানো হবে।</p><% } %>
+      <p style="margin:0 0 8px; font-weight:600;">🔔 Out of stock — want to know when it is back?</p>
+      <% if (typeof notify !== 'undefined' && notify === 'ok') { %><p style="color:green;">Thank you! We will let you know as soon as it is back in stock.</p><% } %>
       <form action="/product/<%= product.id %>/notify-me" method="POST" style="display:flex; gap:8px; flex-wrap:wrap;"><%- include('partials/csrf-field') %>
-        <input type="tel" name="phone" required pattern="^(01[3-9][0-9]{8}|\+8801[3-9][0-9]{8})$" placeholder="আপনার মোবাইল নম্বর (01XXXXXXXXX)" style="flex:1; min-width:180px; padding:10px; border:1px solid #ccc; border-radius:4px;">
-        <input type="email" name="email" placeholder="Email (optional — stock asle email-e janano hobe)" style="flex:1; min-width:180px; padding:10px; border:1px solid #ccc; border-radius:4px;">
+        <input type="tel" name="phone" required pattern="^(01[3-9][0-9]{8}|\+8801[3-9][0-9]{8})$" placeholder="Your mobile number (01XXXXXXXXX)" style="flex:1; min-width:180px; padding:10px; border:1px solid #ccc; border-radius:4px;">
+        <input type="email" name="email" placeholder="Email (optional — we will email you when it is back in stock)" style="flex:1; min-width:180px; padding:10px; border:1px solid #ccc; border-radius:4px;">
         <button type="submit" class="btn-primary">Notify Me</button>
       </form>
     </div>
     <% } %>
     <% if (product.stock === 0 && product.allow_backorder) { %>
-    <p style="color:#e67e22; font-weight:600; margin-top:10px;">📦 Pre-order — স্টক নেই, তবে অর্ডার করতে পারবেন। স্টক আসলেই ডেলিভারি দেওয়া হবে।</p>
+    <p style="color:#e67e22; font-weight:600; margin-top:10px;">📦 Pre-order — out of stock, but you can still order. It will be delivered when stock arrives.</p>
     <% } %>
 
     <% if (userName) { %>
@@ -221,11 +221,11 @@
             line-er bodole sobuj "Free Delivery" line; na hole ager
             motoi zone charge. Sobuj-ta site-er --success. */ %>
       <% if (product.free_shipping) { %>
-      <p class="delivery-free-line">🚚 <strong>Free Delivery</strong> — ei product-er kono delivery charge nei</p>
+      <p class="delivery-free-line">🚚 <strong>Free Delivery</strong> — no delivery charge for this product</p>
       <% } else { %>
       <p>🚚 Delivery Charge: <strong>৳<%= deliveryCharge %></strong> (Inside Dhaka) / <strong>৳<%= deliveryChargeOutside %></strong> (Outside Dhaka)</p>
       <% } %>
-      <p>📦 Estimated Delivery: <%= product.delivery_time ? product.delivery_time : 'Inside Dhaka 1–2 din, Outside Dhaka 3–5 din' %></p>
+      <p>📦 Estimated Delivery: <%= product.delivery_time ? product.delivery_time : 'Inside Dhaka 1–2 days, Outside Dhaka 3–5 days' %></p>
       <% /* D7 delivery-date estimate (feat/product-page): "Order in
             the next X hours, get it by <date>" — ashol zone window
             (Dhaka 1–2 din / baire 3–5 din) + 5pm cut-off theke hisab
@@ -663,7 +663,7 @@
       if (stickyBuyBtn) stickyBuyBtn.disabled = false;
       form.style.display = '';
     } else if (allowBackorder) {
-      stockEl.textContent = 'Pre-order — stock asle delivery hobe';
+      stockEl.textContent = 'Pre-order — it will be delivered when stock arrives';
       qtyInput.removeAttribute('max');
       qtyInput.value = 1;
       addBtn.disabled = false;
@@ -672,7 +672,7 @@
       if (stickyBuyBtn) stickyBuyBtn.disabled = false;
       form.style.display = '';
     } else {
-      stockEl.textContent = 'Out of stock — ei combination-ti ekhon nei';
+      stockEl.textContent = 'Out of stock — this combination is not available right now';
       addBtn.disabled = true;
       addBtn.textContent = 'Out of Stock';
       if (buyNowBtn) buyNowBtn.disabled = true;

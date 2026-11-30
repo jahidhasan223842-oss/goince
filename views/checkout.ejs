@@ -108,14 +108,14 @@
       <% } %>
 
       <label for="phone">Phone Number</label>
-      <input type="tel" id="phone" name="phone" value="<%= _fv('phone') %>" required pattern="^(01[3-9][0-9]{8}|\+8801[3-9][0-9]{8})$" title="Bangladeshi mobile number dao — jemon 01XXXXXXXXX" placeholder="01XXXXXXXXX">
+      <input type="tel" id="phone" name="phone" value="<%= _fv('phone') %>" required pattern="^(01[3-9][0-9]{8}|\+8801[3-9][0-9]{8})$" title="Bangladeshi mobile number — e.g. 01XXXXXXXXX" placeholder="01XXXXXXXXX">
       <span class="field-msg" id="phone-msg" role="alert"></span>
     </div>
 
     <div class="checkout-section" id="checkout-section-address">
       <h4 class="checkout-section-title">2. Delivery Address</h4>
 
-      <p class="field-hint">📦 Order korar age phone-e confirm kora hobe. District ar area bechhe dao — vul thikana-e delivery fail kom hobe.</p>
+      <p class="field-hint">📦 We confirm every order by phone before dispatch. Choose your district and area — a wrong address can delay delivery.</p>
       <div class="checkout-district-row">
         <div>
           <label for="district">District</label>
@@ -180,7 +180,7 @@
           <option value="<%= z.slug %>" data-charge="<%= z.charge %>"><%= z.name %> (<%= _tk(z.charge) %><% if (z.delivery_time) { %> · <%= z.delivery_time %><% } %>)</option>
         <% }) %>
       </select>
-      <p class="field-hint">Zone onujayi delivery charge ar somoy bodle jabe.<%= (typeof allFreeShipping !== 'undefined' && allFreeShipping) ? ' Tomar cart-er sob product-e Free Delivery — delivery charge ৳0.' : '' %></p>
+      <p class="field-hint">The delivery charge and time change with your zone.<%= (typeof allFreeShipping !== 'undefined' && allFreeShipping) ? ' All products in your cart have Free Delivery — delivery charge ৳0.' : '' %></p>
     </div>
 
     <div class="checkout-section" id="checkout-section-payment">
@@ -211,7 +211,7 @@
         <p class="field-hint" style="margin:4px 0 0;">After sending money, write the Transaction ID you receive below — the order won't be confirmed without it.</p>
       </div>
       <div id="gateway-box" class="payment-number-box" style="display:none;">
-        <p>💳 Place Order chaple SSLCommerz-er payment page-e jabe — card / bKash / Nagad diye pay korte parbe, Transaction ID lagbe na. Order-ta <strong>Unpaid</strong> thakbe jotokkhon SSLCommerz payment-ta verify na kore.</p>
+        <p>💳 Clicking Place Order takes you to the SSLCommerz payment page — pay by card, bKash or Nagad, no Transaction ID needed. Your order stays <strong>Unpaid</strong> until SSLCommerz verifies the payment.</p>
       </div>
 
       <div id="txn-field" style="display:none;">
