@@ -206,7 +206,7 @@ async function testProductDescriptions() {
   check('server.js wires fixProductDescriptions at boot', serverJs.includes('await fixProductDescriptions(db);'));
 }
 
-// ---------- 1c. Product descriptions, leftover fix (fix/product-descriptions-remaining, PR #121) ----------
+// ---------- 1c. Product descriptions, leftover fix (fix/product-descriptions-remaining, PR #120) ----------
 // PR #119 deployed live but only partly converted: product 3 (both
 // fields) + product 4's long description converted; product 4's short
 // description and products 5, 6, 7 stayed Bangla. The old fixer had
