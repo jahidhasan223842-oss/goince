@@ -23,11 +23,13 @@
 //   with var(--bg) keeps its old colour. Wrapped in @media screen so
 //   print keeps its white page.
 //
-//   READABILITY (the PR #114 lesson): the footer has NO background of
-//   its own — its text sits directly on this backdrop. Footer muted
-//   text clears WCAG AA in BOTH modes (light #52525c on #f3ddd2 =
-//   5.91:1; dark #bcbcc9 on #2e1a12 = 8.78:1), as does body text and
-//   every heading / empty-state line sitting on the backdrop.
+//   READABILITY (the PR #114 lesson): text sitting directly on this
+//   backdrop must clear WCAG AA in BOTH modes. Body text does, as do
+//   section headings / empty-state lines. (The footer used to be
+//   such text — it had no background of its own; since
+//   fix/footer-separate it has its OWN fixed navy band #1a1a2e with
+//   fixed light text, so it no longer sits on this backdrop at all
+//   — see scripts/test-footer-separate.js.)
 //
 //   The new-behaviour checks here FAIL on the pre-fix code: the
 //   terracotta rule does not exist at the base SHA (verified in a
@@ -186,11 +188,17 @@ const darkText = varVal(darkThemeCss, '--text');
   check('checkout: the global body rule is untouched (still background: var(--bg)) and still the only bare body background rule', /^body \{[^}]*background: var\(--bg\);/m.test(css) && (css.match(/^body \{[^}]*background:/gm) || []).length === 1);
 
   // ---------- 3. Footer + on-backdrop text stay readable (PR #114 lesson) ----------
-  check(`readability: footer muted text on the NEW light backdrop is >= 4.5:1 (${lightMuted} on #f3ddd2 = ${contrast(lightMuted, LIGHT_BG).toFixed(2)}:1)`, !!lightMuted && contrast(lightMuted, LIGHT_BG) >= 4.5);
-  check(`readability: footer muted text on the NEW dark backdrop is >= 4.5:1 (${darkMuted} on #2e1a12 = ${contrast(darkMuted, DARK_BG).toFixed(2)}:1)`, !!darkMuted && contrast(darkMuted, DARK_BG) >= 4.5);
+  check(`readability: muted text sitting directly on the NEW light backdrop is >= 4.5:1 (${lightMuted} on #f3ddd2 = ${contrast(lightMuted, LIGHT_BG).toFixed(2)}:1)`, !!lightMuted && contrast(lightMuted, LIGHT_BG) >= 4.5);
+  check(`readability: muted text sitting directly on the NEW dark backdrop is >= 4.5:1 (${darkMuted} on #2e1a12 = ${contrast(darkMuted, DARK_BG).toFixed(2)}:1)`, !!darkMuted && contrast(darkMuted, DARK_BG) >= 4.5);
   check(`readability: body text on the new backdrop is >= 4.5:1 in both modes (light ${contrast(lightText, LIGHT_BG).toFixed(2)}:1, dark ${contrast(darkText, DARK_BG).toFixed(2)}:1)`, !!lightText && !!darkText && contrast(lightText, LIGHT_BG) >= 4.5 && contrast(darkText, DARK_BG) >= 4.5);
-  check('readability: footer headings / section titles inherit body text, so they clear AA too (same pairs as body text, both modes)', !!lightText && !!darkText && contrast(lightText, LIGHT_BG) >= 4.5 && contrast(darkText, DARK_BG) >= 4.5);
-  check('readability: .site-footer still has NO background of its own (it sits on the backdrop) and still uses --text-muted', /\.site-footer \{[^}]*color: var\(--text-muted\);/.test(cssNoComments) && !/\.site-footer \{[^}]*background:/.test(cssNoComments));
+  check('readability: section titles inherit body text, so they clear AA too (same pairs as body text, both modes)', !!lightText && !!darkText && contrast(lightText, LIGHT_BG) >= 4.5 && contrast(darkText, DARK_BG) >= 4.5);
+  // RETIRED by fix/footer-separate: the footer NO LONGER sits on the
+  // backdrop — it has its own fixed navy band (#1a1a2e, gold top edge,
+  // fixed light text), pinned in scripts/test-footer-separate.js. The
+  // old check ("no background of its own, still uses --text-muted")
+  // asserted the exact state this PR changes, so it is replaced by
+  // a cross-check that the navy band exists.
+  check('readability: the footer no longer relies on the backdrop — it has its own fixed navy band #1a1a2e (see scripts/test-footer-separate.js)', /\.site-footer \{[^}]*background: #1a1a2e;/.test(cssNoComments));
   check('readability: white cards still separate from the new backdrop (backdrop luminance below white in both modes)', luminance(LIGHT_BG) < luminance('#ffffff') && luminance(DARK_BG) < luminance('#ffffff'));
 
   // ---------- 4. Header / logo untouched ----------
@@ -239,7 +247,7 @@ const darkText = varVal(darkThemeCss, '--text');
   }
   if (html) {
     check('render: homepage renders with header, footer and products (no template breakage)', html.includes('class="site-header"') && html.includes('class="site-footer"') && html.includes('BINBOND 2521 Men'));
-    check('render: homepage footer still renders (it sits on the new backdrop)', html.includes('footer-grid') && html.includes('footer-payments'));
+    check('render: homepage footer still renders (its own navy band since fix/footer-separate — see test-footer-separate.js)', html.includes('footer-grid') && html.includes('footer-payments'));
   }
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);

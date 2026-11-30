@@ -133,14 +133,18 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color:
    backdrop changes. Wrapped in @media screen so print keeps its white
    page. No header, logo, card, button, field, text-colour, layout,
    route or behaviour rule is touched.
-   READABILITY (the PR #114 lesson): the site footer has NO background
-   of its own — its text sits directly on this backdrop. Footer muted
-   text clears WCAG AA on the new backdrop in BOTH modes (light:
-   #52525c on #f3ddd2 = 5.91:1; dark: #bcbcc9 on #2e1a12 = 8.78:1),
-   as does body text (light #16161a = 13.82:1; dark #f2f2f5 = 14.77:1)
-   and every section heading / empty-state line that sits on the
-   backdrop. White cards still separate (backdrop luminance 0.754
-   light / 0.014 dark, below the white cards).
+   READABILITY (the PR #114 lesson): text sitting directly on this
+   backdrop must clear WCAG AA in BOTH modes — body text does (light
+   #16161a on #f3ddd2 = 13.82:1; dark #f2f2f5 on #2e1a12 = 14.77:1),
+   as does every section heading / empty-state line on the backdrop.
+   The site footer used to be such text (it had no background of its
+   own); since fix/footer-separate it has its OWN fixed navy band
+   (#1a1a2e + fixed light text), so it no longer sits on this
+   backdrop at all — the muted-text numbers below are kept only as
+   the record for on-backdrop text generally (light #52525c on
+   #f3ddd2 = 5.91:1; dark #bcbcc9 on #2e1a12 = 8.78:1). White cards
+   still separate (backdrop luminance 0.754 light / 0.014 dark,
+   below the white cards).
    ========================================================= */
 @media screen {
   body:where(:not(.admin-body):not(.admin-login-body)) {
@@ -952,8 +956,57 @@ a { text-decoration: none; color: inherit; }
 .account-orders-table { width: 100%; background: var(--surface); border-collapse: collapse; margin: 20px 0; }
 .account-orders-table th, .account-orders-table td { padding: 12px; border-bottom: 1px solid var(--border); text-align: left; }
 
-/* Footer */
-.site-footer { text-align: center; padding: 20px 0; color: var(--text-muted); margin-top: 40px; }
+/* ===== Footer — its own separate navy band (fix/footer-separate) =====
+   donal: "fotart ta alada koro" — make the footer separate/distinct.
+   Until now .site-footer had NO background of its own, so it blended
+   straight into the page backdrop (warm terracotta #f3ddd2 / #2e1a12
+   since PR #115, checkout grey #e2e2e6 / dark #14141f). Now the footer
+   is its own clearly separate band, bookending the page with the
+   header: the SAME deep navy as the site header (#1a1a2e — the
+   header's --navy value, written here as a fixed literal so it is
+   identical in BOTH light and dark mode, like the checkout hero and
+   the admin-login gradient). A thin gold top edge (#f0a500, the
+   site's gold — the same 3px-quiet treatment as a top edge, not a
+   loud band) marks where the page ends and the footer begins.
+   FIXED LIGHT TEXT (both modes): the footer used to inherit theme
+   variables — dark text in light mode (#16161a headings, #52525c
+   muted) — which would be unreadable on fixed navy (1.06:1 and
+   2.21:1). Every footer text colour below is therefore a FIXED
+   light literal, NO theme var, so the footer reads the same in
+   both modes. WCAG AA (>= 4.5:1) on navy #1a1a2e:
+     #ffffff headings ................. 17.06:1
+     #f2f2f5 links / body-bright ...... 15.27:1
+     #bcbcc9 body / muted / trust /
+       payments / copyright ..........  9.08:1
+     #f0a500 link hover (gold) ........  8.19:1
+     #e3f2e6 newsletter success msg
+       (mint, already in the palette)  14.71:1
+     #1a1a2e newsletter input text
+       on its fixed white field ...... 17.06:1
+     #52525c newsletter placeholder
+       on the white field ............  7.72:1
+   The newsletter Subscribe button (.btn-primary, gold on navy) is
+   UNTOUCHED — it already reads on navy. Footer emoji (📞 ✉️ 📍 🕒
+   ✅ 🚚 🔄 💬 💳) render in their own colours and need no rule.
+   SCOPE: the footer is a shared component, so the checkout page's
+   footer gets the navy band too — expected and correct, it is the
+   same footer. The checkout PANEL itself (backdrop, cream Summary,
+   mint sections, hero) is NOT touched by this block. Content,
+   links, newsletter form, order, layout, header, logo, cards,
+   buttons, page backgrounds and behaviour are all UNCHANGED —
+   this block is pure footer paint. No new colour family: navy,
+   gold, white, light greys and mint are all already on the shop.
+   No animation, no image, no dark-mode variant rule at all. */
+.site-footer { background: #1a1a2e; border-top: 3px solid #f0a500; text-align: center; padding: 20px 0; color: #bcbcc9; margin-top: 40px; }
+.site-footer .footer-grid h3 { color: #ffffff; }
+.site-footer a { color: #f2f2f5; }
+.site-footer a:hover, .site-footer a:focus-visible { color: #f0a500; }
+.site-footer .footer-trust { border-top: 1px solid rgba(255, 255, 255, 0.25); color: #bcbcc9; }
+.site-footer .footer-payments { color: #bcbcc9; }
+.site-footer .success-msg { color: #e3f2e6; }
+.site-footer form input[type="email"] { background: #ffffff; color: #1a1a2e; border: 1px solid #b9b9c2; }
+.site-footer form input[type="email"]::placeholder { color: #52525c; opacity: 1; }
+.site-footer form input[type="email"]:focus { outline: none; border-color: #f0a500; }
 
 /* ---------- ADMIN ---------- */
 .admin-body { background: var(--admin-bg); }
