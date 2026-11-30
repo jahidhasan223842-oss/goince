@@ -1,7 +1,7 @@
 <%- include('../partials/admin-header') %>
 
 <h1>Settings</h1>
-<p class="field-hint">Changes made here appear on the homepage and footer right away — no code changes needed. Leave a field blank to use the default text.</p>
+<p class="field-hint">This page controls how your shop looks and works — the shop details, payments, checkout, customers, delivery, messages and system. Change a setting, then click a Save button at the bottom of that section — nothing changes until you do.</p>
 
 <% if (message) { %><p class="success-msg" style="text-align:left;"><%= message %></p><% } %>
 
@@ -33,70 +33,93 @@
     </div>
     <label>Main Logo <% if (logoUrl) { %>(current: <img src="<%= logoUrl %>" alt="" style="width:28px; height:28px; vertical-align:middle; border-radius:6px;">)<% } else { %>(not set — using the default icon)<% } %></label>
     <input type="file" name="logo_file" accept="image/png,image/jpeg,image/webp">
+    <p class="field-hint">Upload a square image — 512×512 PNG works best. A light-coloured logo looks best, because the header is dark navy.</p>
     <label>…or Main Logo link (URL)</label>
     <input type="url" name="logo_url" value="<%= logoUrl %>" placeholder="https://example.com/logo.png">
+    <p class="field-hint">Or paste the web address (link) of a logo image instead. If you upload a file above, the file is used and this link is ignored.</p>
     <label>Favicon <% if (faviconUrl) { %>(current: <img src="<%= faviconUrl %>" alt="" style="width:28px; height:28px; vertical-align:middle; border-radius:6px;">)<% } else { %>(not set — using the default icon)<% } %></label>
     <input type="file" name="favicon_file" accept="image/png,image/jpeg,image/webp">
+    <p class="field-hint">The small icon shown in the browser tab. Upload a square image — 192×192 PNG works best.</p>
     <label>…or Favicon link (URL)</label>
     <input type="url" name="favicon_url" value="<%= faviconUrl %>" placeholder="https://example.com/favicon.png">
+    <p class="field-hint">Or paste the web address (link) of the icon image instead. If you upload a file above, the file is used and this link is ignored.</p>
     <label>Social Share Image <% if (ogImageUrl) { %>(current: <img src="<%= ogImageUrl %>" alt="" style="width:56px; height:28px; vertical-align:middle; border-radius:6px; object-fit:cover;">)<% } else { %>(not set — using the default image)<% } %></label>
     <input type="file" name="og_file" accept="image/png,image/jpeg,image/webp">
+    <p class="field-hint">The image shown when someone shares a shop link on Facebook or WhatsApp. Upload a wide image — 1200×630 works best.</p>
     <label>…or Social Image link (URL)</label>
     <input type="url" name="og_image_url" value="<%= ogImageUrl %>" placeholder="https://example.com/og-image.jpg">
+    <p class="field-hint">Or paste the web address (link) of the share image instead. If you upload a file above, the file is used and this link is ignored.</p>
 
   
   <hr style="margin:20px 0;">
     <h3>🏪 Shop Information</h3>
+    <p class="field-hint">Change these only when your shop phone number, address or social links change. They appear in the footer and on the WhatsApp / Call button.</p>
     <label>Shop Phone Number (customers will call this number from the WhatsApp / Call button)</label>
     <input type="text" name="shop_phone" value="<%= shopPhone %>" placeholder="+8801XXXXXXXXX" required>
+    <p class="field-hint">The number customers call or message from the WhatsApp / Call button. Type it with the country code, e.g. +8801XXXXXXXXX. This field must be filled in.</p>
 
     <label>Shop Address (shown in the footer — leave blank to hide it)</label>
     <input type="text" name="shop_address" value="<%= shopAddress %>" placeholder="e.g. Dhaka, Bangladesh">
+    <p class="field-hint">Shown in the footer so customers know where you are, e.g. Dhaka, Bangladesh. Leave blank to hide it.</p>
 
     <label>Facebook Page URL (linked in the footer — leave blank to hide it)</label>
     <input type="url" name="facebook_url" value="<%= facebookUrl %>" placeholder="https://www.facebook.com/goince">
+    <p class="field-hint">The full link to your Facebook page, e.g. https://www.facebook.com/goince. Shown in the footer — leave blank to hide it.</p>
 
     <label>YouTube Channel URL (linked in the footer)</label>
     <input type="url" name="youtube_url" value="<%= youtubeUrl %>" placeholder="https://www.youtube.com/@goince">
+    <p class="field-hint">The full link to your YouTube channel, e.g. https://www.youtube.com/@goince. Leave blank to hide it.</p>
 
     <label>Instagram URL (linked in the footer)</label>
     <input type="url" name="instagram_url" value="<%= instagramUrl %>" placeholder="https://www.instagram.com/goince">
+    <p class="field-hint">The full link to your Instagram profile, e.g. https://www.instagram.com/goince. Leave blank to hide it.</p>
 
     <label>Shop Email (shown in the footer)</label>
     <input type="email" name="shop_email" value="<%= shopEmail %>" placeholder="support@goince.com">
+    <p class="field-hint">Shown in the footer so customers can email you, e.g. support@goince.com. Leave blank to hide it.</p>
 
     <label>Opening Hours (shown in the footer)</label>
     <input type="text" name="footer_hours" value="<%= footerHours %>" placeholder="e.g. Sat–Thu, 9 AM – 9 PM">
+    <p class="field-hint">Shown in the footer, e.g. Sat–Thu, 9 AM – 9 PM. Leave blank to hide it.</p>
 
     <label>Footer About Text (the Goince text in the footer)</label>
     <textarea name="footer_about" rows="2" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%= footerAbout %></textarea>
+    <p class="field-hint">The short "about the shop" text in the footer. Keep it to one or two lines.</p>
 
   
   <hr style="margin:20px 0;">
     <h3>🎉 Homepage — Hero &amp; Announcement</h3>
+    <p class="field-hint">The words and photo at the top of the homepage. Change these when you run an offer or want a different product in the spotlight.</p>
     <label>Announcement Bar (a small line above every page — leave blank to hide the bar)</label>
     <input type="text" name="announcement_text" value="<%= announcementText %>" placeholder="e.g. Eid Offer — 10% off all products!">
+    <p class="field-hint">A small line shown above every page, e.g. Eid Offer — 10% off all products! Leave blank to hide the bar.</p>
 
     <label>Hero Title (the large heading on the homepage)</label>
     <input type="text" name="hero_title" value="<%= heroTitle %>" placeholder="Cash on Delivery — delivery across Bangladesh">
+    <p class="field-hint">The large heading on the homepage. Keep it short — it is the first thing visitors read.</p>
 
     <label>Hero Subtitle (the smaller text below the hero title)</label>
     <input type="text" name="hero_subtitle" value="<%= heroSubtitle %>" placeholder="Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.">
+    <p class="field-hint">The smaller text under the heading. Use it to say how fast delivery is, e.g. Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.</p>
 
     <label>Hero Banner Product (the product photo shown in the banner — leave blank to show the Best Seller)</label>
     <select name="hero_product_id" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
       <option value="">— Best Seller (auto) —</option>
       <% products.forEach(p => { %><option value="<%= p.id %>" <%= String(heroProductId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
     </select>
+    <p class="field-hint">The product photo shown in the homepage banner. Leave it on Best Seller (auto) to always show your top-selling product, or pick one product here.</p>
 
   
   <hr style="margin:20px 0;">
     <h3>🚚 Delivery Charge</h3>
+    <p class="field-hint">What customers pay for delivery. These are the standard charges — the exact charge for each area is set on the Delivery Zones page (link below).</p>
     <label>Delivery Charge - Inside Dhaka (৳)</label>
     <input type="number" step="0.01" min="0" name="delivery_charge_inside" value="<%= deliveryChargeInside %>" required>
+    <p class="field-hint">The delivery charge in taka (৳) for orders inside Dhaka. Type a number only, e.g. 60. A product marked "Free Delivery" skips this charge.</p>
 
     <label>Delivery Charge - Outside Dhaka (৳)</label>
     <input type="number" step="0.01" min="0" name="delivery_charge_outside" value="<%= deliveryChargeOutside %>" required>
+    <p class="field-hint">The delivery charge in taka (৳) for orders outside Dhaka. Type a number only, e.g. 120. A product marked "Free Delivery" skips this charge.</p>
     <p class="field-hint">To add a new zone or change a zone's charge, go to the <a href="/admin/delivery-zones">Delivery Zones page</a> — customers choose their zone from there at checkout.</p>
 
   
@@ -108,8 +131,7 @@
   <div class="settings-link-card">
     <h3>Mobile Banking Numbers</h3>
     <p class="field-hint">
-      bKash/Nagad/Rocket numbers can now be Added/Edited/Deleted from a separate page —
-      go to the <a href="/admin/payment-methods">Payment Methods page</a>.
+      The bKash, Nagad and Rocket numbers customers send money to are managed on a separate page — add, edit or remove them on the <a href="/admin/payment-methods">Payment Methods page</a>.
     </p>
 
   
@@ -123,6 +145,7 @@
       <option value="gateway" <%= paymentMode === 'gateway' ? 'selected' : '' %>>Gateway only (online payment)</option>
       <option value="both" <%= paymentMode === 'both' ? 'selected' : '' %>>Both (manual + gateway)</option>
     </select>
+    <p class="field-hint">Decides which payment choices customers see at checkout. Manual only — cash on delivery plus your bKash / Nagad / Rocket numbers, as it works now. Gateway only — online payment only, and the manual choices are hidden. Both — customers see both.</p>
     <label>Gateway Provider</label>
     <select name="gateway_provider" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
       <option value="none" <%= gatewayProvider === 'none' ? 'selected' : '' %>>— No gateway —</option>
@@ -130,16 +153,21 @@
       <option value="shurjopay" <%= gatewayProvider === 'shurjopay' ? 'selected' : '' %>>ShurjoPay</option>
       <option value="bkash" <%= gatewayProvider === 'bkash' ? 'selected' : '' %>>bKash PGW</option>
     </select>
+    <p class="field-hint">Which online payment company to use. Leave it on "— No gateway —" until you have a merchant account with one of them. Only SSLCommerz has a working payment flow right now — the others show no payment option yet.</p>
     <label><input type="checkbox" name="gateway_enabled" value="1" <%= gatewayEnabled === '1' ? 'checked' : '' %>> Enable gateway</label>
+    <p class="field-hint">Tick to switch the online payment option on. Untick to hide it everywhere — customers then only see the manual choices. The shop works fine with this off.</p>
     <label>Gateway Mode</label>
     <select name="gateway_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
       <option value="sandbox" <%= gatewayMode === 'sandbox' ? 'selected' : '' %>>Sandbox (test)</option>
       <option value="live" <%= gatewayMode === 'live' ? 'selected' : '' %>>Live (real money)</option>
     </select>
+    <p class="field-hint">Advanced — Test mode (Sandbox) means no real money moves — use it with the payment company's test details to try the flow. Live mode means real payments with real money — switch to Live only with your real merchant details. Only matters once a gateway is connected — the shop works fine without it.</p>
     <label>Store ID / Merchant ID (from your gateway account)</label>
     <input type="text" name="gateway_store_id" value="<%= gatewayStoreId %>" placeholder="e.g. goince001">
+    <p class="field-hint">Advanced — your shop's ID from your payment company account (SSLCommerz calls it the Store ID). Paste it here; leave empty until you have it — the shop works without it.</p>
     <label>Store Password / API Key <%= gatewayPasswordSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="gateway_store_password" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the secret password / key from your payment company account. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works without it.</p>
     <p class="field-hint">⚠️ To accept real payments, you need a merchant account with SSLCommerz and its Store ID + Store Password saved here. Only SSLCommerz has a live payment flow — ShurjoPay / bKash PGW show no payment option until their flow is built. When a customer pays, the order stays <strong>Unpaid</strong> until SSLCommerz itself confirms the payment (server-side validation) — a callback alone never marks an order paid. Use <strong>Sandbox (test)</strong> with SSLCommerz's test credentials to try the flow without real money; switch to <strong>Live</strong> only with your real merchant credentials.</p>
 
   
@@ -155,29 +183,42 @@
     <% const _cm = (k, fb) => ['required', 'optional', 'hidden'].includes(_cv(k, fb)) ? _cv(k, fb) : fb; %>
     <% const _copt = (k, fb) => ['required', 'optional', 'hidden'].map((m) => `<option value="${m}"${_cm(k, fb) === m ? ' selected' : ''}>${m.charAt(0).toUpperCase() + m.slice(1)}</option>`).join(''); %>
     <h4 style="margin-top:14px;">Checkout Fields — Required / Optional / Hidden</h4>
-    <label>Email (today: Optional — only the format is checked when typed)</label>
+    <p class="field-hint">For each box on the checkout page, choose: Required — the customer must fill it in; Optional — they may leave it blank; Hidden — it is not shown at all.</p>
+    <label>Email</label>
     <select name="checkout_email_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_email_mode', 'optional') %></select>
-    <label>Village (today: Optional)</label>
-    <select name="checkout_village_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_village_mode', 'optional') %></select>
-    <label>Area / Thana (today: Required once a district is chosen)</label>
+    <p class="field-hint">The customer's email box. Required — they must type an email. Optional — they may skip it (if they do type one, it must look like a real email address). Hidden — no email box at all.</p>
+    <label>Area / Thana</label>
     <select name="checkout_area_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_area_mode', 'required') %></select>
-    <label>House / Road / Landmark (today: Required once a district is chosen)</label>
+    <p class="field-hint">The Area / Thana box — the customer picks it after choosing a district. Required — they must pick one. Optional — they may skip it. Hidden — no area box at all.</p>
+    <label>House / Road / Landmark &amp; Village</label>
     <select name="checkout_address_line_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);"><%- _copt('checkout_address_line_mode', 'required') %></select>
+    <p class="field-hint">The one address box — house, road, landmark and village all go in here, e.g. "House 12, Road 5, Rampura Village". Required — they must type it. Optional — they may skip it. Hidden — no address box at all.</p>
     <p class="field-hint">Hidden means the field is not shown at all — and is never required, even for customers without JavaScript. Optional means the customer may leave it blank.</p>
 
     <h4 style="margin-top:14px;">Checkout Sections — Show / Hide</h4>
+    <p class="field-hint">Tick a box to show that part of the checkout page; untick it to hide it. Hiding a part never deletes any order information.</p>
     <label><input type="checkbox" name="checkout_show_order_summary" value="1" <%= _cv('checkout_show_order_summary', '1') === '1' ? 'checked' : '' %>> Show the Order Summary box (items, subtotal, delivery charge, total)</label>
+    <p class="field-hint">Shows the box with the items, subtotal, delivery charge and total, so the customer can check the price before paying.</p>
     <label><input type="checkbox" name="checkout_show_reassurance" value="1" <%= _cv('checkout_show_reassurance', '1') === '1' ? 'checked' : '' %>> Show the reassurance lines (Cash on Delivery available / fast delivery / 24h return)</label>
+    <p class="field-hint">Shows the short trust lines under the order — Cash on Delivery available, fast delivery, 24-hour return.</p>
     <label><input type="checkbox" name="checkout_show_review" value="1" <%= _cv('checkout_show_review', '1') === '1' ? 'checked' : '' %>> Show the "Review Your Order" section (step 5)</label>
+    <p class="field-hint">Shows step 5, "Review Your Order", where the customer checks everything once more before placing the order.</p>
     <label><input type="checkbox" name="checkout_show_prefill_note" value="1" <%= _cv('checkout_show_prefill_note', '1') === '1' ? 'checked' : '' %>> Show the "Signed in as…" note for logged-in customers</label>
+    <p class="field-hint">Shows the "Signed in as…" line for customers who are already logged in, so they know their saved details are being used.</p>
     <label><input type="checkbox" name="checkout_loyalty_visible" value="1" <%= _cv('checkout_loyalty_visible', '1') === '1' ? 'checked' : '' %>> Show the Loyalty Points redeem box at checkout (logged-in customers with points; the points rules stay under Retention above)</label>
+    <p class="field-hint">Shows the Loyalty Points box at checkout for logged-in customers who have points. The points rules themselves are set under the Customers tab.</p>
 
     <h4 style="margin-top:14px;">Checkout Rules</h4>
+    <p class="field-hint">Rules that decide who can check out and what they must spend. These apply to every order.</p>
     <label><input type="checkbox" name="checkout_guest_allowed" value="1" <%= _cv('checkout_guest_allowed', '1') === '1' ? 'checked' : '' %>> Allow guest checkout (when OFF, guests reaching checkout are sent to the login page)</label>
+    <p class="field-hint">Tick to let customers order without creating an account. Untick and guests are sent to the login page first.</p>
     <label><input type="checkbox" name="checkout_cod_allowed" value="1" <%= _cv('checkout_cod_allowed', '1') === '1' ? 'checked' : '' %>> Allow Cash on Delivery (when OFF, COD is hidden even for products that allow it — per-product COD still applies when this is ON)</label>
+    <p class="field-hint">Tick to offer Cash on Delivery. Untick and COD is hidden for every product — even products that allow it. Products that do not allow COD never show it, even when this is on.</p>
     <label>Minimum order amount (৳, 0 = no minimum — checked when the page loads AND when the order is placed)</label>
     <input type="number" name="checkout_min_order_amount" min="0" max="1000000" value="<%= _cv('checkout_min_order_amount', '0') %>">
+    <p class="field-hint">The smallest order total in taka (৳) a customer must reach before they can place an order. Checked when the checkout page opens and again when they place the order. 0 means no minimum — any order size is allowed.</p>
     <label><input type="checkbox" name="checkout_order_notes_enabled" value="1" <%= _cv('checkout_order_notes_enabled', '0') === '1' ? 'checked' : '' %>> Show an Order Notes field at checkout (optional for the customer; the note is stored with the order and shown on the admin order page)</label>
+    <p class="field-hint">Tick to show an "Order Notes" box where the customer can leave a message with their order. The note is saved with the order and shown on the admin order page.</p>
 
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
@@ -186,58 +227,83 @@
       <h2 class="settings-panel-title">🎯 Customers</h2>
       <p class="field-hint">Loyalty points, referrals, win-back offers and customer emails.</p>
     <h3>🎯 Retention — Loyalty Points, Referrals, Win-Back &amp; Notifications</h3>
-    <p class="field-hint">All the repeat-customer features live here. Every email below is sent through the shop's email system (Admin &gt; Test Email) — <strong>emails only actually send once a Gmail App Password is set in the live .env file</strong> (EMAIL_USER / EMAIL_PASS). Until then, everything is recorded and shown, but no email leaves the shop, and nothing breaks. Points are only ever earned on real delivered orders — never made up.</p>
+    <p class="field-hint">All the repeat-customer features live here. Every email below is sent through the shop's email system — <strong>emails only actually send once the shop's email login is set up on the server</strong> (a Gmail App Password saved in the server's settings file — not a setting on this page). Until then, everything is recorded and shown, but no email leaves the shop, and nothing breaks. Points are only ever earned on real delivered orders — never made up.</p>
     <% const _r = (typeof retention !== 'undefined' && retention) || {}; %>
     <% const _rv = (k, fb) => (_r[k] !== undefined && _r[k] !== '' ? _r[k] : fb); %>
     <h4 style="margin-top:14px;">Loyalty Points</h4>
+    <p class="field-hint">Reward repeat customers with points they earn on delivered orders and spend at checkout. Points are only ever earned on real delivered orders.</p>
     <label><input type="checkbox" name="loyalty_enabled" value="1" <%= _rv('loyalty_enabled', '1') === '1' ? 'checked' : '' %>> Enable loyalty points</label>
+    <p class="field-hint">Tick to switch loyalty points on. Untick and customers stop earning and spending points — existing balances stay saved.</p>
     <label>Points earned — spend this much (৳) to earn 1 point (default 100)</label>
     <input type="number" name="loyalty_earn_per" min="1" value="<%= _rv('loyalty_earn_per', '100') %>">
+    <p class="field-hint">How much a customer must spend in taka (৳) to earn 1 point. Type a number only — 100 means 1 point for every ৳100 spent.</p>
     <label>Points redeemed — this many points (default 100) = this much off (৳)</label>
     <div style="display:flex; gap:8px;">
       <input type="number" name="loyalty_redeem_points" min="1" value="<%= _rv('loyalty_redeem_points', '100') %>" placeholder="Points">
       <input type="number" name="loyalty_redeem_taka" min="1" value="<%= _rv('loyalty_redeem_taka', '10') %>" placeholder="Taka off">
     </div>
+    <p class="field-hint">How points turn into a discount. The first box is the points, the second is the taka (৳) off. 100 points = ৳10 off means a customer with 100 points gets ৳10 off their order.</p>
     <label>Max points discount per order (৳, default 500)</label>
     <input type="number" name="loyalty_max_redeem_taka" min="0" value="<%= _rv('loyalty_max_redeem_taka', '500') %>">
+    <p class="field-hint">The most a customer can save with points on one order, in taka (৳). 500 means points can take at most ৳500 off an order. 0 means points give no discount at all.</p>
     <p class="field-hint">Points are earned when an order is marked Delivered, and can be redeemed at checkout. The balance shows on the customer's profile and at checkout.</p>
 
     <h4 style="margin-top:14px;">Referral Program</h4>
+    <p class="field-hint">Customers share their own link; when a friend's first order is delivered, the customer who shared it earns points.</p>
     <label><input type="checkbox" name="referral_enabled" value="1" <%= _rv('referral_enabled', '1') === '1' ? 'checked' : '' %>> Enable referrals</label>
+    <p class="field-hint">Tick to switch referrals on. Every customer then gets a referral link on their profile page (goince.com/signup?ref=CODE).</p>
     <label>Points the referrer earns when a referred friend's first order is delivered (default 200)</label>
     <input type="number" name="referral_reward_points" min="0" value="<%= _rv('referral_reward_points', '200') %>">
+    <p class="field-hint">The points the referrer earns when a referred friend's first order is delivered. Type a number only — 200 means 200 points. The reward is points only; no coupon is created.</p>
     <p class="field-hint">Each customer gets a referral link on their profile page (goince.com/signup?ref=CODE). The reward is loyalty points — no coupon is created.</p>
 
     <h4 style="margin-top:14px;">Win-Back Offers</h4>
+    <p class="field-hint">Win back customers who have not ordered for a while with a one-time discount coupon and an email. Run it from Admin &gt; Customers ("Run win-back check").</p>
     <label><input type="checkbox" name="winback_enabled" value="1" <%= _rv('winback_enabled', '1') === '1' ? 'checked' : '' %>> Enable win-back offers</label>
+    <p class="field-hint">Tick to switch win-back offers on. Each customer gets at most one coupon per period.</p>
     <label>Customer has not ordered in this many days (default 60)</label>
     <input type="number" name="winback_days" min="1" value="<%= _rv('winback_days', '60') %>">
+    <p class="field-hint">How many days without an order before a customer counts as "gone away". Type a number only — 60 means 60 days.</p>
     <label>Win-back coupon discount (%) (default 10)</label>
     <input type="number" name="winback_discount_percent" min="1" max="100" value="<%= _rv('winback_discount_percent', '10') %>">
+    <p class="field-hint">The discount on the win-back coupon, in percent (%). Type a number only — 10 means 10% off. The coupon code starts with WINBACK- and lasts 30 days.</p>
     <p class="field-hint">Run it from Admin &gt; Customers ("Run win-back check"). Each customer gets one real coupon (WINBACK-…, 30-day expiry, in Admin &gt; Coupons) plus an email — at most once per period.</p>
 
     <h4 style="margin-top:14px;">Notification Emails</h4>
+    <p class="field-hint">Automatic emails to customers when something changes. Emails only actually send once the shop's email login is set up on the server — until then they are recorded but not sent.</p>
     <label><input type="checkbox" name="order_status_email_enabled" value="1" <%= _rv('order_status_email_enabled', '1') === '1' ? 'checked' : '' %>> Email the customer when an order's status changes</label>
+    <p class="field-hint">Emails the customer when their order's status changes, e.g. from Pending to Delivered.</p>
     <label><input type="checkbox" name="back_in_stock_enabled" value="1" <%= _rv('back_in_stock_enabled', '1') === '1' ? 'checked' : '' %>> Email Notify Me subscribers when a product is back in stock (once per restock)</label>
+    <p class="field-hint">Emails customers who asked to be told ("Notify Me") when a product is back in stock. Sent once per restock.</p>
     <label><input type="checkbox" name="price_drop_enabled" value="1" <%= _rv('price_drop_enabled', '1') === '1' ? 'checked' : '' %>> Email wishlist customers when a product's price drops (once per price drop)</label>
+    <p class="field-hint">Emails customers who saved a product in their wishlist when its price drops. Sent once per price drop.</p>
     <label><input type="checkbox" name="abandoned_cart_email_enabled" value="1" <%= _rv('abandoned_cart_email_enabled', '1') === '1' ? 'checked' : '' %>> Send abandoned-cart recovery emails (one email per cart, ever)</label>
+    <p class="field-hint">Sends a reminder email to a customer who added items to their cart but never checked out. One email per cart, ever.</p>
     <label>Abandoned-cart email — only send when the cart is at least this old (hours, default 24)</label>
     <input type="number" name="abandoned_cart_cooldown_hours" min="0" value="<%= _rv('abandoned_cart_cooldown_hours', '24') %>">
+    <p class="field-hint">How old a cart must be — in hours — before the reminder email is sent. 24 means a cart left for a full day. 0 means a cart counts as abandoned right away.</p>
     <p class="field-hint">Abandoned carts are listed under Admin &gt; Sales &gt; Abandoned Carts, where you can also send the recovery email by hand.</p>
 
     <h4 style="margin-top:14px;">Email Campaigns / Newsletter</h4>
+    <p class="field-hint">Send one email to many customers at once, e.g. for an offer. Compose campaigns under Admin &gt; Communication &gt; Campaigns.</p>
     <label><input type="checkbox" name="campaigns_enabled" value="1" <%= _rv('campaigns_enabled', '0') === '1' ? 'checked' : '' %>> Enable email campaigns (bulk send — keep OFF until you are ready to send)</label>
+    <p class="field-hint">Tick to switch email campaigns on. Keep this OFF until you are ready to send — a campaign goes to real customers.</p>
     <label>Max recipients per campaign send (default 200, never above 500)</label>
     <input type="number" name="campaign_max_recipients" min="1" max="500" value="<%= _rv('campaign_max_recipients', '200') %>">
+    <p class="field-hint">The most customers one campaign email can go to. Type a number only — 200 means at most 200 people per send. It can never be above 500.</p>
     <p class="field-hint">Campaigns are composed under Admin &gt; Communication &gt; Campaigns. The footer signup form adds customers to the newsletter list.</p>
 
     <h4 style="margin-top:14px;">Customer Web Push Notifications</h4>
+    <p class="field-hint">Small pop-up messages in the customer's browser (e.g. when an order ships). Customers must agree to receive them first.</p>
     <label><input type="checkbox" name="push_enabled" value="1" <%= _rv('push_enabled', '0') === '1' ? 'checked' : '' %>> Enable customer web push notifications</label>
+    <p class="field-hint">Tick to switch customer web push notifications on. Until the keys below are saved, customers never see a subscribe prompt and nothing breaks.</p>
     <label>VAPID Public Key (customers subscribe with this — safe to show)</label>
-    <input type="text" name="vapid_public_key" value="<%= _rv('vapid_public_key', '') %>" placeholder="e.g. BNDx… (base64url)">
+    <input type="text" name="vapid_public_key" value="<%= _rv('vapid_public_key', '') %>" placeholder="e.g. BNDx…">
+    <p class="field-hint">Advanced — the public key of the pair used for push messages. This one is safe to show. Leave empty until you have a key pair — the shop works without it.</p>
     <label>VAPID Private Key <%= _r.vapidPrivateKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="vapid_private_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
-    <p class="field-hint">Generate a VAPID key pair once with <code>npx web-push generate-vapid-keys</code> and paste both keys here. Until BOTH keys are saved and push is enabled, the customer subscribe prompt stays off and never errors. (The admin order push uses the .env VAPID keys — this is only for customers.)</p>
+    <p class="field-hint">Advanced — the private (secret) key of the pair. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
+    <p class="field-hint">A key pair is made once by a developer (a "VAPID key pair") — paste the public key above and the private key here. Until BOTH keys are saved and push is enabled, the customer subscribe prompt stays off and never errors. (The admin order alerts use a separate server key — this pair is only for customers.)</p>
 
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
@@ -253,28 +319,40 @@
       <option value="steadfast" <%= courierProvider === 'steadfast' ? 'selected' : '' %>>Steadfast</option>
       <option value="pathao" <%= courierProvider === 'pathao' ? 'selected' : '' %>>Pathao</option>
     </select>
+    <p class="field-hint">Advanced — which courier company to book parcels with. Leave it on "— No courier API —" until you have an account with one of them — the shop works fine without it, and the manual courier and tracking boxes on the order page keep working either way.</p>
     <label><input type="checkbox" name="courier_enabled" value="1" <%= courierEnabled === '1' ? 'checked' : '' %>> Enable courier API</label>
+    <p class="field-hint">Tick to switch courier booking on. Untick and the one-click booking button is hidden — the manual courier and tracking boxes keep working.</p>
     <label>Courier Mode</label>
     <select name="courier_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
       <option value="sandbox" <%= courierMode === 'sandbox' ? 'selected' : '' %>>Sandbox (test — Pathao only)</option>
       <option value="live" <%= courierMode === 'live' ? 'selected' : '' %>>Live (real parcels)</option>
     </select>
+    <p class="field-hint">Advanced — Test mode (Sandbox) books test parcels only, and only for Pathao — Steadfast has no test mode, so a live Steadfast key always books real parcels. Live mode books real parcels that a courier will collect. Only matters once a courier is connected — the shop works fine without it.</p>
     <h4 style="margin-top:14px;">Steadfast — from the Steadfast merchant portal (API section)</h4>
+    <p class="field-hint">Advanced — only needed when you book with Steadfast. Copy these from the Steadfast merchant portal (API section). Leave empty until you have them — the shop works without them.</p>
     <label>Steadfast API Key <%= courierSteadfastKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="steadfast_api_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the API Key from your Steadfast merchant portal. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
     <label>Steadfast Secret Key <%= courierSteadfastKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="steadfast_secret_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the Secret Key from your Steadfast merchant portal. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
     <h4 style="margin-top:14px;">Pathao — from the Pathao merchant panel (API credentials) + your store</h4>
+    <p class="field-hint">Advanced — only needed when you book with Pathao. Copy these from your Pathao merchant panel (API credentials). Leave empty until you have them — the shop works without them.</p>
     <label>Pathao Client ID</label>
     <input type="text" name="pathao_client_id" value="<%= pathaoClientId %>" placeholder="e.g. 7N1aMJQbWm">
+    <p class="field-hint">Advanced — the Client ID from your Pathao merchant panel. Paste it here; leave empty until you have it — the shop works fine without it.</p>
     <label>Pathao Client Secret <%= courierPathaoSecretSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="pathao_client_secret" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the Client Secret from your Pathao merchant panel. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
     <label>Pathao Username (your Pathao merchant login email)</label>
     <input type="text" name="pathao_username" value="<%= pathaoUsername %>" placeholder="you@example.com">
+    <p class="field-hint">Advanced — the email you use to log in to your Pathao merchant account. Leave empty until you have it — the shop works fine without it.</p>
     <label>Pathao Password <%= courierPathaoPasswordSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="pathao_password" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the password for your Pathao merchant account. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
     <label>Pathao Store ID</label>
     <input type="text" name="pathao_store_id" value="<%= pathaoStoreId %>" placeholder="e.g. 149043">
+    <p class="field-hint">Advanced — your store's ID number from Pathao, e.g. 149043. Paste it here; leave empty until you have it — the shop works fine without it.</p>
 
   
   <hr style="margin:20px 0;">
@@ -292,17 +370,23 @@
     <label>SMS Provider</label>
     <select name="sms_provider" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
       <option value="none" <%= _sms.provider === 'none' ? 'selected' : '' %>>— No SMS provider —</option>
-      <option value="generic" <%= _sms.provider === 'generic' ? 'selected' : '' %>>Generic HTTP SMS API (JSON)</option>
+      <option value="generic" <%= _sms.provider === 'generic' ? 'selected' : '' %>>Generic SMS service (web address + key)</option>
     </select>
+    <p class="field-hint">Advanced — which SMS company sends the texts. Leave it on "— No SMS provider —" until you have an account with one — no text is sent and no money is spent until a provider and key are saved here. The shop works fine without it.</p>
     <label><input type="checkbox" name="sms_enabled" value="1" <%= _sms.enabled === '1' ? 'checked' : '' %>> Enable SMS</label>
+    <p class="field-hint">Tick to switch SMS on. Untick and no text is ever sent. The shop works fine with this off.</p>
     <label>API Endpoint URL (your provider's HTTP endpoint, e.g. https://api.your-sms-provider.com/send)</label>
     <input type="text" name="sms_endpoint" value="<%= _sms.endpoint %>" placeholder="https://...">
+    <p class="field-hint">Advanced — the web address (URL) your SMS company gave you for sending texts, e.g. https://api.your-sms-provider.com/send. Paste it here; leave empty until you have it — the shop works fine without it.</p>
     <label>API Key <%= _sms.apiKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="sms_api_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the secret key from your SMS company. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — no text is sent without it, and the shop works fine without it.</p>
     <label>Sender ID (optional — the name/number customers see, if your provider supports it)</label>
     <input type="text" name="sms_sender_id" value="<%= _sms.senderId %>" placeholder="e.g. GOINCE">
+    <p class="field-hint">The name or number customers see when the text arrives, e.g. GOINCE. Only used if your SMS company supports it — leave blank to use their default.</p>
     <label><input type="checkbox" name="sms_order_status_enabled" value="1" <%= _sms.orderStatusEnabled === '1' ? 'checked' : '' %>> Send SMS when an order's status changes</label>
-    <p class="field-hint">The generic provider sends a JSON POST to your endpoint with { to, message, sender_id } and your API key as a Bearer token. Most Bangladeshi HTTP SMS APIs (SSL Wireless, GreenWeb, BulkSMSBD and similar) have an endpoint of this shape — paste your provider's endpoint URL and key above.</p>
+    <p class="field-hint">Tick to send a text whenever an order's status changes. Only does anything once SMS is switched on above. The "Send SMS update" button on an order page works the same way.</p>
+    <p class="field-hint">Advanced — the shop sends each text to your provider's web address using the key above. Most Bangladeshi SMS companies (SSL Wireless, GreenWeb, BulkSMSBD and similar) work with this — paste the web address and key they gave you.</p>
 
   
   <hr style="margin:20px 0;">
@@ -310,10 +394,13 @@
     <p class="field-hint">Direct WhatsApp sends are <strong>not free</strong> — they need a WhatsApp Business account (Meta Cloud API) and Meta charges per message. You also need an <strong>approved invoice template</strong> in Meta Business Manager (default template name below) before a PDF document can be sent. Until these are saved, the “Send Invoice on WhatsApp” button on an order only shows that message instead of sending. The free wa.me link on the order page keeps working without any of this.</p>
     <label>WhatsApp Phone Number ID (from Meta Business Manager → WhatsApp → API Setup)</label>
     <input type="text" name="whatsapp_phone_number_id" value="<%= whatsappPhoneNumberId %>" placeholder="e.g. 123456789012345">
+    <p class="field-hint">Advanced — the Phone Number ID from Meta Business Manager (WhatsApp › API Setup), e.g. 123456789012345. Paste it here; leave empty until you have it — the shop works fine without it, and the free wa.me link on the order page keeps working either way.</p>
     <label>WhatsApp Access Token <%= whatsappTokenSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
     <input type="password" name="whatsapp_access_token" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the secret access token from Meta Business Manager. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
     <label>Invoice Template Name (must be approved by Meta)</label>
     <input type="text" name="whatsapp_template_name" value="<%= whatsappTemplateName %>" placeholder="invoice_pdf">
+    <p class="field-hint">Advanced — the name of your invoice template in Meta Business Manager, e.g. invoice_pdf. Meta must approve the template first, or the PDF cannot be sent. Leave empty until you have it — the shop works fine without it.</p>
 
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
@@ -325,6 +412,7 @@
     <p class="field-hint">A full database backup runs automatically once a day. Backups are listed and downloaded under Admin &gt; System &gt; Backups — they are never public.</p>
     <label>Keep backups for (days — older backup files are deleted automatically)</label>
     <input type="number" name="backup_retention_days" value="<%= (typeof backupRetentionDays !== 'undefined' && backupRetentionDays) ? backupRetentionDays : '14' %>" min="1" max="90">
+    <p class="field-hint">Advanced — how many days old backup files are kept, in days. Older backups are deleted automatically. 14 means backups from the last 14 days are kept. Only change this if you want a longer or shorter backup history — the daily backup runs either way.</p>
 
   
   <hr style="margin:20px 0;">
@@ -333,8 +421,10 @@
     <% const _ao = (typeof adminOps !== 'undefined' && adminOps) || {}; %>
     <label>Failed login attempts before lockout (default 5)</label>
     <input type="number" name="login_lockout_max_attempts" min="1" max="20" value="<%= _ao.loginLockoutMaxAttempts || '5' %>">
+    <p class="field-hint">How many wrong password tries a customer gets before their account locks, in attempts. 5 means the account locks after 5 wrong tries. A correct login resets the count. This never locks admins out — customer login only.</p>
     <label>Lockout time (minutes, default 15)</label>
     <input type="number" name="login_lockout_minutes" min="1" max="1440" value="<%= _ao.loginLockoutMinutes || '15' %>">
+    <p class="field-hint">How long a locked customer account stays locked, in minutes. 15 means 15 minutes. After that the customer can try again.</p>
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
   </div>
@@ -349,10 +439,13 @@
 <form action="/admin/settings/change-password" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
   <label>Current Password</label>
   <input type="password" name="current_password" required autocomplete="current-password">
+  <p class="field-hint">Type the password you use now to sign in to the admin panel.</p>
   <label>New Password (at least 6 characters)</label>
   <input type="password" name="new_password" required autocomplete="new-password">
+  <p class="field-hint">Type the new password — at least 6 characters. Use something only you know.</p>
   <label>Confirm New Password</label>
   <input type="password" name="confirm_password" required autocomplete="new-password">
+  <p class="field-hint">Type the new password again, exactly the same, so a typing mistake does not lock you out.</p>
   <button type="submit" class="btn-primary">Change Password</button>
 </form>
 </div>
