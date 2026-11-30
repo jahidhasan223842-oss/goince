@@ -23,6 +23,18 @@
 //   itself was correct — a live fetch of /js/checkout.js?v=1 during
 //   this fix returned the NEW file containing VillagePicker.
 //
+//   fix/checkout-merge-address-village: the Village picker is
+//   RETIRED (donal's decision) — so section 5 no longer replays
+//   a picker opening a list. Sections 1–4 are UNCHANGED: the
+//   freshness chain they pin (mtime ?v=, SW v4, on-demand
+//   versioning) is still true and still protects every other
+//   checkout.js change. Section 5 now replays the MERGED field
+//   through the REAL boot path: boot the real checkout.js in a
+//   stubbed DOM, pick Chuadanga → Chuadanga Sadar through the
+//   real init wiring, type village text into the merged address
+//   box — and NO /api/villages fetch is ever made, the text
+//   validates ✓, and a district change never clears it.
+//
 //   This test would have caught it, and FAILS on the pre-fix code:
 //   (1) assetUrl('/js/checkout.js') must carry the file's real mtime
 //       version, never the constant '?v=1';
@@ -33,14 +45,11 @@
 //       get a real mtime version — no more silent '?v=1' stragglers;
 //   (4) the SW cache version is bumped (v3) so activate() purges the
 //       stale v2 caches holding the pre-#104 checkout.js;
-//   (5) the LIVE flow replayed through the REAL boot path: boot the
-//       real checkout.js in a stubbed DOM, pick Chuadanga → Chuadanga
-//       Sadar through the real init wiring, type "Beg" in the village
-//       box, and the suggestion list MUST open with the Begampur
-//       villages fetched from /api/villages with the right params.
-//       (The old suite only constructed VillagePicker directly —
-//       this one proves the picker is actually built by boot() and
-//       reads district/area through GoinceCheckout.get().)
+//   (5) the MERGED flow replayed through the REAL boot path (see
+//       above): the picker is gone, so the list-open assertions
+//       are replaced by no-fetch + validates-✓ + never-cleared
+//       assertions. On pre-fix code the no-fetch assertion fails
+//       (the picker DID fetch /api/villages on typing).
 //
 // No live MySQL needed: source checks + the real lib/assets.js +
 // the real lib/villages.js search + the real public/js/checkout.js
@@ -147,7 +156,6 @@ function check(name, ok, detail) {
   check('cache-bust (4): lib/assets.js no longer versions ONLY from a hardcoded list — an unlisted public file still gets its mtime version (on-demand)',
     assetsJs.includes('versions[clean] = assetVersion(publicDir, clean)'));
 
-  // ---------- 5. LIVE replay through the REAL boot path ----------
   function makeStubEl(tag) {
     const el = {
       _tag: tag || 'div', _classes: new Set(), _attrs: {}, _listeners: {},
@@ -169,11 +177,11 @@ function check(name, ok, detail) {
   const form = makeStubEl('form');
   form.addEventListener = form.addEventListener.bind(form);
   const byId = {};
-  ['customer_name', 'email', 'phone', 'address_line', 'village', 'txn-input', 'place-order-hint'].forEach((id) => {
-    byId[id] = makeStubEl(id === 'village' ? 'input' : 'input');
+  ['customer_name', 'email', 'phone', 'address_line', 'txn-input', 'place-order-hint'].forEach((id) => {
+    byId[id] = makeStubEl('input');
     byId[id].id = id;
   });
-  byId.village.name = 'village';
+  byId['address_line-msg'] = makeStubEl('span');
   const districtEl = makeStubEl('select'); districtEl.id = 'district';
   const areaEl = makeStubEl('select'); areaEl.id = 'area';
   const paymentEl = makeStubEl('select'); paymentEl.id = 'payment_method';
@@ -209,39 +217,37 @@ function check(name, ok, detail) {
   vm.runInNewContext(checkoutJs, sandbox);
   const GC = sandbox.GoinceCheckout;
   const tick = (ms) => new Promise((r) => setTimeout(r, ms || 300));
-  check('live replay (5): the served checkout.js boots through the REAL boot path and exposes GoinceCheckout',
-    !!GC && typeof GC.boot === 'function');
+
+  // ---------- 5. MERGED replay through the REAL boot path ----------
+  check('live replay (5): the served checkout.js boots through the REAL boot path and exposes GoinceCheckout WITHOUT VillagePicker',
+    !!GC && typeof GC.boot === 'function' && GC.VillagePicker === undefined);
   const booted = GC.boot(doc);
-  check('live replay (5): boot() CONSTRUCTS the village picker through init (not only when built directly in a test)',
-    !!(booted && booted.pickers && booted.pickers.village));
-  // The deploy check's exact steps: pick Chuadanga, then Chuadanga Sadar.
+  check('live replay (5): boot() builds district + area pickers only (no village picker on the instance)',
+    !!(booted && booted.pickers && booted.pickers.district && booted.pickers.area) && booted.pickers.village === undefined);
+  // The deploy check's exact steps, minus the picker: pick Chuadanga, then Chuadanga Sadar.
   districtEl.value = 'Chuadanga';
   districtEl.fire('change');
   check('live replay (5): choosing Chuadanga populates the Area select with Chuadanga Sadar (district → area wiring from init)',
     areaEl.innerHTML.includes('Chuadanga Sadar'));
   areaEl.value = 'Chuadanga Sadar';
   areaEl.fire('change');
-  // Type "Beg" exactly as the deploy check did.
-  const picker = booted.pickers.village;
-  byId.village.value = 'Beg';
-  byId.village.fire('input');
+  // Type village text into the merged box exactly as a customer would now.
+  byId.address_line.value = 'House 12, Road 5, Begampur Bagulapara';
+  byId.address_line.fire('input');
   await tick(350);
-  check('live replay (5): typing "Beg" with Chuadanga / Chuadanga Sadar FETCHES /api/villages with district + area + q (the live API call)',
-    fetchCalls.some((u) => u.includes('district=Chuadanga') && u.includes('area=Chuadanga%20Sadar') && u.includes('q=Beg')),
+  check('live replay (5): typing village text into the merged address line makes NO /api/villages fetch (the retired picker fetched on every keystroke)',
+    fetchCalls.length === 0,
     'calls: ' + fetchCalls.join(' | '));
-  check('live replay (5): typing "Beg" OPENS the suggestion list with the Begampur villages (the exact live failure — the list never opened)',
-    picker.list.style.display === 'block'
-    && picker.list.innerHTML.includes('Begampur Bagulapara')
-    && picker.filtered.length === 6,
-    'display=' + picker.list.style.display + ', filtered=' + picker.filtered.length);
-  // ArrowDown — also dead live — must move the highlight.
-  byId.village.fire('keydown', { key: 'ArrowDown', preventDefault() {} });
-  check('live replay (5): ArrowDown moves the highlight onto the first suggestion (also dead in the live failure)',
-    picker.activeIndex === 0);
-  // Enter picks it.
-  byId.village.fire('keydown', { key: 'Enter', preventDefault() {} });
-  check('live replay (5): Enter picks the highlighted village into the input',
-    byId.village.value === 'Begampur Bagulapara');
+  check('live replay (5): the merged address line validates ✓ and keeps the typed village text (there is no list left to fail to open)',
+    byId['address_line-msg'].textContent === '✓'
+    && byId.address_line.value === 'House 12, Road 5, Begampur Bagulapara');
+  // A district change must NOT clear the merged text (the old
+  // picker reset cleared a picked village on this event).
+  districtEl.value = 'Dhaka';
+  districtEl.fire('change');
+  check('live replay (5): changing district does NOT clear the merged address text (the village text stays in the box)',
+    byId.address_line.value === 'House 12, Road 5, Begampur Bagulapara'
+    && areaEl.innerHTML.includes('Dhanmondi'));
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(`  - ${f}`)); }

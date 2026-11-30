@@ -28,14 +28,15 @@
 //       FREE 🚚 (৳0) in both lines.
 //
 //   feat/checkout-village-district-search (section 13):
-//       Part 1 — an OPTIONAL Village field under the house/road
-//       line; it composes into the saved address (house-line,
-//       village, area, district) and round-trips back ONLY when
-//       a stored segment says "village"/"gram". Part 2 — the
-//       district + area <select>s become searchable pickers
-//       (type to filter, arrows + Enter, Esc closes); the native
-//       selects stay in the DOM as the no-JS fallback and the
-//       submitted controls.
+//       Part 1 — RETIRED by fix/checkout-merge-address-village:
+//       the separate OPTIONAL Village field is gone (donal's
+//       decision); house/road/landmark AND village are typed
+//       together in ONE address_line box, which composes into
+//       the saved address as-is and parses back wholly into
+//       addressLine. Part 2 — the district + area <select>s
+//       become searchable pickers (type to filter, arrows +
+//       Enter, Esc closes); the native selects stay in the DOM
+//       as the no-JS fallback and the submitted controls.
 //
 // No live MySQL needed: source checks + direct EJS renders +
 // the REAL shop routes on a stubbed DB (express, like
@@ -61,6 +62,7 @@ const authRoutes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js
 const checkoutEjs = fs.readFileSync(path.join(__dirname, '..', 'views', 'checkout.ejs'), 'utf8');
 const successEjs = fs.readFileSync(path.join(__dirname, '..', 'views', 'order-success.ejs'), 'utf8');
 const checkoutJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'checkout.js'), 'utf8');
+const checkoutLib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'checkout.js'), 'utf8');
 const indexEjs = fs.readFileSync(path.join(__dirname, '..', 'views', 'index.ejs'), 'utf8');
 const renderFile = util.promisify(ejs.renderFile);
 const checkoutPath = path.join(__dirname, '..', 'views', 'checkout.ejs');
@@ -135,21 +137,29 @@ const checkoutLocals = {
   check('E3 lib: parseStoredAddress splits a saved address back into district + area + house-line',
     JSON.stringify(co.parseStoredAddress('House 12, Road 5, Dhanmondi, Dhaka'))
     === JSON.stringify({ district: 'Dhaka', area: 'Dhanmondi', addressLine: 'House 12, Road 5', village: '' }));
-  check('village lib: composeAddress puts the village between the house-line and the area',
-    co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village' }) === 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka');
-  check('village lib: composeAddress without a village is unchanged (no stray comma, blank village dropped)',
-    co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5' }) === 'House 12, Road 5, Dhanmondi, Dhaka'
-    && co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: '  ' }) === 'House 12, Road 5, Dhanmondi, Dhaka');
-  check('village lib: parseStoredAddress round-trips a village segment ("village"/"gram") into the village field',
+  check('merged lib: composeAddress IGNORES a separate village value (retired field) — no village segment is ever added',
+    co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village' }) === 'House 12, Road 5, Dhanmondi, Dhaka'
+    && co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: '  ' }) === 'House 12, Road 5, Dhanmondi, Dhaka'
+    && co.composeAddress({ district: 'Chuadanga', area: 'Chuadanga Sadar', address_line: 'House 12, Road 5', village: 'Begampur Bagulapara' }) === 'House 12, Road 5, Chuadanga Sadar, Chuadanga');
+  check('merged lib: village text typed INSIDE address_line composes wholly into the ONE stored address',
+    co.composeAddress({ district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5, Rampura Village' }) === 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka'
+    && co.composeAddress({ district: 'Chuadanga', area: 'Chuadanga Sadar', address_line: 'House 12, Road 5, Begampur Bagulapara' }) === 'House 12, Road 5, Begampur Bagulapara, Chuadanga Sadar, Chuadanga');
+  check('merged lib: parseStoredAddress puts EVERY segment (village text included) into addressLine — village is always empty',
     (() => {
       const p = co.parseStoredAddress('House 12, Road 5, Rampura Village, Dhanmondi, Dhaka');
-      return p.district === 'Dhaka' && p.area === 'Dhanmondi' && p.addressLine === 'House 12, Road 5' && p.village === 'Rampura Village';
+      return p.district === 'Dhaka' && p.area === 'Dhanmondi' && p.addressLine === 'House 12, Road 5, Rampura Village' && p.village === '';
     })()
     && (() => {
       const p = co.parseStoredAddress('Bari 3, Sonar Gram, Agrabad, Chattogram');
-      return p.district === 'Chattogram' && p.area === 'Agrabad' && p.village === 'Sonar Gram' && p.addressLine === 'Bari 3';
+      return p.district === 'Chattogram' && p.area === 'Agrabad' && p.village === '' && p.addressLine === 'Bari 3, Sonar Gram';
+    })()
+    && (() => {
+      // The PR #104 exact-village-name leg is gone too: a picked
+      // village name stays in the house-line like any other text.
+      const p = co.parseStoredAddress('House 12, Road 5, Begampur Bagulapara, Chuadanga Sadar, Chuadanga');
+      return p.district === 'Chuadanga' && p.area === 'Chuadanga Sadar' && p.village === '' && p.addressLine === 'House 12, Road 5, Begampur Bagulapara';
     })());
-  check('village lib: a segment WITHOUT village/gram stays in the house-line (never silently dropped or moved)',
+  check('merged lib: a segment WITHOUT village/gram stays in the house-line (never silently dropped or moved)',
     (() => {
       const p = co.parseStoredAddress('House 12, Road 5, Dhanmondi, Dhaka');
       return p.village === '' && p.addressLine === 'House 12, Road 5';
@@ -159,22 +169,27 @@ const checkoutLocals = {
       const p = co.parseStoredAddress('House 1, Rampura, Dhanmondi, Dhaka');
       return p.village === '' && p.addressLine === 'House 1, Rampura';
     })());
-  check('village lib: legacy free-text addresses parse unchanged (village empty, everything in addressLine)',
+  check('merged lib: legacy free-text addresses parse unchanged (village empty, everything in addressLine)',
     (() => {
       const p = co.parseStoredAddress('Chittagong');
       return p.district === '' && p.area === '' && p.village === '' && p.addressLine === 'Chittagong';
     })());
-  check('village lib: compose → parse round-trips the village (prefill shows what was stored)',
+  check('merged lib: compose → parse round-trips the merged field (prefill shows what was stored)',
     (() => {
-      const composed = co.composeAddress({ district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'Flat 2', village: 'Mohanpur Gram' });
+      const composed = co.composeAddress({ district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'Flat 2, Mohanpur Gram' });
       const p = co.parseStoredAddress(composed);
       return composed === 'Flat 2, Mohanpur Gram, Sylhet Sadar, Sylhet'
-        && p.district === 'Sylhet' && p.area === 'Sylhet Sadar' && p.addressLine === 'Flat 2' && p.village === 'Mohanpur Gram';
+        && p.district === 'Sylhet' && p.area === 'Sylhet Sadar' && p.addressLine === 'Flat 2, Mohanpur Gram' && p.village === '';
     })());
-  check('village lib: validateCheckoutFields accepts a form with a village AND without one (village is optional, any text fine)',
+  check('merged lib: validateCheckoutFields ignores a stale village field, and the village mode no longer requires anything (mode inert)',
     co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12', village: 'Rampura Village' }).ok === true
     && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12', village: '' }).ok === true
-    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12' }).ok === true);
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12' }).ok === true
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12', village: '' }, { checkout_village_mode: 'required' }).ok === true
+    && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 12', village: 'x' }, { checkout_village_mode: 'hidden' }).ok === true);
+  check('merged lib: lib/checkout.js never reads a village value or the village dataset (compose/parse/validate are village-free)',
+    !/b\.village/.test(checkoutLib) && !/villagesFor/.test(checkoutLib)
+    && !/mode\('village'\)/.test(checkoutLib));
   check('E3 lib: parseStoredAddress round-trips composeAddress (prefill shows what was stored)',
     (() => {
       const composed = co.composeAddress({ district: 'Chattogram', area: 'Agrabad', address_line: 'Flat 3B' });
@@ -204,8 +219,16 @@ const checkoutLocals = {
     && /fullAddress, payment_method/.test(shopRoutes));
   check('E5 route: POST error re-render keeps the typed district/area/line (no re-typing from scratch)',
     /district: district \|\| '', area: area \|\| '', address_line: address_line \|\| ''/.test(shopRoutes));
-  check('village route: POST error re-render keeps the typed village, and pre-fill parses the village from the saved address',
-    /village: village \|\| ''/.test(shopRoutes) && /village: parsed\.village/.test(shopRoutes));
+  check('merged route: pre-fill builds the form from parseStoredAddress — district/area/addressLine all come from the parse (the village text rides inside addressLine)',
+    /const parsed = parseStoredAddress\(user\.address \|\| ''\);/.test(shopRoutes)
+    && /address_line: parsed\.addressLine/.test(shopRoutes));
+  // HONEST NOTE: routes/shop.js still passes a `village` value
+  // through its form locals (old forms may still post one) — it
+  // is inert by design: lib/checkout.js never reads it (the
+  // check above pins that), so the section-9 E2E proves a stale
+  // village field cannot reach the stored address.
+  check('merged route: POST still composes the address from the body (composeAddress ignores any stale village in it)',
+    /const fullAddress = composeAddress\(req\.body\);/.test(shopRoutes));
   check('E9 route: POST /checkout/create-account exists, guarded by the session lastOrderId',
     /router\.post\('\/checkout\/create-account'/.test(shopRoutes)
     && /req\.session\.lastOrderId !== orderId/.test(shopRoutes));
@@ -296,31 +319,27 @@ const checkoutLocals = {
     && /<input type="text" id="address_line" name="address_line"/.test(checkoutEjs));
   check('E5 view: district options come from the server list (bdDistricts), with a Dhaka fallback when the local is missing',
     /const _districts = \(typeof bdDistricts !== 'undefined' && bdDistricts && bdDistricts\.districts\) \|\| \['Dhaka'\];/.test(checkoutEjs));
-  check('E4 view: every validated field has a field-msg span (name/email/phone/district/area/line/village/txn)',
-    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg']
-      .every((id) => checkoutEjs.includes(`id="${id}"`)));
-  // HONEST UPDATE (feat/checkout-admin-controls): the Village
-  // label + input are now conditional on the admin mode — the
-  // "(optional)" marker shows only when the mode is optional,
-  // and the input gains a conditional required attribute. The
-  // DEFAULT render is byte-identical to the old markup (the
-  // section-8 render check below still asserts the exact label
-  // and input), so this source check now asserts the conditional
-  // structure instead of the old literal.
-  // HONEST UPDATE (feat/checkout-village-dropdown): the Village
-  // input is now wrapped in a .search-picker container (the JS
-  // picker attaches its suggestion listbox there) and its
-  // placeholder invites searching ("Type to search villages, or
-  // type your own") instead of the old "e.g. Rampura Village".
-  // The input itself — id, name, value, required-when-required —
-  // is unchanged, and the hidden-mode gate still wraps the whole
-  // block.
-  check('village view: a separate Village field sits under the house/road line — label says Village, optional, pre-fills from the form local',
-    checkoutEjs.indexOf('id="address_line"') < checkoutEjs.indexOf('id="village"')
-    && checkoutEjs.includes("<% if (_villageMode !== 'hidden') { %>")
-    && /<label for="village">Village<% if \(_villageMode === 'optional'\) \{ %> <span class="field-optional">\(optional\)<\/span><% \} %><\/label>/.test(checkoutEjs)
-    && /<div class="search-picker village-picker" data-picker-field="village">\s*<input type="text" id="village" name="village" value="<%= _fv\('village'\) %>" placeholder="Type to search villages, or type your own"<%= _villageMode === 'required' \? ' required' : '' %>>/.test(checkoutEjs)
-    && checkoutEjs.includes('id="village-msg"'));
+  check('E4 view: every validated field has a field-msg span (name/email/phone/district/area/line/txn — no village field any more)',
+    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'transaction_id-msg']
+      .every((id) => checkoutEjs.includes(`id="${id}"`))
+    && !checkoutEjs.includes('id="village-msg"'));
+  // fix/checkout-merge-address-village: the separate Village
+  // field is GONE (donal's decision) — the address_line field
+  // below is the only address-text field, relabelled to say it
+  // takes house / road / landmark AND village. The old checks
+  // asserted the village label/input/picker wrapper; they are
+  // replaced by the merged-field check, not weakened: the new
+  // label + placeholder are asserted exactly, and the absence
+  // of any village input/wrapper/message/mode gate is asserted
+  // too.
+  check('merged view: ONE address field — label "House / Road / Landmark & Village", placeholder with a village example; NO separate village input/wrapper/hint/msg/mode anywhere',
+    checkoutEjs.includes('<label for="address_line">House / Road / Landmark & Village')
+    && checkoutEjs.includes('placeholder="e.g. House 12, Road 5, Rampura Village"')
+    && checkoutEjs.indexOf('id="address_line"') < checkoutEjs.indexOf('id="checkout-section-delivery"')
+    && !checkoutEjs.includes('id="village"') && !checkoutEjs.includes('name="village"')
+    && !checkoutEjs.includes('id="village-msg"') && !checkoutEjs.includes('village-picker')
+    && !checkoutEjs.includes('_villageMode') && !checkoutEjs.includes('villageMode')
+    && (checkoutEjs.match(/name="address_line"/g) || []).length === 1);
   check('picker view: district + area selects are wrapped in .search-picker, native selects keep name/id/required (no-JS fallback)',
     checkoutEjs.includes('<div class="search-picker" data-picker-field="district">')
     && checkoutEjs.includes('<div class="search-picker" data-picker-field="area">')
@@ -368,17 +387,21 @@ const checkoutLocals = {
   check('E4 js: exposes GoinceCheckout (validateField, isValidBdPhone, isValidEmail, boot)',
     /window\.GoinceCheckout = \{/.test(checkoutJs) && /validateField: validateField,/.test(checkoutJs)
     && /isValidBdPhone: isValidBdPhone,/.test(checkoutJs) && /boot: boot,/.test(checkoutJs));
-  // HONEST UPDATE (feat/checkout-admin-controls): the village
-  // rule is no longer a bare `return ''` — the admin panel can
-  // make Village Required (empty then errors) or Hidden. Under
-  // the default (optional) it is still always valid, exactly as
-  // before — the DOM checks below and the new
-  // test-checkout-admin-controls.js suite assert that. This
-  // source check now asserts the mode-aware rule instead.
-  check('village js: validateField has a village rule (always valid — optional) and FIELDS includes village',
-    /if \(name === 'village'\) \{/.test(checkoutJs)
-    && /if \(fieldMode\('village', 'optional'\) === 'required' && !v\) return 'Enter your village\.';/.test(checkoutJs)
-    && /'address_line', 'village', 'transaction_id'/.test(checkoutJs));
+  // fix/checkout-merge-address-village: there is NO village
+  // rule any more — validateField has no village branch, FIELDS
+  // has no village, VillagePicker is not exported / constructed
+  // / referenced, and no district/area listener resets a village.
+  // (The word "village" still appears in comments explaining the
+  // merge and in the old feature name — so this pins the CODE
+  // constructs, not the substring.)
+  check('merged js: checkout.js has NO village rule, NO village in FIELDS, NO VillagePicker export/construction, NO pickers.village',
+    !/if \(name === 'village'\)/.test(checkoutJs)
+    && /var FIELDS = \['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'transaction_id'\];/.test(checkoutJs)
+    && !/VillagePicker: VillagePicker/.test(checkoutJs)
+    && !/new VillagePicker/.test(checkoutJs)
+    && !/function VillagePicker/.test(checkoutJs)
+    && !/pickers\.village/.test(checkoutJs)
+    && !/self\.el\('village'\)/.test(checkoutJs));
   check('picker js: checkout.js exposes SearchPicker and builds district + area pickers in init (native selects stay the submitted controls)',
     /SearchPicker: SearchPicker,/.test(checkoutJs)
     && /self\.pickers\.district = new SearchPicker\(doc, districtEl,/.test(checkoutJs)
@@ -459,10 +482,12 @@ const checkoutLocals = {
     check('render guest: inlined BD_DISTRICTS carries the 64 districts for the picker JS',
       guestHtml.includes('window.BD_DISTRICTS = ') && guestHtml.includes('"districts":["Bagerhat"')
       && guestHtml.includes('Dhanmondi'));
-    check('render guest: village input renders empty (optional) under the house/road line',
-      guestHtml.indexOf('id="address_line"') < guestHtml.indexOf('id="village"')
-      && guestHtml.includes('id="village" name="village" value=""')
-      && guestHtml.includes('>Village <span class="field-optional">(optional)</span></label>'));
+    check('render guest: the merged address field renders with the new label + placeholder, empty; NO village input or message span renders',
+      guestHtml.includes('<label for="address_line">House / Road / Landmark & Village')
+      && guestHtml.includes('placeholder="e.g. House 12, Road 5, Rampura Village"')
+      && guestHtml.includes('id="address_line" name="address_line" value=""')
+      && !guestHtml.includes('id="village"') && !guestHtml.includes('name="village"')
+      && !guestHtml.includes('id="village-msg"') && !guestHtml.includes('village-picker'));
     check('render guest: native district/area selects still render (no-JS fallback) and NO picker input/listbox exists in the server HTML',
       guestHtml.includes('<select name="district" id="district" required>')
       && guestHtml.includes('<select name="area" id="area"')
@@ -471,17 +496,17 @@ const checkoutLocals = {
   let prefillHtml = '';
   try {
     prefillHtml = await renderFile(checkoutPath, Object.assign({}, baseLocals, checkoutLocals, {
-      form: { customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village' },
-      prefill: { name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', address: 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka', district: 'Dhaka', area: 'Dhanmondi', addressLine: 'House 12, Road 5', village: 'Rampura Village' },
+      form: { customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5, Rampura Village' },
+      prefill: { name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896', address: 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka', district: 'Dhaka', area: 'Dhanmondi', addressLine: 'House 12, Road 5, Rampura Village', village: '' },
       isLoggedIn: true,
     }));
   } catch (e) { check('render: pre-filled checkout renders (EJS)', false, String(e && e.message)); }
   if (prefillHtml) {
-    check('render prefill: name / email / phone / house-line are filled from the profile',
+    check('render prefill: name / email / phone / merged address line are filled from the profile',
       prefillHtml.includes('value="Rohim Uddin"') && prefillHtml.includes('value="rohim@example.com"')
-      && prefillHtml.includes('value="01814697896"') && prefillHtml.includes('value="House 12, Road 5"'));
-    check('render prefill: village is filled from the profile (saved "Rampura Village" shows in the Village field)',
-      prefillHtml.includes('value="Rampura Village"'));
+      && prefillHtml.includes('value="01814697896"') && prefillHtml.includes('value="House 12, Road 5, Rampura Village"'));
+    check('render prefill: the saved village text shows INSIDE the merged address line (no separate Village field)',
+      prefillHtml.includes('value="House 12, Road 5, Rampura Village"') && !prefillHtml.includes('id="village"'));
     const dsel = (prefillHtml.match(/<select name="district"[\s\S]*?<\/select>/) || [''])[0];
     const asel = (prefillHtml.match(/<select name="area"[\s\S]*?<\/select>/) || [''])[0];
     check('render prefill: Dhaka is selected and its areas are listed with Dhanmondi selected',
@@ -495,17 +520,17 @@ const checkoutLocals = {
   try {
     errorHtml = await renderFile(checkoutPath, Object.assign({}, baseLocals, checkoutLocals, {
       error: 'Sothik naam, thikana ar Bangladeshi mobile number (01XXXXXXXXX) dao.',
-      form: { customer_name: 'Rohim', email: '', phone: 'bad', district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'H 1', village: 'Rampura Village' },
+      form: { customer_name: 'Rohim', email: '', phone: 'bad', district: 'Sylhet', area: 'Sylhet Sadar', address_line: 'H 1, Rampura Village' },
       prefill: null, isLoggedIn: false,
     }));
   } catch (e) { check('render: error checkout renders (EJS)', false, String(e && e.message)); }
   if (errorHtml) {
-    check('render error: the error message shows AND the typed district/area/line survive the re-render',
+    check('render error: the error message shows AND the typed district/area/merged line survive the re-render',
       errorHtml.includes('Sothik naam, thikana ar Bangladeshi mobile number')
       && errorHtml.includes('<option value="Sylhet" selected>Sylhet</option>')
-      && errorHtml.includes('value="Sylhet Sadar" selected') && errorHtml.includes('value="H 1"'));
-    check('render error: the typed village survives the re-render too',
-      errorHtml.includes('value="Rampura Village"'));
+      && errorHtml.includes('value="Sylhet Sadar" selected') && errorHtml.includes('value="H 1, Rampura Village"'));
+    check('render error: the typed village text survives INSIDE the merged address line (no separate village field to keep)',
+      errorHtml.includes('value="H 1, Rampura Village"') && !errorHtml.includes('id="village"'));
   }
   let oldLocalsHtml = '';
   try {
@@ -710,8 +735,9 @@ const checkoutLocals = {
       && coPrefill.body.includes('<option value="Dhaka" selected>Dhaka</option>')
       && coPrefill.body.includes('value="Dhanmondi" selected')
       && coPrefill.body.includes('Signed in as <strong>Rohim Uddin</strong>'));
-    check('e2e checkout GET logged-in: the saved village pre-fills the Village field (parse round-trip, E3)',
-      coPrefill.status === 200 && coPrefill.body.includes('value="Rampura Village"'));
+    check('e2e checkout GET logged-in: the saved village text pre-fills INSIDE the merged address line (parse round-trip, E3) and no village field renders',
+      coPrefill.status === 200 && coPrefill.body.includes('value="House 12, Road 5, Rampura Village"')
+      && !coPrefill.body.includes('id="village"') && !coPrefill.body.includes('name="village"'));
     delete testSession.userId;
     // --- 9b. GET /checkout guest: empty fields, all 5 sections in one form, district list present.
     const coGuest = await reqRaw(port, 'GET', '/checkout', null, false);
@@ -784,30 +810,31 @@ const checkoutLocals = {
     try { jVilBad = JSON.parse(vilBad.body); } catch (e) { /* checked below */ }
     check('e2e villages API: unknown district returns 200 with an empty list (never a 4xx — the picker just lets the customer type)',
       vilBad.status === 200 && !!jVilBad && jVilBad.matchedArea === false && jVilBad.villages.length === 0);
-    // --- 9f. POST /checkout with a PICKED village: it composes into
-    // the stored address exactly like a typed one.
+    // --- 9f. POST /checkout with a STALE separate village field:
+    // the retired field is IGNORED server-side — the stored
+    // address must NOT gain a village segment from it.
     orderInserts.length = 0;
     testSession.cart = [Object.assign({}, freeItem)];
-    const poPickedVillage = await reqRaw(port, 'POST', '/checkout', enc({
+    const poStaleVillage = await reqRaw(port, 'POST', '/checkout', enc({
       _csrf: CSRF_TOKEN, customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896',
       district: 'Chuadanga', area: 'Chuadanga Sadar', address_line: 'House 12, Road 5', village: 'Begampur Bagulapara',
       payment_method: 'Cash on Delivery', delivery_area: 'outside_dhaka',
     }), false);
-    check('e2e checkout POST: a picked village composes into the stored address ("House 12, Road 5, Begampur Bagulapara, Chuadanga Sadar, Chuadanga")',
-      poPickedVillage.status === 200 && orderInserts.length === 1
-      && orderInserts[0][4] === 'House 12, Road 5, Begampur Bagulapara, Chuadanga Sadar, Chuadanga');
-    // --- 9d2. POST /checkout with a village: the village composes
-    // into the ONE stored address (house-line, village, area,
-    // district) — this is what the order page, invoice and admin
-    // orders list will show.
+    check('e2e checkout POST: a stale separate village field is IGNORED — stored address is "House 12, Road 5, Chuadanga Sadar, Chuadanga" (no Begampur segment)',
+      poStaleVillage.status === 200 && orderInserts.length === 1
+      && orderInserts[0][4] === 'House 12, Road 5, Chuadanga Sadar, Chuadanga');
+    // --- 9d2. POST /checkout with the village typed INSIDE the
+    // merged address_line: it composes into the ONE stored address
+    // (house-line, village, area, district) — this is what the
+    // order page, invoice and admin orders list will show.
     orderInserts.length = 0;
     testSession.cart = [Object.assign({}, freeItem, { quantity: 2 })];
     const poVillage = await reqRaw(port, 'POST', '/checkout', enc({
       _csrf: CSRF_TOKEN, customer_name: 'Rohim Uddin', email: 'rohim@example.com', phone: '01814697896',
-      district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village',
+      district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5, Rampura Village',
       payment_method: 'Cash on Delivery', delivery_area: 'outside_dhaka',
     }), false);
-    check('e2e checkout POST village: village composes into ONE address "House 12, Road 5, Rampura Village, Dhanmondi, Dhaka" in the order',
+    check('e2e checkout POST merged: village typed in the merged field composes into ONE address "House 12, Road 5, Rampura Village, Dhanmondi, Dhaka" in the order',
       poVillage.status === 200 && orderInserts.length === 1
       && orderInserts[0][4] === 'House 12, Road 5, Rampura Village, Dhanmondi, Dhaka');
     // --- 9e. POST /checkout legacy free-text address still works (old forms / no-JS / older tests).
@@ -822,14 +849,15 @@ const checkoutLocals = {
       && orderInserts[0][8] === 120 && orderInserts[0][11] === 2360);
     // --- 9f. POST /checkout validation: bad phone + unknown district → re-render with the error + typed values kept.
     testSession.cart = [Object.assign({}, freeItem)];
+    orderInserts.length = 0;
     const poBad = await reqRaw(port, 'POST', '/checkout', enc({
       _csrf: CSRF_TOKEN, customer_name: 'Rohim', phone: 'bad',
-      district: 'Nowhere', area: '', address_line: 'H 1', village: 'Rampura Village',
+      district: 'Nowhere', area: '', address_line: 'H 1, Rampura Village',
       payment_method: 'Cash on Delivery', delivery_area: 'inside_dhaka',
     }), false);
-    check('e2e checkout POST invalid: bad phone + unknown district re-renders the error, typed values (incl. village) kept',
+    check('e2e checkout POST invalid: bad phone + unknown district re-renders the error, typed values (incl. the village text inside the merged line) kept, no order created',
       poBad.status === 200 && poBad.body.includes('Sothik naam, thikana ar Bangladeshi mobile number')
-      && poBad.body.includes('value="H 1"') && poBad.body.includes('value="Rampura Village"') && orderInserts.length === 1);
+      && poBad.body.includes('value="H 1, Rampura Village"') && !poBad.body.includes('id="village"') && orderInserts.length === 0);
     // --- 9g. E9: short password → error on the thank-you page, no account created.
     testSession.lastOrderId = 42;
     userInserts.length = 0;
@@ -903,8 +931,8 @@ const checkoutLocals = {
     return el;
   }
   const els = {};
-  ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'village', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint'].forEach((id) => { els[id] = makeStubEl(id === 'place-order-hint' ? 'p' : 'input'); });
-  ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg'].forEach((id) => { els[id] = makeStubEl('span'); });
+  ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint'].forEach((id) => { els[id] = makeStubEl(id === 'place-order-hint' ? 'p' : 'input'); });
+  ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'transaction_id-msg'].forEach((id) => { els[id] = makeStubEl('span'); });
   const formEl = makeStubEl('form');
   const btnEl = makeStubEl('button');
   els.district.options = [{ value: '', dataset: {} }];
@@ -1127,8 +1155,8 @@ const checkoutLocals = {
   if (toggleBlock) {
     const code92 = toggleBlock[0].replace(/<\/?script>/g, '');
     const els92 = {};
-    ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'village', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint', 'txn-field', 'txn-label', 'payment-number-box', 'payment-method-name', 'payment-number-display', 'payment-type-label', 'payment-instructions', 'gateway-box', 'delivery-display', 'review-delivery-display', 'total-display', 'btn-total-display', 'review-total-display'].forEach((id) => { els92[id] = makeStubEl('div'); });
-    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'village-msg', 'transaction_id-msg'].forEach((id) => { els92[id] = makeStubEl('span'); });
+    ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'delivery_area', 'payment_method', 'txn-input', 'place-order-hint', 'txn-field', 'txn-label', 'payment-number-box', 'payment-method-name', 'payment-number-display', 'payment-type-label', 'payment-instructions', 'gateway-box', 'delivery-display', 'review-delivery-display', 'total-display', 'btn-total-display', 'review-total-display'].forEach((id) => { els92[id] = makeStubEl('div'); });
+    ['customer_name-msg', 'email-msg', 'phone-msg', 'district-msg', 'area-msg', 'address_line-msg', 'transaction_id-msg'].forEach((id) => { els92[id] = makeStubEl('span'); });
     const form92 = makeStubEl('form');
     const btn92 = makeStubEl('button');
     els92.district.options = [{ value: '', dataset: {} }];
@@ -1201,9 +1229,12 @@ const checkoutLocals = {
     }
   }
 
-  // ---------- 13. Village field + searchable pickers
+  // ---------- 13. Merged address field + searchable pickers
   // (feat/checkout-village-district-search) — the REAL
   // public/js/checkout.js in the section-10 stubbed DOM.
+  // fix/checkout-merge-address-village: the separate Village
+  // field is gone — the village text is typed into
+  // address_line, which is what these checks drive now.
   // State on entry (end of section 10): a complete valid form
   // (Chattogram / Agrabad, bKash + Transaction ID, Place Order
   // enabled). The pickers were built by the section-10 boot.
@@ -1253,16 +1284,19 @@ const checkoutLocals = {
   ap.input.fire('keydown', { key: 'Enter' });
   check('picker dom: keyboard-picking Dhanmondi sets the area select and keeps Place Order enabled',
     els.area.value === 'Dhanmondi' && ap.input.value === 'Dhanmondi' && btnEl.disabled === false);
-  // Village: typing shows ✓ + is-valid; empty village is fine
-  // (optional — the button never depends on it).
-  els.village.value = 'Rampura Village';
-  els.village.fire('input');
-  check('picker dom: typing a village shows ✓ + is-valid, Place Order stays enabled',
-    els['village-msg'].textContent === '✓' && els.village.classList.contains('is-valid') && btnEl.disabled === false);
-  els.village.value = '';
-  els.village.fire('input');
-  check('picker dom: clearing the village shows no error and Place Order stays enabled (village is optional)',
-    els['village-msg'].textContent === '' && !els.village.classList.contains('is-invalid') && btnEl.disabled === false);
+  // Merged address line: typing village text INTO address_line
+  // shows ✓ + is-valid; clearing it (required by default)
+  // errors and disables Place Order again.
+  els.address_line.value = 'House 12, Road 5, Rampura Village';
+  els.address_line.fire('input');
+  check('picker dom: typing village text into the merged address line shows ✓ + is-valid, Place Order stays enabled',
+    els['address_line-msg'].textContent === '✓' && els.address_line.classList.contains('is-valid') && btnEl.disabled === false);
+  els.address_line.value = '';
+  els.address_line.fire('input');
+  check('picker dom: clearing the merged address line shows the required error + is-invalid and disables Place Order (the field is required by default)',
+    els['address_line-msg'].textContent.includes('house / road / landmark') && els.address_line.classList.contains('is-invalid') && btnEl.disabled === true);
+  els.address_line.value = 'House 12, Road 5';
+  els.address_line.fire('input');
   // Tap/click on a list option (delegated click) picks it.
   ap.list.fire('click', { target: { getAttribute: (k) => (k === 'data-value' ? 'Gulshan' : null), dataset: {} } });
   check('picker dom: clicking a list option (Gulshan) picks it — area select + input follow',
@@ -1305,7 +1339,7 @@ const checkoutLocals = {
   // checkout suite itself guards the defaults.
   const cs = require('../lib/checkout-settings');
   const validBody = { customer_name: 'Rohim', email: 'rohim@example.com', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'House 12, Road 5', village: 'Rampura Village' };
-  check('admin-controls lib: defaults are exactly today\'s behaviour (email/village optional, area/address_line required, everything shown, guest + COD on, min 0, notes off)',
+  check('admin-controls lib: defaults are exactly today\'s behaviour (email optional, village mode stored but inert, area/address_line required, everything shown, guest + COD on, min 0, notes off)',
     cs.CHECKOUT_DEFAULTS.checkout_email_mode === 'optional'
     && cs.CHECKOUT_DEFAULTS.checkout_village_mode === 'optional'
     && cs.CHECKOUT_DEFAULTS.checkout_area_mode === 'required'

@@ -1,20 +1,28 @@
 // One-page checkout — inline validation (E4) + district → area
-// picker (E5) + village field + searchable district/area
-// pickers (feat/checkout-village-district-search) + village
-// picker (feat/checkout-village-dropdown: /api/villages
-// suggestions once district + area are chosen, free-text fallback
-// always). Loaded by views/checkout.ejs AFTER the server inlines
+// picker (E5) + searchable district/area pickers
+// (feat/checkout-village-district-search). Loaded by
+// views/checkout.ejs AFTER the server inlines
 // window.BD_DISTRICTS ({ districts, areas }).
 //
+// fix/checkout-merge-address-village: the checkout has ONE
+// address-text field now — address_line carries house, road,
+// landmark AND village typed together (donal's decision). The
+// separate Village field and its VillagePicker
+// (feat/checkout-village-dropdown: /api/villages suggestions)
+// are RETIRED and deleted from this file; the village DATA +
+// GET /api/villages stay for possible future use, they are just
+// no longer wired to this page. A stale `village` value posted
+// by an old form is ignored server-side (lib/checkout.js).
+//
 // Rules MUST match lib/checkout.js validateCheckoutFields: same
-// BD phone rule, same email rule, same required fields, village
-// OPTIONAL on both sides. The server re-validates on POST —
-// this script only gives instant feedback and keeps Place Order
-// disabled until the form is valid. Without JS the button stays
-// enabled and the server validates instead.
+// BD phone rule, same email rule, same required fields. The
+// server re-validates on POST — this script only gives instant
+// feedback and keeps Place Order disabled until the form is
+// valid. Without JS the button stays enabled and the server
+// validates instead.
 //
 // feat/checkout-admin-controls: the admin panel (Admin >
-// Settings > Checkout) can set each of email / village / area /
+// Settings > Checkout) can set each of email / area /
 // address_line to Required / Optional / Hidden, and a minimum
 // order amount. The view inlines those as window.
 // CHECKOUT_SETTINGS (views/checkout.ejs); when it is absent (an
@@ -33,7 +41,7 @@
 
   // Admin checkout settings (modes + minimum order). Defaults =
   // today's behaviour when the page inlines nothing.
-  var CS = { emailMode: 'optional', villageMode: 'optional', areaMode: 'required', addressLineMode: 'required', minOrderAmount: 0, subtotal: 0 };
+  var CS = { emailMode: 'optional', areaMode: 'required', addressLineMode: 'required', minOrderAmount: 0, subtotal: 0 };
   function configureCheckoutSettings(s) {
     var raw = s || {};
     function mode(key, fallback) {
@@ -42,7 +50,6 @@
     }
     CS = {
       emailMode: mode('emailMode', 'optional'),
-      villageMode: mode('villageMode', 'optional'),
       areaMode: mode('areaMode', 'required'),
       addressLineMode: mode('addressLineMode', 'required'),
       minOrderAmount: Math.max(0, Number(raw.minOrderAmount) || 0),
@@ -56,9 +63,9 @@
   function fieldMode(field, fallback) {
     // customer_name / phone / district / delivery_area /
     // payment_method / transaction_id have NO setting and are
-    // always required — only the four tunable fields read CS.
+    // always required — only the three tunable fields read CS.
     // (address_line maps to the camelCase addressLineMode key.)
-    var keys = { email: 'emailMode', village: 'villageMode', area: 'areaMode', address_line: 'addressLineMode' };
+    var keys = { email: 'emailMode', area: 'areaMode', address_line: 'addressLineMode' };
     var k = keys[field];
     return (k && CS[k]) || fallback;
   }
@@ -87,7 +94,7 @@
 
   // field name -> error message ('' = valid). `get` reads live values
   // so the transaction-ID rule follows the chosen payment method.
-  // feat/checkout-admin-controls: the four tunable fields follow
+  // feat/checkout-admin-controls: the three tunable fields follow
   // their admin mode — hidden fields never error (they are not in
   // the DOM at all), optional fields are never required, required
   // fields are. The other fields have no mode and are always
@@ -115,14 +122,6 @@
       if (fieldMode('address_line', 'required') !== 'required') return '';
       return v ? '' : 'Enter your house / road / landmark.';
     }
-    // Village is OPTIONAL by default (feat/checkout-village-
-    // district-search): any non-empty text is fine, so it never
-    // errors — client and server agree. The admin panel can make
-    // it Required (then an empty village errors) or Hidden.
-    if (name === 'village') {
-      if (fieldMode('village', 'optional') === 'required' && !v) return 'Enter your village.';
-      return '';
-    }
     if (name === 'transaction_id') {
       var method = String(get('payment_method') || '');
       var isGateway = !!get('payment_method_gateway');
@@ -134,7 +133,7 @@
     return '';
   }
 
-  var FIELDS = ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'village', 'transaction_id'];
+  var FIELDS = ['customer_name', 'email', 'phone', 'district', 'area', 'address_line', 'transaction_id'];
 
   // ---------- Searchable picker (feat/checkout-village-
   // district-search) ----------
@@ -347,230 +346,19 @@
     this.render();
   };
 
-  // ---------- Village picker (feat/checkout-village-dropdown) ----------
-  // The Village field is a plain text <input name="village"> — it
-  // STAYS the submitted control and the no-JS fallback. This
-  // picker only adds a suggestion listbox under it: once a
-  // District + Area are chosen, typing 2+ letters queries OUR OWN
-  // GET /api/villages (debounced, limited) and shows matching
-  // villages of THAT area; a click / Enter fills the input.
-  //
-  // FREE-TEXT FALLBACK IS THE POINT: the typed value is always
-  // submitted as-is. No match (spelling differs, area has no
-  // villages, API down) just means no list — the customer types
-  // their village and the order saves it exactly as before.
-  // Before District + Area are chosen the box is the plain text
-  // input it always was: no fetch, no list. Blur never reverts
-  // typed text (unlike SearchPicker, where typing alone must not
-  // submit). Esc only closes the list.
-  // Stubbed-DOM safe like SearchPicker; fetch is injectable
-  // (opts.fetchFn) so the test suite can stub the API.
-  function VillagePicker(doc, inputEl, opts) {
-    this.doc = doc;
-    this.input = inputEl;
-    this.getContext = opts.getContext;
-    this.fetchFn = opts.fetchFn || null;
-    this.debounceMs = (opts.debounceMs != null) ? opts.debounceMs : 200;
-    this.onInput = null; // set by GoinceCheckout.init (re-validate)
-    this.timer = null;
-    this.requestId = 0;
-    this.openState = false;
-    this.filtered = [];
-    this.matchedArea = false;
-    this.activeIndex = -1;
-    this.list = null;
-    this.build();
-  }
-  VillagePicker.prototype.listId = function () {
-    return (this.input.id || 'village') + '-picker-list';
-  };
-  VillagePicker.prototype.build = function () {
-    var self = this;
-    var doc = this.doc;
-    var input = this.input;
-    var list = (doc.createElement) ? doc.createElement('div') : null;
-    if (!list) return;
-    this.list = list;
-    if (input.setAttribute) {
-      input.setAttribute('autocomplete', 'off');
-      input.setAttribute('role', 'combobox');
-      input.setAttribute('aria-haspopup', 'listbox');
-      input.setAttribute('aria-expanded', 'false');
-      input.setAttribute('aria-controls', this.listId());
-    }
-    list.id = this.listId();
-    if (list.setAttribute) list.setAttribute('role', 'listbox');
-    if (list.classList) list.classList.add('search-picker-list');
-    list.style.display = 'none';
-    var parent = input.parentNode;
-    if (parent && parent.insertBefore) {
-      if (input.nextSibling) parent.insertBefore(list, input.nextSibling);
-      else if (parent.appendChild) parent.appendChild(list);
-    }
-    if (!this.fetchFn && typeof fetch === 'function') this.fetchFn = fetch;
-    input.addEventListener('input', function () { self.onInputChange(); });
-    input.addEventListener('keydown', function (ev) { self.onKeydown(ev || {}); });
-    input.addEventListener('focus', function () { self.open(); });
-    input.addEventListener('blur', function () { self.onBlur(); });
-    list.addEventListener('mousedown', function (ev) {
-      // Keep focus on the input so blur() cannot close the list
-      // before the click lands (no setTimeout needed).
-      if (ev && ev.preventDefault) ev.preventDefault();
-    });
-    list.addEventListener('click', function (ev) { self.onListClick(ev || {}); });
-    this.render();
-  };
-  VillagePicker.prototype.context = function () {
-    var ctx = (typeof this.getContext === 'function') ? (this.getContext() || {}) : {};
-    return { district: String(ctx.district || '').trim(), area: String(ctx.area || '').trim() };
-  };
-  VillagePicker.prototype.fetchSuggestions = function (q) {
-    var self = this;
-    var ctx = this.context();
-    if (!ctx.district || !ctx.area || !this.fetchFn) { this.close(); return; }
-    var id = ++this.requestId;
-    var url = '/api/villages?district=' + encodeURIComponent(ctx.district)
-      + '&area=' + encodeURIComponent(ctx.area)
-      + '&q=' + encodeURIComponent(String(q || '')) + '&limit=20';
-    var p;
-    try {
-      p = this.fetchFn(url);
-    } catch (e) { return; }
-    if (!p || typeof p.then !== 'function') return;
-    p.then(function (res) {
-      return (res && typeof res.json === 'function') ? res.json() : res;
-    }).then(function (data) {
-      if (id !== self.requestId) return; // a newer query already won
-      self.filtered = (data && data.villages) || [];
-      self.matchedArea = !!(data && data.matchedArea);
-      self.activeIndex = -1;
-      self.render();
-    }).catch(function () {
-      // API down: stay quiet — free-text typing still works.
-      if (id === self.requestId) self.close();
-    });
-  };
-  VillagePicker.prototype.render = function () {
-    var self = this;
-    var list = this.list;
-    if (!list) return;
-    var show = this.openState && this.matchedArea;
-    var html = '';
-    if (show) {
-      var q = String((this.input && this.input.value) || '').trim();
-      if (!this.filtered.length && q) {
-        html = '<div class="search-picker-option search-picker-option--empty" role="option" aria-disabled="true">No listed village — your typed village will be used</div>';
-      } else {
-        html = this.filtered.map(function (o, i) {
-          return '<div class="search-picker-option' + (i === self.activeIndex ? ' is-active' : '')
-            + '" role="option" id="' + self.listId() + '-opt-' + i + '" data-value="' + esc(String(o))
-            + '" aria-selected="false">' + esc(String(o)) + '</div>';
-        }).join('');
-      }
-    }
-    list.innerHTML = html;
-    list.style.display = show ? 'block' : 'none';
-    if (this.input && this.input.setAttribute) {
-      this.input.setAttribute('aria-expanded', show ? 'true' : 'false');
-      if (this.activeIndex >= 0) this.input.setAttribute('aria-activedescendant', this.listId() + '-opt-' + this.activeIndex);
-      else this.input.setAttribute('aria-activedescendant', '');
-    }
-  };
-  VillagePicker.prototype.open = function () {
-    // No district + area yet: plain text input, no list, no fetch.
-    var ctx = this.context();
-    if (!ctx.district || !ctx.area) { this.close(); return; }
-    this.openState = true;
-    this.fetchSuggestions(this.input ? String(this.input.value || '') : '');
-  };
-  VillagePicker.prototype.close = function () {
-    this.openState = false;
-    this.render();
-  };
-  VillagePicker.prototype.reset = function () {
-    // District / area changed: a picked village belonged to the
-    // old area, so clear it (the customer re-picks or re-types).
-    // Pre-fill never calls this — only a user-driven change does.
-    if (this.input) this.input.value = '';
-    this.filtered = [];
-    this.activeIndex = -1;
-    this.close();
-    if (typeof this.onInput === 'function') this.onInput();
-  };
-  VillagePicker.prototype.onInputChange = function () {
-    var self = this;
-    var ctx = this.context();
-    if (!ctx.district || !ctx.area) { this.close(); return; }
-    this.activeIndex = -1;
-    this.openState = true;
-    // Debounced fetch; environments without setTimeout (the test
-    // suite's vm sandbox) fetch immediately instead of crashing.
-    if (this.timer && typeof clearTimeout === 'function') clearTimeout(this.timer);
-    var q = this.input ? String(this.input.value || '') : '';
-    if (this.debounceMs <= 0 || typeof setTimeout !== 'function') { this.fetchSuggestions(q); return; }
-    this.timer = setTimeout(function () { self.fetchSuggestions(q); }, this.debounceMs);
-    if (typeof this.onInput === 'function') this.onInput();
-  };
-  VillagePicker.prototype.onKeydown = function (ev) {
-    var key = ev.key || '';
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
-      if (ev.preventDefault) ev.preventDefault();
-      if (!this.openState) this.open();
-      if (!this.filtered.length) return;
-      if (key === 'ArrowDown') {
-        this.activeIndex = this.activeIndex < this.filtered.length - 1 ? this.activeIndex + 1 : this.filtered.length - 1;
-      } else {
-        this.activeIndex = this.activeIndex > 0 ? this.activeIndex - 1 : 0;
-      }
-      this.render();
-    } else if (key === 'Enter') {
-      // Never submit the form from the picker input; a pick fills
-      // the text, anything else keeps the typed free text.
-      if (ev.preventDefault) ev.preventDefault();
-      if (!this.openState) { this.open(); return; }
-      if (this.activeIndex >= 0 && this.filtered[this.activeIndex]) {
-        this.pick(this.filtered[this.activeIndex]);
-      } else if (this.filtered.length === 1) {
-        this.pick(this.filtered[0]);
-      } else {
-        this.close();
-      }
-    } else if (key === 'Escape') {
-      if (ev.preventDefault) ev.preventDefault();
-      this.close(); // typed text stays — it is valid free text
-    }
-  };
-  VillagePicker.prototype.onBlur = function () {
-    // Clicking an option is safe: the list's mousedown already
-    // prevented the blur. Anything else just closes the list —
-    // the typed text stays in the input and submits as-is.
-    this.close();
-  };
-  VillagePicker.prototype.onListClick = function (ev) {
-    var target = ev.target || null;
-    var val = null;
-    if (target) {
-      if (target.getAttribute) val = target.getAttribute('data-value');
-      if ((val === null || val === undefined) && target.dataset) val = target.dataset.value;
-    }
-    if (val) this.pick(val);
-  };
-  VillagePicker.prototype.pick = function (val) {
-    if (this.input) this.input.value = String(val);
-    this.activeIndex = -1;
-    this.close();
-    // The FIELDS input/change listeners (validation, Place Order
-    // gating) run off this event.
-    dispatchChange(this.input);
-    if (typeof this.onInput === 'function') this.onInput();
-  };
+  // fix/checkout-merge-address-village: the VillagePicker class
+  // lived here (feat/checkout-village-dropdown). It is deleted —
+  // the separate Village field is retired in favour of the single
+  // merged address_line box, so nothing constructs a picker any
+  // more. The village dataset + GET /api/villages are untouched
+  // (lib/villages.js, data/villages/) for possible future use.
 
   function GoinceCheckout(doc) {
     this.doc = doc;
     this.form = doc.querySelector ? doc.querySelector('.checkout-form') : null;
     this.btn = doc.querySelector ? doc.querySelector('.btn-place-order') : null;
     this.hint = doc.getElementById ? doc.getElementById('place-order-hint') : null;
-    this.pickers = {}; // field name -> picker (district, area: SearchPicker; village: VillagePicker)
+    this.pickers = {}; // field name -> picker (district, area: SearchPicker)
   }
 
   GoinceCheckout.prototype.el = function (name) {
@@ -707,20 +495,6 @@
       });
       self.pickers.area.onInput = function () { self.showField('area', true); self.validateForm(true); };
     }
-    // Village picker (feat/checkout-village-dropdown): the text
-    // input stays the submitted control (no-JS fallback); the
-    // picker only adds /api/villages suggestions once a district
-    // + area are chosen. Hidden village mode renders no input at
-    // all, so there is nothing to enhance then.
-    var villageEl = self.el('village');
-    if (villageEl) {
-      self.pickers.village = new VillagePicker(doc, villageEl, {
-        getContext: function () {
-          return { district: String(self.get('district') || '').trim(), area: String(self.get('area') || '').trim() };
-        },
-      });
-      self.pickers.village.onInput = function () { self.showField('village', true); self.validateForm(true); };
-    }
     FIELDS.forEach(function (name) {
       var el = self.el(name);
       if (!el || !el.addEventListener) return;
@@ -731,16 +505,14 @@
       districtEl.addEventListener('change', function () {
         self.populateAreas('');
         self.suggestZone();
-        // A picked village belonged to the old district/area.
-        if (self.pickers.village) self.pickers.village.reset();
         self.validateForm(true);
       });
     }
-    // Area change (a pick, or the select) also invalidates a
-    // picked village — same reason as the district above.
+    // Area change (a pick, or the select) re-validates; the
+    // merged address_line text is untouched by it — the customer
+    // typed the village into that same box.
     if (areaEl && areaEl.addEventListener) {
       areaEl.addEventListener('change', function () {
-        if (self.pickers.village) self.pickers.village.reset();
         self.validateForm(true);
       });
     }
@@ -817,7 +589,6 @@
       isValidBdPhone: isValidBdPhone,
       isValidEmail: isValidEmail,
       SearchPicker: SearchPicker,
-      VillagePicker: VillagePicker,
       configureCheckoutSettings: configureCheckoutSettings,
       boot: boot,
     };
@@ -831,6 +602,6 @@
     }
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { validateField: validateField, isValidBdPhone: isValidBdPhone, isValidEmail: isValidEmail, SearchPicker: SearchPicker, VillagePicker: VillagePicker, GoinceCheckout: GoinceCheckout, configureCheckoutSettings: configureCheckoutSettings, boot: boot };
+    module.exports = { validateField: validateField, isValidBdPhone: isValidBdPhone, isValidEmail: isValidEmail, SearchPicker: SearchPicker, GoinceCheckout: GoinceCheckout, configureCheckoutSettings: configureCheckoutSettings, boot: boot };
   }
 })();
