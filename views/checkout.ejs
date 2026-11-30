@@ -33,10 +33,21 @@
 <% const _belowMin = _minOrder > 0 && (typeof subtotal !== 'undefined' ? subtotal : 0) < _minOrder; %>
 <% const _csJson = JSON.stringify({ emailMode: _emailMode, areaMode: _areaMode, addressLineMode: _addressLineMode, minOrderAmount: _minOrder, subtotal: (typeof subtotal !== 'undefined' ? subtotal : 0) }); %>
 
-<h1 class="page-title">Checkout</h1>
-<%- include('partials/checkout-steps', { step: 2 }) %>
+<% /* fix/checkout-beautiful-design: the whole checkout lives
+     inside .checkout-page, a FIXED-palette panel — its colours
+     are literal hexes in public/css/style.css, never theme
+     variables, so this page looks IDENTICAL in light mode and
+     dark mode. Structure, ids, field names and JS hooks below
+     are unchanged; only the look is new. */ %>
+<div class="checkout-page">
+  <div class="checkout-hero">
+    <p class="checkout-hero-eyebrow">🔒 Secure checkout</p>
+    <h1 class="page-title">Checkout</h1>
+    <p class="checkout-hero-sub">Cash on Delivery available · 24h return for defective or wrong products · We confirm every order by phone.</p>
+  </div>
+  <%- include('partials/checkout-steps', { step: 2 }) %>
 
-<div class="checkout-wrap">
+  <div class="checkout-wrap">
   <% if (_csBool('showOrderSummary', true)) { %>
   <div class="checkout-summary">
     <h3>📋 Order Summary</h3>
@@ -274,6 +285,7 @@
     <button type="submit" class="btn-primary btn-place-order"<%= _belowMin ? ' disabled' : '' %>>Place Order — <span id="btn-total-display"><%= _tk(total) %></span></button>
     <p class="field-hint" id="place-order-hint"></p>
   </form>
+</div>
 </div>
 
 <script>
