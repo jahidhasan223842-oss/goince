@@ -189,10 +189,15 @@ check('sidebar nav badges are blue, not gold',
 check('admin tabs active state is blue, not navy',
   /\.admin-content \.admin-tab\.is-active\s*\{[^}]*background:\s*var\(--admin-blue\);/.test(cssTopLevel),
   'active tab not blue');
-check('login page is light grey with a white bordered card',
-  /\.admin-login-body\s*\{[^}]*background:\s*#eef1f5;/.test(cssTopLevel) &&
+check('login page is a branded navy gradient (not light grey) with the bordered card',
+  // fix/checkout-admin-backgrounds: donal asked for no white
+  // background on the login page either — deep navy gradient
+  // (the checkout hero's navy) with a faint gold glow, fixed
+  // in both themes. The card itself is untouched (see below).
+  /\.admin-login-body\s*\{[^}]*background-color:\s*#1a1a2e;[^}]*linear-gradient\(135deg, #1a1a2e 0%, #2c2c4a 100%\)/.test(cssTopLevel) &&
+  /\.admin-login-body\s*\{[^}]*radial-gradient\(ellipse 640px 300px at 50% -60px, rgba\(240, 165, 0, 0\.20\)/.test(cssTopLevel) &&
   /\.admin-login-box\s*\{[^}]*border:\s*1px solid #dde3ea;/.test(cssTopLevel),
-  'login page not WHMCS light');
+  'login page not branded navy');
 
 console.log('Dark theme still available via the toggle');
 check('dark theme keeps the navy top bar',
@@ -208,9 +213,13 @@ check('dark theme keeps the gold admin primary button',
   /\[data-theme="dark"\] \.admin-content \.btn-primary/.test(css) &&
   /\[data-theme="dark"\] \.admin-content \.btn-primary,\s*\[data-theme="dark"\] \.admin-login-box \.btn-primary\s*\{[^}]*background:\s*var\(--accent\);/.test(css),
   'dark primary-button override missing');
-check('dark theme keeps the navy login page',
-  /\[data-theme="dark"\] \.admin-login-body\s*\{\s*background:\s*var\(--navy\);/.test(css),
-  'dark login override missing');
+check('dark theme login page is the SAME fixed navy gradient (not var(--navy))',
+  // fix/checkout-admin-backgrounds: fixed background — the dark
+  // rule repeats the light rule's gradient + gold glow exactly,
+  // so the login page looks identical in both themes.
+  /\[data-theme="dark"\] \.admin-login-body\s*\{[^}]*background-color:\s*#1a1a2e;[^}]*linear-gradient\(135deg, #1a1a2e 0%, #2c2c4a 100%\)/.test(css) &&
+  !/\[data-theme="dark"\] \.admin-login-body\s*\{[^}]*var\(--navy\)/.test(css),
+  'dark login override missing or not the fixed gradient');
 check('theme toggle function still exists in the admin footer',
   fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'admin-footer.ejs'), 'utf8')
     .includes('function toggleGoinceTheme()'),
