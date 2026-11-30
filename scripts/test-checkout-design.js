@@ -6,26 +6,45 @@
 //   site's orange-red Buy Now gradient. No behaviour, field,
 //   price, payment, route or settings change.
 //
-//   THEME RULE (donal's requirement): the checkout looks
-//   IDENTICAL in light mode and dark mode. Its colours are FIXED
-//   literal hexes — no theme-flipping var(--...) and no
-//   [data-theme="dark"] override anywhere in the design block,
-//   with ONE exception: the grand-total burgundy uses
-//   var(--pill-burgundy), defined once in :root as #881337 and
-//   never redefined in dark mode (the #881337 literal is
-//   reserved to that single definition by the pills suite).
+//   THEME RULE (donal's requirement, changed 2026-11-30 by
+//   fix/checkout-theme-readable after he saw the page on his
+//   phone in dark mode): KEEP the two card colours + the navy
+//   hero EXACTLY the same in both themes (Order Summary warm
+//   cream #fff8e6, form sections soft mint #e3f2e6, hero navy
+//   gradient) and make the REST follow the theme — dark in dark
+//   mode, light in light mode — because in dark mode other text
+//   on the page could not be read. Inside the panel the
+//   fixed-light surfaces (cream / mint / white cards + inputs,
+//   #f7f7fa panel) keep FIXED dark text in both modes. Its
+//   colours are FIXED literal hexes — no theme-flipping
+//   var(--...) for text, with ONE exception: the grand-total
+//   burgundy uses var(--pill-burgundy), defined once in :root
+//   as #881337 and never redefined in dark mode (the #881337
+//   literal is reserved to that single definition by the pills
+//   suite). The panel sets its own inherited default
+//   (.checkout-page { color: #1a1a2e }) + color-scheme: light,
+//   so no text inside it ever falls back to the themed body
+//   colour and the phone's native select dropdowns +
+//   placeholders render light. The ONE [data-theme="dark"]
+//   rule in the design block is the page-backdrop variant
+//   (dark #14141f — the site's own dark --bg value — so the
+//   footer text sitting on the backdrop reads in dark mode).
 //   Palette = the shop's EXISTING colours only (navy, gold,
 //   green Add-to-Cart family, orange-red Buy Now family,
 //   burgundy, mint, warm neutrals already used as --bg/--border
-//   values). Every hex in the block must be on the allowlist,
-//   and the documented text/background pairs must clear WCAG AA
-//   (4.5:1 for body text; the Buy Now gradient's bold button
-//   text matches the site's existing .btn-buy-now numbers).
+//   values, plus the dark --bg #14141f). Every hex in the block
+//   must be on the allowlist, and the documented text/background
+//   pairs must clear WCAG AA (4.5:1 for body text; the Buy Now
+//   gradient's bold button text matches the site's existing
+//   .btn-buy-now numbers).
 //
 //   The new-behaviour checks here FAIL on the pre-fix code:
 //   the design block, the .checkout-page wrapper and the hero
 //   do not exist at the base SHA (verified in a worktree at
-//   the base SHA — see the PR body).
+//   the base SHA — see the PR body). The theme-readability
+//   checks in section 7 FAIL on the pre-fix code of
+//   fix/checkout-theme-readable (verified in a worktree at
+//   its base SHA 782b613 — see that PR's body).
 //
 // No live MySQL needed: source checks + direct EJS renders
 // (same locals as scripts/test-checkout.js /
@@ -125,6 +144,10 @@ const ALLOWED_HEX = new Set([
   '#f7f7fa', '#e2e2e6', '#ffffff', '#1a1a2e', '#2c2c4a', '#f0a500',
   '#b9b9c2', '#52525c', '#881337', '#1f7a30', '#e3f2e6', '#d62839',
   '#9c6600', '#fff8e6', '#5c4600', '#ea580c', '#dc2626', '#be123c',
+  // fix/checkout-theme-readable: the dark-mode backdrop is the
+  // site's own dark --bg value (#14141f, defined in the
+  // [data-theme="dark"] block) — existing palette, not new.
+  '#14141f',
 ]);
 
 (async () => {
@@ -224,18 +247,22 @@ const ALLOWED_HEX = new Set([
     (css.match(/--pill-burgundy:/g) || []).length === 1
     && /--pill-burgundy:\s*#881337/.test(css)
     && !/\[data-theme="dark"\][\s\S]*?--pill-burgundy:/.test(css));
-  check('design css: NO [data-theme="dark"] override anywhere in the design block (identical by construction, not by a second theme)',
-    !/\[data-theme/.test(designCss));
+  check('design css: the ONLY [data-theme] selector in the design block is the dark-mode backdrop variant (donal\'s new theme rule — the two card colours + hero stay fixed, the backdrop follows the theme)',
+    (() => {
+      const found = designCss.match(/\[data-theme[^\]]*\]/g) || [];
+      return found.length === 1 && found[0] === '[data-theme="dark"]'
+        && /html\[data-theme="dark"\] body:has\(\.checkout-page\)\s*\{[^}]*background-color: #14141f;/.test(designCss);
+    })());
   check('design css: every hex in the block is on the existing-palette allowlist (no invented colour)',
     (() => {
       const found = [...new Set((designCss.match(/#[0-9a-fA-F]{3,8}/g) || []).map((h) => h.toLowerCase()))];
       const bad = found.filter((h) => !ALLOWED_HEX.has(h));
       return found.length > 0 && bad.length === 0;
     })());
-  check('design css: every rgba() in the block is a palette colour (navy/gold/red shadows only)',
+  check('design css: every rgba() in the block is a palette colour (navy/gold/red shadows + white dark-mode dots only)',
     (() => {
       const found = [...new Set(designCss.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,/g) || [])];
-      return found.length > 0 && found.every((r) => /rgba\(\s*(26,\s*26,\s*46|240,\s*165,\s*0|220,\s*38,\s*38)\s*,/.test(r));
+      return found.length > 0 && found.every((r) => /rgba\(\s*(26,\s*26,\s*46|240,\s*165,\s*0|220,\s*38,\s*38|255,\s*255,\s*255)\s*,/.test(r));
     })());
   check('design css: main containers use fixed hex (page band, summary, form, inputs, hero navy gradient)',
     /\.checkout-page \{[^}]*background: #f7f7fa;/.test(designCss)
@@ -294,6 +321,41 @@ const ALLOWED_HEX = new Set([
   check('design css: the block adds NO animation at all (no @keyframes, no animation:) — so there is nothing to disable under prefers-reduced-motion, and no extra reduced-motion block that would move the file\'s first one',
     !/@keyframes/.test(designCss) && !/animation:/.test(designCss)
     && !/@media \(prefers-reduced-motion/.test(designCss));
+
+  // ---------- 7. Theme readability (fix/checkout-theme-readable) ----------
+  // donal's report from his phone: in dark mode, text OUTSIDE the
+  // fixed cards could not be read. The audit (see the PR body):
+  // the footer sits on the backdrop with no background of its own;
+  // .checkout-page set no colour, so unclassed text fell back to
+  // the themed body colour (near-white in dark mode) on the fixed
+  // light panel/cards; and the native phone controls (select
+  // dropdowns, placeholders) had no colour-scheme, so the OS dark
+  // scheme rendered them dark on the fixed white fields. These
+  // checks pin the fixes — they FAIL on the pre-fix code
+  // (verified in a worktree at the base SHA 782b613).
+  check('design css (audit): the panel sets its own inherited text default (fixed #1a1a2e, 15.95:1 on the panel) and color-scheme: light, so no text inside it ever falls back to the themed body colour and native phone controls render light — while the panel rule itself stays byte-identical to PR #110',
+    /\.checkout-page \{ color: #1a1a2e; color-scheme: light; \}/.test(designCss)
+    && /\.checkout-page \{ background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 14px; padding: 24px; margin: 20px 0 50px; \}/.test(designCss));
+  check('design css (audit): plain .field-msg has a fixed muted colour #52525c (6.66:1 on mint, 7.72:1 on white), declared BEFORE the --error/--ok modifiers so they still win at equal specificity by source order',
+    (() => {
+      const baseAt = designCss.indexOf('.checkout-page .field-msg {');
+      const errAt = designCss.indexOf('.checkout-page .field-msg--error {');
+      const okAt = designCss.indexOf('.checkout-page .field-msg--ok {');
+      return baseAt >= 0 && errAt > baseAt && okAt > baseAt
+        && /\.checkout-page \.field-msg \{[^}]*color: #52525c;/.test(designCss);
+    })());
+  check('design css (audit): input/textarea/picker placeholders are a fixed muted #52525c at full opacity (7.72:1 on white — readable on the fixed white fields in both themes, not the UA default grey under the OS dark scheme)',
+    /\.checkout-page \.checkout-form input::placeholder, \.checkout-page \.checkout-form textarea::placeholder, \.checkout-page \.search-picker-input::placeholder \{[^}]*color: #52525c;[^}]*opacity: 1;/.test(designCss));
+  check('design css (audit): the dark-mode backdrop variant exists in the design block — html[data-theme="dark"] body:has(.checkout-page) with dark #14141f (the site\'s own dark --bg value)',
+    /html\[data-theme="dark"\] body:has\(\.checkout-page\)\s*\{[^}]*background-color: #14141f;/.test(designCss));
+  check('design css (audit): every text colour in the design block is a fixed hex — no theme-variable colour (var(--*)) for text on the fixed cream/mint/white surfaces; the only var is the theme-stable burgundy',
+    (() => {
+      const colors = [...designCss.matchAll(/color:\s*([^;]+);/g)].map((m) => m[1].trim());
+      return colors.length > 0 && colors.every((c) => /^#[0-9a-fA-F]{6}$/.test(c) || c === 'var(--pill-burgundy)');
+    })());
+  check('design css (audit): the two kept colours are pinned — Order Summary warm cream #fff8e6 and form sections soft mint #e3f2e6, unchanged',
+    /\.checkout-page \.checkout-summary \{[^}]*background: #fff8e6;/.test(designCss)
+    && /\.checkout-page \.checkout-section \{[^}]*background: #e3f2e6;/.test(designCss));
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) {

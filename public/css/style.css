@@ -597,28 +597,42 @@ a { text-decoration: none; color: inherit; }
    backdrop behind the panel — a soft grey in the same palette
    with a faint gold + navy glow at the top and a fine dot
    texture — so the fixed white panel separates clearly from
-   its surround in BOTH light and dark mode, instead of sitting
-   on the site's plain light background (light mode) or its
-   dark page background (dark mode).
+   its surround in light mode (and, since
+   fix/checkout-theme-readable, a dark variant in dark mode —
+   see the backdrop rule), instead of sitting on the site's
+   plain light background (light mode) or its dark page
+   background (dark mode).
    DESIGN-ONLY: no field, price, payment, route or settings
    change; every id / name / class the JS depends on stays.
    (checkout-steps is shared with cart + order-success, so
    its new look is scoped under .checkout-page only.)
 
-   THEME RULE (donal's requirement — the checkout looks
-   IDENTICAL in light mode and dark mode): every colour below
-   is a FIXED literal hex — NO theme-flipping var(--...), and
-   NO [data-theme="dark"] override anywhere in this block —
-   with ONE named exception: the grand-total burgundy uses
-   var(--pill-burgundy), a var defined ONCE in :root and never
-   redefined in [data-theme="dark"], so it is the same #881337
-   in both themes (the #881337 literal is reserved to its
-   single :root definition by the pills suite). The backdrop
-   follows the same rule: fixed hex + fixed rgba only, so the
-   page background is the same in both themes too. The rest of
-   the site keeps its theme behaviour; only the checkout is
-   frozen. Palette = the shop's EXISTING colours only (navy,
-   gold, green Add-to-Cart family, orange-red Buy Now family,
+   THEME RULE (donal's requirement, changed 2026-11-30 after he
+   saw the page on his phone in dark mode): KEEP the two card
+   colours + the navy hero EXACTLY the same in both themes —
+   Order Summary warm cream #fff8e6, form section cards soft
+   mint #e3f2e6, hero navy gradient — and make the REST follow
+   the theme (dark in dark mode, light in light mode), because
+   in dark mode other text on the page could not be read. Inside
+   the panel the fixed-light surfaces (cream / mint / white
+   cards + inputs, #f7f7fa panel) keep FIXED dark text in both
+   modes: every text colour below is a FIXED literal hex — NO
+   theme-flipping var(--...), with ONE named exception: the
+   grand-total burgundy uses var(--pill-burgundy), a var defined
+   ONCE in :root and never redefined in [data-theme="dark"], so
+   it is the same #881337 in both themes (the #881337 literal
+   is reserved to its single :root definition by the pills
+   suite). The panel sets its own inherited default
+   (.checkout-page { color: #1a1a2e }) so NO text inside it ever
+   falls back to the themed body colour, and color-scheme: light
+   so the phone's native select dropdowns + placeholders render
+   light, matching the fixed white fields. The ONE
+   [data-theme="dark"] rule in this block is the page-backdrop
+   variant below (dark #14141f — the site's own dark --bg value
+   — so the footer text sitting on the backdrop reads in dark
+   mode); it uses fixed hex + fixed rgba only, no theme var.
+   Palette = the shop's EXISTING colours only (navy, gold,
+   green Add-to-Cart family, orange-red Buy Now family,
    burgundy, mint, warm neutrals already used as --bg/--border
    values). No new colour.
    BACKDROP SCOPING: the backdrop is one rule,
@@ -674,6 +688,21 @@ a { text-decoration: none; color: inherit; }
    its 9000-char window).
    ========================================================= */
 .checkout-page { background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 14px; padding: 24px; margin: 20px 0 50px; }
+/* --- Inherited text + native controls (fix/checkout-theme-readable):
+   the panel rule above is byte-identical to PR #110 (kept that way
+   on purpose — the theme suite pins it); this SEPARATE rule is the
+   safety net. color: #1a1a2e stops ANY text inside the panel from
+   ever falling back to body { color: var(--text) } — near-white
+   #f2f2f5 in dark mode, invisible on the fixed light panel / white
+   form card / mint sections / cream summary. Every named text
+   class below already has its own fixed colour; this is the
+   default for the unnamed ones (.field-msg without a modifier,
+   links, any future text node). color-scheme: light tells the
+   phone's UA to render native controls light — the district /
+   area / delivery / payment select dropdowns (incl. the no-JS
+   fallback selects) and input placeholders — matching the fixed
+   white fields, instead of the OS dark scheme in dark mode. --- */
+.checkout-page { color: #1a1a2e; color-scheme: light; }
 .checkout-page .checkout-wrap { margin: 0; }
 
 /* --- Page backdrop (fix/checkout-background-professional): the
@@ -686,7 +715,20 @@ a { text-decoration: none; color: inherit; }
    fixed rgba only (same theme rule as the rest of this block);
    scoped to body:has(.checkout-page) so ONLY the checkout
    page gets it; @media screen so print keeps its white page.
-   No animation, no image, no new colour. --- */
+   No animation, no image, no new colour.
+   DARK VARIANT (fix/checkout-theme-readable, the rule right
+   below, same @media screen): donal's new theme rule — the
+   backdrop follows the theme, so in dark mode it is dark
+   #14141f (the site's own dark --bg value) instead of staying
+   light grey. That matters because the footer has NO background
+   of its own: its text (var(--text-muted), #bcbcc9 in dark
+   mode) sits directly on this backdrop — light grey on light
+   grey was 1.45:1, unreadable on his phone; on #14141f it is
+   9.72:1. The gold glow stays (faint, 0.10), the navy glow
+   stays at the same low alpha, and the dots flip to faint
+   white (rgba(255, 255, 255, 0.05) — white is already in the
+   palette) so the texture still reads on dark. Light mode is
+   byte-identical to PR #111. --- */
 @media screen {
   body:has(.checkout-page) {
     background-color: #e2e2e6;
@@ -694,6 +736,15 @@ a { text-decoration: none; color: inherit; }
       radial-gradient(ellipse 820px 340px at 50% -70px, rgba(240, 165, 0, 0.12), rgba(240, 165, 0, 0) 70%),
       radial-gradient(ellipse 1100px 480px at 50% -140px, rgba(26, 26, 46, 0.12), rgba(26, 26, 46, 0) 70%),
       radial-gradient(rgba(26, 26, 46, 0.05) 1px, rgba(26, 26, 46, 0) 1.5px);
+    background-size: auto, auto, 22px 22px;
+    background-repeat: no-repeat, no-repeat, repeat;
+  }
+  html[data-theme="dark"] body:has(.checkout-page) {
+    background-color: #14141f;
+    background-image:
+      radial-gradient(ellipse 820px 340px at 50% -70px, rgba(240, 165, 0, 0.10), rgba(240, 165, 0, 0) 70%),
+      radial-gradient(ellipse 1100px 480px at 50% -140px, rgba(26, 26, 46, 0.12), rgba(26, 26, 46, 0) 70%),
+      radial-gradient(rgba(255, 255, 255, 0.05) 1px, rgba(255, 255, 255, 0) 1.5px);
     background-size: auto, auto, 22px 22px;
     background-repeat: no-repeat, no-repeat, repeat;
   }
@@ -738,6 +789,15 @@ a { text-decoration: none; color: inherit; }
 .checkout-page .checkout-form input, .checkout-page .checkout-form textarea, .checkout-page .checkout-form select { background: #ffffff; border: 1.5px solid #b9b9c2; color: #1a1a2e; }
 .checkout-page .checkout-form input:focus, .checkout-page .checkout-form textarea:focus, .checkout-page .checkout-form select:focus { border-color: #f0a500; box-shadow: 0 0 0 3px rgba(240, 165, 0, 0.25); }
 .checkout-page .field-hint { color: #52525c; }
+/* Plain .field-msg (fix/checkout-theme-readable): the base rule
+   sets NO colour, so a message without a --error/--ok modifier
+   inherits the themed body colour — near-white in dark mode,
+   invisible on mint/white. The JS only ever writes text with a
+   modifier, but the CSS must not depend on that: fixed muted
+   #52525c (6.66:1 on mint, 7.72:1 on white). Placed BEFORE the
+   modifiers — same specificity, so --error/--ok below still win
+   by source order. */
+.checkout-page .field-msg { color: #52525c; }
 .checkout-page .field-msg--error { color: #d62839; }
 /* Section errors sit on mint, where #d62839 is only 4.29:1 —
    inside sections use the deeper existing rose #be123c (5.42:1). */
@@ -764,6 +824,15 @@ a { text-decoration: none; color: inherit; }
 .checkout-page .search-picker-option { color: #1a1a2e; }
 .checkout-page .search-picker-option.is-active { background: #e3f2e6; }
 .checkout-page .search-picker-option--empty { color: #52525c; }
+/* --- Placeholders (fix/checkout-theme-readable): the picker
+   inputs say "Type to search districts… / areas…", the text
+   inputs say "01XXXXXXXXX", "you@example.com", "e.g. House 12,
+   Road 5, Rampura Village", "e.g. 8N7A2K9XYZ". No colour was set,
+   so they render in the UA default — light grey on the fixed
+   white fields under the OS dark scheme on a dark-mode phone.
+   Fixed muted #52525c (7.72:1 on white) at full opacity, in both
+   themes — same muted grey as the hints, no new colour. --- */
+.checkout-page .checkout-form input::placeholder, .checkout-page .checkout-form textarea::placeholder, .checkout-page .search-picker-input::placeholder { color: #52525c; opacity: 1; }
 
 /* --- Place Order: the site's orange-red Buy Now gradient, white bold text --- */
 .checkout-page .btn-place-order { background: linear-gradient(135deg, #ea580c 0%, #dc2626 52%, #be123c 100%); color: #ffffff; box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35); }

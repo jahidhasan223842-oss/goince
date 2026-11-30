@@ -9,19 +9,30 @@
 //   light background (light mode: #f7f7fa, the panel's own
 //   colour) or its dark page background (dark mode: #14141f).
 //
-//   SCOPE: one rule only — body:has(.checkout-page), wrapped
-//   in @media screen — so ONLY the checkout page gets the
-//   backdrop; no other page, and not the header. The panel
-//   itself (.checkout-page), the hero, cards, buttons and
-//   fields are UNTOUCHED (same declarations as PR #110).
+//   SCOPE: two rules — body:has(.checkout-page) and its
+//   dark-mode variant html[data-theme="dark"]
+//   body:has(.checkout-page), both wrapped in @media screen —
+//   so ONLY the checkout page gets the backdrop; no other page,
+//   and not the header. The panel itself (.checkout-page), the
+//   hero, cards, buttons and fields are UNTOUCHED (same
+//   declarations as PR #110, plus the panel's own inherited
+//   text colour + color-scheme from fix/checkout-theme-
+//   readable, which add no visual change in light mode).
 //
-//   THEME RULE (donal's requirement, same as PR #110): the
-//   backdrop looks IDENTICAL in light and dark mode. It uses
-//   FIXED hex + fixed rgba only — no theme var, no
-//   [data-theme="dark"] override. It beats the site's
+//   THEME RULE (donal's requirement, changed 2026-11-30 by
+//   fix/checkout-theme-readable): the backdrop FOLLOWS the
+//   theme — light #e2e2e6 in light mode (unchanged from PR
+//   #111), dark #14141f in dark mode (the site's own dark --bg
+//   value). The old PR #110/#111 rule — identical in both
+//   themes — is retired: it left the backdrop light grey in
+//   dark mode while the footer text sitting on it (it has no
+//   background of its own) turned light grey too, 1.45:1,
+//   unreadable on donal's phone. Both variants use FIXED hex
+//   + fixed rgba only — no theme var. Each beats the site's
 //   body { background: var(--bg) } by specificity alone
-//   (0,2,1 vs 0,0,1); the dark theme only redefines the --bg
-//   variable and never sets a body background directly.
+//   (light (0,2,1), dark (0,3,2) vs 0,0,1); the dark theme
+//   only redefines the --bg variable and never sets a body
+//   background directly.
 //
 //   TWO CARD BACKGROUNDS (fix/checkout-admin-backgrounds):
 //   donal screenshotted the checkout with the Order Summary
@@ -43,7 +54,10 @@
 //   the backdrop rule does not exist at the base SHA (verified
 //   in a worktree at the base SHA — see the PR body). The
 //   render checks PASS there, as they should: no behaviour
-//   changed.
+//   changed. The dark-backdrop + theme-audit checks in section
+//   9 FAIL on the pre-fix code of fix/checkout-theme-readable
+//   (verified in a worktree at its base SHA 782b613 — see that
+//   PR's body).
 //
 // No live MySQL needed: source checks + direct EJS renders
 // (same locals as scripts/test-checkout-design.js).
@@ -143,6 +157,12 @@ const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const backdropMatch = designCss.match(/body:has\(\.checkout-page\)\s*\{([\s\S]*?)\}/);
 const backdropCss = backdropMatch ? backdropMatch[1] : '';
 const backdropAt = designCss.indexOf('body:has(.checkout-page)');
+// The dark-mode variant (fix/checkout-theme-readable): the
+// html[data-theme="dark"] body:has(.checkout-page) rule that
+// follows it in the same @media screen block.
+const darkBackdropMatch = designCss.match(/html\[data-theme="dark"\] body:has\(\.checkout-page\)\s*\{([\s\S]*?)\}/);
+const darkBackdropCss = darkBackdropMatch ? darkBackdropMatch[1] : '';
+const darkBackdropAt = designCss.indexOf('html[data-theme="dark"] body:has(.checkout-page)');
 
 // The two card backgrounds (fix/checkout-admin-backgrounds).
 const summaryMatch = designCss.match(/\.checkout-page \.checkout-summary \{([^}]*)\}/);
@@ -201,14 +221,48 @@ const sectionBg = bgHex(sectionCss);
         return isPalette && Number(m[4]) <= 0.12;
       });
     })());
-  check('background css: the backdrop is provably the same in light and dark mode — no [data-theme] anywhere in the design block, and the dark theme never sets a body background directly',
-    !/\[data-theme/.test(designCss) && !/\[data-theme="dark"\]\s+body/.test(cssNoComments)
+  check('background css: THEME RULE (donal, 2026-11-30) — the backdrop FOLLOWS the theme: light #e2e2e6 in light mode, dark #14141f in dark mode (the old "identical in both themes" rule is retired — it left the footer unreadable in dark mode). #14141f is the site\'s own dark --bg value',
+    /background-color: #e2e2e6;/.test(backdropCss)
+    && darkBackdropAt >= 0 && /background-color: #14141f;/.test(darkBackdropCss)
     && /\[data-theme="dark"\]\s*\{[^}]*--bg: #14141f;/.test(cssNoComments));
+  check('background css: the dark backdrop variant lives in the same @media screen block as the light rule and comes after it, so it wins in dark mode (print still keeps its white page)',
+    (() => {
+      const screenAt = designCss.indexOf('@media screen');
+      const heroAt = designCss.indexOf('.checkout-hero {');
+      return screenAt >= 0 && screenAt < backdropAt && backdropAt < darkBackdropAt && darkBackdropAt < heroAt;
+    })());
+  check('background css: the dark backdrop uses NO theme var and NO hex outside the palette (fixed #14141f only), and its rgba()s are palette colours (gold + navy + white dots) at quiet alphas (<= 0.12)',
+    !/var\(--/.test(darkBackdropCss)
+    && (() => {
+      const found = [...new Set((darkBackdropCss.match(/#[0-9a-fA-F]{3,8}/g) || []).map((h) => h.toLowerCase()))];
+      return found.length === 1 && found[0] === '#14141f';
+    })()
+    && (() => {
+      const found = darkBackdropCss.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*[\d.]+\s*\)/g) || [];
+      return found.length > 0 && found.every((r) => {
+        const m = r.match(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/);
+        const isPalette = (m[1] === '26' && m[2] === '26' && m[3] === '46')
+          || (m[1] === '240' && m[2] === '165' && m[3] === '0')
+          || (m[1] === '255' && m[2] === '255' && m[3] === '255');
+        return isPalette && Number(m[4]) <= 0.12;
+      });
+    })());
+  check('background css: the dark backdrop keeps the same 3-layer structure (gold glow, navy glow, fine dots on a 22px tile — no image, no linear gradient); only the dot colour flips to faint white so the texture still reads on dark',
+    (darkBackdropCss.match(/radial-gradient\(/g) || []).length === 3
+    && /radial-gradient\(ellipse 820px 340px at 50% -70px, rgba\(240, 165, 0, 0\.10\), rgba\(240, 165, 0, 0\) 70%\)/.test(darkBackdropCss)
+    && /radial-gradient\(ellipse 1100px 480px at 50% -140px, rgba\(26, 26, 46, 0\.12\), rgba\(26, 26, 46, 0\) 70%\)/.test(darkBackdropCss)
+    && /radial-gradient\(rgba\(255, 255, 255, 0\.05\) 1px, rgba\(255, 255, 255, 0\) 1\.5px\)/.test(darkBackdropCss)
+    && !/url\(/.test(darkBackdropCss) && !/linear-gradient/.test(darkBackdropCss)
+    && /background-size: auto, auto, 22px 22px;/.test(darkBackdropCss)
+    && /background-repeat: no-repeat, no-repeat, repeat;/.test(darkBackdropCss));
+  check('background css: the dark backdrop is genuinely dark, so the fixed light panel (#f7f7fa) still separates from it in dark mode',
+    luminance('#14141f') < luminance('#f7f7fa'));
 
   // ---------- 2. Scoping: checkout page ONLY ----------
-  check('background css: the backdrop selector is checkout-scoped — exactly one body:has( rule in the whole file (comments stripped), and it is body:has(.checkout-page)',
-    (cssNoComments.match(/body:has\(/g) || []).length === 1
-    && (cssNoComments.match(/body:has\(\.checkout-page\)/g) || []).length === 1);
+  check('background css: the backdrop selector is checkout-scoped — exactly two body:has( rules in the whole file (comments stripped): the light rule and its dark variant, both body:has(.checkout-page)',
+    (cssNoComments.match(/body:has\(/g) || []).length === 2
+    && (cssNoComments.match(/body:has\(\.checkout-page\)/g) || []).length === 2
+    && (cssNoComments.match(/html\[data-theme="dark"\] body:has\(\.checkout-page\)/g) || []).length === 1);
   check('background css: no bare body / main / html / .container background rule anywhere in the design block (nothing global changes)',
     !/(^|[\n}])\s*body\s*\{[^}]*background/.test(designCss)
     && !/(^|[\n}])\s*main\s*\{[^}]*background/.test(designCss)
@@ -345,7 +399,7 @@ const sectionBg = bgHex(sectionCss);
     (() => {
       const found = [...new Set((designCss.match(/#[0-9a-fA-F]{3,8}/g) || []).map((h) => h.toLowerCase()))];
       return found.includes('#fff8e6') && found.includes('#e3f2e6')
-        && found.every((h) => ['#f7f7fa', '#e2e2e6', '#ffffff', '#1a1a2e', '#2c2c4a', '#f0a500', '#b9b9c2', '#52525c', '#881337', '#1f7a30', '#e3f2e6', '#d62839', '#9c6600', '#fff8e6', '#5c4600', '#ea580c', '#dc2626', '#be123c'].includes(h));
+        && found.every((h) => ['#f7f7fa', '#e2e2e6', '#ffffff', '#1a1a2e', '#2c2c4a', '#f0a500', '#b9b9c2', '#52525c', '#881337', '#1f7a30', '#e3f2e6', '#d62839', '#9c6600', '#fff8e6', '#5c4600', '#ea580c', '#dc2626', '#be123c', '#14141f'].includes(h));
     })());
   check('card backgrounds: the white form card still separates both — cream Summary and mint sections sit on white, not on each other',
     /\.checkout-page \.checkout-form \{[^}]*background: #ffffff;/.test(designCss)
@@ -362,6 +416,111 @@ const sectionBg = bgHex(sectionCss);
   cardPairs.forEach(([label, fg, bg]) => {
     check(`card contrast: ${label} ${fg} on ${bg} is ${contrast(fg, bg).toFixed(2)}:1 (>= 4.5:1 AA)`,
       contrast(fg, bg) >= 4.5);
+  });
+
+  // ---------- 9. Theme readability audit (fix/checkout-theme-readable) ----------
+  // donal's report from his real phone: in dark mode, text OUTSIDE
+  // the fixed cards could not be read. The audit resolved every
+  // text on the page against its background in BOTH themes:
+  //
+  //   (1) THE FOOTER — the headline find. .site-footer has NO
+  //       background of its own (color: var(--text-muted)), so it
+  //       sits directly on the page backdrop. In dark mode its
+  //       text is #bcbcc9 and the PR #111 backdrop was fixed
+  //       light grey #e2e2e6 in both modes: 1.45:1 — the shop
+  //       name, About paragraph, phone/email/address/hours,
+  //       Quick Links, Policies links, Newsletter text, trust
+  //       line, payment-methods line and © line were all
+  //       unreadable. (Light mode was fine, 5.98:1 — which is
+  //       why the deploy-browser checks, looking at the panel,
+  //       missed it.) Fixed by the dark backdrop below; no
+  //       footer rule is touched.
+  //   (2) NO INHERITED-TEXT SAFETY NET — .checkout-page set no
+  //       color, so any text without its own scoped rule fell
+  //       back to body { color: var(--text) } — near-white
+  //       #f2f2f5 in dark mode — on the fixed light panel /
+  //       white form / mint sections / cream summary. The named
+  //       classes were all covered; the live holes were the
+  //       unclassed ones: plain .field-msg (its base rule sets
+  //       no colour; JS only colours it via --error/--ok), any
+  //       future text node, and the prefill-note link. Fixed by
+  //       the panel's own inherited default + the .field-msg
+  //       base colour.
+  //   (3) NATIVE PHONE CONTROLS — the page declared no
+  //       color-scheme, so on a dark-mode phone the OS rendered
+  //       the native select dropdowns (district / area /
+  //       delivery / payment, incl. the no-JS fallback selects)
+  //       and the input placeholders from its dark scheme —
+  //       dark option text on the OS dark popup, light-grey
+  //       placeholder on the fixed white fields. Fixed by
+  //       color-scheme: light on the panel + a fixed
+  //       placeholder colour.
+  //
+  //   Checked and NOT broken (no change): hero, step pills,
+  //   cream summary + all its lines, mint sections + titles /
+  //   labels / hints / errors, prefill note + link, payment box
+  //   + number + Copy button, gateway box, search-picker
+  //   dropdown + options, Place Order (enabled / disabled /
+  //   loading), review list + totals, loyalty box, order-notes
+  //   textarea, min-order notice, server error line — all
+  //   already fixed dark hex on fixed light surfaces, AA.
+  //   Header (navy), announcement bar (gold/navy), shop drawer,
+  //   side-cart tab, mini-cart drawer, toast, mobile bottom nav,
+  //   WhatsApp float, push banner — all theme-correct already
+  //   (themed surface + themed text, or fixed navy/gold pairs).
+  //
+  //   The dark-backdrop + new-rule checks below FAIL on the
+  //   pre-fix code (verified in a worktree at the base SHA
+  //   782b613); the already-covered rows are regression guards.
+  const darkMuted = (cssNoComments.match(/\[data-theme="dark"\]\s*\{[^}]*--text-muted:\s*(#[0-9a-fA-F]{6});/) || [])[1];
+  check('theme audit: the footer text sitting on the backdrop is readable on the NEW dark backdrop — dark-mode --text-muted on #14141f is >= 4.5:1 (it was 1.45:1 on the old fixed light-grey backdrop)',
+    !!darkMuted && contrast(darkMuted, '#14141f') >= 4.5 && contrast(darkMuted, '#e2e2e6') < 4.5);
+  check('theme audit: native controls render light — .checkout-page sets color-scheme: light (phone select dropdowns + placeholders match the fixed white fields in both themes)',
+    /\.checkout-page \{[^}]*color-scheme: light;/.test(designCss));
+  check('theme audit: no theme-variable colour (var(--*)) is used for text on the fixed cream/mint/white surfaces — every text colour in the design block is a fixed dark hex (the one exception is the theme-stable burgundy var)',
+    (() => {
+      const colors = [...designCss.matchAll(/color:\s*([^;]+);/g)].map((m) => m[1].trim());
+      return colors.length > 0 && colors.every((c) => /^#[0-9a-fA-F]{6}$/.test(c) || c === 'var(--pill-burgundy)');
+    })());
+  // Every text on a fixed surface, and the fixed colour its
+  // scoped rule assigns it (each row is its own check).
+  const fixedText = [
+    ['panel default — any unclassed text inside the panel', /\.checkout-page \{ color: #1a1a2e; color-scheme: light; \}/],
+    ['summary heading', /\.checkout-page \.checkout-summary h3 \{[^}]*color: #1a1a2e;/],
+    ['summary item name', /\.checkout-page \.summary-item-name \{[^}]*color: #1a1a2e;/],
+    ['summary muted (variant / qty)', /\.checkout-page \.summary-item-variant, \.checkout-page \.summary-item-qty \{[^}]*color: #52525c;/],
+    ['summary item price', /\.checkout-page \.summary-item-price \{[^}]*color: #1a1a2e;/],
+    ['summary totals lines', /\.checkout-page \.summary-totals p \{[^}]*color: #52525c;/],
+    ['summary reassurance lines', /\.checkout-page \.checkout-reassure \{[^}]*color: #52525c;/],
+    ['summary grand total (burgundy var — theme-stable #881337)', /\.checkout-page \.summary-grand-total span:last-child \{[^}]*color: var\(--pill-burgundy\);/],
+    ['section title', /\.checkout-page \.checkout-section-title \{[^}]*color: #1a1a2e;/],
+    ['form label', /\.checkout-page \.checkout-form label \{[^}]*color: #1a1a2e;/],
+    ['field hint', /\.checkout-page \.field-hint \{[^}]*color: #52525c;/],
+    ['plain field-msg (no modifier — the unclassed hole)', /\.checkout-page \.field-msg \{[^}]*color: #52525c;/],
+    ['field error', /\.checkout-page \.field-msg--error \{[^}]*color: #d62839;/],
+    ['section error (deeper rose on mint)', /\.checkout-page \.checkout-section \.field-msg--error \{[^}]*color: #be123c;/],
+    ['field ok (✓)', /\.checkout-page \.field-msg--ok \{[^}]*color: #1f7a30;/],
+    ['inputs / textarea / selects (white fields)', /\.checkout-page \.checkout-form input, \.checkout-page \.checkout-form textarea, \.checkout-page \.checkout-form select \{[^}]*background: #ffffff;[^}]*color: #1a1a2e;/],
+    ['placeholders (fixed muted, full opacity)', /::placeholder \{[^}]*color: #52525c;[^}]*opacity: 1;/],
+    ['prefill note', /\.checkout-page \.checkout-prefill-note \{[^}]*color: #1a1a2e;/],
+    ['payment box text', /\.checkout-page \.payment-number-box \{[^}]*color: #1a1a2e;/],
+    ['payment number (dark gold on cream)', /\.checkout-page \.payment-number-box #payment-number-display \{[^}]*color: #9c6600;/],
+    ['Copy button', /\.checkout-page \.payment-number-box #copy-btn \{[^}]*color: #1a1a2e;/],
+    ['search-picker input', /\.checkout-page \.search-picker-input \{[^}]*color: #1a1a2e;/],
+    ['search-picker option', /\.checkout-page \.search-picker-option \{[^}]*color: #1a1a2e;/],
+    ['search-picker empty option', /\.checkout-page \.search-picker-option--empty \{[^}]*color: #52525c;/],
+    ['review list line', /\.checkout-page \.checkout-review-list li \{[^}]*color: #1a1a2e;/],
+    ['hero title (white on navy)', /\.checkout-page \.page-title \{[^}]*color: #ffffff;/],
+    ['hero eyebrow (gold on navy)', /\.checkout-hero-eyebrow \{[^}]*color: #f0a500;/],
+    ['hero sub (white on navy)', /\.checkout-hero-sub \{[^}]*color: #ffffff;/],
+    ['step pill (muted on white)', /\.checkout-page \.checkout-steps span \{[^}]*color: #52525c;/],
+    ['step pill active (white on navy)', /\.checkout-page \.checkout-steps span\.active \{[^}]*color: #ffffff;/],
+    ['step pill done (green on mint)', /\.checkout-page \.checkout-steps span\.done \{[^}]*color: #1f7a30;/],
+    ['Place Order (white on Buy Now gradient)', /\.checkout-page \.btn-place-order \{[^}]*color: #ffffff;/],
+    ['server / min-order error line', /\.checkout-page \.error-msg \{[^}]*color: #d62839;/],
+  ];
+  fixedText.forEach(([label, re]) => {
+    check(`theme audit: fixed text colour — ${label} has a scoped fixed-hex rule`, re.test(designCss));
   });
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
