@@ -47,6 +47,11 @@ function check(name, ok, detail) {
 // Snapshot of EVERY name="…" in views/admin/settings.ejs BEFORE this
 // change (taken with grep on the pre-change file, base 11f50bf). The
 // reorganization must not lose, add or rename a single one.
+// fix/settings-clear-professional: checkout_village_mode is GONE on
+// purpose — the village field no longer exists on the checkout page
+// since the address merge (PR #108), so its dead mode row was removed
+// from settings.ejs. The snapshot below is the pre-change list minus
+// that one name; every other name must still render.
 const EXPECTED_NAMES = [
   'abandoned_cart_cooldown_hours',
   'abandoned_cart_email_enabled',
@@ -67,7 +72,6 @@ const EXPECTED_NAMES = [
   'checkout_show_prefill_note',
   'checkout_show_reassurance',
   'checkout_show_review',
-  'checkout_village_mode',
   'confirm_password',
   'courier_enabled',
   'courier_mode',
