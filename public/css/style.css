@@ -582,7 +582,14 @@ a { text-decoration: none; color: inherit; }
    The checkout page is plain no more: a navy + gold branded
    hero band, a clear step flow, section cards inside a white
    form card, a gold-topped Order Summary, and the Place Order
-   button in the site's orange-red Buy Now gradient.
+   button in the site's orange-red Buy Now gradient. The page
+   itself (fix/checkout-background-professional) has its OWN
+   backdrop behind the panel — a soft grey in the same palette
+   with a faint gold + navy glow at the top and a fine dot
+   texture — so the fixed white panel separates clearly from
+   its surround in BOTH light and dark mode, instead of sitting
+   on the site's plain light background (light mode) or its
+   dark page background (dark mode).
    DESIGN-ONLY: no field, price, payment, route or settings
    change; every id / name / class the JS depends on stays.
    (checkout-steps is shared with cart + order-success, so
@@ -596,12 +603,25 @@ a { text-decoration: none; color: inherit; }
    var(--pill-burgundy), a var defined ONCE in :root and never
    redefined in [data-theme="dark"], so it is the same #881337
    in both themes (the #881337 literal is reserved to its
-   single :root definition by the pills suite). The rest of
+   single :root definition by the pills suite). The backdrop
+   follows the same rule: fixed hex + fixed rgba only, so the
+   page background is the same in both themes too. The rest of
    the site keeps its theme behaviour; only the checkout is
    frozen. Palette = the shop's EXISTING colours only (navy,
    gold, green Add-to-Cart family, orange-red Buy Now family,
    burgundy, mint, warm neutrals already used as --bg/--border
    values). No new colour.
+   BACKDROP SCOPING: the backdrop is one rule,
+   body:has(.checkout-page) — it matches ONLY on the checkout
+   page (no other page has .checkout-page), so no other page's
+   background changes, and the header keeps its own navy. It
+   beats the site's body { background: var(--bg) } in both
+   themes by specificity alone (0,2,1 vs 0,0,1); the dark theme
+   only redefines the --bg variable, it never sets a body
+   background directly. It is wrapped in @media screen so the
+   print stylesheet's white body background still wins on
+   paper. The panel itself (.checkout-page) is UNTOUCHED —
+   same #f7f7fa, border, radius, padding and margin as PR #110.
    PLACEMENT: this block sits with the base checkout rules,
    BEFORE the appended batch sections (animations, cart-buying,
    product-page) — those suites slice from their own marker
@@ -628,7 +648,10 @@ a { text-decoration: none; color: inherit; }
        3:1 everywhere, AA normal 4.5:1 over most of it).
    Mobile: the summary goes static below 700px (it never
    covers the form or the Place Order button); the form and
-   summary paddings shrink below 768px. NO animation is added
+   summary paddings shrink below 768px. The backdrop needs no
+   mobile override: it is a body background (no element, so no
+   horizontal overflow and no banding — the dot texture breaks
+   the flat fill up), and it paints the same on phones. NO animation is added
    at all, so there is nothing to disable under
    prefers-reduced-motion — and no new reduced-motion block
    either (the my-account-modal suite slices from the FIRST
@@ -637,6 +660,29 @@ a { text-decoration: none; color: inherit; }
    ========================================================= */
 .checkout-page { background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 14px; padding: 24px; margin: 20px 0 50px; }
 .checkout-page .checkout-wrap { margin: 0; }
+
+/* --- Page backdrop (fix/checkout-background-professional): the
+   checkout's OWN background, behind and around the panel. A
+   soft grey (#e2e2e6 — the site's own border grey, clearly
+   deeper than the panel's #f7f7fa so the white cards separate)
+   with a faint warm gold glow and a faint cool navy glow at
+   the top, echoing the navy hero + gold accents, and a fine
+   dot texture for a quiet premium-paper feel. Fixed hex +
+   fixed rgba only (same theme rule as the rest of this block);
+   scoped to body:has(.checkout-page) so ONLY the checkout
+   page gets it; @media screen so print keeps its white page.
+   No animation, no image, no new colour. --- */
+@media screen {
+  body:has(.checkout-page) {
+    background-color: #e2e2e6;
+    background-image:
+      radial-gradient(ellipse 820px 340px at 50% -70px, rgba(240, 165, 0, 0.12), rgba(240, 165, 0, 0) 70%),
+      radial-gradient(ellipse 1100px 480px at 50% -140px, rgba(26, 26, 46, 0.12), rgba(26, 26, 46, 0) 70%),
+      radial-gradient(rgba(26, 26, 46, 0.05) 1px, rgba(26, 26, 46, 0) 1.5px);
+    background-size: auto, auto, 22px 22px;
+    background-repeat: no-repeat, no-repeat, repeat;
+  }
+}
 
 /* --- Branded hero band: navy gradient, gold eyebrow, white title --- */
 .checkout-hero { background: linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%); border-radius: 12px; padding: 22px 24px; margin-bottom: 20px; box-shadow: 0 6px 18px rgba(26, 26, 46, 0.25); }
