@@ -113,6 +113,94 @@
   </form>
 </div>
 
+<div class="admin-profile-card" id="two-factor">
+  <h2>🔐 Two-Factor Authentication (2FA)</h2>
+  <% const _2faOn = (typeof twoFactorEnabled !== 'undefined' && twoFactorEnabled); %>
+  <% const _2faSetup = (typeof twoFactorSetup !== 'undefined' && twoFactorSetup) ? twoFactorSetup : null; %>
+  <% const _2faNewCodes = (typeof twoFactorNewBackupCodes !== 'undefined' && twoFactorNewBackupCodes) ? twoFactorNewBackupCodes : null; %>
+  <% const _2faLeft = (typeof twoFactorBackupCount !== 'undefined' && twoFactorBackupCount !== null) ? twoFactorBackupCount : 0; %>
+  <% if (_2faNewCodes && _2faNewCodes.length) { %>
+  <div style="background:var(--bg-hover);border:1px solid var(--border-strong);border-radius:8px;padding:12px 16px;margin-bottom:16px;">
+    <p><strong>⚠️ Save these backup codes now — they are shown only once.</strong></p>
+    <p class="field-hint">If you lose your phone or your authenticator app, a backup code is the only way back in (each code works once). Keep them somewhere safe — not on this computer alone.</p>
+    <ul id="two-factor-code-list" style="columns:2;list-style:none;margin:8px 0 12px;padding:0;">
+      <% _2faNewCodes.forEach(function (c) { %><li style="padding:3px 0;"><code style="font-size:15px;letter-spacing:1px;"><%= c %></code></li><% }); %>
+    </ul>
+    <button type="button" class="btn-secondary" id="two-factor-copy-codes">Copy all codes</button>
+    <button type="button" class="btn-secondary" onclick="window.print()">Print</button>
+  </div>
+  <script>
+    (function () {
+      var btn = document.getElementById('two-factor-copy-codes');
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        var list = document.getElementById('two-factor-code-list');
+        var text = Array.prototype.map.call(list.querySelectorAll('code'), function (el) { return el.textContent; }).join('\n');
+        function done() { btn.textContent = 'Copied!'; }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { btn.textContent = 'Copy failed — select the codes above.'; });
+        else btn.textContent = 'Select the codes above to copy them.';
+      });
+    })();
+  </script>
+  <% } %>
+  <% if (_2faOn) { %>
+  <p class="field-hint"><strong>✅ 2FA is ON for your account.</strong> After your password, sign-in asks for the 6-digit code from your authenticator app. You have <strong><%= _2faLeft %> backup code(s)</strong> left.</p>
+  <h3 style="margin-top:16px;">Get new backup codes</h3>
+  <p class="field-hint">Makes 10 brand-new backup codes. Your old backup codes stop working immediately — save the new ones when they appear above.</p>
+  <form action="/admin/profile/two-factor/backup-codes/regenerate<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
+    <label>Current Password</label>
+    <input type="password" name="current_password" required autocomplete="current-password">
+    <label>6-Digit Code (from your authenticator app)</label>
+    <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>
+    <button type="submit" class="btn-primary">Get New Backup Codes</button>
+  </form>
+  <h3 style="margin-top:16px;">Turn off 2FA</h3>
+  <p class="field-hint">Needs your current password and a code from your authenticator app (or one backup code). After this, sign-in goes back to email + password only.</p>
+  <form action="/admin/profile/two-factor/disable<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide" onsubmit="return confirm('Turn off two-factor authentication for your account?');"><%- include('../partials/csrf-field') %>
+    <label>Current Password</label>
+    <input type="password" name="current_password" required autocomplete="current-password">
+    <label>6-Digit Code or Backup Code</label>
+    <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456" required>
+    <button type="submit" class="btn-secondary">Turn Off 2FA</button>
+  </form>
+  <% } else if (_2faSetup) { %>
+  <p class="field-hint"><strong>Step 2 of 2 — connect your authenticator app.</strong> Scan the QR code with Google Authenticator or Microsoft Authenticator, then enter the 6-digit code it shows. 2FA turns on only after the code is correct.</p>
+  <img src="<%= _2faSetup.qrDataUrl %>" alt="QR code to set up two-factor authentication" style="display:block;width:220px;height:220px;margin:12px 0;background:#fff;border:1px solid var(--border);border-radius:8px;">
+  <p class="field-hint">Cannot scan? In the app, choose "Enter a setup key" and type this key (account: Goince, key type: Time-based):</p>
+  <p><code style="font-size:16px;letter-spacing:1px;word-break:break-all;"><%= _2faSetup.secret %></code></p>
+  <form action="/admin/profile/two-factor/confirm<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
+    <label>6-Digit Code (from your authenticator app)</label>
+    <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required autofocus>
+    <button type="submit" class="btn-primary">Confirm &amp; Turn On 2FA</button>
+  </form>
+  <form action="/admin/profile/two-factor/cancel<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" style="margin-top:8px;"><%- include('../partials/csrf-field') %>
+    <button type="submit" class="btn-secondary">Cancel setup</button>
+  </form>
+  <% } else { %>
+  <p class="field-hint">Adds a second step to admin sign-in: after your password, you enter a 6-digit code from an authenticator app on your phone (Google Authenticator or Microsoft Authenticator — both free). Even if someone learns your password, they cannot sign in without your phone. Each admin turns it on for their own account — it never affects other admins.</p>
+  <form action="/admin/profile/two-factor/start<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST"><%- include('../partials/csrf-field') %>
+    <button type="submit" class="btn-primary">Enable Two-Factor Authentication</button>
+  </form>
+  <% } %>
+  <details style="margin-top:16px;">
+    <summary><strong>Locked out? How to get back in</strong></summary>
+    <p class="field-hint">There are two ways back in — no other way exists:</p>
+    <ol>
+      <li><strong>Backup codes.</strong> Use one of the 10 backup codes shown when you set up 2FA (each works once). On the sign-in page, click "Use a backup code instead". After signing in with a backup code, come here and get new backup codes or turn 2FA off.</li>
+      <li><strong>phpMyAdmin (owner only).</strong> In cPanel, open phpMyAdmin, pick the shop database, open the <code>admins</code> table, and run this SQL (change the email to the locked-out admin's email):</li>
+    </ol>
+    <pre style="background:var(--bg-hover);border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:12px;overflow-x:auto;white-space:pre;">UPDATE admins
+SET two_factor_enabled = 0,
+    two_factor_secret = NULL,
+    two_factor_backup_codes = NULL,
+    two_factor_failed_attempts = 0,
+    two_factor_locked_until = NULL
+WHERE email = 'admin@goince.com';</pre>
+    <p class="field-hint">After that SQL runs, sign in with email + password as normal — no code is asked for. Then turn 2FA back on here if you want it.</p>
+    <p class="field-hint"><strong>Email reset is NOT available:</strong> the shop cannot send email yet (no Gmail App Password is set), so there is no "email me a reset link" for 2FA. Backup codes + the phpMyAdmin step above are the two recovery ways — save your backup codes.</p>
+  </details>
+</div>
+
 <div class="admin-profile-card" id="forgot-password">
   <h2>✉️ Forgot Password</h2>
   <p class="field-hint">Forgot your password? Request a reset link for your admin email — it is valid for 1 hour.</p>

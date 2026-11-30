@@ -29,6 +29,46 @@
     <h2><%= siteName %> Admin</h2>
     <% if (error) { %><p class="error-msg"><%= error %></p><% } %>
     <% if (typeof message !== 'undefined' && message) { %><p class="success-msg"><%= message %></p><% } %>
+    <% if (typeof twoFactor !== 'undefined' && twoFactor) { %>
+    <!-- 2FA step (feat/admin-two-factor-auth): the password was correct.
+         No session exists yet — the admin logs in only after this code
+         verifies (POST /admin/login/two-factor). -->
+    <p class="field-hint" style="text-align:center;">Two-factor authentication is on for<br><strong><%= typeof twoFactorEmail !== 'undefined' ? twoFactorEmail : '' %></strong></p>
+    <p class="field-hint" style="text-align:center;">Open your authenticator app (Google Authenticator or Microsoft Authenticator) and enter the 6-digit code.</p>
+    <form action="/admin/login/two-factor<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST"><%- include('../partials/csrf-field') %>
+      <div id="two-factor-code-block">
+        <label>6-Digit Code</label>
+        <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" autofocus>
+      </div>
+      <div id="two-factor-backup-block" hidden>
+        <label>Backup Code</label>
+        <input type="text" name="backup_code" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="1234-5678">
+        <p class="field-hint">One of the 10 backup codes from when you set up 2FA. Each backup code works only once.</p>
+      </div>
+      <button type="submit" class="btn-primary">Verify &amp; Log In</button>
+    </form>
+    <p class="switch-link"><a href="#" id="two-factor-backup-link">Use a backup code instead</a></p>
+    <p class="switch-link"><a href="/admin/logout">← Back to sign-in</a></p>
+    <script>
+      // Swap between the app-code field and the backup-code field. The
+      // backup block starts visible in plain HTML (no-JS fallback) and
+      // is hidden here, so without JavaScript both fields simply show.
+      (function () {
+        var link = document.getElementById('two-factor-backup-link');
+        var codeBlock = document.getElementById('two-factor-code-block');
+        var backupBlock = document.getElementById('two-factor-backup-block');
+        if (!link || !codeBlock || !backupBlock) return;
+        backupBlock.hidden = true;
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+          var usingBackup = backupBlock.hidden;
+          backupBlock.hidden = !usingBackup;
+          codeBlock.hidden = usingBackup;
+          link.textContent = usingBackup ? 'Use the authenticator app instead' : 'Use a backup code instead';
+        });
+      })();
+    </script>
+    <% } else { %>
     <form action="/admin/login" method="POST"><%- include('../partials/csrf-field') %>
       <label>Email</label>
       <input type="email" name="email" required>
@@ -43,6 +83,7 @@
       </label>
       <button type="submit" class="btn-primary">Login</button>
     </form>
+    <% } %>
     <p class="switch-link"><a href="/admin/forgot-password">Forgot Password?</a></p>
   </div>
 </body>
