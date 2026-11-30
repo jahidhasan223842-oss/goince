@@ -96,6 +96,70 @@
    eta safety net hisebe thaklo — page ar dan-bam scroll hobe na. */
 html, body { overflow-x: clip; }
 body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; transition: background 0.2s, color 0.2s; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+
+/* ===== Website background — warm living terracotta (fix/website-background-live)
+   donal asked for the WEBSITE background to feel UNIQUE and LIVE ("alive"),
+   following the theme, while the logo and everything else stays exactly as it
+   is. The old backdrop was the near-white grey #f7f7fa (light) / #14141f
+   (dark) — flat and dead. The new one is a warm TERRACOTTA / clay blush:
+   a colour family used NOWHERE else on the shop — not navy #1a1a2e (header),
+   not gold #f0a500, not mint #e3f2e6 (checkout sections / card foot), not
+   cream #fff8e6 (checkout Summary), not burgundy #881337 (pills), not the
+   checkout grey #e2e2e6, not powder blue #e7f0f8 (pills band), not purple /
+   magenta (My Account hover, chosen precisely because it was distinct),
+   not teal (rejected), not blue (rejected). Terracotta is warm, earthy
+   and alive — baked clay — yet quiet at these pale/deep tints, so products
+   and text stay the hero. Static only: no image, no animation.
+   LIGHT: #f3ddd2, a pale clay blush, with a faint warm terracotta glow at
+   the top (rgba(192, 90, 46, 0.10)) and a fine dot texture in deep clay
+   (rgba(122, 62, 32, 0.05), 22px tile) — the same restraint as the
+   checkout backdrop (alphas <= 0.10).
+   DARK: #2e1a12, a deep rich terracotta-brown — recognisably the SAME hue
+   (hue ~20deg in both modes), darker and richer, not flat black and not
+   the checkout's cool #14141f — with a slightly brighter terracotta glow
+   (rgba(224, 122, 62, 0.10)) and warm pale dots (rgba(255, 226, 205, 0.05))
+   so the texture still reads on dark.
+   SCOPING + SPECIFICITY: the selector is body:where(:not(.admin-body)
+   :not(.admin-login-body)) — :where() contributes ZERO specificity, so
+   this rule is (0,0,1), exactly like the base body rule above, and it
+   only beats that rule by coming AFTER it. It therefore loses to every
+   more specific backdrop that must keep its own look: the checkout
+   backdrop (body:has(.checkout-page), later in the file AND more
+   specific), the admin panel (.admin-body, more specific) and the admin
+   login page (.admin-login-body, more specific) — and the :not()s mean
+   it never even matches an admin body. The base body rule itself is
+   UNTOUCHED (still background: var(--bg)), so every component that
+   paints itself with var(--bg) keeps its old colour; only the bare page
+   backdrop changes. Wrapped in @media screen so print keeps its white
+   page. No header, logo, card, button, field, text-colour, layout,
+   route or behaviour rule is touched.
+   READABILITY (the PR #114 lesson): the site footer has NO background
+   of its own — its text sits directly on this backdrop. Footer muted
+   text clears WCAG AA on the new backdrop in BOTH modes (light:
+   #52525c on #f3ddd2 = 5.91:1; dark: #bcbcc9 on #2e1a12 = 8.78:1),
+   as does body text (light #16161a = 13.82:1; dark #f2f2f5 = 14.77:1)
+   and every section heading / empty-state line that sits on the
+   backdrop. White cards still separate (backdrop luminance 0.754
+   light / 0.014 dark, below the white cards).
+   ========================================================= */
+@media screen {
+  body:where(:not(.admin-body):not(.admin-login-body)) {
+    background-color: #f3ddd2;
+    background-image:
+      radial-gradient(ellipse 900px 360px at 50% -80px, rgba(192, 90, 46, 0.10), rgba(192, 90, 46, 0) 70%),
+      radial-gradient(rgba(122, 62, 32, 0.05) 1px, rgba(122, 62, 32, 0) 1.5px);
+    background-size: auto, 22px 22px;
+    background-repeat: no-repeat, repeat;
+  }
+  html[data-theme="dark"] body:where(:not(.admin-body):not(.admin-login-body)) {
+    background-color: #2e1a12;
+    background-image:
+      radial-gradient(ellipse 900px 360px at 50% -80px, rgba(224, 122, 62, 0.10), rgba(224, 122, 62, 0) 70%),
+      radial-gradient(rgba(255, 226, 205, 0.05) 1px, rgba(255, 226, 205, 0) 1.5px);
+    background-size: auto, 22px 22px;
+    background-repeat: no-repeat, repeat;
+  }
+}
 .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
 
 /* ===== fix/full-width-hero-cleanup: PC/laptop-e full-width shop ===== */
