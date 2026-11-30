@@ -456,6 +456,40 @@ const SITE_SETTING_DEFAULTS = {
   }
 })();
 
+// ---------- Admin two-factor authentication (feat/admin-two-factor-auth) ----------
+// Additive columns only, safe defaults — a missing table/column only logs,
+// the server never crashes on it. 2FA belongs to the ADMIN ACCOUNT, so
+// every column lives on `admins` (one row per admin — enabling it for one
+// admin never affects another).
+//   admins.two_factor_secret — base32 TOTP secret. The repo has NO
+//     encryption-at-rest pattern for stored secrets, so the secret is
+//     stored in this column (see the note in lib/admin-two-factor.js):
+//     the DB itself is access-controlled, the secret is never logged,
+//     never returned by any API, and is shown ONLY once, at setup.
+//   admins.two_factor_enabled — 1 when 2FA is ON for this account.
+//   admins.two_factor_backup_codes — JSON array of BCRYPT HASHES of the
+//     10 one-time backup codes (never plain text).
+//   admins.two_factor_failed_attempts / two_factor_locked_until —
+//     brute-force lockout on the code step (5 wrong codes = 10 min).
+// RECOVERY (owner, phpMyAdmin — also printed in My Profile):
+//   UPDATE admins SET two_factor_enabled = 0, two_factor_secret = NULL,
+//     two_factor_backup_codes = NULL, two_factor_failed_attempts = 0,
+//     two_factor_locked_until = NULL WHERE email = 'admin@goince.com';
+(async () => {
+  try {
+    const db = require('./config/db');
+    const [cols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admins'");
+    const have = new Set((cols || []).map(c => c.COLUMN_NAME));
+    if (!have.has('two_factor_secret')) await db.query('ALTER TABLE admins ADD COLUMN two_factor_secret VARCHAR(64) DEFAULT NULL');
+    if (!have.has('two_factor_enabled')) await db.query('ALTER TABLE admins ADD COLUMN two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0');
+    if (!have.has('two_factor_backup_codes')) await db.query('ALTER TABLE admins ADD COLUMN two_factor_backup_codes TEXT DEFAULT NULL');
+    if (!have.has('two_factor_failed_attempts')) await db.query('ALTER TABLE admins ADD COLUMN two_factor_failed_attempts INT NOT NULL DEFAULT 0');
+    if (!have.has('two_factor_locked_until')) await db.query('ALTER TABLE admins ADD COLUMN two_factor_locked_until DATETIME DEFAULT NULL');
+  } catch (err) {
+    console.error('Admin two-factor columns skip holo:', err.message);
+  }
+})();
+
 // ---------- Customer profile photo (fix/customer-profile-section) ----------
 // Additive column only, safe default — a missing table/column only logs,
 // the server never crashes on it.

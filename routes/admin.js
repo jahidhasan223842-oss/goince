@@ -19,6 +19,7 @@ const { ROLES, requirePermission, hasPermission, resolveAdminPermissions } = req
 const { PERMISSION_GROUPS, filterGrantable, parsePermissions } = require('../lib/permissions');
 const { buildCategoryTree, flattenTree } = require('../lib/categories');
 const { validateProfileDetails, validateEmailChange, cropProfilePhoto } = require('../lib/admin-profile');
+const twofa = require('../lib/admin-two-factor');
 
 function requireAdmin(req, res, next) {
   if (req.session.isAdmin) return next();
@@ -60,6 +61,13 @@ router.use((req, res, next) => {
 // signed-out visitors, and for the live-chat JSON poll (it renders no page).
 router.use(async (req, res, next) => {
   res.locals.adminCurrentPath = (req.baseUrl || '') + (req.path || '');
+  // 2FA backup-code login (feat/admin-two-factor-auth): the admin signed
+  // in with a one-time backup code — show the warning banner once, on
+  // the next admin page, then forget it.
+  if (req.session && req.session.twoFactorBackupNotice) {
+    res.locals.twoFactorBackupNotice = true;
+    delete req.session.twoFactorBackupNotice;
+  }
   if (req.method !== 'GET' || !req.session || !req.session.isAdmin) return next();
   if (/^\/chats\/\d+\/messages$/.test(req.path || '')) return next();
   const count = async (sql) => {
@@ -247,7 +255,50 @@ const loginAttempts = {}; // { ip: { count, lockUntil } } — in-memory, resets 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 10 * 60 * 1000; // 10 minute
 
+// Shared finish for BOTH login paths (password-only, and password +
+// 2FA code): session identity, role/permissions, Remember Me, landing
+// page. The 2FA step calls this ONLY after the code verifies — the
+// pending-login session (twoFactorPendingLogin) never sets isAdmin by
+// itself, so a password alone can never log in while 2FA is on.
+async function completeAdminLogin(req, res, profileRow, adminRow, email, rememberMe) {
+  req.session.isAdmin = true;
+  req.session.adminId = profileRow ? profileRow.id : null;
+  req.session.adminEmail = profileRow ? profileRow.email : email;
+  // Profile display name + photo (fix/admin-profile-photo): the top bar
+  // shows them on every admin page from the session — the header never
+  // queries the DB. Missing columns (old DB) just read as null.
+  req.session.adminDisplayName = profileRow ? (profileRow.display_name || null) : null;
+  req.session.adminPhotoUrl = profileRow ? (profileRow.photo_url || null) : null;
+  // Effective role + permissions: custom role (roles table) if the admin
+  // has one, else the legacy `role` string. Owner always gets everything.
+  const resolved = await resolveAdminPermissions(db, profileRow || adminRow);
+  req.session.adminRole = resolved.roleName;
+  req.session.adminRoleId = resolved.roleId;
+  req.session.adminPermissions = resolved.permissions;
+
+  // "Remember Me" checked -> stay logged in for 30 days; otherwise the
+  // session ends when the browser is closed (a normal session cookie)
+  if (rememberMe) {
+    req.session.cookie.maxAge = 1000 * 60 * 60 * 24 * 30; // 30 days
+  } else {
+    req.session.cookie.expires = false; // session cookie — expires when the browser closes
+  }
+
+  // Landing page = the first area this admin can actually open.
+  const _perms = resolved.permissions;
+  const _landing = _perms.includes('dashboard.view') ? '/admin/dashboard'
+    : _perms.includes('orders.view') ? '/admin/orders'
+    : _perms.includes('products.view') ? '/admin/products' : '/admin/dashboard';
+  return res.redirect(_landing);
+}
+
 router.get('/login', (req, res) => {
+  // Refresh / back-button on the 2FA step: the pending login is still
+  // in the session, so show the code step again (not the password form).
+  const pending = req.session ? req.session.twoFactorPendingLogin : null;
+  if (pending && pending.adminId) {
+    return res.render('admin/login', { error: null, siteName: 'Goince', twoFactor: true, twoFactorEmail: pending.adminEmail || '' });
+  }
   res.render('admin/login', { error: null, siteName: 'Goince' });
 });
 
@@ -304,35 +355,22 @@ router.post('/login', async (req, res) => {
         profileRow = (firstRows && firstRows[0]) || null;
       } catch (e) { profileRow = null; }
     }
-    req.session.isAdmin = true;
-    req.session.adminId = profileRow ? profileRow.id : null;
-    req.session.adminEmail = profileRow ? profileRow.email : email;
-    // Profile display name + photo (fix/admin-profile-photo): the top bar
-    // shows them on every admin page from the session — the header never
-    // queries the DB. Missing columns (old DB) just read as null.
-    req.session.adminDisplayName = profileRow ? (profileRow.display_name || null) : null;
-    req.session.adminPhotoUrl = profileRow ? (profileRow.photo_url || null) : null;
-    // Effective role + permissions: custom role (roles table) if the admin
-    // has one, else the legacy `role` string. Owner always gets everything.
-    const resolved = await resolveAdminPermissions(db, profileRow || adminRow);
-    req.session.adminRole = resolved.roleName;
-    req.session.adminRoleId = resolved.roleId;
-    req.session.adminPermissions = resolved.permissions;
-
-    // "Remember Me" checked -> stay logged in for 30 days; otherwise the
-    // session ends when the browser is closed (a normal session cookie)
-    if (req.body.remember_me) {
-      req.session.cookie.maxAge = 1000 * 60 * 60 * 24 * 30; // 30 days
-    } else {
-      req.session.cookie.expires = false; // session cookie — expires when the browser closes
+    // 2FA gate (feat/admin-two-factor-auth): the password was right, but
+    // this account has 2FA ON — do NOT log in yet. Park the (unprivileged)
+    // pending login in the session and ask for the 6-digit app code (or a
+    // backup code). No isAdmin is set here, so the password alone never
+    // logs in. No DB row (pure .env fallback login) has no 2FA to check.
+    if (twofa.isTwoFactorEnabled(profileRow)) {
+      req.session.twoFactorPendingLogin = {
+        adminId: profileRow.id,
+        adminEmail: profileRow.email,
+        rememberMe: !!req.body.remember_me,
+      };
+      return res.render('admin/login', {
+        error: null, siteName: 'Goince', twoFactor: true, twoFactorEmail: profileRow.email,
+      });
     }
-
-    // Landing page = the first area this admin can actually open.
-    const _perms = resolved.permissions;
-    const _landing = _perms.includes('dashboard.view') ? '/admin/dashboard'
-      : _perms.includes('orders.view') ? '/admin/orders'
-      : _perms.includes('products.view') ? '/admin/products' : '/admin/dashboard';
-    return res.redirect(_landing);
+    return completeAdminLogin(req, res, profileRow, adminRow, email, !!req.body.remember_me);
   }
 
   // Bhul password — attempt count barano
@@ -352,8 +390,61 @@ router.post('/login', async (req, res) => {
   res.render('admin/login', { error: `Incorrect email or password!${warning}`, siteName: 'Goince' });
 });
 
+// ---------- ADMIN LOGIN, STEP 2: 2FA CODE (feat/admin-two-factor-auth) ----------
+// Only reachable with a pending login from POST /login (correct password
+// + 2FA ON for that account). The admin is NOT logged in here —
+// isAdmin is set only by completeAdminLogin() after the code verifies.
+// Accepts a 6-digit authenticator code OR an 8-digit backup code
+// (whichever field the admin filled in). Brute-force protection lives
+// on the admin row: 5 wrong codes = 10-minute lockout (lib/admin-two-factor.js).
+router.post('/login/two-factor', async (req, res) => {
+  const pending = req.session ? req.session.twoFactorPendingLogin : null;
+  const renderStep = (error) => res.render('admin/login', {
+    error, siteName: 'Goince', twoFactor: true, twoFactorEmail: pending ? (pending.adminEmail || '') : '',
+  });
+  if (!pending || !pending.adminId) {
+    return res.render('admin/login', { error: 'Your sign-in expired — please sign in again with your email and password.', siteName: 'Goince' });
+  }
+  try {
+    const [[adminRow]] = await db.query('SELECT * FROM admins WHERE id = ?', [pending.adminId]);
+    if (!adminRow) {
+      delete req.session.twoFactorPendingLogin;
+      return res.render('admin/login', { error: 'Your sign-in expired — please sign in again with your email and password.', siteName: 'Goince' });
+    }
+    // 2FA was switched off meanwhile (e.g. the phpMyAdmin recovery
+    // step) — let the admin straight in, no code needed.
+    if (!twofa.isTwoFactorEnabled(adminRow)) {
+      delete req.session.twoFactorPendingLogin;
+      return completeAdminLogin(req, res, adminRow, adminRow, pending.adminEmail, pending.rememberMe);
+    }
+    const input = String((req.body.code || req.body.backup_code || '')).trim();
+    if (!input) return renderStep('Enter the 6-digit code from your authenticator app, or a backup code.');
+    const result = await twofa.verifyLoginCode(db, adminRow, input, new Date());
+    if (!result.ok) {
+      if (result.error === 'locked') {
+        return renderStep(`Too many wrong codes — try again in ${result.minutesLeft} minute(s).`);
+      }
+      const suffix = result.locked
+        ? ' Too many wrong codes — try again in 10 minutes.'
+        : (result.attemptsLeft > 0 ? ` (${result.attemptsLeft} attempt(s) left before a 10-minute lockout.)` : '');
+      return renderStep(`Incorrect code.${suffix}`);
+    }
+    delete req.session.twoFactorPendingLogin;
+    // A backup code got them in: warn once, on the next admin page, to
+    // turn 2FA off or get new backup codes (that code is now used up).
+    if (result.usedBackup) req.session.twoFactorBackupNotice = true;
+    await audit(req, 'two_factor_login', 'admin', adminRow.id, { usedBackup: result.usedBackup });
+    return completeAdminLogin(req, res, adminRow, adminRow, pending.adminEmail, pending.rememberMe);
+  } catch (err) {
+    console.error('Admin 2FA login error:', err);
+    return renderStep('Something went wrong, please try again.');
+  }
+});
+
 router.get('/logout', (req, res) => {
   req.session.isAdmin = false;
+  req.session.twoFactorPendingLogin = null;
+  req.session.twoFactorBackupNotice = null;
   req.session.adminId = null;
   req.session.adminEmail = null;
   req.session.adminDisplayName = null;
@@ -3107,6 +3198,20 @@ router.get('/profile', requireAdmin, async (req, res) => {
   if (adminRow && adminRow.created_at) {
     try { memberSince = new Date(adminRow.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { memberSince = null; }
   }
+  // 2FA (feat/admin-two-factor-auth): per-account state for the My Profile
+  // card. `twoFactorSetup` is the in-progress setup (secret + QR, kept in
+  // the session only until the admin confirms with an app code).
+  // `twoFactorNewBackupCodes` is a one-time flash: the plain backup codes
+  // are shown exactly once after setup / regenerate, then forgotten —
+  // they exist nowhere else (only bcrypt hashes are stored).
+  const twoFactorEnabled = twofa.isTwoFactorEnabled(adminRow);
+  const twoFactorBackupCount = twofa.backupCodeCount(adminRow);
+  const twoFactorSetup = (req.session && req.session.twoFactorSetup) || null;
+  let twoFactorNewBackupCodes = null;
+  if (req.session && req.session.twoFactorNewBackupCodes) {
+    twoFactorNewBackupCodes = req.session.twoFactorNewBackupCodes;
+    delete req.session.twoFactorNewBackupCodes;
+  }
   res.render('admin/profile', {
     adminName: name,
     adminDisplayNameRaw: rawDisplayName,
@@ -3115,11 +3220,19 @@ router.get('/profile', requireAdmin, async (req, res) => {
     memberSince,
     photoUrl,
     phone,
-    profileOk: req.query.saved === 'details' || req.query.saved === 'photo' || req.query.saved === 'removed' || req.query.saved === 'email',
+    twoFactorEnabled,
+    twoFactorBackupCount,
+    twoFactorSetup,
+    twoFactorNewBackupCodes,
+    profileOk: req.query.saved === 'details' || req.query.saved === 'photo' || req.query.saved === 'removed' || req.query.saved === 'email'
+      || req.query.saved === 'twofactor' || req.query.saved === 'twofactoroff' || req.query.saved === 'twofactorcodes',
     profileMessage: req.query.saved === 'details' ? 'Profile details saved.' :
       req.query.saved === 'photo' ? 'Profile photo saved.' :
       req.query.saved === 'removed' ? 'Profile photo removed.' :
       req.query.saved === 'email' ? 'Email changed successfully — use the new address to sign in next time.' :
+      req.query.saved === 'twofactor' ? 'Two-factor authentication is now ON for your account. Save your backup codes below — they are shown only once.' :
+      req.query.saved === 'twofactoroff' ? 'Two-factor authentication is now OFF for your account.' :
+      req.query.saved === 'twofactorcodes' ? 'New backup codes created — the old ones no longer work. Save these now, they are shown only once.' :
       req.query.err === 'name' ? 'Display name must be 1–60 characters.' :
       req.query.err === 'phone' ? 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX) or leave it blank.' :
       req.query.err === 'email' ? 'Enter a valid email address.' :
@@ -3129,6 +3242,10 @@ router.get('/profile', requireAdmin, async (req, res) => {
       req.query.err === 'emailpw' ? 'Current password is wrong — email was not changed.' :
       req.query.err === 'photo' ? 'Choose a photo file (jpg, png or webp, up to 5 MB).' :
       req.query.err === 'crop' ? 'The photo could not be cropped — try another photo.' :
+      req.query.err === 'twofactorcode' ? 'That code was wrong — check the 6-digit code in your authenticator app and try again.' :
+      req.query.err === 'twofactorpw' ? 'Current password is wrong — nothing was changed.' :
+      req.query.err === 'twofactorlocked' ? 'Too many wrong codes — wait 10 minutes and try again.' :
+      req.query.err === 'twofactorsecret' ? 'The setup expired — click "Enable Two-Factor Authentication" and start again.' :
       req.query.err === 'noaccount' ? 'No admin account found in the database — use Forgot Password instead.' : null,
     pwOk: req.query.pw === 'ok',
     pwMessage: req.query.pw === 'ok' ? 'Password changed successfully!' :
@@ -3194,6 +3311,96 @@ router.post('/profile/email', requireAdmin, async (req, res) => {
   await db.query('UPDATE admins SET email = ? WHERE id = ?', [result.email, adminRow.id]);
   req.session.adminEmail = result.email;
   return res.redirect('/admin/profile?saved=email');
+});
+
+// ---------- MY PROFILE: TWO-FACTOR AUTHENTICATION (feat/admin-two-factor-auth) ----------
+// Setup flow: START generates a secret + QR code and keeps it in the
+// session ONLY (nothing is written to the DB yet) → CONFIRM checks a
+// 6-digit code from the admin's authenticator app → 2FA turns ON and
+// 10 one-time backup codes are shown once. DISABLE needs the account
+// password + a valid app code or backup code. REGENERATE needs the
+// password + an app code and kills the old backup codes. All state is
+// per-account (admins row) — one admin's 2FA never affects another.
+// Form actions carry ?_csrf= (CSRF middleware runs before the body is
+// parsed) AND the hidden csrf-field, like the photo form.
+router.post('/profile/two-factor/start', requireAdmin, async (req, res) => {
+  try {
+    const adminRow = await loadProfileAdminRow(req);
+    if (!adminRow) return res.redirect('/admin/profile?err=noaccount');
+    if (twofa.isTwoFactorEnabled(adminRow)) return res.redirect('/admin/profile#two-factor');
+    const secret = twofa.generateSecret();
+    const otpauthUrl = twofa.buildOtpAuthUrl(secret, adminRow.email);
+    const qrDataUrl = await twofa.qrDataUrl(otpauthUrl);
+    req.session.twoFactorSetup = { secret, otpauthUrl, qrDataUrl };
+    return res.redirect('/admin/profile#two-factor');
+  } catch (err) {
+    console.error('2FA setup start error:', err);
+    return res.redirect('/admin/profile?err=twofactorsecret#two-factor');
+  }
+});
+
+// Throw away an in-progress setup (secret never reached the DB).
+router.post('/profile/two-factor/cancel', requireAdmin, (req, res) => {
+  if (req.session) delete req.session.twoFactorSetup;
+  return res.redirect('/admin/profile#two-factor');
+});
+
+router.post('/profile/two-factor/confirm', requireAdmin, async (req, res) => {
+  try {
+    const adminRow = await loadProfileAdminRow(req);
+    if (!adminRow) return res.redirect('/admin/profile?err=noaccount');
+    const pending = req.session ? req.session.twoFactorSetup : null;
+    const result = await twofa.confirmTwoFactorSetup(db, adminRow.id, pending && pending.secret, req.body.code || '', new Date());
+    if (!result.ok) {
+      return res.redirect('/admin/profile?err=' + (result.error === 'secret' ? 'twofactorsecret' : 'twofactorcode') + '#two-factor');
+    }
+    delete req.session.twoFactorSetup;
+    // One-time flash: the plain backup codes are shown once on the next
+    // page load, then forgotten. Only bcrypt hashes are stored.
+    req.session.twoFactorNewBackupCodes = result.backupCodes;
+    await audit(req, 'two_factor_enabled', 'admin', adminRow.id, {});
+    return res.redirect('/admin/profile?saved=twofactor#two-factor');
+  } catch (err) {
+    console.error('2FA setup confirm error:', err);
+    return res.redirect('/admin/profile?err=twofactorcode#two-factor');
+  }
+});
+
+router.post('/profile/two-factor/disable', requireAdmin, async (req, res) => {
+  try {
+    const adminRow = await loadProfileAdminRow(req);
+    if (!adminRow) return res.redirect('/admin/profile?err=noaccount');
+    if (!twofa.isTwoFactorEnabled(adminRow)) return res.redirect('/admin/profile#two-factor');
+    const result = await twofa.disableTwoFactor(db, adminRow, req.body.current_password || '', req.body.code || '', new Date());
+    if (!result.ok) {
+      if (result.error === 'locked') return res.redirect('/admin/profile?err=twofactorlocked#two-factor');
+      return res.redirect('/admin/profile?err=' + (result.error === 'password' ? 'twofactorpw' : 'twofactorcode') + '#two-factor');
+    }
+    await audit(req, 'two_factor_disabled', 'admin', adminRow.id, {});
+    return res.redirect('/admin/profile?saved=twofactoroff#two-factor');
+  } catch (err) {
+    console.error('2FA disable error:', err);
+    return res.redirect('/admin/profile?err=twofactorcode#two-factor');
+  }
+});
+
+router.post('/profile/two-factor/backup-codes/regenerate', requireAdmin, async (req, res) => {
+  try {
+    const adminRow = await loadProfileAdminRow(req);
+    if (!adminRow) return res.redirect('/admin/profile?err=noaccount');
+    if (!twofa.isTwoFactorEnabled(adminRow)) return res.redirect('/admin/profile#two-factor');
+    const result = await twofa.regenerateBackupCodes(db, adminRow, req.body.current_password || '', req.body.code || '', new Date());
+    if (!result.ok) {
+      if (result.error === 'locked') return res.redirect('/admin/profile?err=twofactorlocked#two-factor');
+      return res.redirect('/admin/profile?err=' + (result.error === 'password' ? 'twofactorpw' : 'twofactorcode') + '#two-factor');
+    }
+    req.session.twoFactorNewBackupCodes = result.backupCodes;
+    await audit(req, 'two_factor_backup_codes_regenerated', 'admin', adminRow.id, {});
+    return res.redirect('/admin/profile?saved=twofactorcodes#two-factor');
+  } catch (err) {
+    console.error('2FA backup-code regenerate error:', err);
+    return res.redirect('/admin/profile?err=twofactorcode#two-factor');
+  }
 });
 
 // Profile photo: one image (jpg/png/webp, up to 5 MB — the shared upload

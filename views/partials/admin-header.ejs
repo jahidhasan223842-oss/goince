@@ -236,6 +236,9 @@
         </div>
       </header>
       <main class="admin-content">
+        <% if (typeof twoFactorBackupNotice !== 'undefined' && twoFactorBackupNotice) { %>
+        <div role="alert" style="background:#fff3cd;color:#664d03;border:1px solid #ffda6a;border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:14px;">⚠️ You signed in with a backup code — that code is now used up. <a href="/admin/profile#two-factor" style="color:#664d03;font-weight:bold;">Turn off 2FA or get new backup codes in My Profile →</a></div>
+        <% } %>
         <nav class="admin-breadcrumb" aria-label="Breadcrumb">
           <a href="<%= _landing %>"><%= _rootLabel %></a>
           <% if (_crumb.group) { %><span aria-hidden="true"> / </span><span><%= _crumb.group %></span><% } %>
