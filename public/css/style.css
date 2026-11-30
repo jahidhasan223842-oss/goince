@@ -582,7 +582,17 @@ a { text-decoration: none; color: inherit; }
    The checkout page is plain no more: a navy + gold branded
    hero band, a clear step flow, section cards inside a white
    form card, a gold-topped Order Summary, and the Place Order
-   button in the site's orange-red Buy Now gradient. The page
+   button in the site's orange-red Buy Now gradient. The two
+   red-boxed places donal screenshotted get TWO different
+   backgrounds, neither white (fix/checkout-admin-backgrounds):
+   the Order Summary is warm cream #fff8e6 (gold-tinted, the
+   payment box's own cream) and the form section cards are soft
+   mint #e3f2e6 (cool, the prefill note's mint) — both existing
+   palette colours, clearly distinct from each other, from the
+   white form card and from the #e2e2e6 page backdrop. The
+   section error red #d62839 is only 4.29:1 on mint, so inside
+   sections errors use the deeper existing rose #be123c (5.42:1);
+   the base #d62839 stays for errors on white.
    itself (fix/checkout-background-professional) has its OWN
    backdrop behind the panel — a soft grey in the same palette
    with a faint gold + navy glow at the top and a fine dot
@@ -630,8 +640,13 @@ a { text-decoration: none; color: inherit; }
    Fixed pairs + WCAG contrast (body text must be >= 4.5:1):
      #1a1a2e on #ffffff  17.06:1   (body / headings)
      #52525c on #ffffff   7.72:1   (muted text)
-     #52525c on #f7f7fa   7.22:1   (muted on section cards)
-     #1a1a2e on #f7f7fa  15.95:1   (text on section cards)
+     #52525c on #e3f2e6   6.66:1   (muted on mint section cards)
+     #1a1a2e on #e3f2e6  14.71:1   (text on mint section cards)
+     #1a1a2e on #fff8e6  16.10:1   (text on cream summary)
+     #52525c on #fff8e6   7.29:1   (muted on cream summary)
+     #881337 on #fff8e6   9.03:1   (grand total on cream summary)
+     #1f7a30 on #fff8e6   5.10:1   (discount green on cream)
+     #be123c on #e3f2e6   5.42:1   (section error rose on mint)
      #ffffff on #1a1a2e  17.06:1   (hero title on navy)
      #f0a500 on #1a1a2e   8.19:1   (gold eyebrow on navy)
      #f0a500 on #2c2c4a   6.44:1   (gold on navy-2 end)
@@ -699,8 +714,8 @@ a { text-decoration: none; color: inherit; }
 .checkout-page .checkout-steps span.done { background: #e3f2e6; border-color: #e3f2e6; color: #1f7a30; }
 .checkout-page .checkout-steps span.step-arrow { background: none; border: none; color: #b9b9c2; padding: 0; }
 
-/* --- Order Summary: white card, gold top edge, burgundy grand total --- */
-.checkout-page .checkout-summary { background: #ffffff; border: 1px solid #e2e2e6; border-top: 4px solid #f0a500; border-radius: 12px; box-shadow: 0 4px 16px rgba(26, 26, 46, 0.10); position: sticky; top: 20px; }
+/* --- Order Summary: warm cream card, gold top edge, burgundy grand total --- */
+.checkout-page .checkout-summary { background: #fff8e6; border: 1px solid #e2e2e6; border-top: 4px solid #f0a500; border-radius: 12px; box-shadow: 0 4px 16px rgba(26, 26, 46, 0.10); position: sticky; top: 20px; }
 .checkout-page .checkout-summary h3 { color: #1a1a2e; }
 .checkout-page .checkout-summary li { border-bottom: 1px dashed #e2e2e6; }
 .checkout-page .summary-item-name { color: #1a1a2e; }
@@ -715,7 +730,7 @@ a { text-decoration: none; color: inherit; }
 
 /* --- Form card + section cards: numbered titles keep their "1. …" text --- */
 .checkout-page .checkout-form { background: #ffffff; border: 1px solid #e2e2e6; border-top: 4px solid #1a1a2e; border-radius: 12px; box-shadow: 0 4px 16px rgba(26, 26, 46, 0.10); }
-.checkout-page .checkout-section { background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 10px; padding: 18px; margin-bottom: 0; }
+.checkout-page .checkout-section { background: #e3f2e6; border: 1px solid #e2e2e6; border-radius: 10px; padding: 18px; margin-bottom: 0; }
 .checkout-page .checkout-section-title { font-size: 16px; color: #1a1a2e; display: flex; align-items: center; gap: 10px; }
 .checkout-page .checkout-section-title::before { content: ''; width: 10px; height: 10px; flex: none; background: #f0a500; border-radius: 2px; }
 .checkout-page .checkout-form label { color: #1a1a2e; }
@@ -724,6 +739,9 @@ a { text-decoration: none; color: inherit; }
 .checkout-page .checkout-form input:focus, .checkout-page .checkout-form textarea:focus, .checkout-page .checkout-form select:focus { border-color: #f0a500; box-shadow: 0 0 0 3px rgba(240, 165, 0, 0.25); }
 .checkout-page .field-hint { color: #52525c; }
 .checkout-page .field-msg--error { color: #d62839; }
+/* Section errors sit on mint, where #d62839 is only 4.29:1 —
+   inside sections use the deeper existing rose #be123c (5.42:1). */
+.checkout-page .checkout-section .field-msg--error { color: #be123c; }
 .checkout-page .field-msg--ok { color: #1f7a30; }
 .checkout-page .checkout-form input.is-invalid, .checkout-page .checkout-form select.is-invalid { border-color: #d62839; }
 .checkout-page .checkout-form input.is-valid, .checkout-page .checkout-form select.is-valid { border-color: #1f7a30; }
@@ -967,7 +985,13 @@ a { text-decoration: none; color: inherit; }
 }
 
 /* Admin login */
-.admin-login-body { display: flex; align-items: center; justify-content: center; height: 100vh; background: #eef1f5; }
+/* Admin login — branded page background (fix/checkout-admin-backgrounds):
+   NOT white: a deep navy gradient (the checkout hero's own navy) with a
+   faint gold glow at the top. FIXED in both light and dark mode — the
+   dark override below repeats the identical background, so the page looks
+   the same either way. The login box itself is UNTOUCHED (its own light
+   card in light mode, theme card in dark mode); background only. */
+.admin-login-body { display: flex; align-items: center; justify-content: center; height: 100vh; background-color: #1a1a2e; background-image: radial-gradient(ellipse 640px 300px at 50% -60px, rgba(240, 165, 0, 0.20), rgba(240, 165, 0, 0) 70%), linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%); background-repeat: no-repeat; }
 .admin-login-box { background: var(--surface); padding: 40px; border-radius: 8px; width: 320px; border: 1px solid #dde3ea; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
 .admin-login-box a { color: var(--admin-blue); }
 .admin-login-box h2 { text-align: center; margin-bottom: 20px; color: var(--text-strong); }
@@ -2403,7 +2427,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   border-color: var(--border-strong);
 }
 [data-theme="dark"] .admin-table th { background: var(--bg-hover); }
-[data-theme="dark"] .admin-login-body { background: var(--navy); }
+[data-theme="dark"] .admin-login-body { background-color: #1a1a2e; background-image: radial-gradient(ellipse 640px 300px at 50% -60px, rgba(240, 165, 0, 0.20), rgba(240, 165, 0, 0) 70%), linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%); background-repeat: no-repeat; }
 [data-theme="dark"] .theme-toggle-fixed {
   background: #17243a;
   color: #e5edf8;

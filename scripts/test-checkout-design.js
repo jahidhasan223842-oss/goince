@@ -239,7 +239,7 @@ const ALLOWED_HEX = new Set([
     })());
   check('design css: main containers use fixed hex (page band, summary, form, inputs, hero navy gradient)',
     /\.checkout-page \{[^}]*background: #f7f7fa;/.test(designCss)
-    && /\.checkout-page \.checkout-summary \{[^}]*background: #ffffff;/.test(designCss)
+    && /\.checkout-page \.checkout-summary \{[^}]*background: #fff8e6;/.test(designCss)
     && /\.checkout-page \.checkout-form \{[^}]*background: #ffffff;/.test(designCss)
     && /\.checkout-page \.checkout-form input,[\s\S]*?\{[^}]*background: #ffffff;[^}]*color: #1a1a2e;/.test(designCss)
     && /\.checkout-hero \{[^}]*background: linear-gradient\(135deg, #1a1a2e 0%, #2c2c4a 100%\);/.test(designCss));
@@ -265,7 +265,10 @@ const ALLOWED_HEX = new Set([
   // ---------- 5. Contrast: the documented ratios hold (WCAG AA 4.5:1) ----------
   const pairs = [
     ['body text', '#1a1a2e', '#ffffff', 4.5], ['muted text', '#52525c', '#ffffff', 4.5],
-    ['muted on section card', '#52525c', '#f7f7fa', 4.5], ['text on section card', '#1a1a2e', '#f7f7fa', 4.5],
+    ['muted on section card', '#52525c', '#e3f2e6', 4.5], ['text on section card', '#1a1a2e', '#e3f2e6', 4.5],
+    ['text on cream summary', '#1a1a2e', '#fff8e6', 4.5], ['muted on cream summary', '#52525c', '#fff8e6', 4.5],
+    ['grand total burgundy on cream', '#881337', '#fff8e6', 4.5], ['discount green on cream', '#1f7a30', '#fff8e6', 4.5],
+    ['section error rose on mint', '#be123c', '#e3f2e6', 4.5],
     ['hero title on navy', '#ffffff', '#1a1a2e', 4.5], ['gold eyebrow on navy', '#f0a500', '#1a1a2e', 4.5],
     ['gold on navy-2', '#f0a500', '#2c2c4a', 4.5], ['navy on gold', '#1a1a2e', '#f0a500', 4.5],
     ['grand total burgundy', '#881337', '#ffffff', 4.5], ['discount green', '#1f7a30', '#ffffff', 4.5],

@@ -23,6 +23,22 @@
 //   (0,2,1 vs 0,0,1); the dark theme only redefines the --bg
 //   variable and never sets a body background directly.
 //
+//   TWO CARD BACKGROUNDS (fix/checkout-admin-backgrounds):
+//   donal screenshotted the checkout with the Order Summary
+//   card and the form section cards boxed in red — no white
+//   background on either. The Summary is now warm cream
+//   #fff8e6 (gold-tinted, the payment box's own cream) and the
+//   5 form section cards are soft mint #e3f2e6 (cool, the
+//   prefill note's mint). Both are existing palette colours
+//   (already on the design suite's allowlist, so no new colour
+//   anywhere), clearly distinct from each other, from the white
+//   form card and from the #e2e2e6 backdrop, and every text
+//   colour on them clears WCAG AA — the section error red
+//   #d62839 is only 4.29:1 on mint, so inside sections errors
+//   use the deeper existing rose #be123c (5.42:1). Same fixed-
+//   palette rule as the backdrop: fixed hex only, identical in
+//   light and dark mode.
+//
 //   The new-behaviour checks here FAIL on the pre-fix code:
 //   the backdrop rule does not exist at the base SHA (verified
 //   in a worktree at the base SHA — see the PR body). The
@@ -65,6 +81,13 @@ function luminance(hex) {
   const f = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   const [r, g, b] = rgb.map(f);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+function rgbDist(a, b) {
+  return Math.sqrt([1, 3, 5].reduce((s, i) => s + Math.pow(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16), 2), 0));
 }
 
 const baseLocals = {
@@ -120,6 +143,23 @@ const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const backdropMatch = designCss.match(/body:has\(\.checkout-page\)\s*\{([\s\S]*?)\}/);
 const backdropCss = backdropMatch ? backdropMatch[1] : '';
 const backdropAt = designCss.indexOf('body:has(.checkout-page)');
+
+// The two card backgrounds (fix/checkout-admin-backgrounds).
+const summaryMatch = designCss.match(/\.checkout-page \.checkout-summary \{([^}]*)\}/);
+const summaryCss = summaryMatch ? summaryMatch[1] : '';
+const sectionMatch = designCss.match(/\.checkout-page \.checkout-section \{([^}]*)\}/);
+const sectionCss = sectionMatch ? sectionMatch[1] : '';
+const sectionErrorMatch = designCss.match(/\.checkout-page \.checkout-section \.field-msg--error \{([^}]*)\}/);
+const sectionErrorCss = sectionErrorMatch ? sectionErrorMatch[1] : '';
+// The ACTUAL background hex each card rule declares (not the
+// documented values — the differ/distinct checks below must read
+// the CSS, or they would pass on pre-fix code too).
+const bgHex = (rule) => {
+  const m = rule.match(/background: (#[0-9a-fA-F]{6});/);
+  return m ? m[1].toLowerCase() : null;
+};
+const summaryBg = bgHex(summaryCss);
+const sectionBg = bgHex(sectionCss);
 
 (async () => {
   // ---------- 1. The backdrop rule exists and is fixed-palette ----------
@@ -185,10 +225,10 @@ const backdropAt = designCss.indexOf('body:has(.checkout-page)');
   // ---------- 3. The panel itself is UNTOUCHED ----------
   check('background css: .checkout-page panel rule is byte-identical to PR #110 (same #f7f7fa bg, border, radius, padding, margin)',
     /\.checkout-page \{ background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 14px; padding: 24px; margin: 20px 0 50px; \}/.test(designCss));
-  check('background css: hero, form card and summary card are unchanged (navy hero gradient, white cards, gold summary top)',
+  check('background css: hero + form card unchanged, Order Summary is now warm cream #fff8e6 (not white — fix/checkout-admin-backgrounds), gold top kept',
     /\.checkout-hero \{ background: linear-gradient\(135deg, #1a1a2e 0%, #2c2c4a 100%\);/.test(designCss)
     && /\.checkout-page \.checkout-form \{ background: #ffffff; border: 1px solid #e2e2e6; border-top: 4px solid #1a1a2e;/.test(designCss)
-    && /\.checkout-page \.checkout-summary \{ background: #ffffff; border: 1px solid #e2e2e6; border-top: 4px solid #f0a500;/.test(designCss));
+    && /\.checkout-page \.checkout-summary \{ background: #fff8e6; border: 1px solid #e2e2e6; border-top: 4px solid #f0a500;/.test(designCss));
   check('background css: the backdrop is clearly DARKER than the panel and the white cards, so the panel separates (luminance: backdrop below panel below white)',
     luminance('#e2e2e6') < luminance('#f7f7fa') && luminance('#f7f7fa') < luminance('#ffffff'));
 
@@ -280,6 +320,49 @@ const backdropAt = designCss.indexOf('body:has(.checkout-page)');
   check('background lib: server validation still follows the modes (hidden email/address_line never required)',
     co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi', address_line: 'H 1' }, { checkout_email_mode: 'hidden' }).ok === true
     && co.validateCheckoutFields({ customer_name: 'Rohim', phone: '01814697896', district: 'Dhaka', area: 'Dhanmondi' }, { checkout_address_line_mode: 'hidden' }).ok === true);
+
+  // ---------- 8. Two card backgrounds: cream Summary, mint sections ----------
+  check('card backgrounds: Order Summary is warm cream #fff8e6 (fixed hex, not a var, not white)',
+    /background: #fff8e6;/.test(summaryCss) && !/var\(--/.test(summaryCss)
+    && !/background: #ffffff;/.test(summaryCss));
+  check('card backgrounds: form section cards are soft mint #e3f2e6 (fixed hex, not a var, not white)',
+    /background: #e3f2e6;/.test(sectionCss) && !/var\(--/.test(sectionCss)
+    && !/background: #ffffff;/.test(sectionCss) && !/background: #f7f7fa;/.test(sectionCss));
+  check('card backgrounds: the two backgrounds DIFFER from each other (cream vs mint — warm vs cool, not two whites)',
+    summaryBg && sectionBg && summaryBg !== sectionBg
+    && Math.abs(luminance(summaryBg) - luminance(sectionBg)) >= 0.05
+    && rgbDist(summaryBg, sectionBg) >= 25);
+  check('card backgrounds: NEITHER background is white or near-white (both clearly tinted)',
+    summaryBg && sectionBg
+    && luminance(summaryBg) < 0.97 && luminance(sectionBg) < 0.97
+    && rgbDist(summaryBg, '#ffffff') >= 20 && rgbDist(sectionBg, '#ffffff') >= 20);
+  check('card backgrounds: BOTH are clearly distinct from the #e2e2e6 page backdrop (lighter, and warm/cool tinted vs neutral grey)',
+    summaryBg && sectionBg
+    && Math.abs(luminance(summaryBg) - luminance('#e2e2e6')) >= 0.05
+    && Math.abs(luminance(sectionBg) - luminance('#e2e2e6')) >= 0.05
+    && rgbDist(summaryBg, '#e2e2e6') >= 15 && rgbDist(sectionBg, '#e2e2e6') >= 15);
+  check('card backgrounds: BOTH use existing palette colours only (cream = payment box cream, mint = prefill-note mint — no new colour in the design block)',
+    (() => {
+      const found = [...new Set((designCss.match(/#[0-9a-fA-F]{3,8}/g) || []).map((h) => h.toLowerCase()))];
+      return found.includes('#fff8e6') && found.includes('#e3f2e6')
+        && found.every((h) => ['#f7f7fa', '#e2e2e6', '#ffffff', '#1a1a2e', '#2c2c4a', '#f0a500', '#b9b9c2', '#52525c', '#881337', '#1f7a30', '#e3f2e6', '#d62839', '#9c6600', '#fff8e6', '#5c4600', '#ea580c', '#dc2626', '#be123c'].includes(h));
+    })());
+  check('card backgrounds: the white form card still separates both — cream Summary and mint sections sit on white, not on each other',
+    /\.checkout-page \.checkout-form \{[^}]*background: #ffffff;/.test(designCss)
+    && !/\.checkout-page \.checkout-section \{[^}]*background: #fff8e6;/.test(designCss));
+  check('card backgrounds: section error text uses the deeper rose #be123c (base #d62839 is only 4.29:1 on mint, below AA)',
+    /color: #be123c;/.test(sectionErrorCss)
+    && /\.checkout-page \.field-msg--error \{[^}]*color: #d62839;/.test(designCss));
+  const cardPairs = [
+    ['summary text', '#1a1a2e', '#fff8e6'], ['summary muted', '#52525c', '#fff8e6'],
+    ['summary grand total burgundy', '#881337', '#fff8e6'], ['summary discount green', '#1f7a30', '#fff8e6'],
+    ['section text', '#1a1a2e', '#e3f2e6'], ['section muted', '#52525c', '#e3f2e6'],
+    ['section valid green', '#1f7a30', '#e3f2e6'], ['section error rose', '#be123c', '#e3f2e6'],
+  ];
+  cardPairs.forEach(([label, fg, bg]) => {
+    check(`card contrast: ${label} ${fg} on ${bg} is ${contrast(fg, bg).toFixed(2)}:1 (>= 4.5:1 AA)`,
+      contrast(fg, bg) >= 4.5);
+  });
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) {
