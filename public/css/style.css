@@ -2975,7 +2975,13 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .trust-bar { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 10px; margin: 0 0 20px; }
 .trust-bar > div { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; font-size: 14px; font-weight: 600; }
 .trust-bar span { display: block; font-weight: 400; font-size: 12px; color: var(--text-muted); }
-.footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 24px; padding: 24px 0 8px; text-align: left; }
+/* Footer grid — FOUR columns (fix/footer-grid-trust-hover): the
+   footer markup has FOUR children (brand, Quick Links, Policies,
+   Newsletter) but this was 3 columns (2fr 1fr 1fr), so the
+   Newsletter wrapped onto a second row under the brand column and
+   looked sunk in. Now 2fr 1fr 1fr 1fr — brand stays wider, all four
+   sit in ONE row. Mobile collapse (1fr) below is unchanged. */
+.footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 24px; padding: 24px 0 8px; text-align: left; }
 .footer-grid h3 { margin: 0 0 8px; font-size: 16px; }
 .footer-grid p { margin: 4px 0; }
 .footer-trust { border-top: 1px solid var(--border); padding-top: 12px; }
@@ -3036,7 +3042,20 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .product-card form { margin: 0; }
 .why-shop { margin: 10px 0 40px; }
 .why-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.why-grid > div { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+/* Why Shop cards — subtle hover (fix/footer-grid-trust-hover,
+   donal: "ektu hover hobe"): slight lift + soft shadow + a touch
+   stronger border. Transition lives on the BASE rule (PR #72
+   lesson: otherwise the un-hover snaps back). The transition list
+   deliberately includes opacity .5s ease + transform — the same
+   properties the A7 scroll-reveal (.reveal) animates — so the
+   reveal still fades/slides in exactly as before (its slide runs
+   .25s instead of .5s; the stagger delays below are untouched).
+   The hover lift itself only applies on hover-capable devices
+   (touch taps must not stick a card in the lifted state). */
+.why-grid > div { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; transition: opacity .5s ease, transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+@media (hover: hover) {
+  .why-grid > div:hover { transform: translateY(-3px); box-shadow: 0 6px 16px var(--shadow-md); border-color: var(--border-strong); }
+}
 .why-grid p { color: var(--text-muted); font-size: 14px; margin-top: 6px; }
 .checkout-steps { display: flex; gap: 10px; align-items: center; margin: 16px 0; font-weight: 600; color: var(--text-muted); }
 .checkout-steps span { padding: 6px 14px; border-radius: 999px; background: var(--bg); font-size: 13px; }
@@ -4435,6 +4454,13 @@ img, video { max-width: 100%; }
 .why-grid > div[data-reveal]:nth-child(2) { transition-delay: .08s; }
 .why-grid > div[data-reveal]:nth-child(3) { transition-delay: .16s; }
 .why-grid > div[data-reveal]:nth-child(4) { transition-delay: .24s; }
+/* Once a card has revealed (.is-visible), its stagger delay is
+   done — reset it to 0 so the Why Shop hover lift (above) starts
+   instantly on every card, instead of lagging up to .24s on the
+   4th card. :nth-child(n) only lifts specificity above the stagger
+   rules; it matches every child. The stagger itself is untouched
+   (it only applies before .is-visible is added). */
+.why-grid > div[data-reveal].is-visible:nth-child(n) { transition-delay: 0s; }
 
 /* --- A8 animated checkout stepper: bar-ta step onujayi vore
    (1 = 0%, 2 = 50%, 3 = 100% — inline --step-progress). Base width-i
@@ -4481,6 +4507,11 @@ img, video { max-width: 100%; }
   .side-cart-badge--bump { animation: none; }
   .product-card-img-alt { transition: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
+  /* Why Shop hover (fix/footer-grid-trust-hover): no lift, no
+     shadow, no transition when reduced motion is requested — the
+     border-colour change on hover is motionless, so it stays. */
+  .why-grid > div { transition: none; }
+  .why-grid > div:hover { transform: none; box-shadow: none; }
   .checkout-steps-fill { animation: none; }
   .order-success-tick circle, .order-success-tick path { animation: none; stroke-dashoffset: 0; }
   .order-confetti { display: none; }
