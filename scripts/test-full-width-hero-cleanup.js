@@ -68,6 +68,23 @@ function makeFakeDb(settings, products) {
         products.forEach((p) => { if (p.name === oldName) { p.name = newName; affected++; } });
         return [{ affectedRows: affected }];
       }
+      if (s.startsWith('SELECT id, description, short_description FROM products WHERE id = ?')) {
+        const [id] = params;
+        const p = products.find((x) => x.id === id);
+        return [p ? [{ id: p.id, description: p.description ?? null, short_description: p.short_description ?? null }] : []];
+      }
+      if (s.startsWith('UPDATE products SET description = ? WHERE id = ?')) {
+        const [val, id] = params;
+        const p = products.find((x) => x.id === id);
+        if (p) { p.description = val; return [{ affectedRows: 1 }]; }
+        return [{ affectedRows: 0 }];
+      }
+      if (s.startsWith('UPDATE products SET short_description = ? WHERE id = ?')) {
+        const [val, id] = params;
+        const p = products.find((x) => x.id === id);
+        if (p) { p.short_description = val; return [{ affectedRows: 1 }]; }
+        return [{ affectedRows: 0 }];
+      }
       return [[]];
     },
   };
@@ -110,6 +127,83 @@ async function testContentFixes() {
   check('custom hero subtitle left untouched', customSettings.get('hero_subtitle') === 'Amar nijer lekha subtitle');
   check('unrelated product name left untouched', customDb.calls.length === 3);
   check('new hero title fits settings VARCHAR(255)', Buffer.byteLength(fixes.HERO_TITLE_NEW, 'utf8') <= 255 && Buffer.byteLength(fixes.HERO_SUBTITLE_NEW, 'utf8') <= 255);
+}
+
+// ---------- 1b. Product descriptions to English (fix/product-descriptions-english, PR #120) ----------
+// fixProductDescriptions (lib/startup-content-fixes.js) against the same
+// fake in-memory DB: a stored Bangla description/short_description is
+// replaced by the English translation (matched by product id + "contains
+// Bengali script", NOT by exact string — the stored value may hold HTML
+// around the rendered text); an already-English description is left
+// alone; a second run is a no-op; a lone ৳ never triggers a rewrite.
+const BANGLA_RE = /[\u0980-\u09ff]/;
+function hasBengaliOtherThanTaka(text) {
+  return typeof text === 'string' && [...text].some((c) => c >= '\u0980' && c <= '\u09ff' && c !== '\u09f3');
+}
+
+async function testProductDescriptions() {
+  console.log('Product descriptions to English (fake DB)');
+  const byId = (id) => fixes.PRODUCT_DESCRIPTIONS_ENGLISH.find((p) => p.id === id);
+  check('English translations exist for all 5 products (ids 3,4,5,6,7)',
+    [3, 4, 5, 6, 7].every((id) => byId(id) && byId(id).description && byId(id).shortDescription));
+
+  const products = [
+    // Product 3: Bangla wrapped in HTML, as the stored value may be —
+    // exact-string matching would miss this; id + Bengali-script must not.
+    { id: 3, name: 'BINBOND 2521 Men’s Luxury Quartz Watch', description: '<p>আপনার প্রতিদিনের পোশাক, অফিস লুক কিংবা বিশেষ কোনো অনুষ্ঠানের জন্য এমন একটি ঘড়ি খুঁজছেন?</p>\n## ✨ কেন BINBOND 2521?', short_description: 'আপনার প্রতিদিনের পোশাক, অফিস লুক কিংবা বিশেষ কোনো অনুষ্ঠানের জন্য এমন একটি ঘড়ি খুঁজছেন?' },
+    { id: 4, name: '4-in-1 Rechargeable Handheld Electric Food Chopper', description: 'রোজকার রান্নায় রসুন ছেঁচা, পেঁয়াজ কাটা বা মরিচ কুচি করা অনেক সময় নেয়, হাতও ব্যথা করে।', short_description: 'রসুন, পেঁয়াজ, মরিচ, বাদাম, সবজি আর মাংস কুচি করুন কয়েক সেকেন্ডে, শুধু একটা বাটন চেপে।' },
+    { id: 5, name: 'Portable Sewing Machine MLSM-202', description: 'দৈনন্দিন পোশাকের ছোটখাটো সেলাই, অল্টারেশন কিংবা ঘরের প্রয়োজনীয় টুকিটাকি কাপড় সেলাইয়ের ঝামেলা দূর করতে নিয়ে এলাম জনপ্রিয় Portable Sewing Machine MLSM-202।', short_description: 'দৈনন্দিন পোশাকের ছোটখাটো সেলাই, অল্টারেশন আর ঘরের টুকিটাকি কাপড় সেলাইয়ের জন্য Portable Sewing Machine MLSM-202।' },
+    { id: 6, name: 'Mini Bag Sealer & Cutter – 2-in-1', description: 'খোলা খাবারের প্যাকেট আর বাতাসে নরম হয়ে যাওয়ার চিন্তা নয়! 🥨', short_description: 'খোলা খাবারের প্যাকেট আর বাতাসে নরম হয়ে যাওয়ার চিন্তা নয়!' },
+    { id: 7, name: 'A.T.Z New Collection Hit Western Dress Two Piece Tops For Women', description: 'মহিলাদের জন্য নতুন স্টাইলিশ এবং ফ্যাশনেবল টু পিস ড্রেস\nশার্ট বাটার সিল্ক\nপ্যান্ট বাটার সিল্ক', short_description: 'মহিলাদের জন্য নতুন স্টাইলিশ এবং ফ্যাশনেবল টু পিস ড্রেস' },
+    // Already English, with a ৳ price — must NOT be rewritten.
+    { id: 8, name: 'Already English Product', description: 'A plain English description. Price ৳500.', short_description: 'Plain English short. ৳500.' },
+    // Bangla, but not one of the five products — must NOT be touched.
+    { id: 9, name: 'Other Product', description: 'অন্য পণ্যের বিবরণ', short_description: 'অন্য বিবরণ' },
+  ];
+  const db = makeFakeDb(new Map(), products);
+  const countDescUpdates = () => db.calls.filter(([sql]) => sql.startsWith('UPDATE products SET description') || sql.startsWith('UPDATE products SET short_description')).length;
+
+  await fixes.fixProductDescriptions(db);
+
+  for (const id of [3, 4, 5, 6, 7]) {
+    const p = products.find((x) => x.id === id);
+    check(`product ${id} Bangla description -> English translation`, p.description === byId(id).description);
+    check(`product ${id} Bangla short description -> English translation`, p.short_description === byId(id).shortDescription);
+    check(`product ${id} English replacement has no Bengali script`, !hasBengaliOtherThanTaka(p.description) && !hasBengaliOtherThanTaka(p.shortDescription));
+  }
+  // Structure preserved in the replacements.
+  const p3 = products.find((x) => x.id === 3);
+  check('product 3 keeps headings + spec list', p3.description.includes('## ✨ Why BINBOND 2521?') && p3.description.includes('### 💎 Premium Diamond-Cut Design') && p3.description.includes('- Brand: BINBOND') && p3.description.includes('- Dial Diameter: 43mm') && p3.description.includes('✅ Free Watch Box'));
+  const p4 = products.find((x) => x.id === 4);
+  check('product 4 keeps sections + specs', p4.description.includes('What You Can Do With It') && p4.description.includes('Key Features') && p4.description.includes('- Color: Green') && p4.description.includes("What's in the Box") && p4.description.includes('20.5 × 9.5 × 8 cm'));
+  const p5 = products.find((x) => x.id === 5);
+  check('product 5 keeps sections + specs', p5.description.includes('Double Speed Control') && p5.description.includes('Where to Use') && p5.description.includes('- Model: MLSM-202') && p5.description.includes('Caution:') && p5.description.includes('do not sew jeans'));
+  const p6 = products.find((x) => x.id === 6);
+  check('product 6 keeps headings + feature list', p6.description.includes('### ✨ Why Use It?') && p6.description.includes('✓ 2-in-1 Bag Sealer & Cutter') && p6.description.includes("### 📦 What's in the Package") && p6.description.includes('1 × USB Charging Cable'));
+  const p7 = products.find((x) => x.id === 7);
+  check('product 7 keeps specs + intended meaning (no typos translated literally)', p7.description.includes('Shirt: Butter silk') && p7.description.includes('Body: Free size (42)') && p7.description.includes('Top length: 36') && p7.description.includes('Pant length: 36+') && p7.description.includes('(100% genuine)') && p7.description.includes('renowned brand') && p7.description.includes('skilled craftsmen') && p7.description.includes('made to match the photos'));
+  // Untouched cases.
+  const p8 = products.find((x) => x.id === 8);
+  check('already-English description with ৳ left untouched', p8.description === 'A plain English description. Price ৳500.' && p8.short_description === 'Plain English short. ৳500.');
+  const p9 = products.find((x) => x.id === 9);
+  check('Bangla description of a product outside ids 3–7 left untouched', p9.description === 'অন্য পণ্যের বিবরণ' && p9.short_description === 'অন্য বিবরণ');
+  check('exactly 10 description updates (5 descriptions + 5 short descriptions)', countDescUpdates() === 10, countDescUpdates() + ' updates');
+  check('fixer uses parameterised queries only', db.calls.every(([sql]) => sql.includes('?')));
+
+  // Second run: everything is English now, so no further UPDATEs.
+  const updatesBefore = countDescUpdates();
+  await fixes.fixProductDescriptions(db);
+  check('second run is a no-op (no further description updates)', countDescUpdates() === updatesBefore, countDescUpdates() + ' vs ' + updatesBefore);
+
+  // containsBengali: ৳ alone does not count; Bangla does; English does not.
+  check('containsBengali: lone ৳ is not Bengali script', fixes.containsBengali('Price ৳500') === false);
+  check('containsBengali: Bangla text counts', fixes.containsBengali('ঘড়ি') === true);
+  check('containsBengali: English text does not count', fixes.containsBengali('A watch') === false);
+  check('containsBengali: null/empty do not count', fixes.containsBengali(null) === false && fixes.containsBengali('') === false);
+
+  // Wiring: server.js must call the fixer at boot (hero wiring untouched).
+  const serverJs = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  check('server.js wires fixProductDescriptions at boot', serverJs.includes('await fixProductDescriptions(db);'));
 }
 
 // ---------- 2. Empty-category filtering (lib) ----------
@@ -274,6 +368,7 @@ async function waitForServer(tries = 50) {
 
 (async () => {
   await testContentFixes();
+  await testProductDescriptions();
   testMenuTree();
 
   console.log('HTTP (stubbed DB, real server)');
