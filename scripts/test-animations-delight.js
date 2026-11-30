@@ -194,6 +194,43 @@ function orderConfettiPieces(html) {
     && !/product-card[^>]*data-reveal|data-reveal[^>]*product-card/.test(indexEjs)
     && !/product-grid[^>]*data-reveal/.test(indexEjs));
 
+  // ---------- 7b. Why Shop cards — subtle hover (fix/footer-grid-trust-hover) ----------
+  // donal: "ektu hover hobe" — the Why Shop cards did nothing on
+  // hover (no hover rule, no transition at all). Now: a slight lift
+  // (-3px) + soft shadow + a touch stronger border, smooth and
+  // short. The transition lives on the BASE rule (PR #72 lesson:
+  // otherwise the un-hover snaps back) and its list deliberately
+  // includes the reveal's own properties (opacity .5s, transform)
+  // so the A7 scroll-reveal still fades/slides in as before — its
+  // slide just runs .25s instead of .5s; the stagger delays below
+  // are untouched. These checks FAIL on the pre-fix code (no hover
+  // rule, no transition on the cards).
+  const whyCardRule = (cssNoComments.match(/\.why-grid > div \{[^}]*\}/) || [''])[0];
+  const whyHoverRule = (cssNoComments.match(/\.why-grid > div:hover \{[^}]*\}/) || [''])[0];
+  check('why-hover: the cards have a base transition (opacity .5s + transform/box-shadow/border-color .25s — the reveal properties are IN the list, so the reveal still animates)',
+    /transition: opacity \.5s ease, transform \.25s ease, box-shadow \.25s ease, border-color \.25s ease;/.test(whyCardRule));
+  check('why-hover: hovering lifts the card slightly (translateY(-3px)) with a soft shadow and a stronger border (no new colours — var(--shadow-md) / var(--border-strong) only)',
+    /transform: translateY\(-3px\);/.test(whyHoverRule) && /box-shadow: 0 6px 16px var\(--shadow-md\);/.test(whyHoverRule) && /border-color: var\(--border-strong\);/.test(whyHoverRule));
+  check('why-hover: the hover rule only applies on hover-capable devices (@media (hover: hover) — a tap must not stick a card in the lifted state)',
+    /@media \(hover: hover\) \{\s*\.why-grid > div:hover \{[^}]*transform: translateY\(-3px\);[^}]*\}/.test(cssNoComments));
+  check('why-hover: the reveal still works alongside the hover — .reveal still hides (opacity 0, translateY 14px), .is-visible still restores (opacity 1, transform none), and the stagger delays are untouched (.08s / .16s / .24s)',
+    /\.reveal \{[^}]*opacity: 0;[^}]*transform: translateY\(14px\);/.test(cssNoComments)
+    && /\.reveal\.is-visible \{ opacity: 1; transform: none; \}/.test(cssNoComments)
+    && /\.why-grid > div\[data-reveal\]:nth-child\(2\) \{ transition-delay: \.08s; \}/.test(cssNoComments)
+    && /\.why-grid > div\[data-reveal\]:nth-child\(3\) \{ transition-delay: \.16s; \}/.test(cssNoComments)
+    && /\.why-grid > div\[data-reveal\]:nth-child\(4\) \{ transition-delay: \.24s; \}/.test(cssNoComments));
+  check('why-hover: once revealed, the stagger delay resets to 0 (so the hover lift starts instantly on every card instead of lagging up to .24s on the 4th)',
+    /\.why-grid > div\[data-reveal\]\.is-visible:nth-child\(n\) \{ transition-delay: 0s; \}/.test(cssNoComments));
+  check('why-hover: reduced motion disables the lift (transition none + transform/box-shadow none on hover, in the animations-batch reduced-motion block)',
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.why-grid > div \{ transition: none; \}[\s\S]*?\.why-grid > div:hover \{ transform: none; box-shadow: none; \}/.test(cssNoComments));
+  check('why-hover: the OTHER trust strip is untouched — .trust-bar has no hover rule and its base rule is byte-identical',
+    !/\.trust-bar[^{]*:hover/.test(cssNoComments)
+    && /\.trust-bar \{ display: grid; grid-template-columns: repeat\(4, 1fr\); grid-auto-rows: 1fr; gap: 10px; margin: 0 0 20px; \}/.test(cssNoComments));
+  check('why-hover: the Why Shop markup itself is unchanged (4 cards, same text, data-reveal still on all four)',
+    (indexEjs.match(/<div data-reveal><strong>/g) || []).length === 4
+    && indexEjs.includes('Cash on Delivery') && indexEjs.includes('Fast Delivery')
+    && indexEjs.includes('Easy Return') && indexEjs.includes('WhatsApp Support'));
+
   // ---------- 8. A8 checkout stepper: render + static ----------
   for (const [step, pct] of [[1, '0%'], [2, '50%'], [3, '100%']]) {
     const stepsHtml = await renderFile(path.join(__dirname, '..', 'views', 'partials', 'checkout-steps.ejs'), { step });

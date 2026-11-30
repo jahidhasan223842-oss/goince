@@ -234,7 +234,30 @@ const blockCss = (blockStart >= 0 && blockEnd > blockStart ? css.slice(blockStar
   check('content: trust line + payments line + copyright line still there, same text', footerEjs.includes('class="footer-trust"') && footerEjs.includes('24h Return (defective/wrong product)') && footerEjs.includes('class="footer-payments"') && footerEjs.includes('Payment: Cash on Delivery') && footerEjs.includes('&copy; <%= new Date().getFullYear() %> <%= siteName %>. All rights reserved.'));
   check('content: footer grid order unchanged (About, Quick Links, Policies, Newsletter — in that order)', footerEjs.indexOf('<%= siteName %></h3>') < footerEjs.indexOf('Quick Links') && footerEjs.indexOf('Quick Links') < footerEjs.indexOf('<h3>Policies</h3>') && footerEjs.indexOf('<h3>Policies</h3>') < footerEjs.indexOf('Newsletter'));
 
-  // ---------- 9. Pages still render with the footer ----------
+  // ---------- 9. Footer grid — four columns, one row (fix/footer-grid-trust-hover) ----------
+  // donal (screenshot, red box around the left footer): the footer
+  // had "sunk a bit inside". Root cause: .footer-grid was 3 columns
+  // (2fr 1fr 1fr) but the markup has FOUR children — brand, Quick
+  // Links, Policies, Newsletter — so the Newsletter wrapped onto a
+  // second row under the brand column. Now the grid is 2fr 1fr 1fr
+  // 1fr: brand stays wider, all four sit in ONE row. The mobile
+  // collapse (1fr) and everything else about the footer are
+  // unchanged. These checks FAIL on the pre-fix code (3 tracks).
+  const footerGridCss = ruleBody(/\.footer-grid \{([^}]*)\}/);
+  const gridStart = footerEjs.indexOf('footer-grid');
+  const gridEnd = footerEjs.indexOf('<div class="container">', gridStart);
+  const gridRegion = gridStart >= 0 && gridEnd > gridStart ? footerEjs.slice(gridStart, gridEnd) : '';
+  const gridChildren = (gridRegion.match(/<h3>/g) || []).length;
+  const gridTracks = (footerGridCss.match(/grid-template-columns:\s*([^;]+);/) || [])[1] || '';
+  const trackCount = gridTracks.trim() ? gridTracks.trim().split(/\s+/).length : 0;
+  check('grid: desktop .footer-grid is 4 columns, brand widest (2fr 1fr 1fr 1fr)', /grid-template-columns: 2fr 1fr 1fr 1fr;/.test(footerGridCss));
+  check('grid: the number of grid tracks EQUALS the number of footer columns in the markup (4 = 4 — the wrapped-Newsletter bug was 3 tracks vs 4 children)', trackCount === 4 && gridChildren === 4 && trackCount === gridChildren);
+  check('grid: the old 3-column value (2fr 1fr 1fr) is gone from the stylesheet', !/grid-template-columns: 2fr 1fr 1fr;/.test(cssNoComments));
+  check('grid: the mobile collapse is unchanged (max-width 700px → 1 column, so phones still stack)', /@media \(max-width: 700px\) \{[\s\S]*?\.footer-grid \{ grid-template-columns: 1fr; \}/.test(cssNoComments));
+  check('grid: no other breakpoint touches .footer-grid (only the desktop rule + the 700px collapse exist)', (cssNoComments.match(/\.footer-grid \{[^}]*grid-template-columns:[^}]*\}/g) || []).length === 2);
+  check('grid: gap / padding / left-aligned text unchanged (24px gap, 24px 0 8px padding)', /gap: 24px;/.test(footerGridCss) && /padding: 24px 0 8px;/.test(footerGridCss) && /text-align: left;/.test(footerGridCss));
+
+  // ---------- 10. Pages still render with the footer ----------
   const { buildMenuTree: bmt, buildMenuById } = require('../lib/categories');
   const catRows = [
     { id: 8, name: 'Home Appliances', parent_id: null, is_visible: 1, is_featured: 0, sort_order: 1, slug: 'home-appliances', image_url: '', description: '', banner_url: '', meta_title: '', meta_description: '', product_count: 3 },
