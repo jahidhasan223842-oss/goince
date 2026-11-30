@@ -97,71 +97,66 @@
 html, body { overflow-x: clip; }
 body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; transition: background 0.2s, color 0.2s; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 
-/* ===== Website background — warm living terracotta (fix/website-background-live)
-   donal asked for the WEBSITE background to feel UNIQUE and LIVE ("alive"),
-   following the theme, while the logo and everything else stays exactly as it
-   is. The old backdrop was the near-white grey #f7f7fa (light) / #14141f
-   (dark) — flat and dead. The new one is a warm TERRACOTTA / clay blush:
-   a colour family used NOWHERE else on the shop — not navy #1a1a2e (header),
-   not gold #f0a500, not mint #e3f2e6 (checkout sections / card foot), not
-   cream #fff8e6 (checkout Summary), not burgundy #881337 (pills), not the
-   checkout grey #e2e2e6, not powder blue #e7f0f8 (pills band), not purple /
-   magenta (My Account hover, chosen precisely because it was distinct),
-   not teal (rejected), not blue (rejected). Terracotta is warm, earthy
-   and alive — baked clay — yet quiet at these pale/deep tints, so products
-   and text stay the hero. Static only: no image, no animation.
-   LIGHT: #f3ddd2, a pale clay blush, with a faint warm terracotta glow at
-   the top (rgba(192, 90, 46, 0.10)) and a fine dot texture in deep clay
-   (rgba(122, 62, 32, 0.05), 22px tile) — the same restraint as the
-   checkout backdrop (alphas <= 0.10).
-   DARK: #2e1a12, a deep rich terracotta-brown — recognisably the SAME hue
-   (hue ~20deg in both modes), darker and richer, not flat black and not
-   the checkout's cool #14141f — with a slightly brighter terracotta glow
-   (rgba(224, 122, 62, 0.10)) and warm pale dots (rgba(255, 226, 205, 0.05))
-   so the texture still reads on dark.
-   SCOPING + SPECIFICITY: the selector is body:where(:not(.admin-body)
-   :not(.admin-login-body)) — :where() contributes ZERO specificity, so
-   this rule is (0,0,1), exactly like the base body rule above, and it
-   only beats that rule by coming AFTER it. It therefore loses to every
-   more specific backdrop that must keep its own look: the checkout
-   backdrop (body:has(.checkout-page), later in the file AND more
-   specific), the admin panel (.admin-body, more specific) and the admin
-   login page (.admin-login-body, more specific) — and the :not()s mean
-   it never even matches an admin body. The base body rule itself is
-   UNTOUCHED (still background: var(--bg)), so every component that
-   paints itself with var(--bg) keeps its old colour; only the bare page
-   backdrop changes. Wrapped in @media screen so print keeps its white
-   page. No header, logo, card, button, field, text-colour, layout,
-   route or behaviour rule is touched.
+/* ===== Website background — professional powder blue (fix/website-background-professional)
+   donal approved the navy footer (PR #116) but found the warm
+   terracotta background from PR #115 NOT standard / professional.
+   He then corrected the direction again: "checkoout page er moto
+   same color noy" — the website background must NOT be the same
+   colour as the checkout page. So this is NOT the checkout's grey
+   (#e2e2e6 light / #14141f dark) and NOT a neutral grey close to
+   it: it is a pale, quiet, professional POWDER BLUE in light mode
+   with a deep SLATE-BLUE dark variant — one tint family, used
+   nowhere else on the shop, clearly distinct from the checkout
+   in BOTH modes. The terracotta is REMOVED entirely — no
+   terracotta hex occurs anywhere in this file any more.
+   LIGHT: #c9dcf6, a pale cool powder blue (hue 214.7deg, channel
+   spread 45 — visibly tinted, not neutral grey, not warm /
+   terracotta, not mint, not cream). RGB distance from the
+   checkout light grey #e2e2e6 = 30.3 (>= 25); from the pills-band
+   pale blue #e7f0f8 = 36.1; from cream #fff8e6 = 62.9; from mint
+   #e3f2e6 = 37.6; from the old backdrop #f7f7fa = 53.5.
+   DARK: #22304e, a deep slate-blue (hue 220.9deg — the SAME tint
+   family as the light, within 10deg). RGB distance from the
+   checkout dark backdrop #14141f = 56.5 (>= 25) and from the
+   footer navy #1a1a2e = 39.6 (>= 25), so the navy footer band
+   still reads as a separate band in dark mode.
+   FLAT colour only: no glow, no dots, no gradient, no pattern,
+   no image, no animation — the standard professional choice,
+   quiet enough that products and text stay the hero.
+   SCOPING + SPECIFICITY: unchanged from PR #115 — the selector is
+   body:where(:not(.admin-body):not(.admin-login-body)) — :where()
+   contributes ZERO specificity, so this rule is (0,0,1), exactly
+   like the base body rule above, and it only beats that rule by
+   coming AFTER it. It therefore loses to every more specific
+   backdrop that must keep its own look: the checkout backdrop
+   (body:has(.checkout-page), later in the file AND more specific),
+   the admin panel (.admin-body, more specific) and the admin
+   login page (.admin-login-body, more specific) — and the :not()s
+   mean it never even matches an admin body. The base body rule
+   itself is UNTOUCHED (still background: var(--bg)), so every
+   component that paints itself with var(--bg) keeps its old colour;
+   only the bare page backdrop changes. Wrapped in @media screen so
+   print keeps its white page. No header, logo, card, button, field,
+   text-colour, layout, route or behaviour rule is touched.
    READABILITY (the PR #114 lesson): text sitting directly on this
    backdrop must clear WCAG AA in BOTH modes — body text does (light
-   #16161a on #f3ddd2 = 13.82:1; dark #f2f2f5 on #2e1a12 = 14.77:1),
+   #16161a on #c9dcf6 = 12.93:1; dark #f2f2f5 on #22304e = 11.74:1),
    as does every section heading / empty-state line on the backdrop.
    The site footer used to be such text (it had no background of its
    own); since fix/footer-separate it has its OWN fixed navy band
    (#1a1a2e + fixed light text), so it no longer sits on this
    backdrop at all — the muted-text numbers below are kept only as
    the record for on-backdrop text generally (light #52525c on
-   #f3ddd2 = 5.91:1; dark #bcbcc9 on #2e1a12 = 8.78:1). White cards
-   still separate (backdrop luminance 0.754 light / 0.014 dark,
+   #c9dcf6 = 5.53:1; dark #bcbcc9 on #22304e = 6.98:1). White cards
+   still separate (backdrop luminance 0.703 light / 0.030 dark,
    below the white cards).
    ========================================================= */
 @media screen {
   body:where(:not(.admin-body):not(.admin-login-body)) {
-    background-color: #f3ddd2;
-    background-image:
-      radial-gradient(ellipse 900px 360px at 50% -80px, rgba(192, 90, 46, 0.10), rgba(192, 90, 46, 0) 70%),
-      radial-gradient(rgba(122, 62, 32, 0.05) 1px, rgba(122, 62, 32, 0) 1.5px);
-    background-size: auto, 22px 22px;
-    background-repeat: no-repeat, repeat;
+    background-color: #c9dcf6;
   }
   html[data-theme="dark"] body:where(:not(.admin-body):not(.admin-login-body)) {
-    background-color: #2e1a12;
-    background-image:
-      radial-gradient(ellipse 900px 360px at 50% -80px, rgba(224, 122, 62, 0.10), rgba(224, 122, 62, 0) 70%),
-      radial-gradient(rgba(255, 226, 205, 0.05) 1px, rgba(255, 226, 205, 0) 1.5px);
-    background-size: auto, 22px 22px;
-    background-repeat: no-repeat, repeat;
+    background-color: #22304e;
   }
 }
 .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
@@ -959,8 +954,9 @@ a { text-decoration: none; color: inherit; }
 /* ===== Footer — its own separate navy band (fix/footer-separate) =====
    donal: "fotart ta alada koro" — make the footer separate/distinct.
    Until now .site-footer had NO background of its own, so it blended
-   straight into the page backdrop (warm terracotta #f3ddd2 / #2e1a12
-   since PR #115, checkout grey #e2e2e6 / dark #14141f). Now the footer
+   straight into the page backdrop (the pale powder blue /
+   deep slate-blue since PR #117, checkout grey #e2e2e6 /
+   dark #14141f). Now the footer
    is its own clearly separate band, bookending the page with the
    header: the SAME deep navy as the site header (#1a1a2e — the
    header's --navy value, written here as a fixed literal so it is

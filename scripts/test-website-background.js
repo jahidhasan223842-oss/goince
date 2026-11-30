@@ -1,16 +1,22 @@
-// Website background — warm living terracotta (fix/website-background-live).
+// Website background — professional powder blue
+// (fix/website-background-professional).
 //
-//   donal asked for the WEBSITE background to feel UNIQUE and LIVE
-//   ("alive"), following the theme, while the logo and everything else
-//   stays exactly as it is. The old backdrop was the flat near-white
-//   grey #f7f7fa (light) / #14141f (dark). The new one is a warm
-//   TERRACOTTA / clay blush — a colour family used NOWHERE else on the
-//   shop (not navy, gold, mint, cream, burgundy, checkout grey, powder
-//   blue, purple/magenta, teal or blue). Light #f3ddd2, dark #2e1a12
-//   (same hue, ~20deg vs ~17deg, darker and richer, not flat black and
-//   not the checkout's cool #14141f), each with a faint terracotta glow
-//   at the top and a fine dot texture, static only (no image, no
-//   animation).
+//   donal approved the navy footer (PR #116) but found the warm
+//   terracotta background from PR #115 NOT standard / professional,
+//   and then corrected the direction again: "checkoout page er moto
+//   same color noy" — the website background must NOT be the same
+//   colour as the checkout page. So the backdrop is NOT the
+//   checkout's grey (#e2e2e6 light / #14141f dark) and NOT a neutral
+//   grey close to it. It is a pale, quiet, professional POWDER BLUE
+//   in light mode (#c9dcf6) with a deep SLATE-BLUE dark variant
+//   (#22304e) — ONE tint family, used nowhere else on the shop,
+//   clearly distinct from the checkout in BOTH modes (see the
+//   distance checks below) and from the footer navy in dark mode.
+//   The terracotta is REMOVED entirely — no terracotta hex occurs
+//   anywhere in the stylesheet afterwards, comments included.
+//   FLAT colour only: no glow, no dots, no gradient, no pattern,
+//   no image, no animation. The logo and everything else stays
+//   exactly as it is.
 //
 //   SCOPE: customer-facing shop pages ONLY. The rule is
 //   body:where(:not(.admin-body):not(.admin-login-body)) — :where()
@@ -31,11 +37,12 @@
 //   fixed light text, so it no longer sits on this backdrop at all
 //   — see scripts/test-footer-separate.js.)
 //
-//   The new-behaviour checks here FAIL on the pre-fix code: the
-//   terracotta rule does not exist at the base SHA (verified in a
-//   worktree at the base SHA — see the PR body). The checkout /
-//   header / admin checks PASS there, as they should: nothing else
-//   changed.
+//   The new-behaviour checks here FAIL on the pre-fix code: at the
+//   base SHA the backdrop is still the warm terracotta from PR #115
+//   (light #f3ddd2 / dark #2e1a12, glow + dots) — verified by running
+//   this suite's predicates against the base-SHA CSS text (see the
+//   PR body). The checkout / header / admin checks PASS there, as
+//   they should: nothing else changed.
 //
 // No live MySQL needed: CSS source checks + a direct EJS render of
 //   the homepage (same locals as scripts/test-homepage-beauty.js).
@@ -83,12 +90,16 @@ function hue(hex) {
   h *= 60;
   return h < 0 ? h + 360 : h;
 }
+function channelSpread(hex) {
+  const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return Math.max(...ch) - Math.min(...ch);
+}
 function rgbDist(a, b) {
   return Math.sqrt([1, 3, 5].reduce((s, i) => s + Math.pow(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16), 2), 0));
 }
 
-const LIGHT_BG = '#f3ddd2';
-const DARK_BG = '#2e1a12';
+const LIGHT_BG = '#c9dcf6';
+const DARK_BG = '#22304e';
 
 // The new rules (comments stripped, so the documented values in the
 // header comment cannot fake a pass).
@@ -100,7 +111,7 @@ const lightAt = cssNoComments.indexOf('body:where(:not(.admin-body):not(.admin-l
 const darkAt = cssNoComments.indexOf('html[data-theme="dark"] body:where(:not(.admin-body):not(.admin-login-body))');
 // The new block: from its opening comment to the .container rule that
 // follows it (the block sits right after the base body rule).
-const blockStart = css.indexOf('Website background — warm living terracotta');
+const blockStart = css.indexOf('Website background — professional powder blue');
 const blockEnd = css.indexOf('.container { max-width: 1100px;', blockStart);
 const blockCss = blockStart >= 0 && blockEnd > blockStart ? css.slice(blockStart, blockEnd) : '';
 const blockNoComments = blockCss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -120,47 +131,33 @@ const lightText = varVal(rootCss, '--text');
 const darkText = varVal(darkThemeCss, '--text');
 
 (async () => {
-  console.log('Website background — warm living terracotta (fix/website-background-live) checks:');
+  console.log('Website background — professional powder blue (fix/website-background-professional) checks:');
 
   // ---------- 1. The new backdrop exists, light + dark ----------
-  check('backdrop: the site-wide terracotta rule exists (light #f3ddd2)', lightAt >= 0 && /background-color: #f3ddd2;/.test(lightCss));
-  check('backdrop: the dark variant exists in the same hue family, darker (#2e1a12)', darkAt >= 0 && /background-color: #2e1a12;/.test(darkCss));
+  check('backdrop: the site-wide powder-blue rule exists (light #c9dcf6)', lightAt >= 0 && /background-color: #c9dcf6;/.test(lightCss));
+  check('backdrop: the dark variant is the deep slate-blue #22304e (same tint family, darker)', darkAt >= 0 && /background-color: #22304e;/.test(darkCss));
   check('backdrop: dark variant comes after the light rule, so it wins in dark mode', lightAt >= 0 && darkAt > lightAt);
-  check('backdrop: exactly two terracotta body rules in the whole file (light + dark, no strays)', (cssNoComments.match(/body:where\(:not\(\.admin-body\):not\(\.admin-login-body\)\)/g) || []).length === 2);
+  check('backdrop: exactly two powder-blue body rules in the whole file (light + dark, no strays)', (cssNoComments.match(/body:where\(:not\(\.admin-body\):not\(\.admin-login-body\)\)/g) || []).length === 2);
   check('backdrop: both rules are wrapped in @media screen (print keeps its white page)', (() => {
     const screenAt = cssNoComments.indexOf('@media screen');
     if (screenAt < 0 || screenAt > lightAt) return false;
     const between = cssNoComments.slice(screenAt + '@media screen'.length, lightAt);
     return /^\s*\{\s*$/.test(between);
   })());
-  check('backdrop: light + dark are the SAME hue family (hue 20.0deg vs 17.1deg, within 10deg) and dark is genuinely darker', Math.abs(hue(LIGHT_BG) - hue(DARK_BG)) <= 10 && luminance(DARK_BG) < luminance(LIGHT_BG));
-  check('backdrop: light is pale (luminance 0.754) and dark is genuinely dark (luminance 0.014), so white cards separate in both modes', luminance(LIGHT_BG) > 0.6 && luminance(DARK_BG) < 0.05 && luminance(LIGHT_BG) < luminance('#ffffff') && luminance(DARK_BG) < luminance('#ffffff'));
-  check('backdrop: the colour is UNIQUE — light #f3ddd2 is clearly distinct from every page colour already on the shop (cream, mint, checkout grey, old bg, pills-band blue)', ['#fff8e6', '#e3f2e6', '#e2e2e6', '#f7f7fa', '#e7f0f8'].every((h) => rgbDist(LIGHT_BG, h) >= 18));
-  check('backdrop: the colour is UNIQUE — dark #2e1a12 is clearly distinct from the checkout dark #14141f and the old dark bg', rgbDist(DARK_BG, '#14141f') >= 20);
-  check('backdrop: layers are radial gradients only — a terracotta glow fading to transparent + a fine dot texture (no image, no loud linear gradient, no animation)', (lightCss.match(/radial-gradient\(/g) || []).length === 2
-    && /radial-gradient\(ellipse 900px 360px at 50% -80px, rgba\(192, 90, 46, 0\.10\), rgba\(192, 90, 46, 0\) 70%\)/.test(lightCss)
-    && /radial-gradient\(rgba\(122, 62, 32, 0\.05\) 1px, rgba\(122, 62, 32, 0\) 1\.5px\)/.test(lightCss)
-    && (darkCss.match(/radial-gradient\(/g) || []).length === 2
-    && /radial-gradient\(ellipse 900px 360px at 50% -80px, rgba\(224, 122, 62, 0\.10\), rgba\(224, 122, 62, 0\) 70%\)/.test(darkCss)
-    && /radial-gradient\(rgba\(255, 226, 205, 0\.05\) 1px, rgba\(255, 226, 205, 0\) 1\.5px\)/.test(darkCss)
-    && !/url\(/.test(lightCss) && !/url\(/.test(darkCss)
-    && !/linear-gradient/.test(lightCss) && !/linear-gradient/.test(darkCss)
+  check('backdrop: both colours are VISIBLY TINTED blue, not neutral grey and not warm — channel spread light 45 / dark 44 (both >= 15), hue in the blue range 200-230deg (214.7deg vs 220.9deg, same family, within 10deg), dark genuinely darker', channelSpread(LIGHT_BG) >= 15 && channelSpread(DARK_BG) >= 15 && hue(LIGHT_BG) >= 200 && hue(LIGHT_BG) <= 230 && hue(DARK_BG) >= 200 && hue(DARK_BG) <= 230 && Math.abs(hue(LIGHT_BG) - hue(DARK_BG)) <= 10 && luminance(DARK_BG) < luminance(LIGHT_BG));
+  check('backdrop: light is pale (luminance 0.703) and dark is genuinely dark (luminance 0.030), so white cards separate in both modes', luminance(LIGHT_BG) > 0.6 && luminance(DARK_BG) < 0.05 && luminance(LIGHT_BG) < luminance('#ffffff') && luminance(DARK_BG) < luminance('#ffffff'));
+  check('backdrop: light #c9dcf6 is clearly distinct from the checkout light grey #e2e2e6 (RGB distance 30.3, >= 25) and from cream / mint / pills-band blue / old bg (all >= 25)', ['#e2e2e6', '#fff8e6', '#e3f2e6', '#e7f0f8', '#f7f7fa'].every((h) => rgbDist(LIGHT_BG, h) >= 25));
+  check('backdrop: dark #22304e is clearly distinct from the checkout dark backdrop #14141f (RGB distance 56.5, >= 25) — NOT the same colour as the checkout, per donal', rgbDist(DARK_BG, '#14141f') >= 25);
+  check('backdrop: dark #22304e is clearly distinct from the footer navy #1a1a2e (RGB distance 39.6, >= 25), so the navy footer band still reads as a separate band in dark mode', rgbDist(DARK_BG, '#1a1a2e') >= 25);
+  check('backdrop: FLAT colour only — no background-image, no radial/linear gradient, no url(, no background-size, no background-repeat in either rule', !/background-image|radial-gradient|linear-gradient|url\(|background-size|background-repeat/.test(lightCss + darkCss)
+    && !/background-image|radial-gradient|linear-gradient|url\(|background-size|background-repeat/.test(blockNoComments)
     && !/animation:/.test(blockNoComments) && !/@keyframes/.test(blockNoComments));
-  check('backdrop: glow + dots use terracotta-family rgba only, all alphas quiet (<= 0.10), dots repeat on a 22px tile', (() => {
-    const found = [...lightCss.matchAll(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/g), ...darkCss.matchAll(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/g)];
-    return found.length > 0 && found.every((m) => {
-      const isTerracotta = (m[1] === '192' && m[2] === '90' && m[3] === '46')
-        || (m[1] === '122' && m[2] === '62' && m[3] === '32')
-        || (m[1] === '224' && m[2] === '122' && m[3] === '62')
-        || (m[1] === '255' && m[2] === '226' && m[3] === '205');
-      return isTerracotta && Number(m[4]) <= 0.10;
-    }) && /background-size: auto, 22px 22px;/.test(lightCss) && /background-size: auto, 22px 22px;/.test(darkCss)
-      && /background-repeat: no-repeat, repeat;/.test(lightCss) && /background-repeat: no-repeat, repeat;/.test(darkCss);
-  })());
-  check('backdrop: the new rules introduce exactly two hex colours (#f3ddd2 + #2e1a12) and no other hex', (() => {
+  check('backdrop: each rule is exactly one declaration — background-color only, nothing else', /^\s*background-color: #c9dcf6;\s*$/.test(lightCss) && /^\s*background-color: #22304e;\s*$/.test(darkCss));
+  check('backdrop: the new rules introduce exactly two hex colours (#c9dcf6 + #22304e) and no other hex', (() => {
     const found = [...new Set(((lightCss + darkCss).match(/#[0-9a-fA-F]{3,8}/g) || []).map((h) => h.toLowerCase()))];
-    return found.length === 2 && found.includes('#f3ddd2') && found.includes('#2e1a12');
+    return found.length === 2 && found.includes('#c9dcf6') && found.includes('#22304e');
   })());
+  check('backdrop: ZERO occurrences of the removed terracotta hexes #f3ddd2 / #2e1a12 anywhere in the stylesheet, comments included', !/#f3ddd2/i.test(css) && !/#2e1a12/i.test(css));
   check('backdrop: the new block sits right after the base body rule and BEFORE the checkout design block, so the checkout backdrop (later + more specific) still wins', blockStart >= 0 && blockStart < css.indexOf('Checkout beautiful design (fix/checkout-beautiful-design)'));
 
   // ---------- 2. The checkout keeps EXACTLY its current look ----------
@@ -184,12 +181,12 @@ const darkText = varVal(darkThemeCss, '--text');
   check('checkout: Order Summary is still warm cream #fff8e6 and form sections still soft mint #e3f2e6', /\.checkout-page \.checkout-summary \{ background: #fff8e6;/.test(designCss) && /\.checkout-page \.checkout-section \{ background: #e3f2e6;/.test(designCss));
   check('checkout: .checkout-page panel rule is byte-identical to PR #110', /\.checkout-page \{ background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 14px; padding: 24px; margin: 20px 0 50px; \}/.test(designCss));
   check('checkout: exactly two body:has( rules in the whole file (light + dark checkout only) — the new rule uses :where, not :has', (cssNoComments.match(/body:has\(/g) || []).length === 2 && (cssNoComments.match(/body:has\(\.checkout-page\)/g) || []).length === 2);
-  check('checkout: the new terracotta rules never mention the checkout page (the header comment may explain the scoping in prose)', !/checkout-page/.test(lightCss + darkCss));
+  check('checkout: the new powder-blue rules never mention the checkout page (the header comment may explain the scoping in prose)', !/checkout-page/.test(lightCss + darkCss));
   check('checkout: the global body rule is untouched (still background: var(--bg)) and still the only bare body background rule', /^body \{[^}]*background: var\(--bg\);/m.test(css) && (css.match(/^body \{[^}]*background:/gm) || []).length === 1);
 
   // ---------- 3. Footer + on-backdrop text stay readable (PR #114 lesson) ----------
-  check(`readability: muted text sitting directly on the NEW light backdrop is >= 4.5:1 (${lightMuted} on #f3ddd2 = ${contrast(lightMuted, LIGHT_BG).toFixed(2)}:1)`, !!lightMuted && contrast(lightMuted, LIGHT_BG) >= 4.5);
-  check(`readability: muted text sitting directly on the NEW dark backdrop is >= 4.5:1 (${darkMuted} on #2e1a12 = ${contrast(darkMuted, DARK_BG).toFixed(2)}:1)`, !!darkMuted && contrast(darkMuted, DARK_BG) >= 4.5);
+  check(`readability: muted text sitting directly on the NEW light backdrop is >= 4.5:1 (${lightMuted} on #c9dcf6 = ${contrast(lightMuted, LIGHT_BG).toFixed(2)}:1)`, !!lightMuted && contrast(lightMuted, LIGHT_BG) >= 4.5);
+  check(`readability: muted text sitting directly on the NEW dark backdrop is >= 4.5:1 (${darkMuted} on #22304e = ${contrast(darkMuted, DARK_BG).toFixed(2)}:1)`, !!darkMuted && contrast(darkMuted, DARK_BG) >= 4.5);
   check(`readability: body text on the new backdrop is >= 4.5:1 in both modes (light ${contrast(lightText, LIGHT_BG).toFixed(2)}:1, dark ${contrast(darkText, DARK_BG).toFixed(2)}:1)`, !!lightText && !!darkText && contrast(lightText, LIGHT_BG) >= 4.5 && contrast(darkText, DARK_BG) >= 4.5);
   check('readability: section titles inherit body text, so they clear AA too (same pairs as body text, both modes)', !!lightText && !!darkText && contrast(lightText, LIGHT_BG) >= 4.5 && contrast(darkText, DARK_BG) >= 4.5);
   // RETIRED by fix/footer-separate: the footer NO LONGER sits on the
@@ -205,10 +202,10 @@ const darkText = varVal(darkThemeCss, '--text');
   check('header: .site-header rule is byte-identical (navy, untouched)', /\.site-header \{ background: var\(--navy\); color: #fff; padding: 15px 0; \}/.test(cssNoComments));
   check('header: .logo rule is byte-identical (gold #f0a500, untouched)', /\.logo \{ font-size: 24px; font-weight: bold; color: #f0a500 !important; \}/.test(cssNoComments));
   check('header: the new block contains no header / logo selector', !/\.site-header/.test(blockNoComments) && !/\.logo/.test(blockNoComments));
-  check('header: the new terracotta hexes appear nowhere else in the file (no header/card/button picked them up)', (cssNoComments.match(/#f3ddd2/g) || []).length === 1 && (cssNoComments.match(/#2e1a12/g) || []).length === 1);
+  check('header: the removed terracotta hexes appear nowhere in the file at all — no header/card/button picked them up, and no comment still mentions them', (css.match(/#f3ddd2/gi) || []).length === 0 && (css.match(/#2e1a12/gi) || []).length === 0);
 
   // ---------- 5. Admin + print untouched, nothing else recoloured ----------
-  check('admin: .admin-body still paints itself from --admin-bg (not the terracotta)', /\.admin-body \{ background: var\(--admin-bg\); \}/.test(cssNoComments));
+  check('admin: .admin-body still paints itself from --admin-bg (not the powder-blue backdrop)', /\.admin-body \{ background: var\(--admin-bg\); \}/.test(cssNoComments));
   check('admin: .admin-login-body still has its navy gradient (light + dark), untouched', /\.admin-login-body \{[^}]*background-color: #1a1a2e;[^}]*linear-gradient\(135deg, #1a1a2e 0%, #2c2c4a 100%\)/.test(cssNoComments) && /\[data-theme="dark"\] \.admin-login-body \{[^}]*background-color: #1a1a2e;[^}]*linear-gradient\(135deg, #1a1a2e 0%, #2c2c4a 100%\)/.test(cssNoComments));
   check('admin: the new block never matches an admin body (both admin classes excluded)', /body:where\(:not\(\.admin-body\):not\(\.admin-login-body\)\)/.test(blockNoComments));
   check('print: the print stylesheet still forces a white body on paper', /@media print[\s\S]*?body \{ background: #fff;/.test(css));
