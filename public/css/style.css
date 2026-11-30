@@ -3903,6 +3903,34 @@ img, video { max-width: 100%; }
    full-width submit bar underneath. */
 .admin-form--wide { max-width: none; }
 
+/* Settings tabs (fix/settings-organized-tabs): the Admin > Settings form
+   is split into seven groups, one panel visible at a time. The tab look
+   reuses the report-tab shape + active state (accent background, navy
+   text) and the admin palette only — no new colours or fonts. No-JS
+   fallback: panels are visible by default; ONLY under .settings-tabs--js
+   (added by public/js/admin-settings-tabs.js) are non-active panels
+   hidden, so with JavaScript off every group shows. The tablist wraps
+   on narrow screens (admin is used on phones). Tab switching is
+   instant — no transition/animation anywhere here, including under
+   prefers-reduced-motion. */
+.settings-tablist { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+.settings-tab { padding: 8px 18px; border-radius: 20px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; }
+@media (hover: hover) {
+  .settings-tab:hover { background: var(--bg-hover); }
+}
+.settings-tab[aria-selected="true"] { background: var(--accent); color: var(--navy); border-color: var(--accent); }
+.settings-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.settings-panel-title { margin-top: 0; }
+.settings-link-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-top: 16px; }
+.settings-tabs--js .settings-panel { display: none; }
+.settings-tabs--js .settings-panel.is-active { display: block; }
+@media (max-width: 768px) {
+  .settings-tab { min-height: 44px; padding: 10px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-tab, .settings-panel { transition: none; animation: none; }
+}
+
 /* Empty states: icon + heading + text + action inside a card, never
    bare text on a large empty area. */
 .empty-state { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 36px 24px; text-align: center; color: var(--text-muted); }
