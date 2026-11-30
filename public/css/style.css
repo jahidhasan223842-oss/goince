@@ -576,6 +576,158 @@ a { text-decoration: none; color: inherit; }
   .checkout-summary { position: static; }
 }
 
+/* =========================================================
+   Checkout beautiful design (fix/checkout-beautiful-design)
+   ---------------------------------------------------------
+   The checkout page is plain no more: a navy + gold branded
+   hero band, a clear step flow, section cards inside a white
+   form card, a gold-topped Order Summary, and the Place Order
+   button in the site's orange-red Buy Now gradient.
+   DESIGN-ONLY: no field, price, payment, route or settings
+   change; every id / name / class the JS depends on stays.
+   (checkout-steps is shared with cart + order-success, so
+   its new look is scoped under .checkout-page only.)
+
+   THEME RULE (donal's requirement — the checkout looks
+   IDENTICAL in light mode and dark mode): every colour below
+   is a FIXED literal hex — NO theme-flipping var(--...), and
+   NO [data-theme="dark"] override anywhere in this block —
+   with ONE named exception: the grand-total burgundy uses
+   var(--pill-burgundy), a var defined ONCE in :root and never
+   redefined in [data-theme="dark"], so it is the same #881337
+   in both themes (the #881337 literal is reserved to its
+   single :root definition by the pills suite). The rest of
+   the site keeps its theme behaviour; only the checkout is
+   frozen. Palette = the shop's EXISTING colours only (navy,
+   gold, green Add-to-Cart family, orange-red Buy Now family,
+   burgundy, mint, warm neutrals already used as --bg/--border
+   values). No new colour.
+   PLACEMENT: this block sits with the base checkout rules,
+   BEFORE the appended batch sections (animations, cart-buying,
+   product-page) — those suites slice from their own marker
+   to EOF and assert no new colour, so a design block after
+   them would break them; here it breaks none.
+   Fixed pairs + WCAG contrast (body text must be >= 4.5:1):
+     #1a1a2e on #ffffff  17.06:1   (body / headings)
+     #52525c on #ffffff   7.72:1   (muted text)
+     #52525c on #f7f7fa   7.22:1   (muted on section cards)
+     #1a1a2e on #f7f7fa  15.95:1   (text on section cards)
+     #ffffff on #1a1a2e  17.06:1   (hero title on navy)
+     #f0a500 on #1a1a2e   8.19:1   (gold eyebrow on navy)
+     #f0a500 on #2c2c4a   6.44:1   (gold on navy-2 end)
+     #1a1a2e on #f0a500   8.19:1   (navy on gold)
+     #881337 on #ffffff   9.57:1   (grand total, burgundy)
+     #1f7a30 on #ffffff   5.41:1   (discount / valid green)
+     #1f7a30 on #e3f2e6   4.66:1   (done step, green on mint)
+     #d62839 on #ffffff   4.97:1   (error red)
+     #9c6600 on #fff8e6   4.59:1   (payment number on cream)
+     #5c4600 on #fff8e6   8.50:1   (payment box text)
+     white on Buy Now gradient: 3.56:1 (#ea580c) / 4.83:1
+       (#dc2626) / 6.29:1 (#be123c) — bold 16px button text,
+       same as the site's existing .btn-buy-now (AA large
+       3:1 everywhere, AA normal 4.5:1 over most of it).
+   Mobile: the summary goes static below 700px (it never
+   covers the form or the Place Order button); the form and
+   summary paddings shrink below 768px. NO animation is added
+   at all, so there is nothing to disable under
+   prefers-reduced-motion — and no new reduced-motion block
+   either (the my-account-modal suite slices from the FIRST
+   such block in the file, so an extra early one would break
+   its 9000-char window).
+   ========================================================= */
+.checkout-page { background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 14px; padding: 24px; margin: 20px 0 50px; }
+.checkout-page .checkout-wrap { margin: 0; }
+
+/* --- Branded hero band: navy gradient, gold eyebrow, white title --- */
+.checkout-hero { background: linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%); border-radius: 12px; padding: 22px 24px; margin-bottom: 20px; box-shadow: 0 6px 18px rgba(26, 26, 46, 0.25); }
+.checkout-hero-eyebrow { color: #f0a500; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin: 0 0 6px; }
+.checkout-page .page-title { margin: 0 0 6px; color: #ffffff; font-size: 28px; }
+.checkout-hero-sub { color: #ffffff; font-size: 13px; margin: 0; }
+
+/* --- Step flow (scoped: the partial is shared with cart + order-success) --- */
+.checkout-page .checkout-steps-progress { background: #e2e2e6; margin: 0 0 10px; }
+.checkout-page .checkout-steps-fill { background: #f0a500; }
+.checkout-page .checkout-steps { margin: 0 0 20px; }
+.checkout-page .checkout-steps span { background: #ffffff; border: 1px solid #b9b9c2; color: #52525c; }
+.checkout-page .checkout-steps span.active { background: #1a1a2e; border-color: #1a1a2e; color: #ffffff; }
+.checkout-page .checkout-steps span.done { background: #e3f2e6; border-color: #e3f2e6; color: #1f7a30; }
+.checkout-page .checkout-steps span.step-arrow { background: none; border: none; color: #b9b9c2; padding: 0; }
+
+/* --- Order Summary: white card, gold top edge, burgundy grand total --- */
+.checkout-page .checkout-summary { background: #ffffff; border: 1px solid #e2e2e6; border-top: 4px solid #f0a500; border-radius: 12px; box-shadow: 0 4px 16px rgba(26, 26, 46, 0.10); position: sticky; top: 20px; }
+.checkout-page .checkout-summary h3 { color: #1a1a2e; }
+.checkout-page .checkout-summary li { border-bottom: 1px dashed #e2e2e6; }
+.checkout-page .summary-item-name { color: #1a1a2e; }
+.checkout-page .summary-item-variant, .checkout-page .summary-item-qty { color: #52525c; }
+.checkout-page .summary-item-price { color: #1a1a2e; }
+.checkout-page .summary-totals { border-top: 1px solid #e2e2e6; }
+.checkout-page .summary-totals p { color: #52525c; }
+.checkout-page .summary-discount-row span:last-child { color: #1f7a30; }
+.checkout-page .summary-grand-total { border-top: 2px solid #1a1a2e; color: #1a1a2e; }
+.checkout-page .summary-grand-total span:last-child { color: var(--pill-burgundy); }
+.checkout-page .checkout-reassure { border-top: 1px dashed #e2e2e6; color: #52525c; }
+
+/* --- Form card + section cards: numbered titles keep their "1. …" text --- */
+.checkout-page .checkout-form { background: #ffffff; border: 1px solid #e2e2e6; border-top: 4px solid #1a1a2e; border-radius: 12px; box-shadow: 0 4px 16px rgba(26, 26, 46, 0.10); }
+.checkout-page .checkout-section { background: #f7f7fa; border: 1px solid #e2e2e6; border-radius: 10px; padding: 18px; margin-bottom: 0; }
+.checkout-page .checkout-section-title { font-size: 16px; color: #1a1a2e; display: flex; align-items: center; gap: 10px; }
+.checkout-page .checkout-section-title::before { content: ''; width: 10px; height: 10px; flex: none; background: #f0a500; border-radius: 2px; }
+.checkout-page .checkout-form label { color: #1a1a2e; }
+.checkout-page .field-optional { color: #52525c; }
+.checkout-page .checkout-form input, .checkout-page .checkout-form textarea, .checkout-page .checkout-form select { background: #ffffff; border: 1.5px solid #b9b9c2; color: #1a1a2e; }
+.checkout-page .checkout-form input:focus, .checkout-page .checkout-form textarea:focus, .checkout-page .checkout-form select:focus { border-color: #f0a500; box-shadow: 0 0 0 3px rgba(240, 165, 0, 0.25); }
+.checkout-page .field-hint { color: #52525c; }
+.checkout-page .field-msg--error { color: #d62839; }
+.checkout-page .field-msg--ok { color: #1f7a30; }
+.checkout-page .checkout-form input.is-invalid, .checkout-page .checkout-form select.is-invalid { border-color: #d62839; }
+.checkout-page .checkout-form input.is-valid, .checkout-page .checkout-form select.is-valid { border-color: #1f7a30; }
+.checkout-page .error-msg { color: #d62839; }
+.checkout-page .checkout-review-list li { border-bottom: 1px dashed #e2e2e6; color: #1a1a2e; }
+
+/* --- Prefill note: mint card, green edge --- */
+.checkout-page .checkout-prefill-note { background: #e3f2e6; border: 1px solid #e3f2e6; border-left: 4px solid #1f7a30; color: #1a1a2e; }
+
+/* --- Payment number box: warm cream, gold edge, dark-gold number --- */
+.checkout-page .payment-number-box { background: #fff8e6; border: 1px solid #f0a500; color: #1a1a2e; }
+.checkout-page .payment-number-box #payment-number-display { color: #9c6600; }
+.checkout-page .payment-number-box #copy-btn { border: 1px solid #f0a500; background: #ffffff; color: #1a1a2e; }
+.checkout-page .payment-number-box #copy-btn:hover { background: #f0a500; color: #1a1a2e; }
+
+/* --- Searchable district/area pickers: same fixed whites as the inputs --- */
+.checkout-page .search-picker-input { background: #ffffff; border: 1.5px solid #b9b9c2; color: #1a1a2e; }
+.checkout-page .search-picker-input:focus { border-color: #f0a500; box-shadow: 0 0 0 3px rgba(240, 165, 0, 0.25); outline: none; }
+.checkout-page .search-picker-list { background: #ffffff; border: 1px solid #b9b9c2; box-shadow: 0 4px 16px rgba(26, 26, 46, 0.20); }
+.checkout-page .search-picker-option { color: #1a1a2e; }
+.checkout-page .search-picker-option.is-active { background: #e3f2e6; }
+.checkout-page .search-picker-option--empty { color: #52525c; }
+
+/* --- Place Order: the site's orange-red Buy Now gradient, white bold text --- */
+.checkout-page .btn-place-order { background: linear-gradient(135deg, #ea580c 0%, #dc2626 52%, #be123c 100%); color: #ffffff; box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35); }
+.checkout-page .btn-place-order:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.checkout-page .btn-place-order:focus-visible { outline: 3px solid #ea580c; outline-offset: 2px; }
+.checkout-page .btn-place-order:disabled { background: #b9b9c2; color: #52525c; }
+.checkout-page .btn-place-order:disabled:hover { transform: none; filter: none; }
+
+/* --- Mobile: scoped overrides (scoped rules beat the unscoped
+   media queries above, so the small-screen paddings + the static
+   summary must be re-stated here, or the desktop values would
+   win on phones). Summary goes static below 700px — it never
+   covers the form or the Place Order button. --- */
+@media (max-width: 768px) {
+  .checkout-page { padding: 16px 12px; margin: 12px 0 40px; }
+  .checkout-page .checkout-wrap { gap: 16px; }
+  .checkout-page .checkout-form { padding: 20px 16px; }
+  .checkout-page .checkout-summary { padding: 20px 16px; }
+  .checkout-hero { padding: 18px 16px; }
+}
+@media (max-width: 700px) {
+  .checkout-page .checkout-summary { position: static; }
+  .checkout-page .checkout-steps { flex-wrap: wrap; gap: 6px; }
+  .checkout-page .checkout-section { padding: 14px; }
+}
+/* ===== end fix/checkout-beautiful-design ===== */
+
+
 .order-success { text-align: center; padding: 60px 20px; }
 .order-success h1 { color: var(--success); margin-bottom: 15px; }
 .order-success p { margin-bottom: 10px; }
