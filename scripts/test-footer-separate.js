@@ -1,8 +1,10 @@
 // Footer — its own separate navy band (fix/footer-separate).
 //
 //   donal: "fotart ta alada koro" — make the footer separate/distinct.
-//   The site background is warm terracotta since PR #115 (light
-//   #f3ddd2 / dark #2e1a12) and .site-footer had NO background of its
+//   The site background is a professional powder blue / slate-blue
+//   since PR #117 (light #c9dcf6 / dark #22304e — deliberately
+//   DIFFERENT from the checkout page, per donal) and .site-footer
+//   had NO background of its
 //   own, so it blended straight into the page backdrop. Now the
 //   footer is its own clearly separate band, bookending the page
 //   with the header: the SAME deep navy as the site header (#1a1a2e
@@ -178,9 +180,15 @@ const blockCss = (blockStart >= 0 && blockEnd > blockStart ? css.slice(blockStar
   check('newsletter: focusing the field shows the gold border (#f0a500), matching the site gold — no new colour', /border-color: #f0a500;/.test(inputFocusCss));
   check('newsletter: the Subscribe button is UNTOUCHED (.btn-primary is still gold var(--accent) on navy, which already reads on the navy footer)', /\.btn-primary \{ background: var\(--accent\); color: var\(--navy\);/.test(cssNoComments));
 
-  // ---------- 5. Terracotta site backgrounds unchanged ----------
-  check('unchanged: light terracotta backdrop is still #f3ddd2 (glow + dots, @media screen)', /body:where\(:not\(\.admin-body\):not\(\.admin-login-body\)\) \{[^}]*background-color: #f3ddd2;/.test(cssNoComments));
-  check('unchanged: dark terracotta backdrop is still #2e1a12 (same hue family, darker)', /html\[data-theme="dark"\] body:where\(:not\(\.admin-body\):not\(\.admin-login-body\)\) \{[^}]*background-color: #2e1a12;/.test(cssNoComments));
+  // ---------- 5. Professional powder-blue site backgrounds (PR #117) ----------
+  // The warm terracotta from PR #115 is gone: donal found it
+  // unprofessional, and he asked for the site background to be
+  // DIFFERENT from the checkout page. The backdrop is now a flat
+  // powder blue, light #c9dcf6, dark slate-blue #22304e — no glow,
+  // no dots, no gradient.
+  check('unchanged: light powder-blue backdrop is #c9dcf6 (flat, @media screen)', /body:where\(:not\(\.admin-body\):not\(\.admin-login-body\)\) \{[^}]*background-color: #c9dcf6;/.test(cssNoComments));
+  check('unchanged: dark slate-blue backdrop is #22304e (flat, distinct from checkout dark #14141f and footer navy #1a1a2e)', /html\[data-theme="dark"\] body:where\(:not\(\.admin-body\):not\(\.admin-login-body\)\) \{[^}]*background-color: #22304e;/.test(cssNoComments));
+  check('unchanged: no terracotta hex #f3ddd2 / #2e1a12 anywhere in the stylesheet, comments included', !/#f3ddd2/i.test(css) && !/#2e1a12/i.test(css));
   check('unchanged: base body rule is still background: var(--bg) (the footer band does not touch the page backdrop)', /^body \{[^}]*background: var\(--bg\);/m.test(css));
 
   // ---------- 6. Checkout panel unchanged (its footer is the same shared footer) ----------
