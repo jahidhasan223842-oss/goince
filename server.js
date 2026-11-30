@@ -10,7 +10,7 @@ const path = require('path');
 
 const { csrfProtection } = require('./lib/csrf');
 const { buildMenuTree, buildMenuById } = require('./lib/categories');
-const { fixHeroCopy, fixProductName, fixFooterAbout, fixDeliveryTimeText } = require('./lib/startup-content-fixes');
+const { fixHeroCopy, fixProductName, fixFooterAbout, fixDeliveryTimeText, fixProductDescriptions } = require('./lib/startup-content-fixes');
 const { SYSTEM_ROLE_PERMISSIONS } = require('./lib/permissions');
 
 const shopRoutes = require('./routes/shop');
@@ -874,8 +874,10 @@ const SITE_SETTING_DEFAULTS = {
 })();
 
 // ---------- Startup content fixes (fix/full-width-hero-cleanup) ----------
-// Hero copy + product-er naam-er banan — DB-te save thaka purono value
-// HUBOHU mille tobei bodlay (lib/startup-content-fixes.js dekhun).
+// Hero copy + product-er naam-er banan + product descriptions — DB-te save
+// thaka purono value HUBOHU mille tobei bodlay (lib/startup-content-fixes.js
+// dekhun); product descriptions bodlay shudhu id mille ar stored value-te
+// Bangla script thakle.
 // Settings/product table na thakle ba query fail korle shudhu log hobe,
 // server crash korbe na — live site-er kono khoti hobe na.
 (async () => {
@@ -885,6 +887,7 @@ const SITE_SETTING_DEFAULTS = {
     await fixProductName(db);
     await fixFooterAbout(db);
     await fixDeliveryTimeText(db);
+    await fixProductDescriptions(db);
   } catch (err) {
     console.error('Startup content fixes skip holo:', err.message);
   }

@@ -151,6 +151,28 @@ check('admin push prompt is the fixed English wording',
 check('admin push prompt button is the fixed English wording',
   adminPushJs.includes('Turn on'));
 
+// Product descriptions (fix/product-descriptions-english, PR #120):
+// the five live descriptions are English in lib/startup-content-fixes.js
+// (the scan above already proves no Bengali script hides in lib/), and
+// server.js runs the fixer at boot. The hero title is NOT touched here.
+const fixesJs = read(path.join(root, 'lib', 'startup-content-fixes.js'));
+check('product 3 description is English in the fixer',
+  fixesJs.includes('## ✨ Why BINBOND 2521?') && fixesJs.includes('- Brand: BINBOND') && fixesJs.includes('✅ Free Watch Box'));
+check('product 4 description is English in the fixer',
+  fixesJs.includes('What You Can Do With It') && fixesJs.includes('- Color: Green') && fixesJs.includes('20.5 × 9.5 × 8 cm'));
+check('product 5 description is English in the fixer',
+  fixesJs.includes('Double Speed Control') && fixesJs.includes('- Model: MLSM-202') && fixesJs.includes('do not sew jeans'));
+check('product 6 description is English in the fixer',
+  fixesJs.includes('### ✨ Why Use It?') && fixesJs.includes('✓ 2-in-1 Bag Sealer & Cutter') && fixesJs.includes('1 × USB Charging Cable'));
+check('product 7 description is English in the fixer (intended meaning)',
+  fixesJs.includes('renowned brand') && fixesJs.includes('skilled craftsmen') && fixesJs.includes('made to match the photos') && fixesJs.includes('Body: Free size (42)'));
+check('fixer matches by id + Bengali script, not exact old text',
+  fixesJs.includes('fixProductDescriptions') && fixesJs.includes('containsBengali'));
+check('server.js runs fixProductDescriptions at boot',
+  serverJs.includes('await fixProductDescriptions(db);'));
+check('hero title fixer is still present and untouched',
+  fixesJs.includes('HERO_TITLE_OLD') && serverJs.includes('await fixHeroCopy(db);'));
+
 console.log(`\n${passes.length} passed, ${failures.length} failed.`);
 if (failures.length) { console.log('Failures: ' + failures.join(', ')); process.exit(1); }
 process.exit(0);
