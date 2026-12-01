@@ -279,7 +279,18 @@ function ruleBody(source, selectorRe) {
   const trustStart = indexEjs.indexOf('<section class="trust-bar">');
   const trustEnd = indexEjs.indexOf('</section>', trustStart);
   const trustBar = indexEjs.slice(trustStart, trustEnd);
-  check('trust: exactly 4 trust boxes', (trustBar.match(/<div>/g) || []).length === 4);
+  // UPDATED (fix/trust-bar-hover-whatsapp): the 4th box is now a
+  // wa.me link when the shop number is usable, with the plain div
+  // kept as the FALLBACK when it is not — so the SOURCE still
+  // contains 4 <div> literals (3 plain + 1 fallback) plus the
+  // <a>. The rendered count (3 divs + 1 link) is asserted in §11.
+  check('trust: exactly 4 trust boxes — 3 plain divs, WhatsApp as a link, plain div kept as its fallback',
+    (trustBar.match(/<div>/g) || []).length === 4
+    && trustBar.includes('<div>✅ Cash on Delivery</div>')
+    && trustBar.includes('<div>🚚 Fast Delivery</div>')
+    && trustBar.includes('<div>🔄 24h Return</div>')
+    && /<a href="https:\/\/wa\.me\/<%= trustWaNum %>/.test(trustBar)
+    && trustBar.includes('<div>💬 WhatsApp Support</div>'));
   check('trust: 24h Return has no second-line span anymore', !trustBar.includes('<span>') && !trustBar.includes('defective / wrong product'));
   check('trust: the return detail still lives in the footer line (untouched)', footerEjs.includes('24h Return (defective/wrong product)'));
   check('trust: rows stay equal height (grid-auto-rows: 1fr)', /\.trust-bar\s*\{[^}]*grid-auto-rows:\s*1fr/.test(css));
@@ -355,6 +366,13 @@ function ruleBody(source, selectorRe) {
     const htmlTrustStart = html.indexOf('<section class="trust-bar">');
     const htmlTrustEnd = html.indexOf('</section>', htmlTrustStart);
     check('render: trust bar has no second-line span', !html.slice(htmlTrustStart, htmlTrustEnd).includes('<span>'));
+    // UPDATED (fix/trust-bar-hover-whatsapp): with a usable shop
+    // phone the 4th box renders as the wa.me link, not a div.
+    const htmlTrust = html.slice(htmlTrustStart, htmlTrustEnd);
+    check('render: trust bar renders 3 plain divs + the WhatsApp link (01814697896 -> wa.me/8801814697896, prefilled text, new tab)',
+      (htmlTrust.match(/<div>/g) || []).length === 3 && (htmlTrust.match(/<a /g) || []).length === 1
+      && htmlTrust.includes('href="https://wa.me/8801814697896?text=Hi%20Goince%2C%20I%20have%20a%20question"')
+      && htmlTrust.includes('target="_blank"') && htmlTrust.includes('rel="noopener"'));
     check('render: Best Sellers grid has the fill class', html.includes('product-grid product-grid--fill'));
     check('render: Best Sellers shows 4 cards', (html.split('🔥 Best Sellers')[1] || '').split('Why Shop With Goince?')[0].includes('BINBOND') && (html.split('🔥 Best Sellers')[1] || '').includes('Mini Bag Sealer'));
     check('render: hero caption + image present', html.includes('BINBOND 2521 Men') && html.includes('— ৳990') && html.includes('class="hero-image"'));
