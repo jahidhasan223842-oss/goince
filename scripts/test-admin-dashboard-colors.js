@@ -16,8 +16,14 @@
 //      background (light pastel / dark deep tint, same hue family in
 //      both themes) with a clearly deeper hover background; small
 //      text darkens one step on hover in light mode so it stays AA.
-//   2. Quick-action buttons: distinct blue-tinted background +
-//      deeper hover background, darker blue text in light mode.
+//   2. Quick-action buttons: each of the six gets its OWN accent
+//      tint (rest + hover, both themes) via a qa-* modifier class;
+//      a button added later without a modifier falls back to the
+//      shared blue tint + deeper hover. Light text is #0d5478
+//      (the grouped #0d5a80 link list no longer includes the quick
+//      links — same specificity, later in source, so it used to
+//      beat the #0d5478 rule, and #0d5a80 fails AA on five of the
+//      six new hover tints); dark text stays #8bb4ff.
 //   3. Date-range controls: distinct filter-bar background, tinted
 //      preset strip, pill hover; the selected pill is solid
 //      --admin-blue-dark #146a9e with white text (5.86:1); the Apply
@@ -77,6 +83,28 @@
 //   #eef1f6 / #1a2947 and --table-hover is #e3f0f8 / #22344e —
 //   verified by running this suite against the base-SHA CSS text
 //   (see the PR body).
+//
+//   PR #124 (fix/admin-dashboard-hover-fixes): the KPI hover
+//   small-text darkening is light-mode only (on the base SHA it is
+//   unscoped, so in dark mode #33333d lands on the dark hover tints
+//   at 1.0–1.4:1), and the six quick-action buttons each get their
+//   own tint (on the base SHA they all share #d3e6f3 / #16324a and
+//   the grouped #0d5a80 link list still includes them). The new
+//   checks in sections 1–2 fail against the base-SHA CSS and pass
+//   on the fixed CSS (see the PR body for the counts).
+//
+//   Elevation, same PR: cards, tables and list rows sit ABOVE the
+//   page on --admin-elev / --admin-elev-row (rest) and hover with
+//   --admin-elev-hover / --admin-elev-row-hover + lift. Light: soft
+//   two-layer slate shadow; dark: deeper black + a faint light top
+//   edge (inset 1px white) + the stronger border, because a plain
+//   dark shadow disappears on the near-black page. A <tr> carries
+//   no shadow (it cannot paint one under border-collapse:
+//   collapse) — its table carries the elevation and the row lifts
+//   via the cells. The top bar is a bar, not a card: no elevation.
+//   The new checks in section 10 fail against the base-SHA CSS
+//   (no --admin-elev variables, fixed black hover shadows) and
+//   pass on the fixed CSS.
 //
 // No live MySQL needed: CSS source checks + a direct EJS render of
 // the dashboard (same locals shape as
@@ -252,41 +280,111 @@ check('KPI trend rest colours exist (light #0e6b37/#a93232, dark #4ade80/#fca5a5
   && /\[data-theme="dark"\] \.analytics-kpi \.trend-down\s*\{[^}]*color:\s*#fca5a5/.test(blockNoComments),
   'a trend rest-colour rule is missing');
 check('KPI hover darkens the small text in light mode (label/foot/link/trends)',
-  /\.analytics-kpi:hover \.analytics-kpi-label,\s*\.analytics-kpi:hover \.analytics-kpi-foot\s*\{[^}]*color:\s*#33333d/.test(blockNoComments)
-  && /\.analytics-kpi:hover \.analytics-kpi-foot a\s*\{[^}]*color:\s*#0a4a6b/.test(blockNoComments)
-  && /\.analytics-kpi:hover \.trend-up\s*\{[^}]*color:\s*#0a5229/.test(blockNoComments)
-  && /\.analytics-kpi:hover \.trend-down\s*\{[^}]*color:\s*#7e2424/.test(blockNoComments),
-  'hover text-darkening rules missing');
+  /html:not\(\[data-theme="dark"\]\) \.analytics-kpi:hover \.analytics-kpi-label,\s*html:not\(\[data-theme="dark"\]\) \.analytics-kpi:hover \.analytics-kpi-foot\s*\{[^}]*color:\s*#33333d/.test(blockNoComments)
+  && /html:not\(\[data-theme="dark"\]\) \.analytics-kpi:hover \.analytics-kpi-foot a\s*\{[^}]*color:\s*#0a4a6b/.test(blockNoComments)
+  && /html:not\(\[data-theme="dark"\]\) \.analytics-kpi:hover \.trend-up\s*\{[^}]*color:\s*#0a5229/.test(blockNoComments)
+  && /html:not\(\[data-theme="dark"\]\) \.analytics-kpi:hover \.trend-down\s*\{[^}]*color:\s*#7e2424/.test(blockNoComments),
+  'light-mode hover text-darkening rules missing');
+// PR #124, defect 1: the darkening must NOT leak into dark mode.
+// On the base SHA the rules are unscoped, so in dark mode the label
+// + foot sit at #33333d on the dark hover tints (1.0–1.4:1 —
+// unreadable, seen live on Collected revenue / Sales revenue /
+// Average order value). Every occurrence of a hover text selector
+// must carry the light-mode scope, so the light rest text (#d2d2dc
+// / #8bb4ff / #4ade80 / #fca5a5 — already contrast-checked against
+// every dark hover tint above) is what dark mode hovers with.
+for (const sel of ['\\.analytics-kpi-label', '\\.analytics-kpi-foot', '\\.trend-up', '\\.trend-down']) {
+  const total = (hoverCss.match(new RegExp(`\\.analytics-kpi:hover ${sel}`, 'g')) || []).length;
+  const lightScoped = (hoverCss.match(new RegExp(`html:not\\(\\[data-theme="dark"\\]\\) \\.analytics-kpi:hover ${sel}`, 'g')) || []).length;
+  check(`KPI hover ${sel.replace(/\\/g, '')} darkening is light-mode only (${lightScoped}/${total} occurrences light-scoped)`,
+    total >= 1 && total === lightScoped,
+    total === 0 ? 'no hover rule for this text at all' : `${total - lightScoped} unscoped occurrence(s) would darken it in dark mode too`);
+}
 // The per-card hover beats the generic card hover tint (higher specificity).
 check('KPI per-card hover beats the generic --table-hover card hover (0,3,0 vs 0,2,0)',
   /\.analytics-kpi\.kpi-\w+:hover/.test(blockNoComments),
   'no per-card :hover rule with the modifier class');
 
 // ---------------------------------------------------------- 2 — quick links
-console.log('Quick-action buttons');
+console.log('Quick-action buttons — one accent tint per button (fix/admin-dashboard-hover-fixes)');
+const QA = {
+  add: { label: '＋ Add Product', href: '/admin/products', light: ['#fbe6ac', '#f2cd74'], dark: ['#40300f', '#574014'] },
+  orders: { label: '🛒 View Orders', href: '/admin/orders', light: ['#cfe2fa', '#a9c8ef'], dark: ['#16294d', '#1e3f5e'] },
+  activity: { label: '📞 Calls & Activity', href: '/admin/activity', light: ['#b7dfc4', '#97d0a9'], dark: ['#142e1d', '#1e4029'] },
+  messages: { label: '✉️ Messages', href: '/admin/messages', light: ['#ddd0f6', '#d0bef2'], dark: ['#2b1f4a', '#382a5e'] },
+  homepage: { label: '⚙️ Edit Homepage', href: '/admin/settings', light: ['#bfe9de', '#93d3c2'], dark: ['#0d3330', '#183f3a'] },
+  site: { label: '🌐 View Site', href: '/', light: ['#f7cbcb', '#f4b7b9'], dark: ['#401d21', '#58272b'] },
+};
+for (const [key, def] of Object.entries(QA)) {
+  const restRe = new RegExp(`\\.admin-quick-links a\\.qa-${key}\\s*\\{[^}]*background:\\s*(#[0-9a-f]{6})`);
+  const hoverRe = new RegExp(`\\.admin-quick-links a\\.qa-${key}:hover\\s*\\{[^}]*background:\\s*(#[0-9a-f]{6})`);
+  const restLight = (blockNoComments.match(restRe) || [])[1];
+  const hoverLight = (hoverCss.match(hoverRe) || [])[1];
+  const darkRestRe = new RegExp(`\\[data-theme="dark"\\] \\.admin-quick-links a\\.qa-${key}\\s*\\{[^}]*background:\\s*(#[0-9a-f]{6})`);
+  const darkHoverRe = new RegExp(`\\[data-theme="dark"\\] \\.admin-quick-links a\\.qa-${key}:hover\\s*\\{[^}]*background:\\s*(#[0-9a-f]{6})`);
+  const restDark = (blockNoComments.match(darkRestRe) || [])[1];
+  const hoverDark = (hoverCss.match(darkHoverRe) || [])[1];
+  check(`quick action ${key}: rest/hover hexes present in both themes`,
+    restLight === def.light[0] && hoverLight === def.light[1] && restDark === def.dark[0] && hoverDark === def.dark[1],
+    `got light ${restLight}/${hoverLight} dark ${restDark}/${hoverDark}, expected light ${def.light.join('/')} dark ${def.dark.join('/')}`);
+  if (restLight && hoverLight && restDark && hoverDark) {
+    check(`quick action ${key}: rest differs from the page in both themes`,
+      rgbDist(restLight, PAGE.light) >= 15 && rgbDist(restDark, PAGE.dark) >= 15,
+      `light ${rgbDist(restLight, PAGE.light).toFixed(1)} dark ${rgbDist(restDark, PAGE.dark).toFixed(1)}`);
+    check(`quick action ${key}: rest differs from the card surface in both themes`,
+      rgbDist(restLight, SURFACE.light) >= 15 && rgbDist(restDark, SURFACE.dark) >= 15,
+      `light ${rgbDist(restLight, SURFACE.light).toFixed(1)} dark ${rgbDist(restDark, SURFACE.dark).toFixed(1)}`);
+    check(`quick action ${key}: hover differs from rest in both themes`,
+      rgbDist(hoverLight, restLight) >= 20 && rgbDist(hoverDark, restDark) >= 15,
+      `light ${rgbDist(hoverLight, restLight).toFixed(1)} dark ${rgbDist(hoverDark, restDark).toFixed(1)}`);
+    checkContrast(`quick action ${key} light text`, '#0d5478', restLight);
+    checkContrast(`quick action ${key} light text on hover`, '#0d5478', hoverLight);
+    checkContrast(`quick action ${key} dark text`, '#8bb4ff', restDark);
+    checkContrast(`quick action ${key} dark text on hover`, '#8bb4ff', hoverDark);
+  }
+}
+// The six buttons differ from each other (pairwise rest + hover).
+for (const theme of ['light', 'dark']) {
+  for (const state of [0, 1]) {
+    const keys = Object.keys(QA);
+    let min = 999;
+    let pair = '';
+    for (let i = 0; i < keys.length; i++) {
+      for (let j = i + 1; j < keys.length; j++) {
+        const d = rgbDist(QA[keys[i]][theme][state], QA[keys[j]][theme][state]);
+        if (d < min) { min = d; pair = `${keys[i]}/${keys[j]}`; }
+      }
+    }
+    check(`quick actions ${theme} ${state === 0 ? 'rest' : 'hover'}: every button differs from every other (min pairwise ${min.toFixed(1)}, ${pair})`,
+      min >= (theme === 'light' ? 18 : 12), `min ${min.toFixed(1)} at ${pair}`);
+  }
+}
+// The shared blue tint stays as the fallback for a button added later
+// without a qa-* modifier (same values as PR #123).
 const qlRest = (blockNoComments.match(/\.admin-quick-links a\s*\{[^}]*background:\s*(#[0-9a-f]{6})/) || [])[1];
 const qlHover = (hoverCss.match(/\.admin-quick-links a:hover\s*\{[^}]*background:\s*(#[0-9a-f]{6})/) || [])[1];
 const qlDarkRest = (blockNoComments.match(/\[data-theme="dark"\] \.admin-quick-links a\s*\{[^}]*background:\s*(#[0-9a-f]{6})/) || [])[1];
 const qlDarkHover = (hoverCss.match(/\[data-theme="dark"\] \.admin-quick-links a:hover\s*\{[^}]*background:\s*(#[0-9a-f]{6})/) || [])[1];
-check('quick links: rest/hover backgrounds present in both themes',
+check('quick links: fallback rest/hover backgrounds still present in both themes',
   qlRest === '#d3e6f3' && qlHover === '#b4d4ea' && qlDarkRest === '#16324a' && qlDarkHover === '#1f4566',
   `got light ${qlRest}/${qlHover} dark ${qlDarkRest}/${qlDarkHover}`);
 if (qlRest && qlHover && qlDarkRest && qlDarkHover) {
-  check('quick links: rest differs from page + surface (both themes)',
-    rgbDist(qlRest, PAGE.light) >= 15 && rgbDist(qlRest, SURFACE.light) >= 15
-    && rgbDist(qlDarkRest, PAGE.dark) >= 15 && rgbDist(qlDarkRest, SURFACE.dark) >= 15,
-    'rest too close to the page or the surface');
-  check('quick links: hover differs from rest (both themes)',
-    rgbDist(qlHover, qlRest) >= 20 && rgbDist(qlDarkHover, qlDarkRest) >= 20,
-    `light ${rgbDist(qlHover, qlRest).toFixed(1)} dark ${rgbDist(qlDarkHover, qlDarkRest).toFixed(1)}`);
-  checkContrast('quick links light text', '#0d5478', qlRest);
-  checkContrast('quick links light text on hover', '#0d5478', qlHover);
-  checkContrast('quick links dark text', '#8bb4ff', qlDarkRest);
-  checkContrast('quick links dark text on hover', '#8bb4ff', qlDarkHover);
+  checkContrast('quick links fallback light text', '#0d5478', qlRest);
+  checkContrast('quick links fallback light text on hover', '#0d5478', qlHover);
+  checkContrast('quick links fallback dark text', '#8bb4ff', qlDarkRest);
+  checkContrast('quick links fallback dark text on hover', '#8bb4ff', qlDarkHover);
 }
-check('quick links: light text is the darker blue (beats the 0,8,1 admin link rule)',
+// The light text really is #0d5478: the grouped #0d5a80 link list no
+// longer includes the quick links. Same specificity, later in source,
+// so on the base SHA it beat the standalone rule — and #0d5a80 fails
+// AA on five of the six new hover tints (4.27–4.42:1). Quick links
+// are button-like links, so the standalone rule governs them now.
+check('quick links: light text is the darker blue #0d5478 (standalone rule exists)',
   /html:not\(\[data-theme="dark"\]\) \.admin-quick-links a\s*\{[^}]*color:\s*#0d5478 !important/.test(blockNoComments),
   'light quick-link text rule missing');
+check('quick links: NOT in the grouped #0d5a80 link list (it used to beat the #0d5478 rule)',
+  !/html:not\(\[data-theme="dark"\]\) \.admin-quick-links a,/.test(blockNoComments),
+  'quick links still listed in the grouped #0d5a80 rule — effective light text would be #0d5a80, which fails on the new hovers');
 
 // ---------------------------------------------------------- 3 — date range
 console.log('Date-range controls');
@@ -574,12 +672,14 @@ check('every new :hover rule lives inside @media (hover: hover)',
     const hoverOnly = mediaBlocksOf(blockNoComments, 'hover:\\s*hover').join('\n');
     return !/\.analytics-kpi\.kpi-\w+:hover/.test(stripped)
       && !/\.admin-quick-links a:hover/.test(stripped)
+      && !/\.admin-quick-links a\.qa-\w+:hover/.test(stripped)
       && !/\.analytics-filter-btn[^{]*:hover/.test(stripped)
       && !/\.analytics-low-stock-list>div:hover/.test(stripped)
       && !/\.analytics-inventory-stat:hover/.test(stripped)
       && !/\.analytics-activity-row:hover/.test(stripped)
       && hoverOnly.includes('.analytics-kpi.kpi-pending:hover')
       && hoverOnly.includes('.admin-quick-links a:hover')
+      && hoverOnly.includes('.admin-quick-links a.qa-add:hover')
       && hoverOnly.includes('.analytics-filter-btn:not(.is-active):hover');
   })(),
   'a new hover background sits outside @media (hover: hover)');
@@ -593,6 +693,157 @@ check('reduced-motion guard covers the newly transitioned rows/boxes',
 check('CSS braces balanced',
   (() => { let d = 0; for (const ch of css) { if (ch === '{') d++; if (ch === '}') d--; if (d < 0) return false; } return d === 0; })(),
   'unbalanced braces');
+
+// ---------------------------------------------------------- 10 — elevation
+console.log('Elevation — cards/tables/rows sit above the page (fix/admin-dashboard-hover-fixes)');
+// Split a box-shadow value into layers; each layer: { inset, nums: [x, y, blur, spread?], alpha }.
+function parseShadow(value) {
+  const layers = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of value) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) { layers.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  if (cur.trim()) layers.push(cur.trim());
+  return layers.map((layer) => {
+    const inset = /^inset\b/.test(layer);
+    // Lengths come first (x, y, blur, spread?) — the x/y may be a bare 0
+    // with no px unit, so take the numbers before the rgba() colour.
+    const before = layer.split('rgba')[0];
+    const nums = [...before.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:px)?/g)].map((m) => parseFloat(m[1]));
+    const alpha = (layer.match(/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*([\d.]+)\s*\)/) || [])[1];
+    return { raw: layer, inset, nums, alpha: alpha === undefined ? null : parseFloat(alpha) };
+  });
+}
+const dropLayers = (layers) => layers.filter((l) => !l.inset);
+const maxBlur = (layers) => Math.max(0, ...dropLayers(layers).map((l) => l.nums[2] || 0));
+const maxY = (layers) => Math.max(0, ...dropLayers(layers).map((l) => l.nums[1] || 0));
+const maxAlpha = (layers) => Math.max(0, ...dropLayers(layers).map((l) => l.alpha ?? 0));
+// All definitions of a variable: [light (:root admin block), dark ([data-theme="dark"] block)].
+function varValues(name) {
+  return [...cssNoComments.matchAll(new RegExp(`${name}:\\s*([^;]+);`, 'g'))].map((m) => m[1].trim());
+}
+// Selector groups of every rule setting a given box-shadow value.
+function selectorsOfRule(text, prop) {
+  const out = [];
+  const re = new RegExp(`([^{}]+)\\{[^}]*${prop}[^}]*\\}`, 'g');
+  let m;
+  while ((m = re.exec(text)) !== null) out.push(m[1]);
+  return out.join(' ');
+}
+const ELEV = {
+  card: { rest: '--admin-elev', hover: '--admin-elev-hover' },
+  row: { rest: '--admin-elev-row', hover: '--admin-elev-row-hover' },
+};
+for (const [kind, names] of Object.entries(ELEV)) {
+  for (const [state, name] of Object.entries(names)) {
+    const vals = varValues(name);
+    check(`elevation variable ${name} defined in both themes (light + dark)`,
+      vals.length === 2 && vals[0] && vals[1] && vals[0] !== vals[1],
+      `got ${JSON.stringify(vals)}`);
+    if (vals.length === 2) {
+      const light = parseShadow(vals[0]);
+      const dark = parseShadow(vals[1]);
+      check(`elevation ${name} light: a real shadow (non-zero offset/blur, visible alpha)`,
+        maxBlur(light) >= (kind === 'card' ? 6 : 4) && maxY(light) >= 1 && maxAlpha(light) >= 0.08,
+        `light ${vals[0]}`);
+      check(`elevation ${name} dark: a real shadow (non-zero offset/blur, strong black alpha)`,
+        maxBlur(dark) >= (kind === 'card' ? 6 : 4) && maxY(dark) >= 1 && maxAlpha(dark) >= (kind === 'card' ? 0.45 : 0.5),
+        `dark ${vals[1]}`);
+      check(`elevation ${name} dark: carries the faint light top edge (inset white line)`,
+        dark.some((l) => l.inset && /^inset 0 1px 0 rgba\(255, 255, 255, 0\.0[567]\)/.test(l.raw)),
+        `dark ${vals[1]} has no inset top edge`);
+      check(`elevation ${name} light: no inset edge (the shadow alone reads as raised in light mode)`,
+        !light.some((l) => l.inset),
+        `light ${vals[0]} has an inset layer`);
+    }
+  }
+  const restVals = varValues(names.rest);
+  const hoverVals = varValues(names.hover);
+  if (restVals.length === 2 && hoverVals.length === 2) {
+    for (const theme of [0, 1]) {
+      const rest = parseShadow(restVals[theme]);
+      const hov = parseShadow(hoverVals[theme]);
+      check(`elevation ${kind} ${theme === 0 ? 'light' : 'dark'}: hover shadow is deeper than rest (blur ${maxBlur(rest)}→${maxBlur(hov)}, y ${maxY(rest)}→${maxY(hov)}, alpha ${maxAlpha(rest)}→${maxAlpha(hov)})`,
+        maxBlur(hov) > maxBlur(rest) && maxY(hov) > maxY(rest) && maxAlpha(hov) >= maxAlpha(rest),
+        'hover shadow is not deeper than rest');
+    }
+  }
+}
+// Rest: the shared cards/panels/tables sit on var(--admin-elev), the list rows on var(--admin-elev-row).
+const elevCardSels = selectorsOfRule(blockNoComments, 'box-shadow:\\s*var\\(--admin-elev\\);');
+const elevRowSels = selectorsOfRule(blockNoComments, 'box-shadow:\\s*var\\(--admin-elev-row\\);');
+for (const sel of ['.admin-content .admin-form', '.admin-content .stat-card', '.admin-content .report-card', '.admin-content .stock-alert-box', '.admin-content .report-summary-card', '.admin-content .analytics-panel', '.admin-content .invoice-box', '.admin-content .admin-profile-card', '.admin-content .settings-link-card', '.admin-content .empty-state', '.analytics-kpi', '.admin-table', '.invoice-items-table']) {
+  check(`elevation rest: ${sel} sits on var(--admin-elev)`, elevCardSels.includes(sel), `${sel} has no --admin-elev rest shadow`);
+}
+for (const sel of ['.analytics-attention-row', '.analytics-activity-row', '.analytics-status-row', '.analytics-inventory-stat', '.cat-row', '.analytics-low-stock-list>div']) {
+  check(`elevation rest: ${sel} sits on var(--admin-elev-row)`, elevRowSels.includes(sel), `${sel} has no --admin-elev-row rest shadow`);
+}
+// Hover: cards deepen with var(--admin-elev-hover) (+ the -3px lift), rows with var(--admin-elev-row-hover) (+ the -2px lift).
+check('elevation hover: stat/report/KPI cards lift -3px with var(--admin-elev-hover)',
+  /\.stat-card:hover,\s*\.report-card:hover,\s*\.analytics-kpi:hover\s*\{[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:\s*var\(--admin-elev-hover\)/.test(hoverCss),
+  'card hover lift/shadow missing');
+check('elevation hover: panels lift -3px with var(--admin-elev-hover)',
+  /\.analytics-panel:hover\s*\{[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:\s*var\(--admin-elev-hover\)/.test(hoverCss),
+  'panel hover lift/shadow missing');
+check('elevation hover: summary/invoice-box lift -3px with var(--admin-elev-hover)',
+  /\.report-summary-card:hover,\s*\.invoice-box:hover\s*\{[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:\s*var\(--admin-elev-hover\)/.test(hoverCss),
+  'summary/invoice-box hover lift/shadow missing');
+for (const [sel, lift] of [['\\.cat-row:hover', '-2px'], ['\\.analytics-status-row:hover,\\s*\\.analytics-attention-row:hover', '-2px'], ['\\.analytics-activity-row:hover', '-2px'], ['\\.analytics-low-stock-list>div:hover', '-2px'], ['\\.analytics-inventory-stat:hover', '-2px']]) {
+  check(`elevation hover: ${sel.replace(/\\/g, '')} lifts ${lift} with var(--admin-elev-row-hover)`,
+    new RegExp(`${sel}\\s*\\{[^}]*transform:\\s*translateY\\(${lift}\\);[^}]*box-shadow:\\s*var\\(--admin-elev-row-hover\\)`).test(hoverCss),
+    'row hover lift/shadow missing');
+}
+// The old fixed black hover shadows are gone from cards/rows — in dark
+// mode they were nearly invisible (0.18 / 0.12 black on a near-black page).
+check('old fixed black hover shadows are gone from cards/rows',
+  !/\.analytics-kpi:hover[^}]*box-shadow:\s*0 14px 30px rgba\(0, 0, 0, \.18\)/.test(cssNoComments)
+  && !/\.analytics-panel:hover[^}]*box-shadow:\s*0 14px 30px rgba\(0, 0, 0, \.18\)/.test(cssNoComments)
+  && !/\.cat-row:hover[^}]*box-shadow:\s*0 8px 18px rgba\(0, 0, 0, \.12\)/.test(cssNoComments)
+  && !/\.analytics-activity-row:hover[^}]*box-shadow:\s*0 8px 18px rgba\(0, 0, 0, \.12\)/.test(cssNoComments),
+  'a fixed black hover shadow is still on a card/row');
+// Table rows: a <tr> carries no shadow (it cannot paint one under
+// border-collapse: collapse) — the table carries the elevation and the
+// row lifts via its cells on hover.
+check('table rows carry no box-shadow of their own (only the reduced-motion none)',
+  (() => {
+    const vals = [...cssNoComments.matchAll(/tbody tr[^{]*\{[^}]*box-shadow:\s*([^;]+);/g)].map((m) => m[1].trim());
+    return vals.every((v) => v === 'none');
+  })(),
+  'a tr box-shadow rule exists — it would not paint under border-collapse: collapse');
+check('table rows still lift via their cells on hover (translateY(-2px))',
+  /\.admin-table tbody tr:hover td,[^{]*\{[^}]*transform:\s*translateY\(-2px\)/.test(cssNoComments),
+  'row cell lift missing');
+check('the table itself carries the elevation (var(--admin-elev))',
+  elevCardSels.includes('.admin-table'),
+  '.admin-table has no --admin-elev shadow');
+// Dark mode: the stronger border (the faint light edge) now covers the
+// remaining elevated cards too, not just the original eight.
+check('dark mode: panel/profile/settings/empty-state join the stronger-border rule',
+  (() => {
+    const rule = (cssNoComments.match(/\[data-theme="dark"\] \.admin-table,[\s\S]*?border-color:\s*var\(--border-strong\);/) || [])[0] || '';
+    return rule.includes('[data-theme="dark"] .analytics-panel')
+      && rule.includes('[data-theme="dark"] .admin-profile-card')
+      && rule.includes('[data-theme="dark"] .settings-link-card')
+      && rule.includes('[data-theme="dark"] .admin-content .empty-state');
+  })(),
+  'an elevated card is missing from the dark stronger-border rule');
+// Top bar: a bar, not a card — no elevation on it.
+check('top bar is NOT elevated (no --admin-elev reference on .admin-topbar)',
+  !/\.admin-topbar[^{]*\{[^}]*--admin-elev/.test(cssNoComments),
+  'an elevation variable leaked onto the top bar');
+// Reduced motion: the hover deepening is fully disabled (no lift, no shadow).
+check('reduced motion: activity/inventory/low-stock hovers apply no lift and no shadow',
+  /\.analytics-activity-row:hover,\s*\.analytics-inventory-stat:hover,\s*\.analytics-low-stock-list>div:hover\s*\{[^}]*transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss),
+  'reduced-motion guard missing for a new row hover');
+check('reduced motion: card/row hovers in the existing admin guard still apply no lift and no shadow',
+  /\.analytics-kpi:hover,[\s\S]{0,1200}?transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss)
+  && /\.analytics-panel:hover,[\s\S]{0,200}?transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss)
+  && /\.cat-row:hover,[\s\S]{0,1200}?transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss),
+  'a card/row hover escaped the reduced-motion guard');
 
 // ---------------------------------------------------------- 9 — EJS render
 console.log('Dashboard render (direct EJS, no DB)');
@@ -644,6 +895,11 @@ function dashboardLocals(overrides) {
       && html.includes('Messages') && html.includes('Edit Homepage') && html.includes('View Site')
       && html.includes('href="/admin/products"') && html.includes('href="/admin/orders"'),
       'a quick-action link changed');
+    for (const [key, def] of Object.entries(QA)) {
+      check(`quick action "${def.label}" renders with its qa-${key} class`,
+        html.includes(`class="qa-${key}"`) && html.includes(`href="${def.href}"`),
+        `no qa-${key} class (or its href changed) in the render`);
+    }
     check('date-range controls still render (7/30/90 + From/To + Apply dates)',
       html.includes('7 days') && html.includes('30 days') && html.includes('90 days')
       && html.includes('name="from"') && html.includes('name="to"') && html.includes('Apply dates'),

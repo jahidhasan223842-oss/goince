@@ -1542,6 +1542,17 @@ body.mini-cart-open { overflow: hidden; }
      no longer blend into the page. Shared cards hover with
      --table-hover (24.1 away from this rest). */
   --admin-card: #dde5ee;
+  /* Card/table/row elevation (fix/admin-dashboard-hover-fixes): a soft
+     two-layer neutral shadow so cards + tables + rows sit ABOVE the
+     page instead of blending into it. --admin-elev is the rest
+     shadow for cards + tables, --admin-elev-hover the deeper hover
+     shadow; --admin-elev-row / --admin-elev-row-hover are the
+     smaller pair for list rows. The shadow colour is slate
+     (15, 23, 42), not pure black — softer, in the admin palette. */
+  --admin-elev: 0 6px 20px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.08);
+  --admin-elev-hover: 0 14px 34px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.10);
+  --admin-elev-row: 0 1px 4px rgba(15, 23, 42, 0.08);
+  --admin-elev-row-hover: 0 6px 16px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.08);
   /* Admin top bar (fix/admin-dashboard-colors): deep professional teal
      #0f4c5c — a standard colour that occurs NOWHERE else in the
      stylesheet (nearest other palette colour is 34.4 RGB away). The
@@ -1576,6 +1587,16 @@ body.mini-cart-open { overflow: hidden; }
      --table-hover value, now the card tint. Distinct from the page
      (62.2), the surface (42.7), the stripe (16.8) and the hover (37.8). */
   --admin-card: #22344e;
+  /* Dark elevation (fix/admin-dashboard-hover-fixes): a plain dark
+     shadow disappears on the near-black page, so the dark shadows
+     are deeper black AND carry a faint light top edge (an inset 1px
+     white line) — the edge is what reads as "raised" here. The
+     stronger border (see the [data-theme="dark"] border rule below)
+     is the second half of the same cue. */
+  --admin-elev: 0 8px 24px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --admin-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --admin-elev-row: 0 1px 4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --admin-elev-row-hover: 0 8px 18px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   /* Dropdown-item hover, dark: muted violet-slate — different from the
      deep blue-grey row/card hover above, same idea as the light theme.
      Deepened in fix/whmcs-one-line-topbar (was #37304f) so the hover
@@ -1737,7 +1758,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 }
 
 /* Dark mode: a black drop shadow is invisible on the near-black page, so
-   admin cards/tables get a stronger border instead of relying on shadow. */
+   admin cards/tables get a stronger border instead of relying on shadow.
+   (fix/admin-dashboard-hover-fixes: the panel, invoice box, profile +
+   settings cards and empty state are elevated too, so they join this
+   list — the border is the faint light edge that reads as "raised".) */
 [data-theme="dark"] .admin-table,
 [data-theme="dark"] .admin-form,
 [data-theme="dark"] .stat-card,
@@ -1745,7 +1769,11 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 [data-theme="dark"] .analytics-kpi,
 [data-theme="dark"] .analytics-filter,
 [data-theme="dark"] .stock-alert-box,
-[data-theme="dark"] .report-summary-card {
+[data-theme="dark"] .report-summary-card,
+[data-theme="dark"] .analytics-panel,
+[data-theme="dark"] .admin-profile-card,
+[data-theme="dark"] .settings-link-card,
+[data-theme="dark"] .admin-content .empty-state {
   border-color: var(--border-strong);
 }
 .admin-form { max-width: 760px; padding: 24px; }
@@ -1835,9 +1863,11 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .analytics-kpi:hover {
     /* -3px + a stronger shadow (fix/admin-theme-hover-profile): the -2px
        lift was not perceptible in the live inspection — only the
-       background changed. */
+       background changed. The shadow is var(--admin-elev-hover)
+       (fix/admin-dashboard-hover-fixes): the old fixed black
+       0 14px 30px rgba(0,0,0,.18) is nearly invisible in dark mode. */
     transform: translateY(-3px);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, .18);
+    box-shadow: var(--admin-elev-hover);
   }
 }
 
@@ -1864,7 +1894,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 @media (hover: hover) {
   .analytics-panel:hover {
     transform: translateY(-3px);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, .18);
+    /* var(--admin-elev-hover) (fix/admin-dashboard-hover-fixes): the old
+       fixed black 0 14px 30px rgba(0,0,0,.18) is nearly invisible in
+       dark mode. */
+    box-shadow: var(--admin-elev-hover);
   }
 }
 .admin-quick-links a {
@@ -1993,7 +2026,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .cat-row:hover {
     background: var(--table-hover);
     transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, .12);
+    /* var(--admin-elev-row-hover) (fix/admin-dashboard-hover-fixes):
+       the old fixed black 0 8px 18px rgba(0,0,0,.12) is nearly
+       invisible in dark mode. */
+    box-shadow: var(--admin-elev-row-hover);
   }
 }
 
@@ -2008,7 +2044,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .analytics-attention-row:hover {
     background: var(--table-hover);
     transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, .12);
+    /* var(--admin-elev-row-hover) (fix/admin-dashboard-hover-fixes):
+       the old fixed black 0 8px 18px rgba(0,0,0,.12) is nearly
+       invisible in dark mode. */
+    box-shadow: var(--admin-elev-row-hover);
   }
 }
 
@@ -2032,7 +2071,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .report-summary-card:hover,
   .invoice-box:hover {
     transform: translateY(-3px);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, .18);
+    /* var(--admin-elev-hover) (fix/admin-dashboard-hover-fixes): the old
+       fixed black 0 14px 30px rgba(0,0,0,.18) is nearly invisible in
+       dark mode. */
+    box-shadow: var(--admin-elev-hover);
   }
 }
 
@@ -4892,7 +4934,17 @@ img, video { max-width: 100%; }
    --table-hover hover). A new dashboard KPI uses .analytics-kpi
    plus a kpi-* modifier for its own accent tint; without a
    modifier it still falls back to the card tint + table-hover
-   hover. A new dropdown menu uses .admin-dropdown-menu /
+   hover. A new quick-action button uses .admin-quick-links a plus
+   a qa-* modifier for its own accent tint; without a modifier it
+   falls back to the shared blue tint + deeper blue hover. A new
+   card/panel/table added later rests on var(--admin-elev) and
+   hovers with var(--admin-elev-hover) + lift automatically by
+   using the shared classes below; a new list row rests on
+   var(--admin-elev-row) and hovers with var(--admin-elev-row-hover)
+   + lift. A table row (<tr>) cannot carry a shadow while
+   border-collapse: collapse is in use (see fix/admin-theme-hover-profile),
+   so tables carry the elevation and their rows lift via the cells.
+   A new dropdown menu uses .admin-dropdown-menu /
    .admin-topnav-menu (surface rest, var(--dropdown-hover) hover —
    deliberately DIFFERENT from the row/card hover). The top bar is
    var(--admin-topbar) and must stay the only place that colour
@@ -4910,6 +4962,31 @@ img, video { max-width: 100%; }
    #182a45; --table-hover light #c9d9e8 / dark #24486e; top bar
    #0f4c5c (both themes). The old flat steps (stripe #eef1f6,
    hover #e3f0f8 / #22344e) were ~11 RGB apart — invisible.
+   PR #124 (fix/admin-dashboard-hover-fixes): the KPI hover
+   small-text darkening is LIGHT-mode only — unscoped it also
+   darkened the label/foot/trends in dark mode, where #33333d on
+   the dark hover tints is 1.0–1.4:1 (live: Collected revenue,
+   Sales revenue, Average order value unreadable on hover). In
+   dark mode the light rest text now stays on hover (AA on every
+   dark hover tint). The six quick-action buttons each get their
+   own qa-* accent tint (rest + hover, both themes) instead of
+   sharing one blue tint — and the grouped #0d5a80 link list no
+   longer includes them: same specificity, later in source, so it
+   used to beat the standalone #0d5478 quick-link rule, and
+   #0d5a80 fails AA on five of the six new hover tints. Quick
+   links are button-like links, so the standalone #0d5478 rule
+   (PR #123's stated intent) now governs their light text.
+   Elevation (fix/admin-dashboard-hover-fixes): cards, tables and
+   rows sit ABOVE the page — light: soft two-layer slate shadow
+   (--admin-elev 0 6px 20px rgba(15,23,42,0.12) + 0 2px 6px
+   rgba(15,23,42,0.08), hover 0 14px 34px / 0.16 + 0 4px 12px /
+   0.10); dark: deeper black + a faint light top edge (inset 1px
+   white 0.06, hover 0.07) + the stronger border, because a plain
+   dark shadow disappears on the near-black page. List rows use the
+   smaller pair (--admin-elev-row 0 1px 4px / 0.08 light, 0.5 black
+   + inset edge dark; hover 0 6px 16px / 0.12 light, 0 8px 18px /
+   0.6 black + edge dark). The top bar is a bar, not a card — it
+   keeps no elevation.
    ========================================================= */
 
 /* --- Shared card/panel rest: the card tint (scoped under
@@ -4937,6 +5014,39 @@ img, video { max-width: 100%; }
 }
 .admin-content .empty-state {
   background: var(--admin-card);
+}
+
+/* --- Elevation, rest (fix/admin-dashboard-hover-fixes): the shared
+   cards/panels, the KPI cards and the tables sit ABOVE the page
+   background on var(--admin-elev); list rows sit on the smaller
+   var(--admin-elev-row). Same scoping as the card-rest backgrounds
+   above, so the shop's .admin-form / .empty-state keep their own
+   shadow. The date-range filter bar is NOT elevated (it passed
+   live as it is). A <tr> carries no shadow — it cannot paint one
+   under border-collapse: collapse — the .admin-table itself
+   carries the elevation and its rows lift via the cells on hover. */
+.admin-content .admin-form,
+.admin-content .stat-card,
+.admin-content .report-card,
+.admin-content .stock-alert-box,
+.admin-content .report-summary-card,
+.admin-content .analytics-panel,
+.admin-content .invoice-box,
+.admin-content .admin-profile-card,
+.admin-content .settings-link-card,
+.admin-content .empty-state,
+.analytics-kpi,
+.admin-table,
+.invoice-items-table {
+  box-shadow: var(--admin-elev);
+}
+.analytics-attention-row,
+.analytics-activity-row,
+.analytics-status-row,
+.analytics-inventory-stat,
+.cat-row,
+.analytics-low-stock-list>div {
+  box-shadow: var(--admin-elev-row);
 }
 
 /* --- KPI cards: one accent tint per card (light pastel / dark deep
@@ -4982,19 +5092,32 @@ html:not([data-theme="dark"]) .analytics-kpi-foot a { color: #0d5a80 !important;
   transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease;
 }
 .analytics-inventory-stat {
-  transition: background-color .22s ease;
+  transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease;
 }
 .analytics-low-stock-list>div {
-  transition: background-color .22s ease;
+  transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease;
 }
 
-/* --- Quick-action buttons: distinct blue-tinted background + deeper
-   hover. Text is the darker blue in light mode (#1a7bb9 is 3.66:1 on
-   the rest); in dark mode the existing #8bb4ff clears AA. */
+/* --- Quick-action buttons: the base rule is the FALLBACK tint (a
+   button added later without a qa-* modifier rests + hovers here).
+   Each of the six buttons gets its own accent tint via a qa-*
+   modifier (same hue family as the KPI cards, rest + a clearly
+   deeper hover step, light pastel / dark deep tint). Light text is
+   the darker blue #0d5478 (4.66–6.66:1 on every tint, rest +
+   hover); in dark mode the existing #8bb4ff clears AA
+   (4.69–7.21:1). The six rest tints are >= 23.2 apart in light
+   mode and >= 20.9 in dark mode; the six hover tints >= 25.5 /
+   >= 18.1. */
 .admin-quick-links a {
   background: #d3e6f3;
   border-color: #b8cfe0;
 }
+.admin-quick-links a.qa-add { background: #fbe6ac; }
+.admin-quick-links a.qa-orders { background: #cfe2fa; }
+.admin-quick-links a.qa-activity { background: #b7dfc4; }
+.admin-quick-links a.qa-messages { background: #ddd0f6; }
+.admin-quick-links a.qa-homepage { background: #bfe9de; }
+.admin-quick-links a.qa-site { background: #f7cbcb; }
 html:not([data-theme="dark"]) .admin-quick-links a { color: #0d5478 !important; }
 
 /* --- Date-range controls: distinct filter-bar background, tinted
@@ -5029,10 +5152,12 @@ html:not([data-theme="dark"]) .admin-quick-links a { color: #0d5478 !important; 
    #1a7bb9 fails AA on the stripe (#e6edf4, 3.89:1), the hover
    (#c9d9e8, 3.35:1) and the card tint (#dde5ee, 3.5:1); #0d5a80 clears
    AA on all three (6.37 / 5.22 / 5.92:1). Button-like links are
-   excluded, so .btn-* white text is never recoloured. In dark mode
-   the existing #8bb4ff already clears AA on every tint, so no
-   override is needed there. */
-html:not([data-theme="dark"]) .admin-quick-links a,
+   excluded, so .btn-* white text is never recoloured — and the
+   quick-action buttons are excluded too (fix/admin-dashboard-hover-fixes):
+   they are button-like links with their own #0d5478 rule, and the
+   grouped list used to beat it (same specificity, later in source).
+   In dark mode the existing #8bb4ff already clears AA on every
+   tint, so no override is needed there. */
 html:not([data-theme="dark"]) .admin-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
 html:not([data-theme="dark"]) .invoice-items-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
 html:not([data-theme="dark"]) .analytics-attention-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
@@ -5132,6 +5257,12 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
   background: #16324a;
   border-color: #2a4a68;
 }
+[data-theme="dark"] .admin-quick-links a.qa-add { background: #40300f; }
+[data-theme="dark"] .admin-quick-links a.qa-orders { background: #16294d; }
+[data-theme="dark"] .admin-quick-links a.qa-activity { background: #142e1d; }
+[data-theme="dark"] .admin-quick-links a.qa-messages { background: #2b1f4a; }
+[data-theme="dark"] .admin-quick-links a.qa-homepage { background: #0d3330; }
+[data-theme="dark"] .admin-quick-links a.qa-site { background: #401d21; }
 [data-theme="dark"] .analytics-filter {
   background: #16283c;
 }
@@ -5147,8 +5278,12 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
   /* KPI hovers: a clearly deeper step of the same tint. In light mode
      the small text darkens one step too (#33333d labels/feet,
      #0a4a6b foot links, #0a5229 / #7e2424 trends) so it stays AA on
-     the deeper hover backgrounds; in dark mode the light text
-     already clears AA on the hovers. */
+     the deeper hover backgrounds. That darkening is LIGHT-mode only
+     (fix/admin-dashboard-hover-fixes): unscoped it also applied in
+     dark mode, where #33333d on the dark hover tints is 1.0–1.4:1 —
+     live, the label + foot went unreadable on hover. In dark mode
+     the light rest text stays on hover and already clears AA on
+     every dark hover tint. */
   .analytics-kpi.kpi-pending:hover { background: #f2cd74; }
   .analytics-kpi.kpi-revenue:hover { background: #a9dcb9; }
   .analytics-kpi.kpi-orders:hover { background: #a9c8ef; }
@@ -5159,11 +5294,11 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
   .analytics-kpi.kpi-due:hover { background: #efa9ab; }
   .analytics-kpi.kpi-today:hover { background: #93cfdf; }
   .analytics-kpi.kpi-profit:hover { background: #c3d98d; }
-  .analytics-kpi:hover .analytics-kpi-label,
-  .analytics-kpi:hover .analytics-kpi-foot { color: #33333d; }
+  html:not([data-theme="dark"]) .analytics-kpi:hover .analytics-kpi-label,
+  html:not([data-theme="dark"]) .analytics-kpi:hover .analytics-kpi-foot { color: #33333d; }
   html:not([data-theme="dark"]) .analytics-kpi:hover .analytics-kpi-foot a { color: #0a4a6b !important; }
-  .analytics-kpi:hover .trend-up { color: #0a5229; }
-  .analytics-kpi:hover .trend-down { color: #7e2424; }
+  html:not([data-theme="dark"]) .analytics-kpi:hover .trend-up { color: #0a5229; }
+  html:not([data-theme="dark"]) .analytics-kpi:hover .trend-down { color: #7e2424; }
   [data-theme="dark"] .analytics-kpi.kpi-pending:hover { background: #574014; }
   [data-theme="dark"] .analytics-kpi.kpi-revenue:hover { background: #1e4029; }
   [data-theme="dark"] .analytics-kpi.kpi-orders:hover { background: #1e3f5e; }
@@ -5174,9 +5309,23 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
   [data-theme="dark"] .analytics-kpi.kpi-due:hover { background: #58272b; }
   [data-theme="dark"] .analytics-kpi.kpi-today:hover { background: #174653; }
   [data-theme="dark"] .analytics-kpi.kpi-profit:hover { background: #35451c; }
-  /* Quick actions + date-range pills + Apply button. */
+  /* Quick actions + date-range pills + Apply button. The base hover
+     is the fallback for a button without a qa-* modifier; each
+     modifier hovers with its own deeper step (0,3,1 beats 0,2,1). */
   .admin-quick-links a:hover { background: #b4d4ea; }
   [data-theme="dark"] .admin-quick-links a:hover { background: #1f4566; }
+  .admin-quick-links a.qa-add:hover { background: #f2cd74; }
+  .admin-quick-links a.qa-orders:hover { background: #a9c8ef; }
+  .admin-quick-links a.qa-activity:hover { background: #97d0a9; }
+  .admin-quick-links a.qa-messages:hover { background: #d0bef2; }
+  .admin-quick-links a.qa-homepage:hover { background: #93d3c2; }
+  .admin-quick-links a.qa-site:hover { background: #f4b7b9; }
+  [data-theme="dark"] .admin-quick-links a.qa-add:hover { background: #574014; }
+  [data-theme="dark"] .admin-quick-links a.qa-orders:hover { background: #1e3f5e; }
+  [data-theme="dark"] .admin-quick-links a.qa-activity:hover { background: #1e4029; }
+  [data-theme="dark"] .admin-quick-links a.qa-messages:hover { background: #382a5e; }
+  [data-theme="dark"] .admin-quick-links a.qa-homepage:hover { background: #183f3a; }
+  [data-theme="dark"] .admin-quick-links a.qa-site:hover { background: #58272b; }
   .analytics-filter-btn:not(.is-active):hover { background: #b2cde3; }
   [data-theme="dark"] .analytics-filter-btn:not(.is-active):hover { background: #24405c; }
   .analytics-apply-btn:hover { background: #0d5478; }
@@ -5184,10 +5333,21 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
   .analytics-activity-row:hover {
     background: var(--table-hover);
     transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, .12);
+    /* var(--admin-elev-row-hover) (fix/admin-dashboard-hover-fixes):
+       the old fixed black 0 8px 18px rgba(0,0,0,.12) is nearly
+       invisible in dark mode. */
+    box-shadow: var(--admin-elev-row-hover);
   }
-  .analytics-low-stock-list>div:hover { background: var(--table-hover); }
-  .analytics-inventory-stat:hover { background: var(--table-hover); }
+  .analytics-low-stock-list>div:hover {
+    background: var(--table-hover);
+    transform: translateY(-2px);
+    box-shadow: var(--admin-elev-row-hover);
+  }
+  .analytics-inventory-stat:hover {
+    background: var(--table-hover);
+    transform: translateY(-2px);
+    box-shadow: var(--admin-elev-row-hover);
+  }
   /* Tabs + pills. */
   .admin-content .admin-tab:not(.is-active):hover { background: var(--table-hover); }
   .settings-tab:hover { background: var(--table-hover); }
@@ -5199,7 +5359,8 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
    (the existing admin reduced-motion block already covers KPI cards,
    quick links, filter buttons, table rows, cat rows, attention/status
    rows, tabs-as-links and invoice boxes; these are the ones it does
-   not list). */
+   not list). Hover under reduced motion applies no lift and no
+   shadow — the hover deepening is fully disabled. */
 @media (prefers-reduced-motion: reduce) {
   .analytics-activity-row,
   .analytics-inventory-stat,
@@ -5207,7 +5368,9 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
   .admin-content .admin-tab {
     transition: none;
   }
-  .analytics-activity-row:hover {
+  .analytics-activity-row:hover,
+  .analytics-inventory-stat:hover,
+  .analytics-low-stock-list>div:hover {
     transform: none;
     box-shadow: none;
   }
