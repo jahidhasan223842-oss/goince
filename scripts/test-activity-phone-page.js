@@ -7,9 +7,11 @@
 // No live MySQL needed: config/db is stubbed in the require cache, the real
 // server.js + routers + EJS render over real HTTP on a throwaway port.
 // Checks (scenario with hand-computed fixture values):
-//   1. Phone tab page 1 shows the first 20 oldest-first rows with tel:
+//   1. Phone tab page 1 shows the first 20 newest-first rows with tel:
 //      Call links; page 2 shows the next 20; page 3 shows the last 5;
-//      total count and "Showing X–Y of Z" are correct.
+//      total count and "Showing X–Y of Z" are correct. The pagination
+//      bar always renders, even on a single page (Prev/Next disabled
+//      at the ends, never hidden).
 //   2. Activity tab page 1 shows the newest 20 merged entries (orders +
 //      status changes interleaved newest first); page 2 continues the
 //      merge; page 3 shows the tail.
@@ -124,7 +126,13 @@ function rowsFor(sql, params) {
   // --- /admin/activity: phone queue (COUNT first, then the page rows) ---
   if (s.includes('phone_confirmed') && s.includes('COUNT(*)')) return [{ c: 45 }];
   if (s.includes('phone_confirmed') && s.includes('LIMIT ? OFFSET ?')) {
-    return phoneRows.slice(p[1], p[1] + p[0]);
+    // The route sorts newest first by default (fix/call-queue-order-pagination);
+    // honour the ORDER BY the route asked for, the way the live query does.
+    const newest = s.includes('created_at DESC');
+    const ordered = phoneRows.slice().sort((a, b) => newest
+      ? (b.created_at - a.created_at || b.id - a.id)
+      : (a.created_at - b.created_at || a.id - b.id));
+    return ordered.slice(p[1], p[1] + p[0]);
   }
   // --- /admin/activity: activity totals ---
   if (s.includes('order_status_history') && s.includes('COUNT(*)')) return [{ c: 20 }];
@@ -288,27 +296,27 @@ function dashboardLocals(overrides) {
   const doLogin = await loginAs(ADMIN_EMAIL);
   check('admin login POST redirects to dashboard', doLogin.status === 302 && String(doLogin.headers.get('location') || '').includes('/admin/dashboard'), 'got ' + doLogin.status + ' -> ' + doLogin.headers.get('location'));
 
-  // (1) Phone tab: 20 per page, oldest first.
+  // (1) Phone tab: 20 per page, newest first.
   const p1 = await get('/admin/activity');
   check('phone tab renders 200', p1.status === 200, 'got ' + p1.status);
   check('phone tab defaults to the phone tab', has(p1.text, 'Phone Confirmation Queue (45)'));
-  check('phone page 1 shows the first 20 (ids 1–20)', has(p1.text, '#1') && has(p1.text, '#20') && !has(p1.text, '#21'));
+  check('phone page 1 shows the newest 20 (ids 45–26)', has(p1.text, '#45') && has(p1.text, '#26') && !has(p1.text, '#25'));
   check('phone page 1 shows "Showing 1–20 of 45"', has(p1.text, 'showing 1–20 of 45'));
-  check('phone page 1 has tel: Call links', has(p1.text, 'tel:01810000001') && has(p1.text, '📞 Call'));
-  check('phone page 1 links rows to the order', has(p1.text, '/admin/orders/1'));
+  check('phone page 1 has tel: Call links', has(p1.text, 'tel:01810000045') && has(p1.text, '📞 Call'));
+  check('phone page 1 links rows to the order', has(p1.text, '/admin/orders/45'));
   check('phone page 1 has a Next link to page 2 (tab preserved)', has(p1.text, '/admin/activity?tab=phone&amp;page=2') || has(p1.text, '/admin/activity?tab=phone&page=2'));
-  check('phone page 1 has no Prev link', !has(p1.text, 'page=0'));
+  check('phone page 1 shows a disabled Prev (no page=0 link)', has(p1.text, 'pagination-disabled') && has(p1.text, '&larr; Prev') && !has(p1.text, 'page=0'));
 
   const p2 = await get('/admin/activity?tab=phone&page=2');
   check('phone page 2 renders 200', p2.status === 200, 'got ' + p2.status);
-  check('phone page 2 shows ids 21–40', has(p2.text, '#21') && has(p2.text, '#40') && !has(p2.text, '#41'));
+  check('phone page 2 shows ids 25–6', has(p2.text, '#25') && has(p2.text, '#6') && !has(p2.text, '#5'));
   check('phone page 2 shows "Showing 21–40 of 45"', has(p2.text, 'showing 21–40 of 45'));
   check('phone page 2 has a Prev link to page 1', has(p2.text, 'page=1'));
 
   const p3 = await get('/admin/activity?tab=phone&page=3');
-  check('phone page 3 shows the last 5 (ids 41–45)', has(p3.text, '#41') && has(p3.text, '#45'));
+  check('phone page 3 shows the last 5 (ids 5–1)', has(p3.text, '#5') && has(p3.text, '#1') && !has(p3.text, '#6'));
   check('phone page 3 shows "Showing 41–45 of 45"', has(p3.text, 'showing 41–45 of 45'));
-  check('phone page 3 has no Next link', !has(p3.text, 'page=4'));
+  check('phone page 3 shows a disabled Next (no page=4 link)', has(p3.text, 'pagination-disabled') && has(p3.text, 'Next &rarr;') && !has(p3.text, 'page=4'));
 
   // (2) Activity tab: merged newest-first, 20 per page.
   const a1 = await get('/admin/activity?tab=activity');
@@ -339,7 +347,7 @@ function dashboardLocals(overrides) {
   const negPage = await get('/admin/activity?tab=phone&page=-5');
   check('page=-5 clamps to page 1', negPage.status === 200 && has(negPage.text, 'page 1 of 3'));
   const hugePage = await get('/admin/activity?tab=phone&page=999');
-  check('page=999 clamps to the last page', hugePage.status === 200 && has(hugePage.text, 'page 3 of 3') && has(hugePage.text, '#45'), 'got ' + hugePage.status);
+  check('page=999 clamps to the last page', hugePage.status === 200 && has(hugePage.text, 'page 3 of 3') && has(hugePage.text, '#5'), 'got ' + hugePage.status);
   const badTab = await get('/admin/activity?tab=bogus');
   check('bogus tab falls back to the phone tab', badTab.status === 200 && has(badTab.text, 'Phone Confirmation Queue (45)'));
 
@@ -388,7 +396,13 @@ function dashboardLocals(overrides) {
   check('direct render: phone tab shows tel: links', has(phoneHtml, 'tel:01810000001'));
   check('direct render: phone tab shows "Showing 1–20 of 45"', has(phoneHtml, 'showing 1–20 of 45'));
   check('direct render: phone tab links to page 2 (tab preserved)', has(phoneHtml, 'tab=phone') && has(phoneHtml, 'page=2'));
-  check('direct render: phone tab has no Prev on page 1', !has(phoneHtml, 'page=0'));
+  check('direct render: phone tab shows a disabled Prev on page 1', has(phoneHtml, 'pagination-disabled') && has(phoneHtml, '&larr; Prev') && !has(phoneHtml, 'page=0'));
+  const singleHtml = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'), activityLocals({
+    totalCount: 2, totalPages: 1, phoneTotal: 2, activityTotal: 2,
+  }));
+  check('direct render: single-page bar still shows Prev + Next, both disabled',
+    has(singleHtml, 'aria-label="Pagination"') && has(singleHtml, '&larr; Prev') && has(singleHtml, 'Next &rarr;') &&
+    singleHtml.split('pagination-disabled').length - 1 === 2 && !has(singleHtml, 'page=0') && !has(singleHtml, 'page=2'));
   const actHtml = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'), activityLocals({
     tab: 'activity', totalCount: 50,
     phoneRows: [], activityRows: [

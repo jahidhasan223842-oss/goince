@@ -3117,6 +3117,16 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .call-log-form { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
 .call-log-form select, .call-log-form input { padding: 5px 8px; font-size: 13px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
 .call-log-form .btn-secondary { align-self: flex-start; padding: 6px 14px; }
+/* Call queue pagination (fix/call-queue-order-pagination): the bar always
+   renders, even on a single page, so the Next option is always visible.
+   Disabled Prev/Next are spans, not links — dimmed and unclickable, never
+   hidden. No new colour: the existing admin .btn-secondary palette in both
+   themes (off-white/slate in light, navy/white in dark); disabled controls
+   are exempt from the WCAG AA contrast minimum (inactive components).
+   pointer-events:none kills the hover lift, so no (hover: hover) rule and
+   no new motion — and no new reduced-motion block (see the note above
+   about the single early block). */
+.pagination-disabled { opacity: .55; cursor: not-allowed; pointer-events: none; }
 .admin-table tr.call-row-waiting-long td:first-child { box-shadow: inset 4px 0 0 #a15c00; }
 .admin-table tr.call-row-waiting-long .call-waiting { font-weight: 700; }
 /* Call history list on the order-details page. */
