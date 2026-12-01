@@ -106,6 +106,24 @@
 //   (no --admin-elev variables, fixed black hover shadows) and
 //   pass on the fixed CSS.
 //
+//   Panel-wide elevation, same PR (donal: "puro admin panel e ei
+//   system kore daw"): the SAME two shadow pairs now cover the
+//   whole panel, not just the dashboard + Activity table — the
+//   date-range filter bar (which PR #124 first left flat), the
+//   order-detail box, the invoice document, the Live Chat box, the
+//   customer profile card + stat tiles, the category group + bulk
+//   bar, the Add Product collapsible sections + option groups, and
+//   every tab/pill (admin-tab, settings-tab, report-tab, admin
+//   category-bar pills) on the row pair; the quick-action buttons
+//   and the report-tab / category-bar pill hovers, which still
+//   used fixed black shadows, now use var(--admin-elev-row-hover)
+//   too. Static containers rest elevated and do NOT lift on hover
+//   — only cards, rows, tabs, pills and the customer stat tiles
+//   lift. The new checks in section 11 fail against the PR-head
+//   CSS (edb8f5f: those classes have no elevation, the three
+//   hovers still use fixed black shadows) and against the
+//   base-SHA CSS, and pass on the fixed CSS.
+//
 // No live MySQL needed: CSS source checks + a direct EJS render of
 // the dashboard (same locals shape as
 // scripts/test-dashboard-professional-panels.js).
@@ -837,13 +855,91 @@ check('top bar is NOT elevated (no --admin-elev reference on .admin-topbar)',
   'an elevation variable leaked onto the top bar');
 // Reduced motion: the hover deepening is fully disabled (no lift, no shadow).
 check('reduced motion: activity/inventory/low-stock hovers apply no lift and no shadow',
-  /\.analytics-activity-row:hover,\s*\.analytics-inventory-stat:hover,\s*\.analytics-low-stock-list>div:hover\s*\{[^}]*transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss),
+  /\.analytics-activity-row:hover,\s*\.analytics-inventory-stat:hover,\s*\.analytics-low-stock-list>div:hover(?:,[^{]*)?\s*\{[^}]*transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss),
   'reduced-motion guard missing for a new row hover');
 check('reduced motion: card/row hovers in the existing admin guard still apply no lift and no shadow',
   /\.analytics-kpi:hover,[\s\S]{0,1200}?transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss)
   && /\.analytics-panel:hover,[\s\S]{0,200}?transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss)
   && /\.cat-row:hover,[\s\S]{0,1200}?transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss),
   'a card/row hover escaped the reduced-motion guard');
+
+// ---------------------------------------------------------- 11 — panel-wide elevation
+console.log('Panel-wide elevation — every admin card/panel/row sits above the page (same PR)');
+// Rest: the one-page panels sit on var(--admin-elev), the tabs/pills on var(--admin-elev-row).
+for (const sel of ['.analytics-filter', '.invoice-doc', '.chat-box', '.cat-group', '.cat-bulk-bar', '.admin-content .collapsible-section', '.admin-content .option-group']) {
+  check(`panel-wide rest: ${sel} sits on var(--admin-elev)`, elevCardSels.includes(sel), `${sel} has no --admin-elev rest shadow`);
+}
+for (const sel of ['.admin-content .admin-tab', '.settings-tab', '.report-tab', '.admin-content .category-bar a']) {
+  check(`panel-wide rest: ${sel} sits on var(--admin-elev-row)`, elevRowSels.includes(sel), `${sel} has no --admin-elev-row rest shadow`);
+}
+// The filter bar is elevated now — PR #124 first left it flat ("it
+// passed live as it is"); the panel-wide ask overrules that.
+check('panel-wide rest: the date-range filter bar is elevated (no longer left flat)',
+  elevCardSels.includes('.analytics-filter'), 'the filter bar still has no --admin-elev shadow');
+// Hover: the three hovers that still used fixed black shadows now use
+// the theme-aware row shadow; the tabs lift -2px with it.
+check('panel-wide hover: quick-action buttons lift -2px with var(--admin-elev-row-hover)',
+  /\.admin-quick-links a:hover\s*\{[^}]*transform:\s*translateY\(-2px\);[^}]*box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverCss),
+  'quick-link hover still uses a fixed black shadow');
+check('panel-wide hover: report-tab lifts -1px with var(--admin-elev-row-hover)',
+  /\.report-tab:not\(\.active\):hover\s*\{[^}]*transform:\s*translateY\(-1px\);[^}]*box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverCss),
+  'report-tab hover still uses a fixed black shadow');
+check('panel-wide hover: admin category-bar pill lifts -1px with var(--admin-elev-row-hover)',
+  /\.admin-content \.category-bar a:not\(\.active\):hover\s*\{[^}]*transform:\s*translateY\(-1px\);[^}]*box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverCss),
+  'category-bar pill hover still uses a fixed black shadow');
+check('panel-wide hover: active admin category-bar pill uses var(--admin-elev-row-hover)',
+  /\.admin-content \.category-bar > a\.active:hover\s*\{[^}]*box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverCss),
+  'active admin pill hover still uses the shop fixed black shadow');
+check('panel-wide hover: admin-tab lifts -2px with var(--admin-elev-row-hover)',
+  /\.admin-content \.admin-tab:not\(\.is-active\):hover\s*\{[^}]*background:\s*var\(--table-hover\);[^}]*transform:\s*translateY\(-2px\);[^}]*box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverCss),
+  'admin-tab hover lift/shadow missing');
+check('panel-wide hover: settings-tab lifts -2px with var(--admin-elev-row-hover)',
+  /\.settings-tab:hover\s*\{[^}]*background:\s*var\(--table-hover\);[^}]*transform:\s*translateY\(-2px\);[^}]*box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverCss),
+  'settings-tab hover lift/shadow missing');
+// No fixed black hover shadow left on an admin pill/button.
+check('panel-wide: no fixed black hover shadow left on quick links / report-tab / category pills',
+  !/\.admin-quick-links a:hover[^}]*box-shadow:\s*0 8px 18px rgba\(0, 0, 0, \.12\)/.test(cssNoComments)
+  && !/\.report-tab:not\(\.active\):hover[^}]*box-shadow:\s*0 4px 10px rgba\(0, 0, 0, \.14\)/.test(cssNoComments)
+  && !/\.admin-content \.category-bar a:not\(\.active\):hover[^}]*box-shadow:\s*0 4px 10px rgba\(0, 0, 0, \.14\)/.test(cssNoComments)
+  && !/\.admin-content \.category-bar > a\.active:hover[^}]*box-shadow:\s*0 4px 10px rgba\(0, 0, 0, 0\.2\)/.test(cssNoComments),
+  'a fixed black hover shadow is still on an admin pill/button');
+// The new lifts animate (transform + box-shadow in the transition),
+// they do not snap.
+check('panel-wide: admin-tab + settings-tab transitions animate transform + shadow',
+  /\.admin-content \.admin-tab\s*\{[^}]*transition:[^;]*transform[^;]*box-shadow/.test(blockNoComments)
+  && /\.settings-tab\s*\{[^}]*transition:[^;]*transform[^;]*box-shadow/.test(blockNoComments),
+  'a tab lift has no transition (it would snap)');
+// Static containers rest elevated and do NOT lift on hover.
+for (const sel of ['\\.analytics-filter:hover', '\\.invoice-doc:hover', '\\.chat-box:hover', '\\.cat-group:hover', '\\.cat-bulk-bar:hover', '\\.admin-content \\.collapsible-section:hover', '\\.admin-content \\.option-group:hover']) {
+  check(`panel-wide: static ${sel.replace(/\\/g, '')} has no hover lift (rest elevation only)`,
+    !new RegExp(`${sel}\\s*\\{[^}]*transform:\\s*translateY`).test(hoverCss),
+    'a static container lifts on hover');
+}
+// Dark mode: the newly elevated bordered panels join the stronger-border rule.
+check('panel-wide dark mode: new bordered panels join the stronger-border rule',
+  (() => {
+    const rule = (cssNoComments.match(/\[data-theme="dark"\] \.admin-table,[\s\S]*?border-color:\s*var\(--border-strong\);/) || [])[0] || '';
+    return rule.includes('[data-theme="dark"] .cat-group')
+      && rule.includes('[data-theme="dark"] .cat-bulk-bar')
+      && rule.includes('[data-theme="dark"] .settings-tab')
+      && rule.includes('[data-theme="dark"] .admin-content .collapsible-section')
+      && rule.includes('[data-theme="dark"] .admin-content .option-group');
+  })(),
+  'a newly elevated bordered panel is missing from the dark stronger-border rule');
+// Reduced motion: the new tab hovers apply no lift and no shadow.
+check('panel-wide reduced motion: new tab hovers apply no lift and no shadow',
+  /\.admin-content \.admin-tab:not\(\.is-active\):hover,\s*\.settings-tab:hover\s*\{[^}]*transform:\s*none;\s*box-shadow:\s*none;/.test(reducedCss),
+  'reduced-motion guard missing for a new tab hover');
+check('panel-wide reduced motion: new animated tabs have no transition',
+  /\.admin-content \.admin-tab,\s*\.settings-tab\s*\{[^}]*transition:\s*none;/.test(reducedCss),
+  'reduced-motion transition guard missing for a new tab');
+// Scope guard: the lookalike classes that live on the SHOP-side
+// customer pages (views/auth/order-detail.ejs, views/auth/profile.ejs)
+// are NOT elevated — the admin order/customer pages use .invoice-doc
+// / .stat-card / .invoice-box instead, which are elevated.
+for (const sel of ['.order-detail-box', '.customer-profile-card', '.customer-stat']) {
+  check(`panel-wide scope: shop-side ${sel} is NOT elevated`, !elevCardSels.includes(sel), `${sel} got an admin elevation it should not have`);
+}
 
 // ---------------------------------------------------------- 9 — EJS render
 console.log('Dashboard render (direct EJS, no DB)');
@@ -915,6 +1011,45 @@ function dashboardLocals(overrides) {
     check('dashboard tables still render (Top-selling products + Recent pending orders)',
       html.includes('Top-selling products') && html.includes('Recent pending orders'),
       'a dashboard table is gone');
+  }
+
+  // Panel-wide elevation, same PR: the newly elevated classes
+  // actually render on their pages (direct renders, same stub
+  // locals shape as scripts/test-admin-hover-everywhere.js).
+  const adminBase = {
+    siteName: 'Goince',
+    siteSettings: { logo_url: '/icons/icon-192.png' },
+    adminRole: 'owner', csrfToken: 'test-csrf', assetUrl: (p) => p,
+  };
+  const catNode = (overrides) => Object.assign({
+    id: 1, name: 'Home Appliances', parent_id: null, depth: 0, children: [],
+    descendantIds: [], totalProductCount: 3, directProductCount: 1,
+    product_count: 3, is_visible: 1, image_url: null, parent_name: '',
+  }, overrides || {});
+  const panelWideCases = [
+    { view: 'settings', need: 'class="settings-tab', locals: { heroTitle: '', heroSubtitle: '', announcementText: '', shopAddress: '', shopEmail: '', shopPhone: '', facebookUrl: '', instagramUrl: '', youtubeUrl: '', footerAbout: '', footerHours: '', logoUrl: '', faviconUrl: '', ogImageUrl: '', deliveryChargeInside: 60, deliveryChargeOutside: 120, paymentMode: 'manual', gatewayProvider: 'sslcommerz', gatewayMode: 'manual', gatewayEnabled: false, gatewayStoreId: '', gatewayPasswordSet: false, courierProvider: 'steadfast', courierMode: 'manual', courierEnabled: false, courierSteadfastKeySet: false, courierPathaoSecretSet: false, courierPathaoPasswordSet: false, pathaoClientId: '', pathaoStoreId: '', pathaoUsername: '', whatsappPhoneNumberId: '', whatsappTemplateName: '', whatsappTokenSet: false, pwMessage: '', message: '', products: [] } },
+    { view: 'settings', need: 'class="settings-panel', locals: null },
+    { view: 'order-details', need: 'class="invoice-doc"', locals: { order: { id: 35, customer_name: 'Jahid', phone: '01810000001', status: 'Pending', payment_status: 'Unpaid', total_amount: 370, created_at: new Date(), address: 'Dhaka', district: 'Dhaka', payment_method: 'Cash on Delivery', delivery_charge: 60, discount_amount: 0, coupon_code: null, courier_name: null, tracking_id: null, notes: '' }, items: [{ product_name: 'Watch', price: 990, quantity: 1, variant_label: '', cost_price: 600 }], _paid: 0, _due: 370, _ph: { total: 0, cancelled: 0, delivered: 0 }, _staleDays: 0, _adv: [], _sends: [], history: [], notes: [], returns: [], courier: {}, courierMsg: '', orderMsg: '', orderErr: '', shopPhone: '01814697896', subtotal: 990, totalCost: 600, totalProfit: 390, _waDigits: '8801810000001', _waMsg: 'hi' } },
+    { view: 'customer-detail', need: 'class="admin-tab', locals: { customer: { id: 1, name: 'Rohim', email: 'r@example.com', phone: '01810000001', is_blocked: 0, created_at: new Date() }, orders: [], totalOrders: 0, totalSpent: 0, avgOrderValue: 0, lastOrderDate: null, wishlistCount: 0 } },
+    { view: 'categories', need: 'class="cat-group', locals: { q: '', visibility: 'all', categories: [], allCategories: [], treeRoots: [catNode({ children: [catNode({ id: 10, name: 'Kitchen', parent_id: 1, depth: 1, descendantIds: [], totalProductCount: 2, directProductCount: 2, product_count: 2, parent_name: 'Home Appliances' })], descendantIds: [10] })], orphanSubs: [] } },
+    { view: 'categories', need: 'cat-bulk-bar', locals: null },
+    { view: 'chat-detail', need: 'class="chat-box"', locals: { conversation: { id: 1, customer_name: 'Rohim' }, messages: [{ sender: 'customer', message: 'Hi', created_at: new Date() }] } },
+    { view: 'add-product', need: 'class="collapsible-section"', locals: { product: null, categories: [], categoryGroups: [], attributes: [], products: [], videos: [], allProducts: [], relatedIds: [], galleryImages: [], options: [] } },
+    { view: 'add-product', need: 'class="option-group"', locals: null },
+  ];
+  // A null locals entry reuses the previous case's locals for the same view.
+  let lastLocals = null;
+  let lastView = null;
+  for (const c of panelWideCases) {
+    if (c.locals) { lastLocals = c.locals; lastView = c.view; }
+    else if (c.view !== lastView) { lastLocals = null; }
+    try {
+      const pageHtml = await renderFile(path.join(__dirname, '..', 'views', 'admin', c.view + '.ejs'), Object.assign({}, adminBase, lastLocals));
+      check(`panel-wide render: ${c.view}.ejs renders with ${c.need}`, pageHtml.includes(c.need),
+        'rendered but class missing');
+    } catch (err) {
+      check(`panel-wide render: ${c.view}.ejs renders with ${c.need}`, false, String(err.message).split('\n')[0]);
+    }
   }
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);

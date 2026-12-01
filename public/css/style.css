@@ -1761,7 +1761,21 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    admin cards/tables get a stronger border instead of relying on shadow.
    (fix/admin-dashboard-hover-fixes: the panel, invoice box, profile +
    settings cards and empty state are elevated too, so they join this
-   list — the border is the faint light edge that reads as "raised".) */
+   list — the border is the faint light edge that reads as "raised".
+   Panel-wide elevation, same PR: the category group + bulk bar,
+   the settings tab pills and the Add Product collapsible sections
+   + option groups are elevated too, so they join it as well. The
+   border-less elevated panels (invoice-doc, chat-box) and the
+   border-less tabs (admin-tab, report-tab) are NOT here — their
+   raised cue is the shadow's inset light edge alone. The
+   admin-tab border is already --border-strong and the
+   category-bar pills already use --border-strong, so they need no
+   override either. NOT here either: .order-detail-box,
+   .customer-profile-card and .customer-stat look admin but live
+   on the SHOP-side customer pages (views/auth/order-detail.ejs
+   and views/auth/profile.ejs) — the admin order/customer pages
+   use .invoice-doc / .stat-card / .invoice-box instead, which
+   are elevated; the shop pages keep their own look.) */
 [data-theme="dark"] .admin-table,
 [data-theme="dark"] .admin-form,
 [data-theme="dark"] .stat-card,
@@ -1773,7 +1787,12 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 [data-theme="dark"] .analytics-panel,
 [data-theme="dark"] .admin-profile-card,
 [data-theme="dark"] .settings-link-card,
-[data-theme="dark"] .admin-content .empty-state {
+[data-theme="dark"] .admin-content .empty-state,
+[data-theme="dark"] .cat-group,
+[data-theme="dark"] .cat-bulk-bar,
+[data-theme="dark"] .settings-tab,
+[data-theme="dark"] .admin-content .collapsible-section,
+[data-theme="dark"] .admin-content .option-group {
   border-color: var(--border-strong);
 }
 .admin-form { max-width: 760px; padding: 24px; }
@@ -1885,7 +1904,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 @media (hover: hover) {
   .report-tab:not(.active):hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, .14);
+    /* var(--admin-elev-row-hover) (fix/admin-dashboard-hover-fixes,
+       panel-wide): the old fixed black 0 4px 10px rgba(0,0,0,.14) is
+       nearly invisible in dark mode. */
+    box-shadow: var(--admin-elev-row-hover);
   }
 }
 .analytics-panel {
@@ -1906,7 +1928,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 @media (hover: hover) {
   .admin-quick-links a:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, .12);
+    /* var(--admin-elev-row-hover) (fix/admin-dashboard-hover-fixes,
+       panel-wide): the old fixed black 0 8px 18px rgba(0,0,0,.12) is
+       nearly invisible in dark mode. */
+    box-shadow: var(--admin-elev-row-hover);
   }
 }
 .analytics-report-link,
@@ -2086,7 +2111,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .admin-content .category-bar a:not(.active):hover {
     background: var(--table-hover);
     transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, .14);
+    /* var(--admin-elev-row-hover) (fix/admin-dashboard-hover-fixes,
+       panel-wide): the old fixed black 0 4px 10px rgba(0,0,0,.14) is
+       nearly invisible in dark mode. */
+    box-shadow: var(--admin-elev-row-hover);
   }
 }
 
@@ -4941,10 +4969,25 @@ img, video { max-width: 100%; }
    hovers with var(--admin-elev-hover) + lift automatically by
    using the shared classes below; a new list row rests on
    var(--admin-elev-row) and hovers with var(--admin-elev-row-hover)
-   + lift. A table row (<tr>) cannot carry a shadow while
-   border-collapse: collapse is in use (see fix/admin-theme-hover-profile),
-   so tables carry the elevation and their rows lift via the cells.
-   A new dropdown menu uses .admin-dropdown-menu /
+   + lift. Panel-wide elevation, same PR (donal: "puro admin panel
+   e ei system kore daw"): the same two shadows also cover the
+   panels that only exist on one page — the printable invoice
+   document, the Live Chat box, the category group + bulk bar,
+   the Add Product collapsible sections + option groups, and the
+   date-range filter bar (which PR #124 first left flat because it
+   had passed live as it is — the panel-wide ask overrules that).
+   A new tab/pill (.admin-tab / .settings-tab / .report-tab, or an
+   admin .category-bar pill) rests on var(--admin-elev-row) and
+   hovers with var(--admin-elev-row-hover) + a -2px lift (report
+   pills and category pills keep their existing -1px). Static
+   containers (forms, the filter bar, the invoice/chat boxes,
+   the category group, the collapsible sections) rest
+   elevated and do NOT lift on hover — only cards, rows, tabs
+   and pills lift. A table row (<tr>)
+   cannot carry a shadow while border-collapse: collapse is in
+   use (see fix/admin-theme-hover-profile), so tables carry the
+   elevation and their rows lift via the cells. A new dropdown
+   menu uses .admin-dropdown-menu /
    .admin-topnav-menu (surface rest, var(--dropdown-hover) hover —
    deliberately DIFFERENT from the row/card hover). The top bar is
    var(--admin-topbar) and must stay the only place that colour
@@ -4986,7 +5029,41 @@ img, video { max-width: 100%; }
    smaller pair (--admin-elev-row 0 1px 4px / 0.08 light, 0.5 black
    + inset edge dark; hover 0 6px 16px / 0.12 light, 0 8px 18px /
    0.6 black + edge dark). The top bar is a bar, not a card — it
-   keeps no elevation.
+   keeps no elevation. Panel-wide, same PR (donal: "puro admin
+   panel e ei system kore daw"): the SAME two pairs now cover the
+   whole panel, not just the dashboard + Activity table — the
+   date-range filter bar, the invoice document, the Live Chat box,
+   the category group + bulk bar, the Add Product collapsible
+   sections + option groups, and every tab/pill (admin-tab,
+   settings-tab, report-tab, admin category-bar pills) on the row
+   pair; the quick-action buttons and the report-tab /
+   category-bar pill hovers, which still used fixed black shadows,
+   now use var(--admin-elev-row-hover) too.
+   Deliberately left flat: the top bar (a bar, not a card); the
+   sidebar drawer + the dropdown menus (they already float on
+   their own deeper shadows, 0 12px 32px / 0 20px 48px open);
+   the admin login box (its own shadow, and the login page is
+   not the panel); layout containers with no background
+   (.admin-tabs, .settings-tablist, .report-tabs, .stat-cards,
+   .report-summary-grid, .order-detail-grid, .admin-page-header,
+   .admin-search-form); the settings panels themselves (no
+   background of their own — they live inside the already
+   elevated .admin-form, and their .settings-tab pills ARE
+   elevated); .analytics-catbar-row (no background — a shadow
+   would draw a grey rectangle); .cat-sub-row (inside the
+   elevated .cat-group; the top-level .cat-row carries the row
+   elevation); .invoice-total-box (inside the elevated
+   .invoice-doc); .chat-bubble (a message bubble, already
+   0 1px 3px); .order-detail-box, .customer-profile-card and
+   .customer-stat (they LOOK admin but live on the shop-side
+   customer pages — views/auth/order-detail.ejs and
+   views/auth/profile.ejs — the admin order/customer pages use
+   .invoice-doc / .stat-card / .invoice-box instead); the
+   shop-side .category-bar rules (the shop is not the admin —
+   only .admin-content .category-bar a is elevated, and only the
+   active admin pill's hover shadow is swapped to the row
+   variable; the shop keeps its gold hover);
+   and the <tr> rows (see above).
    ========================================================= */
 
 /* --- Shared card/panel rest: the card tint (scoped under
@@ -5021,10 +5098,13 @@ img, video { max-width: 100%; }
    background on var(--admin-elev); list rows sit on the smaller
    var(--admin-elev-row). Same scoping as the card-rest backgrounds
    above, so the shop's .admin-form / .empty-state keep their own
-   shadow. The date-range filter bar is NOT elevated (it passed
-   live as it is). A <tr> carries no shadow — it cannot paint one
-   under border-collapse: collapse — the .admin-table itself
-   carries the elevation and its rows lift via the cells on hover. */
+   shadow. Panel-wide, same PR: the filter bar, the invoice
+   document, the Live Chat box, the category group + bulk bar and
+   the Add Product collapsible sections + option groups sit on the
+   card pair too, and every tab/pill sits on the row pair. A <tr>
+   carries no shadow — it cannot paint one under border-collapse:
+   collapse — the .admin-table itself carries the elevation and its
+   rows lift via the cells on hover. */
 .admin-content .admin-form,
 .admin-content .stat-card,
 .admin-content .report-card,
@@ -5037,7 +5117,14 @@ img, video { max-width: 100%; }
 .admin-content .empty-state,
 .analytics-kpi,
 .admin-table,
-.invoice-items-table {
+.invoice-items-table,
+.analytics-filter,
+.invoice-doc,
+.chat-box,
+.cat-group,
+.cat-bulk-bar,
+.admin-content .collapsible-section,
+.admin-content .option-group {
   box-shadow: var(--admin-elev);
 }
 .analytics-attention-row,
@@ -5045,7 +5132,11 @@ img, video { max-width: 100%; }
 .analytics-status-row,
 .analytics-inventory-stat,
 .cat-row,
-.analytics-low-stock-list>div {
+.analytics-low-stock-list>div,
+.admin-content .admin-tab,
+.settings-tab,
+.report-tab,
+.admin-content .category-bar a {
   box-shadow: var(--admin-elev-row);
 }
 
@@ -5086,7 +5177,13 @@ html:not([data-theme="dark"]) .analytics-kpi-foot a { color: #0d5a80 !important;
   transition: border-color .22s ease, color .22s ease, transform .22s ease, box-shadow .22s ease, background-color .22s ease;
 }
 .admin-content .admin-tab {
-  transition: background-color .22s ease, color .22s ease;
+  transition: background-color .22s ease, color .22s ease, transform .22s ease, box-shadow .22s ease;
+}
+/* Panel-wide elevation, same PR: the settings pills animate their
+   lift + shadow too (the admin-tab transition above gains
+   transform + box-shadow for the same reason). */
+.settings-tab {
+  transition: background-color .22s ease, color .22s ease, transform .22s ease, box-shadow .22s ease;
 }
 .analytics-activity-row {
   transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease;
@@ -5348,11 +5445,29 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
     transform: translateY(-2px);
     box-shadow: var(--admin-elev-row-hover);
   }
-  /* Tabs + pills. */
-  .admin-content .admin-tab:not(.is-active):hover { background: var(--table-hover); }
-  .settings-tab:hover { background: var(--table-hover); }
+  /* Tabs + pills. Panel-wide elevation, same PR: the pills rest
+     on var(--admin-elev-row) and lift -2px with the deeper row
+     shadow on hover (the report-tab and category-bar pill hovers
+     in the main block keep their existing -1px lift; their fixed
+     black shadows are now var(--admin-elev-row-hover) there). */
+  .admin-content .admin-tab:not(.is-active):hover {
+    background: var(--table-hover);
+    transform: translateY(-2px);
+    box-shadow: var(--admin-elev-row-hover);
+  }
+  .settings-tab:hover {
+    background: var(--table-hover);
+    transform: translateY(-2px);
+    box-shadow: var(--admin-elev-row-hover);
+  }
   .report-tab:not(.active):hover { background: var(--table-hover); }
   .report-tabs .report-tab.active:hover { background: #0d5478; }
+  /* Active admin category-bar pill: the shop rule lifts it -2px with
+     a fixed black shadow; in the admin it keeps the -2px lift but
+     uses the theme-aware row shadow. The shop keeps its own rule. */
+  .admin-content .category-bar > a.active:hover {
+    box-shadow: var(--admin-elev-row-hover);
+  }
 }
 
 /* --- Reduced motion: no transition on anything this block animates
@@ -5365,12 +5480,15 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
   .analytics-activity-row,
   .analytics-inventory-stat,
   .analytics-low-stock-list>div,
-  .admin-content .admin-tab {
+  .admin-content .admin-tab,
+  .settings-tab {
     transition: none;
   }
   .analytics-activity-row:hover,
   .analytics-inventory-stat:hover,
-  .analytics-low-stock-list>div:hover {
+  .analytics-low-stock-list>div:hover,
+  .admin-content .admin-tab:not(.is-active):hover,
+  .settings-tab:hover {
     transform: none;
     box-shadow: none;
   }
