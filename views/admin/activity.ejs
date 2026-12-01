@@ -83,22 +83,37 @@
       <td><%= fmtDate(o.created_at) %></td>
       <% if (_canManage) { %>
       <td>
-        <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form"><%- include('../partials/csrf-field') %>
-          <input type="hidden" name="order_id" value="<%= o.id %>">
-          <input type="hidden" name="page" value="<%= page %>">
-          <input type="hidden" name="q" value="<%= _q %>">
-          <input type="hidden" name="sort" value="<%= _sort %>">
-          <label class="sr-only" for="outcome-<%= o.id %>">Call outcome for order #<%= o.id %></label>
-          <select id="outcome-<%= o.id %>" name="outcome" required>
-            <option value="">Outcome…</option>
-            <% _outcomes.forEach(oc => { %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
-          </select>
-          <label class="sr-only" for="note-<%= o.id %>">Call note for order #<%= o.id %></label>
-          <input type="text" id="note-<%= o.id %>" name="note" placeholder="Note (optional)" maxlength="255">
-          <label class="sr-only" for="callback-<%= o.id %>">Call back at for order #<%= o.id %></label>
-          <input type="datetime-local" id="callback-<%= o.id %>" name="callback_at" title="Call back at (optional)">
-          <button type="submit" class="btn-secondary">Save call</button>
-        </form>
+        <% /* Collapsible log-call form (fix/call-log-collapsible): the
+           always-visible form made the queue look cluttered, so each row
+           now shows one "Log call" button. <details>/<summary> is native
+           — one click opens the same form inline, one click closes it
+           again, and it works with JS off (the pattern already used for
+           the product FAQ and the admin profile 2FA section). With JS
+           on, the script before the footer closes any other open row
+           (accordion) and wires the Cancel button. The form itself is
+           unchanged: same fields, route, CSRF and validation. */ %>
+        <details class="call-log-details">
+          <summary class="btn-secondary call-log-toggle">📞 Log call</summary>
+          <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form"><%- include('../partials/csrf-field') %>
+            <input type="hidden" name="order_id" value="<%= o.id %>">
+            <input type="hidden" name="page" value="<%= page %>">
+            <input type="hidden" name="q" value="<%= _q %>">
+            <input type="hidden" name="sort" value="<%= _sort %>">
+            <label class="sr-only" for="outcome-<%= o.id %>">Call outcome for order #<%= o.id %></label>
+            <select id="outcome-<%= o.id %>" name="outcome" required>
+              <option value="">Outcome…</option>
+              <% _outcomes.forEach(oc => { %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
+            </select>
+            <label class="sr-only" for="note-<%= o.id %>">Call note for order #<%= o.id %></label>
+            <input type="text" id="note-<%= o.id %>" name="note" placeholder="Note (optional)" maxlength="255">
+            <label class="sr-only" for="callback-<%= o.id %>">Call back at for order #<%= o.id %></label>
+            <input type="datetime-local" id="callback-<%= o.id %>" name="callback_at" title="Call back at (optional)">
+            <div class="call-log-actions">
+              <button type="submit" class="btn-secondary">Save call</button>
+              <button type="button" class="btn-secondary call-log-cancel">Cancel</button>
+            </div>
+          </form>
+        </details>
       </td>
       <% } %>
       <td>
@@ -156,5 +171,24 @@
   <% } %>
   <% if (page < totalPages) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page + 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">Next &rarr;</a><% } else { %><span class="btn-secondary pagination-disabled" aria-disabled="true">Next &rarr;</span><% } %>
 </nav>
+
+<% /* Call queue: collapsible log-call form (fix/call-log-collapsible).
+   The <details> toggle is native and works with JS off; with JS on,
+   opening one row's form closes any other open one (accordion), and
+   the Cancel button closes its own form. No new dependency. */ %>
+<script>
+  (function () {
+    var boxes = document.querySelectorAll('.call-log-details');
+    if (!boxes.length) return;
+    boxes.forEach(function (box) {
+      box.addEventListener('toggle', function () {
+        if (!box.open) return;
+        boxes.forEach(function (other) { if (other !== box && other.open) other.open = false; });
+      });
+      var cancel = box.querySelector('.call-log-cancel');
+      if (cancel) cancel.addEventListener('click', function () { box.open = false; });
+    });
+  })();
+</script>
 
 <%- include('../partials/admin-footer') %>

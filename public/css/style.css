@@ -1038,7 +1038,7 @@ a { text-decoration: none; color: inherit; }
 .field-hint { margin: -4px 0 8px; font-size: 12px; color: var(--text-muted); }
 .inline-form { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
 
-.status-badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; color: #fff; }
+.status-badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; color: #fff; white-space: nowrap; }
 /* Category type pills (admin Categories list): not the red count .badge */
 .badge-main, .badge-sub { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; vertical-align: middle; }
 .badge-main { background: #e8eef5; color: #33475b; }
@@ -3117,6 +3117,18 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .call-log-form { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
 .call-log-form select, .call-log-form input { padding: 5px 8px; font-size: 13px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
 .call-log-form .btn-secondary { align-self: flex-start; padding: 6px 14px; }
+/* Call queue: collapsible log-call form (fix/call-log-collapsible). The
+   <summary> is the one compact "Log call" button per row — styled like
+   the other .btn-secondary buttons, with the native disclosure marker
+   hidden. No new colour: the existing admin .btn-secondary palette in
+   both themes. The hover lift comes from the shared secondary-button
+   hover rule, already covered by the global admin reduced-motion block. */
+.call-log-details > summary { list-style: none; cursor: pointer; padding: 6px 14px; }
+.call-log-details > summary::-webkit-details-marker { display: none; }
+.call-log-details > summary::marker { content: ''; }
+.call-log-details[open ] .call-log-form { margin-top: 8px; }
+.call-log-actions { display: flex; gap: 6px; flex-wrap: wrap; align-self: flex-start; }
+.call-log-actions .btn-secondary { padding: 6px 14px; }
 /* Call queue pagination (fix/call-queue-order-pagination): the bar always
    renders, even on a single page, so the Next option is always visible.
    Disabled Prev/Next are spans, not links — dimmed and unclickable, never

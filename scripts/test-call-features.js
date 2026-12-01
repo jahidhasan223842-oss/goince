@@ -48,6 +48,11 @@
 //      contrast for the new green pill and the amber badge.
 //  10. Direct EJS renders: activity.ejs (phone tab, full + empty)
 //      and order-details.ejs (with and without call history).
+//  11. Collapsible log-call form (fix/call-log-collapsible): one
+//      "📞 Log call" button per row, the same form collapsed by default
+//      inside <details>, Cancel + accordion behaviour of the inline
+//      script (run against a fake DOM), "Waiting long" badge on one
+//      line, actions column unchanged, order-details page untouched.
 //
 // Run:  node scripts/test-call-features.js
 // Exit code 0 = all checks passed.
@@ -394,6 +399,16 @@ function contrast(hexA, hexB) {
   check('activity.ejs has the queue search box + sort control', activityEjs.includes('name="q"') && activityEjs.includes('name="sort"') && activityEjs.includes('Oldest first') && activityEjs.includes('Newest first') && activityEjs.includes('Highest amount first'));
   check('activity.ejs has the per-row log-call form (outcome + note + callback + Save)',
     activityEjs.includes('action="/admin/activity/phone/log-call"') && activityEjs.includes('name="outcome"') && activityEjs.includes('name="note"') && activityEjs.includes('name="callback_at"') && activityEjs.includes('Save call'));
+  check('activity.ejs log-call form is wrapped in a collapsed <details> with a "Log call" summary button',
+    activityEjs.includes('<details class="call-log-details">') &&
+    activityEjs.includes('<summary class="btn-secondary call-log-toggle">📞 Log call</summary>') &&
+    !activityEjs.includes('<details class="call-log-details" open'));
+  check('activity.ejs log-call form has a Cancel button that closes it',
+    activityEjs.includes('class="btn-secondary call-log-cancel">Cancel</button>'));
+  check('activity.ejs accordion script closes other open rows + wires Cancel (no new dependency)',
+    activityEjs.includes("querySelectorAll('.call-log-details')") &&
+    activityEjs.includes("if (other !== box && other.open) other.open = false;") &&
+    activityEjs.includes("cancel.addEventListener('click', function () { box.open = false; });"));
   check('activity.ejs log-call form lists all 7 outcomes (from the _outcomes array)',
     ['confirmed', 'no_answer', 'busy', 'wrong_number', 'callback', 'cancelled_by_customer', 'other'].every(o => activityEjs.includes(`'${o}'`)) &&
     activityEjs.includes('_outcomes.forEach'));
@@ -413,6 +428,8 @@ function contrast(hexA, hexB) {
   check('order-details.ejs history shows when / who / outcome / note / callback',
     detailsEjs.includes('c.admin_email') && detailsEjs.includes('c.callback_at') && detailsEjs.includes('c.note') && detailsEjs.includes('c.created_at'));
   check('order-details.ejs has a log-call form posting to the same route', detailsEjs.includes('action="/admin/activity/phone/log-call"') && detailsEjs.includes('name="return_to"'));
+  check('order-details.ejs is untouched by the collapsible change (no call-log-details there)',
+    !detailsEjs.includes('call-log-details') && !detailsEjs.includes('📞 Log call'));
   check('order-details.ejs WhatsApp button uses the exact prefilled message',
     detailsEjs.includes("Hi, this is Goince about your order #' + order.id + '.'"));
   check('order-details.ejs WhatsApp button only when the phone has ≥10 digits', detailsEjs.includes('_waDigits.length >= 10'));
@@ -423,6 +440,11 @@ function contrast(hexA, hexB) {
   check('CSS has the WhatsApp pill (.btn-wa, same green as .btn-call, class-only selectors)',
     css.includes('.btn-wa { background: var(--success)') && !css.includes('.admin-content a.btn-wa'));
   check('CSS has the log-call form + waiting-long row styles', css.includes('.call-log-form') && css.includes('.call-row-waiting-long'));
+  check('CSS hides the native <summary> marker and styles the Log call button',
+    css.includes('.call-log-details > summary') && css.includes('::-webkit-details-marker') && css.includes('.call-log-details[open ] .call-log-form'));
+  check('CSS keeps the "Waiting long" badge on one line (white-space: nowrap on .status-badge)',
+    css.includes('.status-badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; color: #fff; white-space: nowrap; }'));
+  check('CSS has the Save/Cancel button row inside the log-call form', css.includes('.call-log-actions'));
   check('CSS gates the WhatsApp hover on (hover: hover)', css.includes('@media (hover: hover)') && css.includes('.btn-wa:hover'));
   check('CSS has a reduced-motion guard for the new button motion (in the global admin reduced-motion block)',
     css.includes('  .btn-wa,\n  .admin-content button,') && css.includes('  .btn-wa:hover,\n  .admin-content a.btn-call:hover,'));
@@ -431,6 +453,41 @@ function contrast(hexA, hexB) {
   console.log(`  white on #1f7a30 (WhatsApp pill): ${contrast('#ffffff', '#1f7a30').toFixed(2)}:1, white on #a15c00 (Waiting long badge): ${contrast('#ffffff', '#a15c00').toFixed(2)}:1`);
   check('WCAG AA: white text on the WhatsApp green is ≥ 4.5:1', contrast('#ffffff', '#1f7a30') >= 4.5);
   check('WCAG AA: white text on the waiting-long amber is ≥ 4.5:1', contrast('#ffffff', '#a15c00') >= 4.5);
+
+  // (11) Accordion + Cancel behaviour: run the inline script from
+  // activity.ejs against a tiny fake DOM (no jsdom in this repo) and
+  // drive the toggle/click events the way a browser would.
+  console.log('Inline accordion script (fake DOM)');
+  const _si = activityEjs.indexOf("querySelectorAll('.call-log-details')");
+  const _sOpen = activityEjs.lastIndexOf('<script>', _si);
+  const _sClose = activityEjs.indexOf('</script>', _si);
+  check('inline accordion script is present in activity.ejs', _si > 0 && _sOpen > 0 && _sClose > _sOpen);
+  if (_si > 0 && _sOpen > 0 && _sClose > _sOpen) {
+    const accordionJs = activityEjs.slice(_sOpen + '<script>'.length, _sClose);
+    function fakeDetails() {
+      const listeners = {};
+      const el = {
+        open: false,
+        addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+        querySelector: (sel) => (sel === '.call-log-cancel' ? el._cancel : null),
+        _fire: (ev) => (listeners[ev] || []).forEach((fn) => fn()),
+      };
+      el._cancel = { addEventListener: (ev, fn) => { el._cancelFn = fn; } };
+      return el;
+    }
+    const boxes = [fakeDetails(), fakeDetails(), fakeDetails()];
+    const fakeDocument = { querySelectorAll: (sel) => (sel === '.call-log-details' ? boxes : []) };
+    new Function('document', accordionJs)(fakeDocument);
+    boxes[0].open = true; boxes[0]._fire('toggle');
+    check('accordion: opening one row leaves the other rows closed', boxes[1].open === false && boxes[2].open === false);
+    boxes[1].open = true; boxes[1]._fire('toggle');
+    check('accordion: opening a second row closes the first', boxes[0].open === false && boxes[1].open === true);
+    boxes[1]._cancelFn();
+    check('Cancel closes its own form', boxes[1].open === false);
+    boxes[2].open = true; boxes[2]._fire('toggle');
+    boxes[2].open = false; boxes[2]._fire('toggle');
+    check('closing a row again (summary clicked twice) leaves the rest alone', boxes[0].open === false && boxes[1].open === false && boxes[2].open === false);
+  }
 
   // (2–5) HTTP: queue page before any mutation.
   console.log('HTTP (stubbed DB, real server)');
@@ -470,6 +527,19 @@ function contrast(hexA, hexB) {
   check('bulk-confirm form + 6 row checkboxes are present',
     has(q1.text, 'Mark selected confirmed') && countOf(q1.text, 'name="order_ids"') === 6);
   check('per-row log-call forms are present', countOf(q1.text, 'action="/admin/activity/phone/log-call"') === 6);
+  check('each row shows one compact "📞 Log call" button (6 summaries, 6 forms)',
+    countOf(q1.text, '📞 Log call</summary>') === 6 && countOf(q1.text, '<details class="call-log-details">') === 6);
+  check('every log-call form is collapsed by default (no open attribute on any <details>)',
+    !q1.text.includes('<details class="call-log-details" open'));
+  check('every collapsed form still has the same fields (outcome + note + callback + Save + Cancel)',
+    countOf(q1.text, 'name="outcome"') === 6 && countOf(q1.text, 'name="note"') === 6 &&
+    countOf(q1.text, 'name="callback_at"') === 6 && countOf(q1.text, 'Save call') === 6 &&
+    countOf(q1.text, 'call-log-cancel">Cancel</button>') === 6);
+  check('actions column unchanged: WhatsApp + Confirmed + SMS + View order on every row',
+    countOf(q1.text, '💬 WhatsApp') === 5 && countOf(q1.text, '✓ Confirmed') === 6 &&
+    countOf(q1.text, 'Send SMS') === 6 && countOf(q1.text, 'View order') === 6);
+  check('"Waiting long" badge is a single text node (no <br> inside it)',
+    has(q1.text, '<span class="status-badge status-pending">⏱ Waiting long</span>'));
   check('per-row confirm buttons are present', countOf(q1.text, 'action="/admin/activity/phone/confirm"') === 6);
 
   // (3) Search + sort.
@@ -631,6 +701,9 @@ function contrast(hexA, hexB) {
   check('direct render: search + sort controls present', has(actHtml, 'name="q"') && has(actHtml, 'name="sort"'));
   check('direct render: log-call form + confirm + bulk controls present',
     has(actHtml, 'action="/admin/activity/phone/log-call"') && has(actHtml, '✓ Confirmed') && has(actHtml, 'Mark selected confirmed'));
+  check('direct render: log-call form is collapsed behind a "Log call" button, Cancel present',
+    has(actHtml, '<details class="call-log-details">') && has(actHtml, '📞 Log call</summary>') &&
+    !has(actHtml, '<details class="call-log-details" open') && has(actHtml, 'call-log-cancel">Cancel</button>'));
   check('direct render: disabled SMS button + note present',
     has(actHtml, 'Send SMS') && has(actHtml, 'SMS not configured'));
   const actEmpty = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'),
