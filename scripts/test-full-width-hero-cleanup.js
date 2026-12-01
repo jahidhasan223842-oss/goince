@@ -206,6 +206,242 @@ async function testProductDescriptions() {
   check('server.js wires fixProductDescriptions at boot', serverJs.includes('await fixProductDescriptions(db);'));
 }
 
+// ---------- 1c. Product descriptions, leftover fix (fix/product-descriptions-remaining, PR #120) ----------
+// PR #119 deployed live but only partly converted: product 3 (both
+// fields) + product 4's long description converted; product 4's short
+// description and products 5, 6, 7 stayed Bangla. The old fixer had
+// no error handling inside its loop, so one failed UPDATE aborted
+// the rest — and the PR #119 English short for product 4 (346 chars)
+// overflowed short_description VARCHAR(300). This section replays
+// the LIVE leftover state against a fake DB that enforces the
+// 300-char limit the way strict-mode MySQL does (throws
+// ER_DATA_TOO_LONG), and checks the fixed migration converts
+// exactly the leftovers — and that one failing field can no longer
+// block the others.
+//
+// The stored values below are the live ones: product 4's short and
+// product 6's short are the exact live Bangla strings (product 6's
+// live short differs from the short text in
+// product-descriptions-bangla.md — the migration must NOT depend on
+// matching any stored text exactly, only on id + Bengali script);
+// product 5/7 long texts are from that same file. Product 7's short
+// is already Latin-script English (with typos) and must be left alone.
+const LIVE_P4_SHORT_BANGLA = 'রসুন, পেঁয়াজ, মরিচ, বাদাম, সবজি আর মাংস কুচি করুন কয়েক সেকেন্ডে, শুধু একটা বাটন চেপে। ইউএসবি চার্জে চলে, হাতে ধরে ব্যবহার করা যায়, তাই রান্নাঘরে সময় ও পরিশ্রম দুটোই বাঁচে। স্টেইনলেস স্টিলের ব্লেড, সহজে ধোয়া যায়, আর ছোট ও হালকা হওয়ায় ভ্রমণ, পিকনিক বা ক্যাম্পিংয়েও সঙ্গে নেওয়া যাবে।';
+const LIVE_P6_SHORT_BANGLA = 'খোলা চিপস, বিস্কুট, মুড়ি ও অন্যান্য খাবারের প্যাকেট সহজেই এয়ারটাইট করে সংরক্ষণ করুন। 2-in-1 Mini Bag Sealer & Cutter দিয়ে দ্রুত ব্যাগ সিল ও কাটার কাজ করা যায়।';
+const LIVE_P5_SHORT_BANGLA = 'দৈনন্দিন পোশাকের ছোটখাটো সেলাই, অল্টারেশন আর ঘরের টুকিটাকি কাপড় সেলাইয়ের জন্য Portable Sewing Machine MLSM-202। ডাবল স্পিড কন্ট্রোল, ডাবল থ্রেড সেলাই, উজ্জ্বল LED লাইট আর বিল্ট-ইন ব্লেড আছে। ছোট ও হালকা হওয়ায় ঘরে জায়গা কম লাগে, আর সহজে যেকোনো জায়গায় নেওয়া যায়।';
+const LIVE_P5_LONG_BANGLA = `দৈনন্দিন পোশাকের ছোটখাটো সেলাই, অল্টারেশন কিংবা ঘরের প্রয়োজনীয় টুকিটাকি কাপড় সেলাইয়ের ঝামেলা দূর করতে নিয়ে এলাম জনপ্রিয় Portable Sewing Machine MLSM-202। আধুনিক ফিচার, ডাবল স্পিড কন্ট্রোল এবং কম্প্যাক্ট ডিজাইনের এই মিনি সেলাই মেশিনটি গৃহস্থালির কাজের জন্য দারুণ কার্যকরী।
+সেলাইয়ের কাজ এখন হাতের মুঠোয়। ঘরের ছোটখাটো সেলাই আর মেরামত হোক আরও দ্রুত ও নিখুঁত!
+Key Features
+1. Double Speed Control: কাজের ধরন অনুযায়ী মেশিনের গতি বেশি (High) বা কম (Low) করা যায়।
+2. Dual Thread Stitching: মেশিনটি ওপর ও নিচ, দুই দিক থেকেই সুতো ব্যবহার করে। ফলে সেলাই মজবুত হয় এবং সহজে খুলে যায় না।
+3. LED Light: সূক্ষ্ম ও নিখুঁত সেলাইয়ের জন্য উজ্জ্বল LED লাইট আছে।
+4. Built-in Cutter: সেলাই শেষে সুতো কাটার জন্য বিল্ট-ইন ব্লেড আছে।
+5. Foot Pedal: প্যাডেল চেপে মেশিন চালানো যায়, তাই দুই হাত কাপড় ধরার জন্য ফ্রি থাকে।
+6. Portable & Lightweight: সাইজে ছোট ও ওজনে হালকা, ঘরে জায়গা কম নেয় আর সহজে বহন করা যায়।
+Where to Use
+- কাপড়ের ছেঁড়া অংশ বা খুলে যাওয়া সেলাই দ্রুত মেরামত করতে
+- বাচ্চাদের ছোটখাটো জামাকাপড় তৈরি বা অল্টার করতে
+- ঘরের পর্দা, কুশন কভার বা টেবিল ক্লথের মতো জিনিস সেলাই করতে
+Specifications
+- Model: MLSM-202
+- Speed: Double Speed (Low / High)
+- Stitch System: Dual Thread (Upper & Lower)
+- Light: LED
+- Cutter: Built-in
+- Control: Foot Pedal
+- Best For: পাতলা থেকে মাঝারি সুতি বা সাধারণ কাপড়
+What's in the Box
+- ৩টি ববিন (Bobbin)
+- ১টি ফুট প্যাডেল (Foot Pedal)
+- ১টি সুঁচ (Needle)
+- ১টি নিডল থ্রেডার (সুঁচে সুতো ভরার যন্ত্র)
+সতর্কতা: এই মেশিন পাতলা থেকে মাঝারি সুতি বা সাধারণ কাপড়ের জন্য সবচেয়ে ভালো কাজ করে। মেশিনের স্থায়িত্ব ঠিক রাখতে এবং সুঁচ ভেঙে যাওয়া এড়াতে জিন্স বা অতিরিক্ত মোটা কাপড় সেলাই করবেন না।
+আপনার প্রতিদিনের সেলাইয়ের কাজ আরও সহজ ও ঝামেলাহীন করতে আজই সংগ্রহ করুন এই পোর্টেবল সেলাই মেশিন!`;
+const LIVE_P6_LONG_BANGLA = `খোলা খাবারের প্যাকেট আর বাতাসে নরম হয়ে যাওয়ার চিন্তা নয়! 🥨
+Handheld Mini Bag Sealer & Cutter হলো একটি স্মার্ট 2-in-1 কিচেন গ্যাজেট, যার সাহায্যে খোলা চিপস, বিস্কুট, মুড়ি, চানাচুর ও বিভিন্ন শুকনো খাবারের প্যাকেট সহজেই সিল করে রাখা যায়।
+### ✨ কেন ব্যবহার করবেন?
+খাবারের প্যাকেট খোলার পর ভালোভাবে বন্ধ করে না রাখলে বাতাস ঢুকে খাবারের ক্রিস্পিনেস ও স্বাদ নষ্ট হয়ে যেতে পারে। এই Mini Bag Sealer প্যাকেটের মুখ হিট সিলিংয়ের মাধ্যমে বন্ধ করতে সাহায্য করে, ফলে খাবার আরও ভালোভাবে সংরক্ষণ করা সম্ভব হয়।
+### 🔥 দ্রুত ও সহজ সিলিং
+প্লাস্টিক ব্যাগের মুখ সিলারের নির্দিষ্ট অংশে রেখে সহজভাবে ডিভাইসটি চালালেই হিটের মাধ্যমে ব্যাগের মুখ সিল করা যায়। দৈনন্দিন ব্যবহারের জন্য এটি সহজ ও সুবিধাজনক।
+### ✂️ বিল্ট-ইন কাটার
+ব্যাগ খোলা বা অতিরিক্ত অংশ কাটার জন্য আলাদা কাঁচি খুঁজতে হবে না। ডিভাইসটির সঙ্গে থাকা বিল্ট-ইন কাটার দিয়ে প্রয়োজন অনুযায়ী ব্যাগ কাটা যায়।
+### 🧲 স্মার্ট ম্যাগনেটিক ডিজাইন
+পেছনে থাকা Magnetic Surface এর কারণে এটি ফ্রিজের দরজায় লাগিয়ে রাখা যায়। ফলে রান্নাঘরে জায়গা কম লাগে এবং প্রয়োজনের সময় সহজেই হাতের কাছে পাওয়া যায়।
+### 🎒 ছোট ও পোর্টেবল
+কমপ্যাক্ট হ্যান্ডহেল্ড ডিজাইনের কারণে এটি সহজেই বহন করা যায়। রান্নাঘরের পাশাপাশি অফিস, পিকনিক কিংবা ভ্রমণের সময়ও ব্যবহার করা যায়।
+### ⭐ প্রধান বৈশিষ্ট্য
+✓ 2-in-1 Bag Sealer & Cutter
+✓ দ্রুত Heat Sealing সুবিধা
+✓ Built-in Safety Cutter
+✓ Compact & Lightweight Design
+✓ Portable ও সহজে ব্যবহারযোগ্য
+✓ Magnetic Back Surface
+✓ বিভিন্ন প্লাস্টিক খাবারের প্যাকেটের জন্য উপযোগী
+✓ Kitchen ও Travel—দুই জায়গাতেই ব্যবহারযোগ্য
+### 📦 প্যাকেজে যা থাকছে
+১ × Handheld Mini Bag Sealer & Cutter ১ × USB Charging Cable ১ × User Manual
+### 🛒 আপনার রান্নাঘরের ছোট কিন্তু প্রয়োজনীয় গ্যাজেট
+খোলা খাবারের প্যাকেট সহজে বন্ধ করে গুছিয়ে রাখতে Handheld Mini Bag Sealer & Cutter হতে পারে আপনার দৈনন্দিন ব্যবহারের একটি দারুণ সহায়ক গ্যাজেট।`;
+const LIVE_P7_LONG_BANGLA = `Product details of
+মহিলাদের জন্য নতুন স্টাইলিশ এবং ফ্যাশনেবল টু পিস ড্রেস
+শার্ট বাটার সিল্ক
+প্যান্ট বাটার সিল্ক
+শরীর: ফ্রি সাইজ (৪2
+জামা লং 36
+প্যান্ট লম্বা ৩৬+
+(100% আসল)
+আমরা একটি প্রসিদ্ধ Brand থেকে এই পণ্যগুলো sale করছি, আমরা সব সময় আমাদের প্রোডাক্টের গুণগতমান অক্ষুন্ন রাখতে কাজ করছি, দক্ষ কারিগরদের দ্বারা পণ্যগুলো প্রস্তুত করি, তাই আমাদের প্রতিটি পণ্যর ফিনিশিং খুবই ভালো মানের হয়ে থাকে। আমাদের প্রতিটি পন্য ছবির সাথে মিলবে কে প্রস্তুত করা হয়। তাই আপনারা নির্ভরযোগ্য ভাবে অর্ডার করতে পারেন। ছবির অনুরূপ সঠিক প্রোডাক্টটি আপনাদের কাছে পৌঁছানো হবে।
+মহিলাদের জন্য নতুন স্টাইলিশ এবং ফ্যাশনেবল টু পিস ড্রেস`;
+const LIVE_P7_SHORT_ENGLISH = 'A.T.Z New collection Hit wastren dress tow piece Tops For Women';
+
+// Fake DB that enforces the real column limit: short_description is
+// VARCHAR(300) (sql/schema.sql), so a longer write fails exactly the
+// way strict-mode MySQL fails it (ER_DATA_TOO_LONG). The PR #119
+// fake DB had no limit, which is why its suite stayed green while
+// live failed. failOn optionally forces a generic error on one
+// chosen update, to prove one failure cannot block the others.
+function makeStrictFakeDb(products, failOn) {
+  const db = makeFakeDb(new Map(), products);
+  const baseQuery = db.query.bind(db);
+  db.query = async (sql, params) => {
+    const s = String(sql);
+    if (s.startsWith('UPDATE products SET short_description = ? WHERE id = ?')) {
+      const [val] = params;
+      if ([...val].length > 300) {
+        const err = new Error("Data too long for column 'short_description' at row 1");
+        err.code = 'ER_DATA_TOO_LONG';
+        throw err;
+      }
+    }
+    if (failOn && s.startsWith(failOn.sqlStart) && params && params[1] === failOn.id) {
+      throw new Error(failOn.message || 'Simulated database failure');
+    }
+    return baseQuery(sql, params);
+  };
+  return db;
+}
+
+// Run the fixer with console.error captured, so the test can assert
+// failures are logged (product id + field) instead of swallowed.
+async function runFixerCapturingErrors(db) {
+  const logged = [];
+  const origError = console.error;
+  console.error = (...args) => { logged.push(args.map(String).join(' ')); };
+  let threw = null;
+  try {
+    await fixes.fixProductDescriptions(db);
+  } catch (err) {
+    threw = err;
+  } finally {
+    console.error = origError;
+  }
+  return { logged, threw };
+}
+
+async function testProductDescriptionsLeftovers() {
+  console.log('Product descriptions leftover fix (fake strict DB)');
+  const byId = (id) => fixes.PRODUCT_DESCRIPTIONS_ENGLISH.find((p) => p.id === id);
+  const countUpdates = (db) => db.calls.filter(([sql]) => sql.startsWith('UPDATE products SET description') || sql.startsWith('UPDATE products SET short_description')).length;
+
+  // The two new short texts must fit short_description VARCHAR(300)
+  // — the PR #119 product-4 short (346 chars) did not, which is
+  // what stopped the live run. Product 5 (293) and 7 (55) already
+  // fit; product 3's 425-char short is left as PR #119 wrote it —
+  // it is already English live, so the Bengali trigger never
+  // rewrites it — and is covered by the isolation replay below.
+  check('product 4 short fits VARCHAR(300)', byId(4).shortDescription.length <= 300, byId(4).shortDescription.length + ' chars');
+  check('product 6 short fits VARCHAR(300)', byId(6).shortDescription.length <= 300, byId(6).shortDescription.length + ' chars');
+  check('product 5 short fits VARCHAR(300)', byId(5).shortDescription.length <= 300, byId(5).shortDescription.length + ' chars');
+  check('product 7 short fits VARCHAR(300)', byId(7).shortDescription.length <= 300, byId(7).shortDescription.length + ' chars');
+  check('product 4 short keeps the live meaning (seconds, one button, USB, hand, kitchen, blade, wash, travel/picnic/camping)',
+    ['in seconds', 'just press one button', 'USB charging', 'fits your hand', 'in the kitchen', 'stainless steel blade', 'easy to wash', 'small and light', 'travelling', 'picnics', 'camping'].every((bit) => byId(4).shortDescription.includes(bit)));
+  check('product 6 short keeps the live meaning (chips, biscuits, muri, airtight, seal and cut)',
+    ['chips', 'biscuits', 'muri', 'airtight', 'seal and cut'].every((bit) => byId(6).shortDescription.includes(bit)));
+  check('live product 6 short is detected as Bengali (it differs from the md-file short — no exact matching)',
+    fixes.containsBengali(LIVE_P6_SHORT_BANGLA) === true && LIVE_P6_SHORT_BANGLA !== byId(6).description.slice(0, LIVE_P6_SHORT_BANGLA.length));
+  check('live product 4 short is detected as Bengali', fixes.containsBengali(LIVE_P4_SHORT_BANGLA) === true);
+  check('live product 5/7 long texts are detected as Bengali', fixes.containsBengali(LIVE_P5_LONG_BANGLA) === true && fixes.containsBengali(LIVE_P7_LONG_BANGLA) === true);
+
+  // Scenario 1 — the exact live leftover state: product 3 already
+  // English, product 4 long English + short Bangla, products 5/6
+  // Bangla in both fields, product 7 long Bangla + short already
+  // English. The next restart must convert exactly the leftovers.
+  const leftoverProducts = () => [
+    { id: 3, description: byId(3).description, short_description: byId(3).shortDescription },
+    { id: 4, description: byId(4).description, short_description: LIVE_P4_SHORT_BANGLA },
+    { id: 5, description: LIVE_P5_LONG_BANGLA, short_description: LIVE_P5_SHORT_BANGLA },
+    { id: 6, description: LIVE_P6_LONG_BANGLA, short_description: LIVE_P6_SHORT_BANGLA },
+    { id: 7, description: LIVE_P7_LONG_BANGLA, short_description: LIVE_P7_SHORT_ENGLISH },
+  ];
+  const products = leftoverProducts();
+  const db = makeStrictFakeDb(products);
+  const { logged, threw } = await runFixerCapturingErrors(db);
+  check('leftover run does not throw', threw === null, threw && threw.message);
+  check('leftover run logs no failures', logged.length === 0, logged.join(' | '));
+  const p = (id) => products.find((x) => x.id === id);
+  check('product 4 leftover short -> English translation', p(4).short_description === byId(4).shortDescription);
+  check('product 5 leftover description -> English translation', p(5).description === byId(5).description);
+  check('product 5 leftover short -> English translation', p(5).short_description === byId(5).shortDescription);
+  check('product 6 leftover description -> English translation', p(6).description === byId(6).description);
+  check('product 6 leftover short -> English translation', p(6).short_description === byId(6).shortDescription);
+  check('product 7 leftover long description -> English translation', p(7).description === byId(7).description);
+  check('product 3 already-English values untouched (no update attempted)',
+    p(3).description === byId(3).description && p(3).short_description === byId(3).shortDescription
+    && !db.calls.some(([sql, params]) => sql.startsWith('UPDATE products SET') && params && params[1] === 3));
+  check('product 4 already-English long description untouched (no update attempted)',
+    p(4).description === byId(4).description
+    && !db.calls.some(([sql, params]) => sql.startsWith('UPDATE products SET description') && params && params[1] === 4));
+  check('product 7 already-English short left alone (typos kept)', p(7).short_description === LIVE_P7_SHORT_ENGLISH);
+  check('no Bengali script remains in any converted value',
+    [4, 5, 6, 7].every((id) => !hasBengaliOtherThanTaka(p(id).description) && !hasBengaliOtherThanTaka(p(id).short_description)));
+  check('leftover run makes exactly 6 updates (the leftover fields only)', countUpdates(db) === 6, countUpdates(db) + ' updates');
+  const updatesBefore = countUpdates(db);
+  await fixes.fixProductDescriptions(db);
+  check('second run over converted leftovers is a no-op', countUpdates(db) === updatesBefore, countUpdates(db) + ' vs ' + updatesBefore);
+
+  // Scenario 2 — one field fails: a generic DB error on product 5's
+  // description update must not block product 5's short or any other
+  // product, and the failure must be logged with id + field.
+  const products2 = leftoverProducts();
+  const db2 = makeStrictFakeDb(products2, { sqlStart: 'UPDATE products SET description', id: 5, message: 'Simulated database failure' });
+  const res2 = await runFixerCapturingErrors(db2);
+  const p2 = (id) => products2.find((x) => x.id === id);
+  check('one failing field does not throw out of the fixer', res2.threw === null, res2.threw && res2.threw.message);
+  check('failed field stays as stored (nothing half-written)', p2(5).description === LIVE_P5_LONG_BANGLA);
+  check('same product other field still converts after a failure', p2(5).short_description === byId(5).shortDescription);
+  check('later products still convert after a failure',
+    p2(6).description === byId(6).description && p2(6).short_description === byId(6).shortDescription
+    && p2(7).description === byId(7).description && p2(4).short_description === byId(4).shortDescription);
+  check('failure is logged with product id + field', res2.logged.some((line) => line.includes('product 5') && line.includes('description')), res2.logged.join(' | '));
+
+  // Scenario 3 — replay of the PR #119 live failure: all five stored
+  // Bangla, strict VARCHAR(300) DB. The old code threw at product
+  // 3's over-long short (425 chars) and never reached products 4–7;
+  // the fixed code logs that one write, converts everything else,
+  // and finishes the run.
+  const allBangla = [
+    { id: 3, description: '<p>আপনার প্রতিদিনের পোশাক, অফিস লুক কিংবা বিশেষ কোনো অনুষ্ঠানের জন্য এমন একটি ঘড়ি খুঁজছেন?</p>\n## ✨ কেন BINBOND 2521?', short_description: 'আপনার প্রতিদিনের পোশাক, অফিস লুক কিংবা বিশেষ কোনো অনুষ্ঠানের জন্য এমন একটি ঘড়ি খুঁজছেন?' },
+    { id: 4, description: 'রোজকার রান্নায় রসুন ছেঁচা, পেঁয়াজ কাটা বা মরিচ কুচি করা অনেক সময় নেয়, হাতও ব্যথা করে।', short_description: LIVE_P4_SHORT_BANGLA },
+    { id: 5, description: LIVE_P5_LONG_BANGLA, short_description: LIVE_P5_SHORT_BANGLA },
+    { id: 6, description: LIVE_P6_LONG_BANGLA, short_description: LIVE_P6_SHORT_BANGLA },
+    { id: 7, description: LIVE_P7_LONG_BANGLA, short_description: 'মহিলাদের জন্য নতুন স্টাইলিশ এবং ফ্যাশনেবল টু পিস ড্রেস' },
+  ];
+  const db3 = makeStrictFakeDb(allBangla);
+  const res3 = await runFixerCapturingErrors(db3);
+  const p3 = (id) => allBangla.find((x) => x.id === id);
+  check('PR #119 replay does not throw out of the fixer', res3.threw === null, res3.threw && res3.threw.message);
+  check('PR #119 replay: over-long product 3 short stays stored (write rejected, nothing half-written)',
+    p3(3).short_description === 'আপনার প্রতিদিনের পোশাক, অফিস লুক কিংবা বিশেষ কোনো অনুষ্ঠানের জন্য এমন একটি ঘড়ি খুঁজছেন?');
+  check('PR #119 replay: product 3 long description still converts', p3(3).description === byId(3).description);
+  check('PR #119 replay: products 4–7 all convert despite the product 3 failure',
+    p3(4).description === byId(4).description && p3(4).short_description === byId(4).shortDescription
+    && p3(5).description === byId(5).description && p3(5).short_description === byId(5).shortDescription
+    && p3(6).description === byId(6).description && p3(6).short_description === byId(6).shortDescription
+    && p3(7).description === byId(7).description && p3(7).short_description === byId(7).shortDescription);
+  check('PR #119 replay: the failed write is logged with product id + field',
+    res3.logged.some((line) => line.includes('product 3') && line.includes('short_description')), res3.logged.join(' | '));
+}
+
 // ---------- 2. Empty-category filtering (lib) ----------
 function testMenuTree() {
   console.log('Empty-category filtering (buildMenuTree)');
@@ -369,6 +605,7 @@ async function waitForServer(tries = 50) {
 (async () => {
   await testContentFixes();
   await testProductDescriptions();
+  await testProductDescriptionsLeftovers();
   testMenuTree();
 
   console.log('HTTP (stubbed DB, real server)');
