@@ -430,8 +430,12 @@ const checkoutLocals = {
   // The block is the LAST thing in style.css, so slicing from its
   // opening comment (in the RAW css — the marker is a comment) to
   // the end of the file gives exactly this batch's rules.
+  // HONEST UPDATE (fix/admin-dashboard-colors): later batches are
+  // appended after this one now, so the slice ends at the
+  // dashboard-colours block instead of the end of the file.
   const checkoutCssStart = css.indexOf('/* Checkout improvements (feat/checkout');
-  const checkoutCss = checkoutCssStart >= 0 ? css.slice(checkoutCssStart).replace(/\/\*[\s\S]*?\*\//g, '') : '';
+  const checkoutCssEnd = css.indexOf('ADMIN DASHBOARD + WHOLE-ADMIN COLOURS', checkoutCssStart);
+  const checkoutCss = checkoutCssStart >= 0 ? css.slice(checkoutCssStart, checkoutCssEnd >= 0 ? checkoutCssEnd : undefined).replace(/\/\*[\s\S]*?\*\//g, '') : '';
   check('css: the batch block exists and introduces no new hex colour (palette vars only)',
     checkoutCssStart >= 0 && !/#[0-9a-f]{3,8}/.test(checkoutCss));
   check('css: invalid fields get a danger border, valid a success border, with error/ok message colours',
