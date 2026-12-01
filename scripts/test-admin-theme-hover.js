@@ -193,7 +193,7 @@ check('dark row/card hover is deep blue-grey now, not mustard gold',
 check('light row/card hover stays the soft pale blue (deepened so the step is visible)',
   /--table-hover:\s*#c9d9e8/.test(css), 'light --table-hover changed');
 check('metric cards lift perceptibly on hover (-3px + stronger shadow)',
-  /\.stat-card:hover,\s*\.report-card:hover,\s*\.analytics-kpi:hover\s*\{[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:\s*0 14px 30px/.test(css),
+  /\.stat-card:hover,\s*\.report-card:hover,\s*\.analytics-kpi:hover\s*\{[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:\s*var\(--admin-elev-hover\)/.test(css),
   'card lift still -2px or shadow unchanged');
 check('panels + summary cards lift perceptibly too',
   /\.analytics-panel:hover\s*\{[^}]*transform:\s*translateY\(-3px\)/.test(css)

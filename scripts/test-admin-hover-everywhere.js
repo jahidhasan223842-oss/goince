@@ -128,7 +128,7 @@ check('cat-row hover is blue-grey now (var(--table-hover))',
   'cat-row hover is not blue-grey');
 check('cat-row hover lifts + shadows',
   /\.cat-row:hover[\s\S]*?transform:\s*translateY\(-2px\)/.test(hoverSection) &&
-  /\.cat-row:hover[\s\S]*?box-shadow:\s*0 8px 18px/.test(hoverSection),
+  /\.cat-row:hover[\s\S]*?box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverSection),
   'cat-row lift/shadow missing');
 check('old grey cat-row hover is gone (no var(--bg-hover) on .cat-row:hover)',
   !/\.cat-row:hover\s*\{\s*background:\s*var\(--bg-hover\)/.test(css),
@@ -138,12 +138,12 @@ check('old grey cat-row hover is gone (no var(--bg-hover) on .cat-row:hover)',
 check('analytics-status-row hover: blue-grey + lift + shadow',
   /\.analytics-status-row:hover[\s\S]*?background:\s*var\(--table-hover\)/.test(hoverSection) &&
   /\.analytics-status-row:hover[\s\S]*?transform:\s*translateY\(-2px\)/.test(hoverSection) &&
-  /\.analytics-status-row:hover[\s\S]*?box-shadow:\s*0 8px 18px/.test(hoverSection),
+  /\.analytics-status-row:hover[\s\S]*?box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverSection),
   'status-row hover incomplete');
 check('analytics-attention-row hover: blue-grey + lift + shadow',
   /\.analytics-attention-row:hover[\s\S]*?background:\s*var\(--table-hover\)/.test(hoverSection) &&
   /\.analytics-attention-row:hover[\s\S]*?transform:\s*translateY\(-2px\)/.test(hoverSection) &&
-  /\.analytics-attention-row:hover[\s\S]*?box-shadow:\s*0 8px 18px/.test(hoverSection),
+  /\.analytics-attention-row:hover[\s\S]*?box-shadow:\s*var\(--admin-elev-row-hover\)/.test(hoverSection),
   'attention-row hover incomplete');
 
 // --- Cards: blue-grey tint added to the lift + shadow they already had ---
@@ -151,7 +151,7 @@ check('cards turn blue-grey on hover (stat/report/kpi/panel/summary/invoice-box)
   /\.stat-card:hover,[\s\S]*?\.invoice-box:hover\s*\{\s*background:\s*var\(--table-hover\)/.test(hoverSection),
   'card tint rule missing');
 check('report-summary-card + invoice-box lift + shadow on hover (had none)',
-  /\.report-summary-card:hover,\s*\.invoice-box:hover\s*\{[^}]*transform:\s*translateY\(-3px\)[^}]*box-shadow:\s*0 14px 30px/.test(css),
+  /\.report-summary-card:hover,\s*\.invoice-box:hover\s*\{[^}]*transform:\s*translateY\(-3px\)[^}]*box-shadow:\s*var\(--admin-elev-hover\)/.test(css),
   'summary/invoice-box lift missing');
 check('cards keep their existing lift rules (stat-card, analytics-panel) — now -3px, more perceptible',
   /\.stat-card:hover,[\s\S]*?transform:\s*translateY\(-3px\)/.test(css) &&
