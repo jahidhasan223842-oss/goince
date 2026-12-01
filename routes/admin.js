@@ -832,11 +832,11 @@ async function loadCallStats(db, stillWaiting) {
 function queueBack(req) {
   const page = Math.max(1, parseInt((req.body && req.body.page) || '1', 10) || 1);
   const q = String((req.body && req.body.q) || '').trim().slice(0, 100);
-  const sort = ['oldest', 'newest', 'amount'].includes(req.body && req.body.sort) ? req.body.sort : 'oldest';
+  const sort = ['oldest', 'newest', 'amount'].includes(req.body && req.body.sort) ? req.body.sort : 'newest';
   let url = '/admin/activity?tab=phone';
   if (page > 1) url += '&page=' + page;
   if (q) url += '&q=' + encodeURIComponent(q);
-  if (sort !== 'oldest') url += '&sort=' + sort;
+  if (sort !== 'newest') url += '&sort=' + sort;
   return url;
 }
 
@@ -873,8 +873,12 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
     if (tab === 'phone') {
       // Call features (fix/call-features): queue search + sort, callback
       // rows first, tries / waiting / WhatsApp data per row, stats strip.
+      // Default sort is newest first (fix/call-queue-order-pagination):
+      // the queue opens with the highest order number at the top. The
+      // callback-first rule below still applies on top of it — an order
+      // with a future callback_at sits above even the newest order.
       const q = String(req.query.q || '').trim().slice(0, 100);
-      const sort = ['oldest', 'newest', 'amount'].includes(req.query.sort) ? req.query.sort : 'oldest';
+      const sort = ['oldest', 'newest', 'amount'].includes(req.query.sort) ? req.query.sort : 'newest';
       const whereBase = `status != 'Cancelled' AND (phone_confirmed = 0 OR phone_confirmed IS NULL)`;
       const searchSql = q ? ' AND (CAST(id AS CHAR) LIKE ? OR customer_name LIKE ? OR phone LIKE ?)' : '';
       const searchParams = q ? ['%' + q + '%', '%' + q + '%', '%' + q + '%'] : [];
@@ -983,10 +987,10 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
     });
     entries.sort((a, b) => b.when - a.when);
     activityRows = entries.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
-    return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: activityTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q: '', sort: 'oldest', callStats: null, queueMsg: null, queueErr: null, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
+    return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: activityTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q: '', sort: 'newest', callStats: null, queueMsg: null, queueErr: null, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
   } catch (err) {
     console.error('Activity page error:', err);
-    return res.render('admin/activity', { tab, page: 1, totalPages: 1, totalCount: 0, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q: '', sort: 'oldest', callStats: null, queueMsg: null, queueErr: null, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
+    return res.render('admin/activity', { tab, page: 1, totalPages: 1, totalCount: 0, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q: '', sort: 'newest', callStats: null, queueMsg: null, queueErr: null, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
   }
 });
 

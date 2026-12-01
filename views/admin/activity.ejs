@@ -9,15 +9,15 @@
 <% const _from = totalCount === 0 ? 0 : (page - 1) * perPage + 1; %>
 <% const _to = Math.min(totalCount, page * perPage); %>
 <% const _q = (typeof q !== 'undefined' && q) ? String(q) : ''; %>
-<% const _sort = (typeof sort !== 'undefined' && sort) ? String(sort) : 'oldest'; %>
+<% const _sort = (typeof sort !== 'undefined' && sort) ? String(sort) : 'newest'; %>
 <% const _stats = (typeof callStats !== 'undefined' && callStats) ? callStats : null; %>
 <% const _smsNote = (typeof smsNotConfigured !== 'undefined' && smsNotConfigured) ? smsNotConfigured : 'SMS not configured — add provider keys in Settings → Messages'; %>
-<% const _qs = tab === 'phone' ? ((_q ? '&q=' + encodeURIComponent(_q) : '') + (_sort !== 'oldest' ? '&sort=' + _sort : '')) : ''; %>
+<% const _qs = tab === 'phone' ? ((_q ? '&q=' + encodeURIComponent(_q) : '') + (_sort !== 'newest' ? '&sort=' + _sort : '')) : ''; %>
 <% const _outcomes = [['confirmed', 'Confirmed'], ['no_answer', 'No answer'], ['busy', 'Busy'], ['wrong_number', 'Wrong number'], ['callback', 'Callback requested'], ['cancelled_by_customer', 'Cancelled by customer'], ['other', 'Other']]; %>
 <% const _canManage = _can('orders.manage'); %>
 
 <h1>📞 Calls &amp; Activity</h1>
-<p class="field-hint">Orders waiting for a confirmation call, and everything that happened recently — oldest unconfirmed calls first, newest activity first. 20 items per page.</p>
+<p class="field-hint">Orders waiting for a confirmation call, and everything that happened recently — newest unconfirmed calls first, newest activity first. 20 items per page.</p>
 
 <nav class="admin-tabs" aria-label="Calls and activity">
   <a class="admin-tab <%= tab === 'phone' ? 'is-active' : '' %>" href="/admin/activity?tab=phone">📞 Phone Confirmation Queue (<%= _phoneTotal %>)</a>
@@ -50,7 +50,7 @@
       <option value="amount" <%= _sort === 'amount' ? 'selected' : '' %>>Highest amount first</option>
     </select>
     <button type="submit" class="btn-primary">Search</button>
-    <% if (_q || _sort !== 'oldest') { %><a href="/admin/activity?tab=phone" class="btn-secondary" style="text-decoration:none;">Clear</a><% } %>
+    <% if (_q || _sort !== 'newest') { %><a href="/admin/activity?tab=phone" class="btn-secondary" style="text-decoration:none;">Clear</a><% } %>
   </form>
   <p class="field-hint">Orders with a callback time show at the top with a “Call back at” badge. Rows waiting more than 48 hours are marked “Waiting long”.</p>
 
@@ -142,16 +142,19 @@
   <% } %>
 <% } %>
 
-<% if (totalPages > 1) { %>
-<div style="margin-top:16px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-  <% if (page > 1) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page - 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">&larr; Prev</a><% } %>
+<% /* Pagination always renders (fix/call-queue-order-pagination), even on a
+   single page, so the Next page option is always visible. Prev is a
+   disabled span on page 1, Next a disabled span on the last page —
+   visibly disabled, never hidden. Links keep the search + sort query
+   params (_qs) so paging never loses the admin's place. */ %>
+<nav aria-label="Pagination" style="margin-top:16px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+  <% if (page > 1) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page - 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">&larr; Prev</a><% } else { %><span class="btn-secondary pagination-disabled" aria-disabled="true">&larr; Prev</span><% } %>
   <% for (let p = 1; p <= totalPages; p++) { %>
     <% if (p === 1 || p === totalPages || Math.abs(p - page) <= 2) { %>
-      <a href="/admin/activity?tab=<%= tab %>&page=<%= p %><%= _qs %>" class="<%= p === page ? 'btn-primary' : 'btn-secondary' %>" style="text-decoration:none;"><%= p %></a>
+      <a href="/admin/activity?tab=<%= tab %>&page=<%= p %><%= _qs %>" class="<%= p === page ? 'btn-primary' : 'btn-secondary' %>" style="text-decoration:none;"<% if (p === page) { %> aria-current="page"<% } %>><%= p %></a>
     <% } else if (Math.abs(p - page) === 3) { %><span>…</span><% } %>
   <% } %>
-  <% if (page < totalPages) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page + 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">Next &rarr;</a><% } %>
-</div>
-<% } %>
+  <% if (page < totalPages) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page + 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">Next &rarr;</a><% } else { %><span class="btn-secondary pagination-disabled" aria-disabled="true">Next &rarr;</span><% } %>
+</nav>
 
 <%- include('../partials/admin-footer') %>

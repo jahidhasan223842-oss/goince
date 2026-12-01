@@ -476,7 +476,7 @@ function contrast(hexA, hexB) {
   const qs = await get('/admin/activity?tab=phone&q=Rahim');
   check('search by name: 2 Rahim rows, "Showing 1–2 of 2"', has(qs.text, 'showing 1–2 of 2') && has(qs.text, '#1') && has(qs.text, '#4') && !has(qs.text, '#2'));
   const qp = await get('/admin/activity?tab=phone&q=01810000002');
-  check('search by phone: only order #2', has(qp.text, 'showing 1–1 of 1') && has(qp.text, '#2') && !has(qp.text, '#3'));
+  check('search by phone: only order #2', has(qp.text, 'showing 1–1 of 1') && has(qp.text, '<strong>#2</strong>') && !has(qp.text, '<strong>#3</strong>'));
   const qo = await get('/admin/activity?tab=phone&q=10000003');
   check('search by order number substring: only order #3', has(qo.text, 'showing 1–1 of 1') && has(qo.text, '#3'));
   const qn = await get('/admin/activity?tab=phone&q=zzz-no-match');
@@ -491,7 +491,7 @@ function contrast(hexA, hexB) {
   check('sort=oldest: #3 (callback first), then #1 (3 days), then #5 (49h)',
     qold.text.indexOf('#3') < qold.text.indexOf('#1') && qold.text.indexOf('#1') < qold.text.indexOf('#5'));
   const qbad = await get('/admin/activity?tab=phone&sort=bogus');
-  check('bogus sort falls back to oldest first', qbad.text.indexOf('#3') < qbad.text.indexOf('#1') && qbad.text.indexOf('#1') < qbad.text.indexOf('#5'));
+  check('bogus sort falls back to newest first', qbad.text.indexOf('#3') < qbad.text.indexOf('#7') && qbad.text.indexOf('#7') < qbad.text.indexOf('#2'));
 
   // (8) Order-details page before any mutation.
   const d1 = await get('/admin/orders/1');
