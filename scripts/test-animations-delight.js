@@ -223,9 +223,128 @@ function orderConfettiPieces(html) {
     /\.why-grid > div\[data-reveal\]\.is-visible:nth-child\(n\) \{ transition-delay: 0s; \}/.test(cssNoComments));
   check('why-hover: reduced motion disables the lift (transition none + transform/box-shadow none on hover, in the animations-batch reduced-motion block)',
     /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.why-grid > div \{ transition: none; \}[\s\S]*?\.why-grid > div:hover \{ transform: none; box-shadow: none; \}/.test(cssNoComments));
-  check('why-hover: the OTHER trust strip is untouched — .trust-bar has no hover rule and its base rule is byte-identical',
-    !/\.trust-bar[^{]*:hover/.test(cssNoComments)
-    && /\.trust-bar \{ display: grid; grid-template-columns: repeat\(4, 1fr\); grid-auto-rows: 1fr; gap: 10px; margin: 0 0 20px; \}/.test(cssNoComments));
+  // ---------- 7c. Trust-bar cards — two-sided gold sweep + WhatsApp link (fix/trust-bar-hover-whatsapp) ----------
+  // SUPERSEDED (fix/trust-bar-hover-whatsapp, donal: "ekhane o
+  // halka hover hobe and color change hobe. hover er somoy 2
+  // pash theke ekoi rong assbe" + WhatsApp Support click korle
+  // WhatsApp-e niye jawa): the old check below asserted the
+  // trust strip had NO hover rule at all — that was the PR #121
+  // state, when only the Why Shop cards hovered. The trust-bar
+  // cards now DO hover (two-sided gold sweep) and the 4th card
+  // IS a wa.me link, so the old check is retired and replaced
+  // by the checks below. The container rule itself is still
+  // byte-identical (grid, 4 columns, equal-height rows).
+  //
+  // Implementation (b) — two background layers: two identical
+  // gold gradients, one anchored left, one right, 0% wide at
+  // rest -> 50% wide on hover, meeting in the middle. Chosen
+  // over ::before/::after pseudos because backgrounds always
+  // paint BELOW the bare text nodes — the pseudo version would
+  // need a z-index: -1 stacking dance to keep the labels
+  // readable. These checks FAIL on the pre-fix code (no hover
+  // rule, no gradients, no link).
+  const trustCardRule = (cssNoComments.match(/\.trust-bar > div, \.trust-bar > a \{[^}]*\}/) || [''])[0];
+  check('trust-hover: the container rule is untouched (4 columns, equal-height rows, same margins)',
+    /\.trust-bar \{ display: grid; grid-template-columns: repeat\(4, 1fr\); grid-auto-rows: 1fr; gap: 10px; margin: 0 0 20px; \}/.test(cssNoComments));
+  check('trust-hover: base card rule covers BOTH the divs and the WhatsApp link, keeps the surface colour, and clips the fill to the 8px radius',
+    /\.trust-bar > div, \.trust-bar > a \{[^}]*background-color: var\(--surface\);/.test(trustCardRule)
+    && /border-radius: 8px;/.test(trustCardRule) && /overflow: hidden;/.test(trustCardRule)
+    && /border: 1px solid var\(--border\);/.test(trustCardRule) && /padding: 12px;/.test(trustCardRule));
+  check('trust-hover: the fill is GENUINELY two-sided — TWO identical gold (#f0a500) gradients, one anchored left, one right, both 0% wide at rest',
+    /background-image: linear-gradient\(#f0a500, #f0a500\), linear-gradient\(#f0a500, #f0a500\);/.test(trustCardRule)
+    && /background-size: 0% 100%, 0% 100%;/.test(trustCardRule)
+    && /background-position: left center, right center;/.test(trustCardRule)
+    && /background-repeat: no-repeat;/.test(trustCardRule));
+  check('trust-hover: the transition lives on the BASE rule (background-size + colour .3s — PR #72 lesson, otherwise the un-hover snaps back)',
+    /transition: background-size \.3s ease, color \.3s ease;/.test(trustCardRule));
+  check('trust-hover: on hover BOTH layers grow to 50% (left + right meet in the middle — same gold, not one-sided, not centre-outward) and the text turns dark navy #1a1a2e',
+    /@media \(hover: hover\) \{\s*\.trust-bar > div:hover, \.trust-bar > a:hover \{ background-size: 50% 100%, 50% 100%; color: #1a1a2e; \}\s*\}/.test(cssNoComments));
+  check('trust-hover: the hover rule only applies on hover-capable devices (@media (hover: hover) — a tap must not stick a card filled gold)',
+    /@media \(hover: hover\) \{\s*\.trust-bar > div:hover, \.trust-bar > a:hover \{/.test(cssNoComments));
+  // WCAG contrast, same luminance helper pattern as
+  // test-footer-separate.js — computed, not claimed.
+  function trustLuminance(hex) {
+    const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const f = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    const [r, g, b] = rgb.map(f);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  function trustContrast(a, b) {
+    const [hi, lo] = [trustLuminance(a), trustLuminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+  const trustRatio = trustContrast('#1a1a2e', '#f0a500');
+  check(`trust-hover: hover text #1a1a2e on gold fill #f0a500 is ${trustRatio.toFixed(2)}:1 (>= 4.5:1 WCAG AA — dark navy stays readable on gold)`,
+    trustRatio >= 4.5);
+  check('trust-hover: reduced motion disables the sweep (transition none + both layers stay 0% + no navy text on hover, in the animations-batch reduced-motion block)',
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.trust-bar > div, \.trust-bar > a \{ transition: none; \}[\s\S]*?\.trust-bar > div:hover, \.trust-bar > a:hover \{ background-size: 0% 100%, 0% 100%; color: inherit; \}/.test(cssNoComments));
+  check('trust-hover: the Why Shop cards are untouched by this change (same lift/shadow/border hover, no gold fill anywhere near them)',
+    /transform: translateY\(-3px\);/.test(whyHoverRule) && !/\.why-grid[^{]*\{[^}]*#f0a500/.test(cssNoComments));
+  // WhatsApp link — markup (static) + rendered homepage.
+  const trustStart = indexEjs.indexOf('<section class="trust-bar">');
+  const trustEnd = indexEjs.indexOf('</section>', trustStart);
+  const trustBar = indexEjs.slice(trustStart, trustEnd);
+  check('trust-wa: the 4th item is a link to wa.me in 880 format with the prefilled question, opening in a new tab (noopener)',
+    /<a href="https:\/\/wa\.me\/<%= trustWaNum %>\?text=Hi%20Goince%2C%20I%20have%20a%20question" target="_blank" rel="noopener">💬 WhatsApp Support<\/a>/.test(trustBar));
+  check('trust-wa: the number is built the SAME way as the floating button (digits only, strip leading 00, leading 0 -> 880) — but under a DISTINCT name (trustWaNum)',
+    /trustWaNum = String\(typeof shopPhone !== 'undefined' \? shopPhone : ''\)\.replace\(\/\[\^0-9\]\/g, ''\);/.test(trustBar)
+    && /if \(trustWaNum\.startsWith\('00'\)\) trustWaNum = trustWaNum\.slice\(2\);/.test(trustBar)
+    && /if \(trustWaNum\.startsWith\('0'\)\) trustWaNum = '880' \+ trustWaNum\.slice\(1\);/.test(trustBar));
+  check('trust-wa: NO `waNum` is declared in index.ejs — footer.ejs declares `let waNum` in the SAME render scope, so re-declaring it here would throw "Identifier \'waNum\' has already been declared" (EJS comments stripped first — the warning comment itself names it)',
+    !/\b(let|const|var)\s+waNum\b/.test(indexEjs.replace(/<%\s*\/\*[\s\S]*?\*\/\s*%>/g, '')));
+  check('trust-wa: the link only renders when the number is usable (>= 10 digits) — otherwise the plain div fallback keeps the bar intact',
+    /if \(trustWaNum\.length >= 10\)/.test(trustBar) && trustBar.includes('<div>💬 WhatsApp Support</div>'));
+  check('trust-wa: the other three items stay plain <div>s (no destination — they are NOT links) and all four labels are byte-identical',
+    trustBar.includes('<div>✅ Cash on Delivery</div>') && trustBar.includes('<div>🚚 Fast Delivery</div>')
+    && trustBar.includes('<div>🔄 24h Return</div>') && (trustBar.match(/<a /g) || []).length === 1);
+  check('trust-wa: the link keeps the card look (no underline, inherits the card colour) — it shares the card rule, so it sweeps exactly like the divs',
+    /\.trust-bar > a \{ text-decoration: none; color: inherit; \}/.test(cssNoComments));
+  check('trust-wa: works without JS (plain href, no onclick / JS handler anywhere in the trust bar)',
+    !/onclick/.test(trustBar) && !/addEventListener/.test(trustBar));
+  const htmlTrustStart = indexHtml.indexOf('<section class="trust-bar">');
+  const htmlTrustEnd = indexHtml.indexOf('</section>', htmlTrustStart);
+  const htmlTrust = indexHtml.slice(htmlTrustStart, htmlTrustEnd);
+  check('trust-wa: rendered homepage — the trust bar has 3 plain divs + the WhatsApp link (01814697896 -> wa.me/8801814697896 with the prefilled text)',
+    (htmlTrust.match(/<div>/g) || []).length === 3 && (htmlTrust.match(/<a /g) || []).length === 1
+    && htmlTrust.includes('href="https://wa.me/8801814697896?text=Hi%20Goince%2C%20I%20have%20a%20question"')
+    && htmlTrust.includes('target="_blank"') && htmlTrust.includes('rel="noopener"'));
+  const indexHtmlNoPhone = await renderFile(path.join(__dirname, '..', 'views', 'index.ejs'), {
+    siteName: 'Goince', siteSettings: { hero_title: 'Shop', hero_subtitle: 'Sub' },
+    shopPhone: '', cartCount: 0, miniCart: [], miniCartSubtotal: 0,
+    userName: null, userPhotoUrl: null, userEmail: '',
+    products: [
+      { id: 1, name: 'Watch', image: 'watch.jpg', price: 990, stock: 5, compare_at_price: null, avg_rating: null, review_count: 0 },
+    ],
+    secondImages: {}, variantProductIds: [], optionProductIds: [],
+    bestSellers: [], displayCategories: [], subCategories: [],
+    selectedCategory: null, search: '', sort: 'newest',
+    isSeasonalCategory: false, selectedAudience: '',
+    minPrice: '', maxPrice: '', recentlyViewedMap: {}, csrfToken: 'tok',
+    banners: [], heroProduct: null, pageTitle: 'Goince',
+  });
+  const htmlTrustNoPhone = indexHtmlNoPhone.slice(
+    indexHtmlNoPhone.indexOf('<section class="trust-bar">'),
+    indexHtmlNoPhone.indexOf('</section>', indexHtmlNoPhone.indexOf('<section class="trust-bar">')));
+  check('trust-wa: rendered homepage with an EMPTY shop phone — the WhatsApp item falls back to the plain div (4 divs, no wa.me link anywhere)',
+    (htmlTrustNoPhone.match(/<div>/g) || []).length === 4 && !htmlTrustNoPhone.includes('wa.me')
+    && !indexHtmlNoPhone.includes('wa.me'));
+  const indexHtmlPlus880 = await renderFile(path.join(__dirname, '..', 'views', 'index.ejs'), {
+    siteName: 'Goince', siteSettings: { hero_title: 'Shop', hero_subtitle: 'Sub' },
+    shopPhone: '+8801814697896', cartCount: 0, miniCart: [], miniCartSubtotal: 0,
+    userName: null, userPhotoUrl: null, userEmail: '',
+    products: [
+      { id: 1, name: 'Watch', image: 'watch.jpg', price: 990, stock: 5, compare_at_price: null, avg_rating: null, review_count: 0 },
+    ],
+    secondImages: {}, variantProductIds: [], optionProductIds: [],
+    bestSellers: [], displayCategories: [], subCategories: [],
+    selectedCategory: null, search: '', sort: 'newest',
+    isSeasonalCategory: false, selectedAudience: '',
+    minPrice: '', maxPrice: '', recentlyViewedMap: {}, csrfToken: 'tok',
+    banners: [], heroProduct: null, pageTitle: 'Goince',
+  });
+  check('trust-wa: rendered homepage with "+8801814697896" — the + and 880 are NOT doubled (still exactly wa.me/8801814697896, same as the floating button)',
+    indexHtmlPlus880.includes('href="https://wa.me/8801814697896?text=Hi%20Goince%2C%20I%20have%20a%20question"')
+    && !indexHtmlPlus880.includes('wa.me/880880') && !indexHtmlPlus880.includes('wa.me/+880'));
   check('why-hover: the Why Shop markup itself is unchanged (4 cards, same text, data-reveal still on all four)',
     (indexEjs.match(/<div data-reveal><strong>/g) || []).length === 4
     && indexEjs.includes('Cash on Delivery') && indexEjs.includes('Fast Delivery')

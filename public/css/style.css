@@ -2973,7 +2973,31 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .hero p { margin: 0 0 18px; opacity: .95; }
 .hero-cta { display: inline-block; text-decoration: none; }
 .trust-bar { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 10px; margin: 0 0 20px; }
-.trust-bar > div { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; font-size: 14px; font-weight: 600; }
+/* Trust-bar cards — two-sided gold sweep on hover
+   (fix/trust-bar-hover-whatsapp, donal: "halka hover hobe and
+   color change hobe. hover er somoy 2 pash theke ekoi rong
+   assbe"). TWO identical gold gradients, one anchored at the
+   left edge, one at the right, both 0% wide at rest and 50%
+   wide on hover — so the SAME gold (#f0a500, the site accent,
+   same in both themes) flows in from BOTH sides at once and
+   meets in the middle. NOT one-sided, NOT centre-outward.
+   Chosen over ::before/::after pseudos: backgrounds always
+   paint BELOW the text, so the bare text nodes can never be
+   covered — the pseudo version would need a z-index: -1
+   stacking dance to keep the labels readable. The base
+   surface colour is kept via background-color (the old
+   `background: var(--surface)` shorthand is split, not lost).
+   Transition lives on the BASE rule (PR #72 lesson: otherwise
+   the un-hover snaps back). Hover text turns dark navy
+   #1a1a2e — contrast on gold is 8.19:1 (>= 4.5:1 WCAG AA).
+   overflow: hidden keeps the fill inside the 8px radius.
+   The 4th card is an <a> (WhatsApp Support) — it shares every
+   card rule, so it looks identical and sweeps the same way. */
+.trust-bar > div, .trust-bar > a { background-color: var(--surface); background-image: linear-gradient(#f0a500, #f0a500), linear-gradient(#f0a500, #f0a500); background-size: 0% 100%, 0% 100%; background-position: left center, right center; background-repeat: no-repeat; border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; font-size: 14px; font-weight: 600; overflow: hidden; transition: background-size .3s ease, color .3s ease; }
+.trust-bar > a { text-decoration: none; color: inherit; }
+@media (hover: hover) {
+  .trust-bar > div:hover, .trust-bar > a:hover { background-size: 50% 100%, 50% 100%; color: #1a1a2e; }
+}
 .trust-bar span { display: block; font-weight: 400; font-size: 12px; color: var(--text-muted); }
 /* Footer grid — FOUR columns (fix/footer-grid-trust-hover): the
    footer markup has FOUR children (brand, Quick Links, Policies,
@@ -4512,6 +4536,12 @@ img, video { max-width: 100%; }
      border-colour change on hover is motionless, so it stays. */
   .why-grid > div { transition: none; }
   .why-grid > div:hover { transform: none; box-shadow: none; }
+  /* Trust-bar hover (fix/trust-bar-hover-whatsapp): no sweep, no
+     transition when reduced motion is requested — the fill and
+     the dark-navy hover text both stay off, so the card looks
+     exactly as it does at rest. */
+  .trust-bar > div, .trust-bar > a { transition: none; }
+  .trust-bar > div:hover, .trust-bar > a:hover { background-size: 0% 100%, 0% 100%; color: inherit; }
   .checkout-steps-fill { animation: none; }
   .order-success-tick circle, .order-success-tick path { animation: none; stroke-dashoffset: 0; }
   .order-confetti { display: none; }

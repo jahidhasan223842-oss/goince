@@ -20,7 +20,21 @@
   <div>✅ Cash on Delivery</div>
   <div>🚚 Fast Delivery</div>
   <div>🔄 24h Return</div>
+  <% /* Trust-bar WhatsApp link (fix/trust-bar-hover-whatsapp):
+        same digits-only -> 880 conversion as the floating button
+        in footer.ejs — but a DISTINCT name (trustWaNum):
+        footer.ejs declares `let waNum` in the SAME EJS render
+        scope (the footer include shares this page's scope), so
+        `let waNum` here would throw "Identifier 'waNum' has
+        already been declared" at render time. Only a link when
+        the number is usable (>= 10 digits); otherwise the plain
+        div, so the bar stays intact if the setting is ever empty. */ %>
+  <% let trustWaNum = String(typeof shopPhone !== 'undefined' ? shopPhone : '').replace(/[^0-9]/g, ''); if (trustWaNum.startsWith('00')) trustWaNum = trustWaNum.slice(2); if (trustWaNum.startsWith('0')) trustWaNum = '880' + trustWaNum.slice(1); %>
+  <% if (trustWaNum.length >= 10) { %>
+  <a href="https://wa.me/<%= trustWaNum %>?text=Hi%20Goince%2C%20I%20have%20a%20question" target="_blank" rel="noopener">💬 WhatsApp Support</a>
+  <% } else { %>
   <div>💬 WhatsApp Support</div>
+  <% } %>
 </section>
 <% if (typeof banners !== 'undefined' && banners && banners.length > 0) { %>
   <% banners.forEach(b => { %>
