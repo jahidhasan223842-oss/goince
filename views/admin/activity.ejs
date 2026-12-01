@@ -1,5 +1,6 @@
 <%- include('../partials/admin-header') %>
 
+<% const _perms = (typeof adminPermissions !== 'undefined' && Array.isArray(adminPermissions)) ? adminPermissions : null; const _can = (perm) => !_perms || _perms.includes(perm); %>
 <% const money = (value) => Number(value || 0).toLocaleString('en-BD', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); %>
 <% const fmtDate = (d) => { try { return new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }; %>
 <% const _phoneTotal = Number((typeof phoneTotal !== 'undefined' && phoneTotal) || 0); %>
@@ -7,6 +8,13 @@
 <% const _rows = tab === 'phone' ? (phoneRows || []) : (activityRows || []); %>
 <% const _from = totalCount === 0 ? 0 : (page - 1) * perPage + 1; %>
 <% const _to = Math.min(totalCount, page * perPage); %>
+<% const _q = (typeof q !== 'undefined' && q) ? String(q) : ''; %>
+<% const _sort = (typeof sort !== 'undefined' && sort) ? String(sort) : 'oldest'; %>
+<% const _stats = (typeof callStats !== 'undefined' && callStats) ? callStats : null; %>
+<% const _smsNote = (typeof smsNotConfigured !== 'undefined' && smsNotConfigured) ? smsNotConfigured : 'SMS not configured — add provider keys in Settings → Messages'; %>
+<% const _qs = tab === 'phone' ? ((_q ? '&q=' + encodeURIComponent(_q) : '') + (_sort !== 'oldest' ? '&sort=' + _sort : '')) : ''; %>
+<% const _outcomes = [['confirmed', 'Confirmed'], ['no_answer', 'No answer'], ['busy', 'Busy'], ['wrong_number', 'Wrong number'], ['callback', 'Callback requested'], ['cancelled_by_customer', 'Cancelled by customer'], ['other', 'Other']]; %>
+<% const _canManage = _can('orders.manage'); %>
 
 <h1>📞 Calls &amp; Activity</h1>
 <p class="field-hint">Orders waiting for a confirmation call, and everything that happened recently — oldest unconfirmed calls first, newest activity first. 20 items per page.</p>
@@ -16,9 +24,36 @@
   <a class="admin-tab <%= tab === 'activity' ? 'is-active' : '' %>" href="/admin/activity?tab=activity">↻ Recent Activity (<%= _activityTotal %>)</a>
 </nav>
 
+<% if (typeof queueMsg !== 'undefined' && queueMsg) { %><p class="success-msg" style="text-align:left;"><%= queueMsg %></p><% } %>
+<% if (typeof queueErr !== 'undefined' && queueErr) { %><p class="error-msg" style="text-align:left;"><%= queueErr %></p><% } %>
+
 <p><strong><%= totalCount %></strong> <%= Number(totalCount) === 1 ? 'item' : 'items' %> — showing <%= _from %>–<%= _to %> of <%= totalCount %> — page <%= page %> of <%= totalPages %></p>
 
 <% if (tab === 'phone') { %>
+  <% if (_stats) { %>
+  <div class="call-stats" aria-label="Call statistics">
+    <div class="call-stat"><div class="call-stat-value"><%= Number(_stats.confirmedToday || 0) %></div><div class="call-stat-label">Confirmed today</div></div>
+    <div class="call-stat"><div class="call-stat-value"><%= Number(_stats.stillWaiting || 0) %></div><div class="call-stat-label">Still waiting</div></div>
+    <div class="call-stat"><div class="call-stat-value"><%= (_stats.confirmationRate === null || typeof _stats.confirmationRate === 'undefined') ? '—' : _stats.confirmationRate + '%' %></div><div class="call-stat-label">Confirmation rate (last 30 days)</div></div>
+    <div class="call-stat"><div class="call-stat-value"><%= Number(_stats.noAnswer30 || 0) %></div><div class="call-stat-label">No-answer attempts (last 30 days)</div></div>
+  </div>
+  <% } %>
+
+  <form action="/admin/activity" method="GET" class="inline-form" style="flex-wrap:wrap; margin-bottom:12px;">
+    <input type="hidden" name="tab" value="phone">
+    <label for="queue-search" class="sr-only">Search the queue</label>
+    <input type="search" id="queue-search" name="q" value="<%= _q %>" placeholder="Search order no., customer or phone" style="min-width:260px;">
+    <label for="queue-sort">Sort</label>
+    <select id="queue-sort" name="sort">
+      <option value="oldest" <%= _sort === 'oldest' ? 'selected' : '' %>>Oldest first</option>
+      <option value="newest" <%= _sort === 'newest' ? 'selected' : '' %>>Newest first</option>
+      <option value="amount" <%= _sort === 'amount' ? 'selected' : '' %>>Highest amount first</option>
+    </select>
+    <button type="submit" class="btn-primary">Search</button>
+    <% if (_q || _sort !== 'oldest') { %><a href="/admin/activity?tab=phone" class="btn-secondary" style="text-decoration:none;">Clear</a><% } %>
+  </form>
+  <p class="field-hint">Orders with a callback time show at the top with a “Call back at” badge. Rows waiting more than 48 hours are marked “Waiting long”.</p>
+
   <% if (!_rows.length) { %>
     <div class="empty-state">
       <span class="empty-state-icon">📞</span>
@@ -26,8 +61,65 @@
       <p>New unconfirmed orders will appear here for a confirmation call.</p>
     </div>
   <% } else { %>
-  <div class="table-responsive"><table class="admin-table"><thead><tr><th>Order</th><th>Customer</th><th>Phone</th><th>Total</th><th>Date</th><th>Actions</th></tr></thead><tbody>
-    <% _rows.forEach(o => { %><tr><td><strong>#<%= o.id %></strong></td><td><%= o.customer_name %></td><td><a href="tel:<%= o.phone %>"><%= o.phone %></a> <a class="btn-call" href="tel:<%= o.phone %>">📞 Call</a></td><td>৳<%= money(o.total_amount) %></td><td><%= fmtDate(o.created_at) %></td><td><a class="analytics-view-link" href="/admin/orders/<%= o.id %>">View order</a></td></tr><% }) %>
+  <% if (_canManage) { %>
+  <form id="bulk-confirm-form" action="/admin/activity/phone/bulk-confirm" method="POST" class="inline-form" style="margin-bottom:12px;"><%- include('../partials/csrf-field') %>
+    <input type="hidden" name="page" value="<%= page %>">
+    <input type="hidden" name="q" value="<%= _q %>">
+    <input type="hidden" name="sort" value="<%= _sort %>">
+    <button type="submit" class="btn-primary">✓ Mark selected confirmed</button>
+    <span class="field-hint" style="margin:0;">Tick orders below, then confirm them all at once.</span>
+  </form>
+  <% } %>
+  <div class="table-responsive"><table class="admin-table"><thead><tr><% if (_canManage) { %><th><span class="sr-only">Select</span></th><% } %><th>Order</th><th>Customer</th><th>Phone</th><th>Total</th><th>Tries</th><th>Waiting</th><th>Date</th><% if (_canManage) { %><th>Log call</th><% } %><th>Actions</th></tr></thead><tbody>
+    <% _rows.forEach(o => { %>
+    <tr class="<%= o.waitingLong ? 'call-row-waiting-long' : '' %>">
+      <% if (_canManage) { %><td><input type="checkbox" name="order_ids" value="<%= o.id %>" form="bulk-confirm-form" aria-label="Select order #<%= o.id %>"></td><% } %>
+      <td><strong>#<%= o.id %></strong></td>
+      <td><%= o.customer_name %></td>
+      <td><a href="tel:<%= o.phone %>"><%= o.phone %></a> <a class="btn-call" href="tel:<%= o.phone %>">📞 Call</a></td>
+      <td>৳<%= money(o.total_amount) %></td>
+      <td><%= Number(o.tries || 0) %><% if (o.lastOutcomeLabel) { %><br><small>Last: <%= o.lastOutcomeLabel %></small><% } %></td>
+      <td><span class="call-waiting"><%= o.waiting || '' %></span><% if (o.nextCallbackAt) { %><br><span class="status-badge status-confirmed">↩ Call back at <%= fmtDate(o.nextCallbackAt) %></span><% } %><% if (o.waitingLong) { %><br><span class="status-badge status-pending">⏱ Waiting long</span><% } %></td>
+      <td><%= fmtDate(o.created_at) %></td>
+      <% if (_canManage) { %>
+      <td>
+        <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form"><%- include('../partials/csrf-field') %>
+          <input type="hidden" name="order_id" value="<%= o.id %>">
+          <input type="hidden" name="page" value="<%= page %>">
+          <input type="hidden" name="q" value="<%= _q %>">
+          <input type="hidden" name="sort" value="<%= _sort %>">
+          <label class="sr-only" for="outcome-<%= o.id %>">Call outcome for order #<%= o.id %></label>
+          <select id="outcome-<%= o.id %>" name="outcome" required>
+            <option value="">Outcome…</option>
+            <% _outcomes.forEach(oc => { %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
+          </select>
+          <label class="sr-only" for="note-<%= o.id %>">Call note for order #<%= o.id %></label>
+          <input type="text" id="note-<%= o.id %>" name="note" placeholder="Note (optional)" maxlength="255">
+          <label class="sr-only" for="callback-<%= o.id %>">Call back at for order #<%= o.id %></label>
+          <input type="datetime-local" id="callback-<%= o.id %>" name="callback_at" title="Call back at (optional)">
+          <button type="submit" class="btn-secondary">Save call</button>
+        </form>
+      </td>
+      <% } %>
+      <td>
+        <% if (o.waLink) { %><a class="btn-wa" href="<%= o.waLink %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
+        <% if (_canManage) { %>
+        <form action="/admin/activity/phone/confirm" method="POST" class="inline-form" style="margin-top:6px;"><%- include('../partials/csrf-field') %>
+          <input type="hidden" name="order_id" value="<%= o.id %>">
+          <input type="hidden" name="page" value="<%= page %>">
+          <input type="hidden" name="q" value="<%= _q %>">
+          <input type="hidden" name="sort" value="<%= _sort %>">
+          <button type="submit" class="btn-primary">✓ Confirmed</button>
+        </form>
+        <% } %>
+        <div style="margin-top:6px;">
+          <button type="button" class="btn-secondary" disabled title="<%= _smsNote %>">Send SMS</button>
+          <small style="display:block; color:var(--text-muted); font-size:12px; margin-top:4px;"><%= _smsNote %></small>
+        </div>
+        <a class="analytics-view-link" href="/admin/orders/<%= o.id %>">View order</a>
+      </td>
+    </tr>
+    <% }) %>
   </tbody></table></div>
   <% } %>
 <% } else { %>
@@ -52,13 +144,13 @@
 
 <% if (totalPages > 1) { %>
 <div style="margin-top:16px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-  <% if (page > 1) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page - 1 %>" class="btn-primary" style="text-decoration:none;">&larr; Prev</a><% } %>
+  <% if (page > 1) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page - 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">&larr; Prev</a><% } %>
   <% for (let p = 1; p <= totalPages; p++) { %>
     <% if (p === 1 || p === totalPages || Math.abs(p - page) <= 2) { %>
-      <a href="/admin/activity?tab=<%= tab %>&page=<%= p %>" class="<%= p === page ? 'btn-primary' : 'btn-secondary' %>" style="text-decoration:none;"><%= p %></a>
+      <a href="/admin/activity?tab=<%= tab %>&page=<%= p %><%= _qs %>" class="<%= p === page ? 'btn-primary' : 'btn-secondary' %>" style="text-decoration:none;"><%= p %></a>
     <% } else if (Math.abs(p - page) === 3) { %><span>…</span><% } %>
   <% } %>
-  <% if (page < totalPages) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page + 1 %>" class="btn-primary" style="text-decoration:none;">Next &rarr;</a><% } %>
+  <% if (page < totalPages) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page + 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">Next &rarr;</a><% } %>
 </div>
 <% } %>
 

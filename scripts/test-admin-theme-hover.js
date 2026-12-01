@@ -129,20 +129,20 @@ check('dark brand is white now (gold stays only in the logo image, not as brand 
 
 // --------------------------------------- 3 — invisible "All" chip (the text bug)
 check('admin link-colour rule excludes every button class (light mode)',
-  /\.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\)\s*\{[^}]*color:\s*var\(--admin-blue\);/.test(css),
+  /\.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.btn-wa\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\)\s*\{[^}]*color:\s*var\(--admin-blue\);/.test(css),
   'light link rule still recolours buttons');
 check('admin link-colour :hover rule excludes every button class too',
-  /\.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\):hover/.test(css),
+  /\.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.btn-wa\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\):hover/.test(css),
   'link :hover rule still recolours buttons');
 check('admin link-colour rule excludes every button class (dark mode)',
-  /\[data-theme="dark"\] \.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\)\s*\{[^}]*color:\s*#8bb4ff;/.test(css),
+  /\[data-theme="dark"\] \.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.btn-wa\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\)\s*\{[^}]*color:\s*#8bb4ff;/.test(css),
   'dark link rule still recolours buttons');
 check('active payment chip keeps white text on blue (btn-sm--primary)',
   /\.btn-sm--primary\s*\{[^}]*background:\s*var\(--admin-blue\);[^}]*color:\s*#fff;/.test(css)
   && invoicesEjs.includes("class=\"btn-sm <%= tab === t ? 'btn-sm--primary' : '' %>\""),
   'btn-sm--primary text/background wrong or chip markup changed');
 check('other filter chips are safe too: .admin-tab already excluded, .btn-secondary now excluded',
-  css.includes('.admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.analytics-report-link):not(.admin-tab)'),
+  css.includes('.admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab)'),
   'another chip class is still exposed to the link rule');
 check('no other admin link rule recolours button text (audit: every .admin-content a rule excludes buttons)',
   (() => {

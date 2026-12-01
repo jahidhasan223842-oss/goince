@@ -1701,10 +1701,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    (0,1,0) and recoloured the active "All" payment chip's white label to
    blue-on-blue — invisible in light mode (fix/admin-theme-hover-profile).
    .btn-secondary and .btn-call links were recoloured the same way. */
-.admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.analytics-report-link):not(.admin-tab) {
+.admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab) {
   color: var(--admin-blue);
 }
-.admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.analytics-report-link):not(.admin-tab):hover { color: var(--admin-blue-dark); }
+.admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab):hover { color: var(--admin-blue-dark); }
 .admin-page-header { margin-bottom: 24px; }
 .admin-page-header h1,
 .admin-content > h1 {
@@ -3045,10 +3045,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 [data-theme="dark"] .analytics-kpi-icon {
   color: #8bb4ff;
 }
-[data-theme="dark"] .admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.analytics-report-link):not(.admin-tab) {
+[data-theme="dark"] .admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab) {
   color: #8bb4ff;
 }
-[data-theme="dark"] .admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.analytics-report-link):not(.admin-tab):hover {
+[data-theme="dark"] .admin-content a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab):hover {
   color: #b5ceff;
 }
 
@@ -3074,6 +3074,55 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 }
 .btn-call:focus-visible,
 .admin-content a.btn-call:focus-visible { outline: 2px solid #76a5ff; outline-offset: 2px; }
+
+/* Visually hidden but still announced (labels for the queue search and
+   the per-row log-call fields). */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Call features (fix/call-features) — phone queue additions.
+   Stats strip: four small chips above the queue table, using the admin
+   palette (--admin-card rest, --admin-elev-row shadow) so they read in
+   both themes. WhatsApp button: the same green pill as .btn-call
+   (white on var(--success) #1f7a30 is ~5.4:1, WCAG AA in both themes).
+   It uses class-only selectors — the generic admin link-colour rules
+   exclude .btn-wa (like .btn-call), so no anchor-variant selectors
+   are needed.
+   Log-call form: compact stacked controls inside the queue row.
+   Waiting-long rows: an amber left edge on the first cell plus the
+   "Waiting long" badge (status-pending #a15c00, white text ~5.2:1) —
+   the existing amber from the admin palette, no new colour. <tr>
+   carries no box-shadow under border-collapse, so the edge lives on
+   the first <td> instead. Hover is gated on (hover: hover); the
+   button lift has a prefers-reduced-motion guard. */
+.call-stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.call-stat { background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 130px; box-shadow: var(--admin-elev-row); }
+.call-stat-value { font-size: 22px; font-weight: 700; color: var(--text-strong); line-height: 1.2; }
+.call-stat-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+/* WhatsApp button: the same green pill as .btn-call (white on
+   var(--success) #1f7a30 is ~5.4:1, WCAG AA in both themes). Class-only
+   selectors: the generic admin link-colour rules above exclude .btn-wa
+   (like .btn-call), so no anchor-variant selectors are needed — and
+   the test-admin-theme-hover audit requires every admin link-colour
+   rule to carry the button exclusions. */
+.btn-wa { background: var(--success); color: #fff; border: none; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-block; text-decoration: none; white-space: nowrap; line-height: 1.4; transition: background .2s ease, transform .2s ease, box-shadow .2s ease; }
+@media (hover: hover) {
+  .btn-wa:hover { background: #176327; color: #fff; text-decoration: none; transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0, 0, 0, .16); }
+}
+/* Reduced-motion guard lives in the global admin reduced-motion block
+   below (.btn-wa in the transition:none list, .btn-wa:hover in the
+   transform/box-shadow:none list) — a second early reduced-motion
+   block here would break the test-my-account-modal
+   reducedMotionBlock() slice, which reads from the FIRST such block. */
+.btn-wa:focus-visible { outline: 2px solid #76a5ff; outline-offset: 2px; }
+.call-log-form { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
+.call-log-form select, .call-log-form input { padding: 5px 8px; font-size: 13px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
+.call-log-form .btn-secondary { align-self: flex-start; padding: 6px 14px; }
+.admin-table tr.call-row-waiting-long td:first-child { box-shadow: inset 4px 0 0 #a15c00; }
+.admin-table tr.call-row-waiting-long .call-waiting { font-weight: 700; }
+/* Call history list on the order-details page. */
+.call-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.call-history-list li { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.call-history-list li:last-child { border-bottom: none; padding-bottom: 0; }
 
 /* ===== fix/complete-website: hero, trust bar, footer, track ===== */
 .hero { background: linear-gradient(135deg, #1a2a4a, #f0a500); color: #fff; border-radius: 12px; padding: 36px 28px; margin: 16px 0; }
@@ -3856,6 +3905,7 @@ body.account-modal-open { overflow: hidden; }
   .report-card,
   .analytics-kpi,
   .btn-primary,
+  .btn-wa,
   .admin-content button,
   .admin-content .btn-sm,
   .admin-content a,
@@ -3901,6 +3951,7 @@ body.account-modal-open { overflow: hidden; }
   .admin-content button:hover:not(:disabled),
   .btn-secondary:hover,
   .btn-call:hover,
+  .btn-wa:hover,
   .admin-content a.btn-call:hover,
   [data-theme="dark"] .admin-content a.btn-call:hover,
   .admin-table tbody tr:hover td,
@@ -5255,23 +5306,23 @@ html:not([data-theme="dark"]) .admin-quick-links a { color: #0d5478 !important; 
    grouped list used to beat it (same specificity, later in source).
    In dark mode the existing #8bb4ff already clears AA on every
    tint, so no override is needed there. */
-html:not([data-theme="dark"]) .admin-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .invoice-items-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .analytics-attention-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .analytics-activity-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .analytics-status-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .analytics-low-stock-list a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .cat-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .stat-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .report-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .analytics-panel a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .admin-form a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .report-summary-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .invoice-box a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .admin-profile-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .settings-link-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .admin-content .empty-state a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
-html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger) {
+html:not([data-theme="dark"]) .admin-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .invoice-items-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-attention-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-activity-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-status-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-low-stock-list a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .cat-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .stat-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .report-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-panel a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-form a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .report-summary-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .invoice-box a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-profile-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .settings-link-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-content .empty-state a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger) {
   color: #0d5a80 !important;
 }
 

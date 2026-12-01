@@ -176,6 +176,23 @@ const SITE_SETTING_DEFAULTS = {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
     )`);
+    // Call log (fix/call-features): one row per call attempt from the
+    // phone queue / order page. CREATE TABLE IF NOT EXISTS on every
+    // start, same pattern as order_notes above — no manual SQL for
+    // donal, and a second boot is a no-op when the table exists.
+    // outcome is one of: confirmed, no_answer, busy, wrong_number,
+    // callback, cancelled_by_customer, other (see lib/call-log.js).
+    // callback_at is the time the customer asked to be called back.
+    await db.query(`CREATE TABLE IF NOT EXISTS call_attempts (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      order_id INT NOT NULL,
+      admin_email VARCHAR(100) DEFAULT NULL,
+      outcome VARCHAR(30) NOT NULL,
+      note VARCHAR(255) DEFAULT NULL,
+      callback_at DATETIME DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    )`);
     const [ordCols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders'");
     const ordNames = new Set(ordCols.map(c => c.COLUMN_NAME));
     for (const [col, def] of [
