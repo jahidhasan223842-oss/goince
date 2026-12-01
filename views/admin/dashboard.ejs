@@ -86,7 +86,7 @@
 <p class="analytics-period-note">Showing <strong><%= _fmtDate(dashboard.from) %></strong> to <strong><%= _fmtDate(dashboard.to) %></strong>. Sales figures exclude cancelled orders; collected revenue counts orders with a recognised paid status.</p>
 
 <section class="analytics-kpi-grid" aria-label="Store metrics">
-  <article class="analytics-kpi kpi-revenue">
+  <article class="analytics-kpi kpi-pending">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">Today's pending orders</span><span class="analytics-kpi-icon">🛒</span></div>
     <strong class="analytics-kpi-value"><%= Number((typeof todaysPendingCount !== 'undefined' ? todaysPendingCount : 0) || 0).toLocaleString() %></strong>
     <span class="analytics-kpi-foot"><a href="/admin/orders?status=Pending">View pending orders →</a></span>
@@ -96,42 +96,42 @@
     <strong class="analytics-kpi-value">৳<%= money(dashboard.currentSummary.revenue) %></strong>
     <span class="analytics-kpi-foot"><% if (pct === null) { %>No previous-period baseline<% } else { %><span class="<%= pct >= 0 ? 'trend-up' : 'trend-down' %>"><%= pct > 0 ? '↑' : pct < 0 ? '↓' : '→' %> <%= Math.abs(pct).toFixed(1) %>%</span> vs previous period<% } %></span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-orders">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">Orders in period</span><span class="analytics-kpi-icon">📦</span></div>
     <strong class="analytics-kpi-value"><%= Number(dashboard.currentSummary.ordersCount || 0).toLocaleString() %></strong>
     <span class="analytics-kpi-foot">All non-cancelled orders</span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-aov">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">Average order value</span><span class="analytics-kpi-icon">📈</span></div>
     <strong class="analytics-kpi-value">৳<%= money(dashboard.currentSummary.avgOrderValue) %></strong>
     <span class="analytics-kpi-foot">Average per qualifying order</span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-collected">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">Collected revenue</span><span class="analytics-kpi-icon">✅</span></div>
     <strong class="analytics-kpi-value">৳<%= money(dashboard.currentSummary.collectedRevenue) %></strong>
     <span class="analytics-kpi-foot">Orders marked paid / verified</span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-customers">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">New customers</span><span class="analytics-kpi-icon">👥</span></div>
     <strong class="analytics-kpi-value"><%= dashboard.newCustomers.toLocaleString() %></strong>
     <span class="analytics-kpi-foot">Registered in selected period</span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-products">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">All-time products</span><span class="analytics-kpi-icon">🗂️</span></div>
     <strong class="analytics-kpi-value"><%= Number(totalProducts || 0).toLocaleString() %></strong>
     <span class="analytics-kpi-foot">Products in catalogue</span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-due">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">Pending COD / due</span><span class="analytics-kpi-icon">💳</span></div>
     <strong class="analytics-kpi-value">৳<%= money(pendingDue) %></strong>
     <span class="analytics-kpi-foot"><a href="/admin/invoices?tab=unpaid"><%= Number(pendingDueOrders || 0) %> open <%= _plural(pendingDueOrders, 'order', 'orders') %> still owe — View unpaid →</a></span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-today">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">Today's revenue</span><span class="analytics-kpi-icon">💰</span></div>
     <strong class="analytics-kpi-value">৳<%= money(todaysSummary.revenue) %></strong>
     <span class="analytics-kpi-foot"><%= Number(todaysSummary.ordersCount || 0) %> <%= _plural(todaysSummary.ordersCount, 'order', 'orders') %> today (Asia/Dhaka)</span>
   </article>
-  <article class="analytics-kpi">
+  <article class="analytics-kpi kpi-profit">
     <div class="analytics-kpi-top"><span class="analytics-kpi-label">Profit in period</span><span class="analytics-kpi-icon">📊</span></div>
     <% if (Number(periodProfit.totalUnits || 0) === 0) { %>
       <strong class="analytics-kpi-value">৳0</strong>

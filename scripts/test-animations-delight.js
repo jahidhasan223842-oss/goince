@@ -52,7 +52,11 @@ function orderConfettiPieces(html) {
 (async () => {
   // ---------- 0. Global: no new colours, reduced-motion covered ----------
   const animCssStart = css.indexOf('Animations & delight (feat/animations-delight');
-  const animCss = animCssStart >= 0 ? css.slice(animCssStart) : '';
+  // The block ends where the next appended batch begins — later
+  // batches (fix/admin-dashboard-colors is appended after this one)
+  // are not part of this batch's slice.
+  const animCssEnd = css.indexOf('ADMIN DASHBOARD + WHOLE-ADMIN COLOURS', animCssStart);
+  const animCss = animCssStart >= 0 ? css.slice(animCssStart, animCssEnd >= 0 ? animCssEnd : undefined) : '';
   check('global: the batch CSS section exists (A1–A9, appended at the end of style.css)',
     animCssStart >= 0 && animCss.includes('A1 fly to cart') && animCss.includes('A9 order-success'));
   // HONEST UPDATE (fix/product-page-buttons): donal explicitly

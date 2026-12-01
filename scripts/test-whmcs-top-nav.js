@@ -155,21 +155,22 @@ check('hover/focus opens the menu via JS only — no CSS :hover / :focus-within 
   /wrap\.addEventListener\('focusin'/.test(dropdownJs) &&
   /matchMedia\('\(hover: hover\)'\)/.test(dropdownJs),
   'CSS hover/focus open still exists, or the JS handlers are missing');
-check('active top nav button/link is darker blue (visible on the blue bar)',
-  // fix/whmcs-one-line-topbar: the old var(--admin-blue) active state is
-  // invisible on the blue bar, so it is var(--admin-blue-dark) now.
-  /\.admin-topnav-link\.is-active,\s*\.admin-topnav-btn\.is-active\s*\{[^}]*background:\s*var\(--admin-blue-dark\);/.test(cssTopLevel),
+check('active top nav button/link is deeper teal (visible on the teal bar)',
+  // fix/admin-dashboard-colors: the old var(--admin-blue) active state
+  // is invisible on the teal bar, so it is var(--admin-topbar-active)
+  // now (the bar itself is var(--admin-topbar)).
+  /\.admin-topnav-link\.is-active,\s*\.admin-topnav-btn\.is-active\s*\{[^}]*background:\s*var\(--admin-topbar-active\);/.test(cssTopLevel),
   'active topnav state missing');
 check('top nav menu links are white cards with a lavender hover + lift (dropdown colour, not the row colour)',
   /\.admin-topnav-menu\s*\{[^}]*background:\s*var\(--surface\);/.test(cssTopLevel) &&
   /\.admin-topnav-menu-link:hover\s*\{[^}]*background:\s*var\(--dropdown-hover\);[^}]*transform:\s*translateY\(-3px\)/.test(hoverBlocks),
   'menu link styling missing');
-check('dark theme keeps a navy top bar with a dark-blue active state (nav itself is transparent now)',
-  // fix/whmcs-one-line-topbar: the nav sits inside the dark bar, so the
-  // dark navy lives on .admin-topbar, not on .admin-topnav.
-  /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*#0a1221;/.test(css) &&
+check('dark theme keeps the same deep teal top bar with a deeper-teal active state (nav itself is transparent now)',
+  // fix/admin-dashboard-colors: the nav sits inside the teal bar, so
+  // the teal lives on .admin-topbar in both themes, not on .admin-topnav.
+  /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);/.test(css) &&
   /\[data-theme="dark"\] \.admin-topnav\s*\{[^}]*background:\s*transparent;/.test(css) &&
-  /\[data-theme="dark"\] \.admin-topnav-btn\.is-active\s*\{[^}]*background:\s*#1a3762;/.test(css),
+  /\[data-theme="dark"\] \.admin-topnav-btn\.is-active\s*\{[^}]*background:\s*var\(--admin-topbar-active\);/.test(css),
   'dark topnav override missing');
 check('mobile (<=768px) block hides the top nav row',
   /\.admin-topnav\s*\{\s*display:\s*none;/.test(mobileAdmin),
@@ -244,11 +245,11 @@ check('the old single no-store (vapid key JSON endpoint) is untouched',
   'vapid route changed unexpectedly');
 
 console.log('WHMCS light theme + shop untouched');
-check('top bar is WHMCS blue with white text in the light theme (one-line bar)',
-  // fix/whmcs-one-line-topbar: the bar is blue now; the soft off-white
+check('top bar is deep teal with white text in the light theme (one-line bar)',
+  // fix/admin-dashboard-colors: the bar is teal now; the soft off-white
   // surface still applies to cards, not to the bar.
-  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-blue\);/.test(cssTopLevel),
-  'topbar not WHMCS blue');
+  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);/.test(cssTopLevel),
+  'topbar not deep teal');
 check('top nav badges are still blue',
   /\.admin-nav-badge\s*\{[^}]*background:\s*var\(--admin-blue\);/.test(cssTopLevel),
   'nav badge not blue');

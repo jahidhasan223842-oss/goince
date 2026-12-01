@@ -264,11 +264,11 @@ check('no "+" quick-create button was added (not requested)',
 
 // --------------------------------------- 2b — one-line top bar: CSS
 console.log('One-line top bar — CSS');
-check('top bar is WHMCS blue with white text (not the old soft off-white bar)',
-  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-blue\);[^}]*color:\s*#fff;/.test(cssTopLevel)
+check('top bar is deep teal with white text (not the old soft off-white bar)',
+  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);[^}]*color:\s*#fff;/.test(cssTopLevel)
   && !/\.admin-topbar\s*\{[^}]*background:\s*var\(--surface\);/.test(cssTopLevel),
-  'topbar is not blue');
-check('brand is white on the blue bar',
+  'topbar is not teal');
+check('brand is white on the teal bar',
   /\.admin-topbar-brand\s*\{[^}]*color:\s*#fff !important;/.test(cssTopLevel),
   'brand is not white');
 check('search icon button is visible on desktop (inline-flex, white on blue)',
@@ -290,23 +290,23 @@ check('bell, View Site globe, theme toggle and profile pill are white-on-blue ic
   && /\.admin-topbar \.theme-toggle-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*#fff;/.test(cssTopLevel)
   && /\.admin-user-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*#fff;/.test(cssTopLevel),
   'an icon button is still the old grey chip');
-check('profile avatar on the blue bar is a white circle with a blue letter',
-  /\.admin-topbar \.admin-user-btn \.admin-user-avatar\s*\{\s*background:\s*#fff;\s*color:\s*var\(--admin-blue\);/.test(cssTopLevel),
+check('profile avatar on the teal bar is a white circle with a teal letter',
+  /\.admin-topbar \.admin-user-btn \.admin-user-avatar\s*\{\s*background:\s*#fff;\s*color:\s*var\(--admin-topbar\);/.test(cssTopLevel),
   'bar avatar rule missing');
 check('nav is a flex row INSIDE the bar (transparent, not a separate slate row)',
   /\.admin-topnav\s*\{[^}]*display:\s*flex;[^}]*background:\s*transparent;[^}]*position:\s*static;/.test(cssTopLevel)
   && !/\.admin-topnav\s*\{[^}]*background:\s*var\(--admin-slate\);/.test(cssTopLevel)
   && !/\.admin-topnav\s*\{[^}]*top:\s*56px;/.test(cssTopLevel),
   'nav is still a separate slate row');
-check('active nav button is darker blue (visible on the blue bar, not the same blue)',
-  /\.admin-topnav-link\.is-active,\s*\.admin-topnav-btn\.is-active\s*\{[^}]*background:\s*var\(--admin-blue-dark\);/.test(cssTopLevel),
-  'active nav state is still var(--admin-blue)');
-check('dark theme: the bar stays navy and the nav has no separate background',
-  /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*#0a1221;/.test(css)
+check('active nav button is deeper teal (visible on the teal bar, not the same teal)',
+  /\.admin-topnav-link\.is-active,\s*\.admin-topnav-btn\.is-active\s*\{[^}]*background:\s*var\(--admin-topbar-active\);/.test(cssTopLevel),
+  'active nav state is still var(--admin-blue-dark)');
+check('dark theme: the bar stays the same deep teal and the nav has no separate background',
+  /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);/.test(css)
   && /\[data-theme="dark"\] \.admin-topnav\s*\{[^}]*background:\s*transparent;/.test(css),
   'dark bar/nav wrong');
-check('dark theme: the bar avatar goes back to the navy circle',
-  /\[data-theme="dark"\] \.admin-topbar \.admin-user-btn \.admin-user-avatar\s*\{\s*background:\s*#2c4a73;/.test(css),
+check('dark theme: the bar avatar is a white circle with a teal letter (same as light)',
+  /\[data-theme="dark"\] \.admin-topbar \.admin-user-btn \.admin-user-avatar\s*\{\s*background:\s*#fff;\s*color:\s*var\(--admin-topbar\);/.test(css),
   'dark bar avatar override missing');
 check('narrow windows (<=1024px): the bar wraps and the nav takes a second row inside it',
   /\.admin-topbar\s*\{\s*flex-wrap:\s*wrap;/.test(narrowBlock)
@@ -324,7 +324,7 @@ check('CSS braces balanced',
 console.log('Dropdown hover — visible colour + real lift');
 check('dropdown hover colour is deepened in both themes, still distinct from the row/card hover',
   /--dropdown-hover:\s*#ddd5f8/.test(css) && /--dropdown-hover:\s*#463c6b/.test(css)
-  && /--table-hover:\s*#e3f0f8/.test(css) && /--table-hover:\s*#22344e/.test(css),
+  && /--table-hover:\s*#c9d9e8/.test(css) && /--table-hover:\s*#24486e/.test(css),
   '--dropdown-hover not deepened or equal to --table-hover');
 check('top-nav dropdown items hover with the lavender colour + -3px lift + shadow',
   /\.admin-topnav-menu-link:hover\s*\{[^}]*background:\s*var\(--dropdown-hover\);[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:/.test(hoverBlocks),
@@ -334,7 +334,7 @@ check('profile/bell dropdown items hover with the same lavender colour + -3px li
   'profile/bell item hover has no -3px lift');
 check('icon buttons on the bar have a hover wash (light + dark)',
   /\.admin-topbar-search-btn:hover,[\s\S]*?\.admin-user-btn:hover\s*\{\s*background:\s*rgba\(255,\s*255,\s*255,\s*\.14\);/.test(hoverBlocks)
-  && /\[data-theme="dark"\] \.admin-topbar-search-btn:hover,[\s\S]*?\[data-theme="dark"\] \.admin-user-btn:hover\s*\{\s*background:\s*#2c4a73;/.test(css),
+  && /\[data-theme="dark"\] \.admin-topbar-search-btn:hover,[\s\S]*?\[data-theme="dark"\] \.admin-user-btn:hover\s*\{\s*background:\s*rgba\(255,\s*255,\s*255,\s*\.14\);/.test(css),
   'icon-button hover wash missing');
 
 // --------------------------------------- 4 — dropdown JS: search panel

@@ -1112,7 +1112,7 @@ a { text-decoration: none; color: inherit; }
 .invoice-items-table thead th:first-child { border-radius: 6px 0 0 6px; }
 .invoice-items-table thead th:last-child { border-radius: 0 6px 6px 0; }
 .invoice-items-table tbody td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text); }
-.invoice-items-table tbody tr:nth-child(even) { background: var(--bg); }
+.invoice-items-table tbody tr:nth-child(even) { background: var(--table-stripe); }
 .invoice-items-table .align-right { text-align: right; }
 .invoice-items-table .align-center { text-align: center; }
 .invoice-item-variant { font-size: 12px; color: var(--text-muted); }
@@ -1518,9 +1518,12 @@ body.mini-cart-open { overflow: hidden; }
 :root {
   --admin-bg: #eef1f5;
   /* Admin table stripes + hover — kept separate from --bg-hover/--border so
-     the hover colour never matches a stripe colour (see dark block below). */
-  --table-stripe: #eef1f6;
-  --table-hover: #e3f0f8;
+     the hover colour never matches a stripe colour (see dark block below).
+     Deepened in fix/admin-dashboard-colors (stripe was #eef1f6, hover was
+     #e3f0f8): the old steps were ~11 RGB apart, so rows blended into the
+     table and the hover was invisible. */
+  --table-stripe: #e6edf4;
+  --table-hover: #c9d9e8;
   /* Dropdown-item hover (fix/admin-theme-hover-profile): a soft lavender
      tint, DELIBERATELY different from the pale-blue row/card hover above
      — donal asked that a dropdown option never look the same colour as
@@ -1533,6 +1536,21 @@ body.mini-cart-open { overflow: hidden; }
   --admin-blue-soft: #e8f3fa;
   --admin-slate: #2c3e50;
   --admin-slate-light: #34495e;
+  /* Admin card rest background (fix/admin-dashboard-colors): a soft
+     blue-grey tint, clearly distinct from the page (#eef1f5, 22.0 away)
+     and from the surface (#f7f9fb, 35.3 away), so shared cards/panels
+     no longer blend into the page. Shared cards hover with
+     --table-hover (24.1 away from this rest). */
+  --admin-card: #dde5ee;
+  /* Admin top bar (fix/admin-dashboard-colors): deep professional teal
+     #0f4c5c — a standard colour that occurs NOWHERE else in the
+     stylesheet (nearest other palette colour is 34.4 RGB away). The
+     bar keeps this SAME colour in both themes, like the footer navy
+     band. White text on it is 9.51:1. --admin-topbar-dark is the
+     bottom border; --admin-topbar-active is the active nav pill. */
+  --admin-topbar: #0f4c5c;
+  --admin-topbar-dark: #0b3a46;
+  --admin-topbar-active: #155e6e;
 }
 
 [data-theme="dark"] {
@@ -1547,11 +1565,17 @@ body.mini-cart-open { overflow: hidden; }
   --admin-bg: #0b1120;
   /* Dark table stripes + hover (fix/admin-theme-hover-profile): the warm
      gold hover (#54431c) is gone — donal disliked it. The hover is now a
-     deep blue-grey (#22344e), unmistakable against the cool navy rows
-     (#111c2f / #1a2947 / header #202c42) and clearly different from the
-     dropdown hover (#37304f) below. */
-  --table-stripe: #1a2947;
-  --table-hover: #22344e;
+     deep blue-grey (#24486e since fix/admin-dashboard-colors, was
+     #22344e), unmistakable against the cool navy rows
+     (#111c2f / #182a45 / header #202c42) and clearly different from the
+     dropdown hover (#37304f) below. The stripe deepened at the same time
+     (was #1a2947): odd / even / hover are now 27.0 / 52.2 apart. */
+  --table-stripe: #182a45;
+  --table-hover: #24486e;
+  /* Dark admin card rest (fix/admin-dashboard-colors): #22344e — the old
+     --table-hover value, now the card tint. Distinct from the page
+     (62.2), the surface (42.7), the stripe (16.8) and the hover (37.8). */
+  --admin-card: #22344e;
   /* Dropdown-item hover, dark: muted violet-slate — different from the
      deep blue-grey row/card hover above, same idea as the light theme.
      Deepened in fix/whmcs-one-line-topbar (was #37304f) so the hover
@@ -1922,9 +1946,10 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    .report-summary-card or .invoice-box — the hover below then
    applies automatically. Do NOT invent a new row/card class
    with its own hover colour; reuse these.
-   Hover = blue tint (var(--table-hover): #e3f0f8 light, #22344e deep
-   blue-grey dark since fix/admin-theme-hover-profile — the dark gold
-   #54431c is gone, donal disliked it) + a gentle
+   Hover = blue tint (var(--table-hover): #c9d9e8 light, #24486e deep
+   blue-grey dark since fix/admin-dashboard-colors — the old tints
+   #e3f0f8 / #22344e were ~11 RGB from the stripe, so the hover was
+   invisible; the dark gold #54431c is gone, donal disliked it) + a gentle
    lift (translateY(-2px) on rows, -3px on cards) + a soft shadow, all in
    .22s. Dropdown menus use a DIFFERENT hover colour (var(--dropdown-hover),
    a soft lavender) + lift, so a menu option never looks like a row/card.
@@ -2063,18 +2088,21 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   display: flex;
   align-items: center;
   gap: 12px;
-  /* One-line WHMCS-style bar (fix/whmcs-one-line-topbar): the whole bar
-     is WHMCS blue with white text/icons — logo, nav menus, search icon,
-     bell, View Site globe, theme toggle and profile all on ONE line, like
-     the real WHMCS. (Was a soft off-white bar with dark text.) */
-  background: var(--admin-blue);
+  /* One-line WHMCS-style bar (fix/whmcs-one-line-topbar, recoloured in
+     fix/admin-dashboard-colors): the whole bar is deep professional
+     teal var(--admin-topbar) with white text/icons — logo, nav menus,
+     search icon, bell, View Site globe, theme toggle and profile all
+     on ONE line, like the real WHMCS. The teal occurs nowhere else on
+     the site and is the SAME in both themes (like the footer navy
+     band). (Was WHMCS blue light / navy #0a1221 dark.) */
+  background: var(--admin-topbar);
   color: #fff;
   padding: 0 16px;
   min-height: 56px;
   position: sticky;
   top: 0;
   z-index: 800;
-  border-bottom: 1px solid var(--admin-blue-dark);
+  border-bottom: 1px solid var(--admin-topbar-dark);
   flex-shrink: 0;
 }
 .admin-menu-btn { display: none; }
@@ -2199,7 +2227,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   font-size: 16px;
   cursor: pointer;
 }
-/* Search icon on the blue bar (fix/whmcs-one-line-topbar): visible on
+/* Search icon on the teal bar (fix/whmcs-one-line-topbar, recoloured in fix/admin-dashboard-colors): visible on
    desktop now — it IS the search entry point, not a mobile-only button. */
 .admin-topbar-search-btn {
   display: inline-flex;
@@ -2226,7 +2254,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   margin-left: auto;
   flex-shrink: 0;
 }
-/* View Site as a small globe icon on the blue bar (fix/whmcs-one-line-topbar):
+/* View Site as a small globe icon on the teal bar (fix/whmcs-one-line-topbar, recoloured in fix/admin-dashboard-colors):
    same 44px icon button as the search/bell/theme buttons. The full
    "🌐 View Site" link still lives in the mobile drawer. */
 .admin-topbar-icon-link {
@@ -2270,7 +2298,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  background: #e5484d;
+  background: #c62f35;
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -2304,10 +2332,12 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   overflow: hidden;
 }
 .admin-user-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
-/* On the blue bar the initial-letter avatar is a white circle with a
-   blue letter (fix/whmcs-one-line-topbar) so it reads on the blue; the
-   dark rule below keeps the navy circle in dark mode. */
-.admin-topbar .admin-user-btn .admin-user-avatar { background: #fff; color: var(--admin-blue); }
+/* On the teal bar the initial-letter avatar is a white circle with a
+   teal letter (fix/whmcs-one-line-topbar, recoloured in
+   fix/admin-dashboard-colors) so it reads on the teal; the dark rule
+   below keeps the same white circle in dark mode (the bar is the same
+   colour in both themes now). */
+.admin-topbar .admin-user-btn .admin-user-avatar { background: #fff; color: var(--admin-topbar); }
 .admin-user-name { font-weight: 700; font-size: 14px; }
 .admin-user-chevron { font-size: 11px; color: rgba(255, 255, 255, .8); }
 
@@ -2500,7 +2530,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
      from the pale-blue / deep-blue-grey row and card hover, so a menu
      option never looks like a table row. */
   .admin-dropdown-menu a:hover { background: var(--dropdown-hover); color: var(--text) !important; transform: translateY(-3px); box-shadow: 0 8px 16px rgba(0, 0, 0, .18); }
-  /* Icon buttons on the blue bar (fix/whmcs-one-line-topbar): a soft
+  /* Icon buttons on the teal bar (fix/whmcs-one-line-topbar, recoloured in fix/admin-dashboard-colors): a soft
      white wash on hover — the search/bell/globe/theme/profile buttons
      had no hover feedback at all before. Dark override below. */
   .admin-topbar-search-btn:hover,
@@ -2511,15 +2541,19 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 }
 
 /* WHMCS LIGHT THEME — dark overrides (fix/whmcs-light-theme): the dark
-   theme keeps the old navy admin (navy top bar + navy sidebar + gold
-   primary buttons), so anyone who toggles to dark still gets the look
-   they had before this PR. Only the light theme is WHMCS. */
+   theme keeps the old navy admin (navy sidebar + gold primary buttons),
+   so anyone who toggles to dark still gets the look they had before
+   this PR. Only the light theme is WHMCS. EXCEPTION
+   (fix/admin-dashboard-colors): the TOP BAR is the same deep teal in
+   both themes now (like the footer navy band) — the dark bar is no
+   longer navy #0a1221, the brand is no longer gold, and the icon
+   buttons are the same transparent + white-wash buttons as light. */
 [data-theme="dark"] .admin-topbar {
-  background: #0a1221;
+  background: var(--admin-topbar);
   color: #fff;
-  border-bottom-color: #26354b;
+  border-bottom-color: var(--admin-topbar-dark);
 }
-[data-theme="dark"] .admin-topbar-brand { color: #f0a500 !important; }
+[data-theme="dark"] .admin-topbar-brand { color: #fff !important; }
 [data-theme="dark"] .admin-topbar-search input[type="search"] {
   background: #1d2f4d;
   border-color: #26354b;
@@ -2538,24 +2572,26 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 [data-theme="dark"] .admin-user-btn,
 [data-theme="dark"] .admin-topbar-icon-link,
 [data-theme="dark"] .admin-topbar .theme-toggle-btn {
-  background: #1d2f4d;
-  border-color: #26354b;
+  background: transparent;
+  border-color: rgba(255, 255, 255, .4);
   color: #fff;
 }
 [data-theme="dark"] .admin-user-avatar { background: #2c4a73; }
-/* The bar avatar is a white circle in light mode (above) — back to the
-   navy circle in dark mode (fix/whmcs-one-line-topbar). */
-[data-theme="dark"] .admin-topbar .admin-user-btn .admin-user-avatar { background: #2c4a73; color: #fff; }
+/* The bar avatar is a white circle with a teal letter in BOTH themes
+   now (fix/admin-dashboard-colors) — the bar is the same colour in
+   both themes, so the dark navy circle is gone. */
+[data-theme="dark"] .admin-topbar .admin-user-btn .admin-user-avatar { background: #fff; color: var(--admin-topbar); }
 @media (hover: hover) {
-  /* Icon buttons on the dark bar: same wash idea as light mode, but a
-     solid navy step so it reads on the dark bar. */
+  /* Icon buttons on the dark bar: the same white wash as light mode
+     (fix/admin-dashboard-colors) — the bar is the same teal now, so
+     the solid navy step #2c4a73 is gone. */
   [data-theme="dark"] .admin-topbar-search-btn:hover,
   [data-theme="dark"] .admin-bell-btn:hover,
   [data-theme="dark"] .admin-topbar-icon-link:hover,
   [data-theme="dark"] .admin-topbar .theme-toggle-btn:hover,
-  [data-theme="dark"] .admin-user-btn:hover { background: #2c4a73; color: #fff; }
+  [data-theme="dark"] .admin-user-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
 }
-[data-theme="dark"] .admin-user-chevron { color: #aebdd2; }
+[data-theme="dark"] .admin-user-chevron { color: rgba(255, 255, 255, .8); }
 [data-theme="dark"] .admin-profile-menu-head { border-bottom-color: #26354b; }
 [data-theme="dark"] .admin-profile-menu-divider { border-top-color: #26354b; }
 [data-theme="dark"] .admin-sidebar {
@@ -2575,14 +2611,14 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   box-shadow: inset 3px 0 #4f8cff;
 }
 [data-theme="dark"] .admin-topnav {
-  /* The nav is INSIDE the blue/dark top bar now (fix/whmcs-one-line-topbar)
-     — no separate background or bottom border; the dark bar (#0a1221)
-     shows through. */
+  /* The nav is INSIDE the teal top bar now (fix/whmcs-one-line-topbar,
+     recoloured in fix/admin-dashboard-colors) — no separate background
+     or bottom border; the teal bar shows through in both themes. */
   background: transparent;
   border-bottom: none;
 }
 [data-theme="dark"] .admin-topnav-link.is-active,
-[data-theme="dark"] .admin-topnav-btn.is-active { background: #1a3762; }
+[data-theme="dark"] .admin-topnav-btn.is-active { background: var(--admin-topbar-active); }
 [data-theme="dark"] .admin-nav-group-btn { color: #8a8aa0; }
 [data-theme="dark"] .admin-breadcrumb a { color: #8bb4ff; }
 [data-theme="dark"] .admin-content .link-btn { color: #8bb4ff; }
@@ -2713,9 +2749,11 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .admin-topnav-link.is-active,
 .admin-topnav-btn.is-active {
   color: #fff;
-  /* Darker blue than the bar (fix/whmcs-one-line-topbar): the old
-     var(--admin-blue) active state is invisible on the blue bar. */
-  background: var(--admin-blue-dark);
+  /* A lighter teal step than the bar (fix/admin-dashboard-colors): the
+     old var(--admin-blue-dark) active state was a blue step on a blue
+     bar; on the teal bar it is the teal active step instead. White on
+     it is 7.35:1. The dark override below uses the same step. */
+  background: var(--admin-topbar-active);
 }
 .admin-topnav-dropdown { position: relative; display: flex; align-items: stretch; flex-shrink: 0; }
 .admin-topnav-chevron { font-size: 11px; transition: transform .2s ease; }
@@ -2845,7 +2883,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
      Site globe hides here (it also lives in the drawer). */
   .admin-topbar { flex-wrap: wrap; row-gap: 0; }
   .admin-topnav { flex: 1 1 100%; order: 10; padding: 0 8px; border-top: 1px solid rgba(255, 255, 255, .25); }
-  [data-theme="dark"] .admin-topnav { border-top-color: #26354b; }
+  [data-theme="dark"] .admin-topnav { border-top-color: rgba(255, 255, 255, .25); }
   .admin-topbar-icon-link { display: none; }
   .admin-topnav-link,
   .admin-topnav-btn { padding: 0 10px; font-size: 13px; }
@@ -4088,9 +4126,11 @@ img, video { max-width: 100%; }
   /* (fix/whmcs-one-line-topbar: the mobile .admin-topbar-search-btn rule
      is deleted — the top-level rule now defines the same white-on-blue
      icon button for desktop and mobile alike.) */
-  /* Dark theme on mobile: the top bar, hamburger and search row keep
-     the old navy look (light theme above is WHMCS blue). */
-  [data-theme="dark"] .admin-topbar { background: #0a1221; border-bottom-color: #26354b; }
+  /* Dark theme on mobile: the top bar keeps the same teal as light
+     (fix/admin-dashboard-colors) — the old navy look is gone. The
+     hamburger chip and the search row keep their own per-theme
+     backgrounds (light chip / dark navy chip, surface / navy row). */
+  [data-theme="dark"] .admin-topbar { background: var(--admin-topbar); border-bottom-color: var(--admin-topbar-dark); }
   [data-theme="dark"] .admin-menu-btn {
     background: #1d2f4d;
     color: #fff;
@@ -4826,4 +4866,349 @@ img, video { max-width: 100%; }
 .search-picker-option--empty { color: var(--text-muted); cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .search-picker-input, .search-picker-list, .search-picker-option { transition: none; animation: none; }
+}
+
+/* =========================================================
+   ADMIN DASHBOARD + WHOLE-ADMIN COLOURS (fix/admin-dashboard-colors)
+   Donal's screenshots: the dashboard quick-action buttons, the
+   date-range controls, the stat/KPI cards, the admin top bar and
+   the dashboard tables all sat on the same flat background, and
+   hovering gave the same flat colour everywhere. He then widened
+   it to every other admin place built the same flat way, and asked
+   that anything added later inherits it too.
+   THE PATTERN (for future additions — read this before adding a
+   new admin element): the treatment lives on SHARED variables and
+   SHARED classes, never on ids or page-specific selectors. A new
+   card/panel uses one of .analytics-panel / .stat-card /
+   .report-card / .admin-form / .report-summary-card / .invoice-box
+   / .admin-profile-card / .settings-link-card — it then rests on
+   var(--admin-card) and hovers with var(--table-hover) + lift
+   automatically. A new table uses .admin-table (odd rows surface,
+   even rows var(--table-stripe), hover var(--table-hover)). A new
+   list row uses .analytics-attention-row / .analytics-activity-row
+   / .analytics-status-row (var(--bg) rest, --table-hover hover) or
+   .cat-row (card rest, --table-hover hover). A new tab/pill uses
+   .admin-tab / .settings-tab / .report-tab (card rest,
+   --table-hover hover). A new dashboard KPI uses .analytics-kpi
+   plus a kpi-* modifier for its own accent tint; without a
+   modifier it still falls back to the card tint + table-hover
+   hover. A new dropdown menu uses .admin-dropdown-menu /
+   .admin-topnav-menu (surface rest, var(--dropdown-hover) hover —
+   deliberately DIFFERENT from the row/card hover). The top bar is
+   var(--admin-topbar) and must stay the only place that colour
+   appears. Links sitting on a tint use the darker blue #0d5a80 in
+   light mode (the usual #1a7bb9 fails AA on every tint — the
+   admin link rule is (0,8,1), so the light-mode overrides below
+   carry !important); in dark mode the existing dark link colour
+   #8bb4ff already clears AA, so no override is needed there.
+   Every :hover rule in this block lives inside
+   @media (hover: hover), and every new transition is switched off
+   under prefers-reduced-motion at the end of this block.
+   Values (all verified WCAG AA in both themes, rest and hover —
+   see scripts/test-admin-dashboard-colors.js): --admin-card light
+   #dde5ee / dark #22344e; --table-stripe light #e6edf4 / dark
+   #182a45; --table-hover light #c9d9e8 / dark #24486e; top bar
+   #0f4c5c (both themes). The old flat steps (stripe #eef1f6,
+   hover #e3f0f8 / #22344e) were ~11 RGB apart — invisible.
+   ========================================================= */
+
+/* --- Shared card/panel rest: the card tint (scoped under
+   .admin-content so the SHOP's .admin-form uses — auth, contact,
+   track-order — and the shop's .empty-state — cart, compare — keep
+   the surface. The unscoped grouped card rule above is untouched. */
+.admin-content .admin-form,
+.admin-content .stat-card,
+.admin-content .report-card,
+.admin-content .stock-alert-box,
+.admin-content .report-summary-card {
+  background: var(--admin-card);
+}
+.admin-content .analytics-panel {
+  background: var(--admin-card);
+}
+.admin-content .invoice-box {
+  background: var(--admin-card);
+}
+.admin-content .admin-profile-card {
+  background: var(--admin-card);
+}
+.admin-content .settings-link-card {
+  background: var(--admin-card);
+}
+.admin-content .empty-state {
+  background: var(--admin-card);
+}
+
+/* --- KPI cards: one accent tint per card (light pastel / dark deep
+   tint, same hue family in both themes). Rest backgrounds are
+   distinct from the page, from the surface, and from each other
+   (light min pairwise 19.8, dark 14.9); hovers are a clearly deeper
+   step of the same tint. The first card is pending/amber — the old
+   markup wrongly gave it kpi-revenue a second time. */
+.analytics-kpi.kpi-pending { background: #fbe6ac; }
+.analytics-kpi.kpi-revenue { background: #c9e9d4; }
+.analytics-kpi.kpi-orders { background: #cfe2fa; }
+.analytics-kpi.kpi-aov { background: #ddd0f6; }
+.analytics-kpi.kpi-collected { background: #a8ddd0; }
+.analytics-kpi.kpi-customers { background: #c0c9f8; }
+.analytics-kpi.kpi-products { background: #dde2e8; }
+.analytics-kpi.kpi-due { background: #f7cbcb; }
+.analytics-kpi.kpi-today { background: #bfe6ef; }
+.analytics-kpi.kpi-profit { background: #dceab6; }
+/* KPI small text: the usual admin blue #1a7bb9 fails AA on every tint
+   (3.1–4.0:1), so foot links use the darker blue #0d5a80 in light
+   mode (5.0–6.1:1). In dark mode the existing #8bb4ff already clears
+   AA (4.7–7.6:1), so no override is needed there. Trends get the
+   same treatment: the old #16834a / #c13f3f fail on the revenue tint
+   (4.0 / 4.4:1) in light mode and #16834a fails in dark (3.2:1). */
+html:not([data-theme="dark"]) .analytics-kpi-foot a { color: #0d5a80 !important; }
+.analytics-kpi .trend-up { color: #0e6b37; }
+.analytics-kpi .trend-down { color: #a93232; }
+/* KPI + shared-card hover tint must animate, not snap: the base card
+   transition lists transform + shadow only. */
+.stat-card,
+.report-card,
+.analytics-kpi,
+.analytics-panel {
+  transition: transform .22s ease, box-shadow .22s ease, background-color .22s ease;
+}
+.admin-quick-links a {
+  transition: border-color .22s ease, color .22s ease, transform .22s ease, box-shadow .22s ease, background-color .22s ease;
+}
+.admin-content .admin-tab {
+  transition: background-color .22s ease, color .22s ease;
+}
+.analytics-activity-row {
+  transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease;
+}
+.analytics-inventory-stat {
+  transition: background-color .22s ease;
+}
+.analytics-low-stock-list>div {
+  transition: background-color .22s ease;
+}
+
+/* --- Quick-action buttons: distinct blue-tinted background + deeper
+   hover. Text is the darker blue in light mode (#1a7bb9 is 3.66:1 on
+   the rest); in dark mode the existing #8bb4ff clears AA. */
+.admin-quick-links a {
+  background: #d3e6f3;
+  border-color: #b8cfe0;
+}
+html:not([data-theme="dark"]) .admin-quick-links a { color: #0d5478 !important; }
+
+/* --- Date-range controls: distinct filter-bar background, tinted
+   preset strip, pill hover; the selected pill is solid deep blue
+   with white text. Date inputs keep var(--surface) — already
+   distinct from the bar in both themes. The Apply button was
+   #3478ef (white on it only 4.13:1); it is #146a9e now (5.86:1). */
+.analytics-filter {
+  background: #d3e2ef;
+}
+.analytics-filter-presets {
+  background: #c6d8e8;
+}
+.analytics-filter-btn {
+  background: transparent;
+  color: var(--text-muted);
+  border: 0;
+}
+.analytics-filter-btn.is-active {
+  background: #146a9e;
+  color: #fff;
+  border-color: #146a9e;
+  box-shadow: 0 1px 4px var(--shadow-sm);
+}
+.analytics-apply-btn {
+  background: #146a9e;
+  color: #fff;
+}
+
+/* --- Links on tinted backgrounds (light mode only): the admin link
+   rule is (0,8,1), so this carries !important to beat it. The usual
+   #1a7bb9 fails AA on the stripe (#e6edf4, 3.89:1), the hover
+   (#c9d9e8, 3.35:1) and the card tint (#dde5ee, 3.5:1); #0d5a80 clears
+   AA on all three (6.37 / 5.22 / 5.92:1). Button-like links are
+   excluded, so .btn-* white text is never recoloured. In dark mode
+   the existing #8bb4ff already clears AA on every tint, so no
+   override is needed there. */
+html:not([data-theme="dark"]) .admin-quick-links a,
+html:not([data-theme="dark"]) .admin-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .invoice-items-table a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-attention-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-activity-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-status-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-low-stock-list a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .cat-row a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .stat-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .report-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .analytics-panel a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-form a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .report-summary-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .invoice-box a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-profile-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .settings-link-card a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-content .empty-state a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger),
+html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.report-tab):not(.admin-tab):not(.settings-tab):not(.link-btn-danger) {
+  color: #0d5a80 !important;
+}
+
+/* --- Dashboard list rows: attention/activity rows keep their
+   var(--bg) rest (already distinct from the new card tint — 34.0
+   light / 57.0 dark) and hover with --table-hover. The activity row
+   had NO hover rule at all before this PR — it gets the same hover
+   + lift as the attention rows (see the @media (hover: hover) block
+   below). Status rows are transparent (they
+   sit on the panel) and share the attention hover. */
+
+/* --- Category rows rest on the card tint (they sit on the page, not
+   in a panel) and hover with --table-hover, like every other row. */
+.cat-row {
+  background: var(--admin-card);
+}
+
+/* --- Low-stock rows: rest on the surface (an inset box on the card
+   tint) with a --table-hover hover. The old rows had no background
+   and no hover at all. */
+.analytics-low-stock-list>div {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 9px 10px;
+  margin-bottom: 6px;
+  border-bottom: 0;
+}
+.analytics-low-stock-list>div:last-child {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+/* Low-stock colours: the old #996300 / #c13f3f fail AA on the stripe
+   (4.30 / 4.39:1) and on the hover (3.70 / 3.78:1), so they are
+   darkened in light mode and lightened in dark mode. Scoped to the
+   low-stock list — the only place these classes are used. */
+.analytics-low-stock-list .stock-low { color: #7a4d00 !important; }
+.analytics-low-stock-list .stock-zero { color: #a32c2c !important; }
+
+/* --- Tabs + pills: rest on the card tint, hover with --table-hover.
+   Selected states are UNCHANGED: admin-tab stays admin-blue, the
+   settings tab stays gold, the report tab stays deep blue — except
+   the report tab's blue is #146a9e now (was #3478ef, white on it
+   only 4.13:1). The inventory filter pills (.admin-content
+   .category-bar a) rest on the card tint too; their hover already
+   used --table-hover. */
+.admin-content .admin-tab {
+  background: var(--admin-card);
+}
+.settings-tab {
+  background: var(--admin-card);
+}
+.report-tabs .report-tab {
+  background: var(--admin-card);
+}
+.report-tabs .report-tab.active {
+  background: #146a9e;
+  color: #fff;
+}
+.admin-content .category-bar a:not(.active) {
+  background: var(--admin-card);
+}
+
+/* --- Dark theme: same hue family per card, only the lightness adapts
+   (like the existing --table-hover, which has always had separate
+   light/dark values). Text on these tints is #d2d2dc / #ffffff /
+   #8bb4ff — all AA, rest and hover. */
+[data-theme="dark"] .analytics-kpi.kpi-pending { background: #40300f; }
+[data-theme="dark"] .analytics-kpi.kpi-revenue { background: #142e1d; }
+[data-theme="dark"] .analytics-kpi.kpi-orders { background: #16294d; }
+[data-theme="dark"] .analytics-kpi.kpi-aov { background: #2b1f4a; }
+[data-theme="dark"] .analytics-kpi.kpi-collected { background: #0f2f2b; }
+[data-theme="dark"] .analytics-kpi.kpi-customers { background: #232c55; }
+[data-theme="dark"] .analytics-kpi.kpi-products { background: #222d3d; }
+[data-theme="dark"] .analytics-kpi.kpi-due { background: #401d21; }
+[data-theme="dark"] .analytics-kpi.kpi-today { background: #0e323d; }
+[data-theme="dark"] .analytics-kpi.kpi-profit { background: #283512; }
+[data-theme="dark"] .analytics-kpi .trend-up { color: #4ade80; }
+[data-theme="dark"] .analytics-kpi .trend-down { color: #fca5a5; }
+[data-theme="dark"] .admin-quick-links a {
+  background: #16324a;
+  border-color: #2a4a68;
+}
+[data-theme="dark"] .analytics-filter {
+  background: #16283c;
+}
+[data-theme="dark"] .analytics-filter-presets {
+  background: #0e1d2d;
+}
+[data-theme="dark"] .analytics-low-stock-list .stock-low { color: #f5c542 !important; }
+[data-theme="dark"] .analytics-low-stock-list .stock-zero { color: #ffb4b4 !important; }
+
+/* --- Hover: every rule in this block is gated on (hover: hover), so
+   a tap on a touch screen can never leave a hover state stuck. */
+@media (hover: hover) {
+  /* KPI hovers: a clearly deeper step of the same tint. In light mode
+     the small text darkens one step too (#33333d labels/feet,
+     #0a4a6b foot links, #0a5229 / #7e2424 trends) so it stays AA on
+     the deeper hover backgrounds; in dark mode the light text
+     already clears AA on the hovers. */
+  .analytics-kpi.kpi-pending:hover { background: #f2cd74; }
+  .analytics-kpi.kpi-revenue:hover { background: #a9dcb9; }
+  .analytics-kpi.kpi-orders:hover { background: #a9c8ef; }
+  .analytics-kpi.kpi-aov:hover { background: #c0a8ee; }
+  .analytics-kpi.kpi-collected:hover { background: #8ccdbd; }
+  .analytics-kpi.kpi-customers:hover { background: #aab6f2; }
+  .analytics-kpi.kpi-products:hover { background: #bcc8d6; }
+  .analytics-kpi.kpi-due:hover { background: #efa9ab; }
+  .analytics-kpi.kpi-today:hover { background: #93cfdf; }
+  .analytics-kpi.kpi-profit:hover { background: #c3d98d; }
+  .analytics-kpi:hover .analytics-kpi-label,
+  .analytics-kpi:hover .analytics-kpi-foot { color: #33333d; }
+  html:not([data-theme="dark"]) .analytics-kpi:hover .analytics-kpi-foot a { color: #0a4a6b !important; }
+  .analytics-kpi:hover .trend-up { color: #0a5229; }
+  .analytics-kpi:hover .trend-down { color: #7e2424; }
+  [data-theme="dark"] .analytics-kpi.kpi-pending:hover { background: #574014; }
+  [data-theme="dark"] .analytics-kpi.kpi-revenue:hover { background: #1e4029; }
+  [data-theme="dark"] .analytics-kpi.kpi-orders:hover { background: #1e3f5e; }
+  [data-theme="dark"] .analytics-kpi.kpi-aov:hover { background: #382a5e; }
+  [data-theme="dark"] .analytics-kpi.kpi-collected:hover { background: #183f3a; }
+  [data-theme="dark"] .analytics-kpi.kpi-customers:hover { background: #313c6e; }
+  [data-theme="dark"] .analytics-kpi.kpi-products:hover { background: #2b3849; }
+  [data-theme="dark"] .analytics-kpi.kpi-due:hover { background: #58272b; }
+  [data-theme="dark"] .analytics-kpi.kpi-today:hover { background: #174653; }
+  [data-theme="dark"] .analytics-kpi.kpi-profit:hover { background: #35451c; }
+  /* Quick actions + date-range pills + Apply button. */
+  .admin-quick-links a:hover { background: #b4d4ea; }
+  [data-theme="dark"] .admin-quick-links a:hover { background: #1f4566; }
+  .analytics-filter-btn:not(.is-active):hover { background: #b2cde3; }
+  [data-theme="dark"] .analytics-filter-btn:not(.is-active):hover { background: #24405c; }
+  .analytics-apply-btn:hover { background: #0d5478; }
+  /* Dashboard list rows + low-stock rows + inventory stats. */
+  .analytics-activity-row:hover {
+    background: var(--table-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .12);
+  }
+  .analytics-low-stock-list>div:hover { background: var(--table-hover); }
+  .analytics-inventory-stat:hover { background: var(--table-hover); }
+  /* Tabs + pills. */
+  .admin-content .admin-tab:not(.is-active):hover { background: var(--table-hover); }
+  .settings-tab:hover { background: var(--table-hover); }
+  .report-tab:not(.active):hover { background: var(--table-hover); }
+  .report-tabs .report-tab.active:hover { background: #0d5478; }
+}
+
+/* --- Reduced motion: no transition on anything this block animates
+   (the existing admin reduced-motion block already covers KPI cards,
+   quick links, filter buttons, table rows, cat rows, attention/status
+   rows, tabs-as-links and invoice boxes; these are the ones it does
+   not list). */
+@media (prefers-reduced-motion: reduce) {
+  .analytics-activity-row,
+  .analytics-inventory-stat,
+  .analytics-low-stock-list>div,
+  .admin-content .admin-tab {
+    transition: none;
+  }
+  .analytics-activity-row:hover {
+    transform: none;
+    box-shadow: none;
+  }
 }

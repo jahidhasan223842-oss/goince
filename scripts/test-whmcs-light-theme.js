@@ -13,9 +13,9 @@
 // (2) WHMCS LOOK — light theme only: white top bar, slate top nav bar
 // (#2c3e50; the old left sidebar is gone — see fix/whmcs-top-nav, it
 // survives only as the mobile drawer), light grey content (#eef1f5),
-// WHMCS-blue primary (#1a7bb9), light-blue row hover (#e3f0f8). Gold
-// must not dominate the admin anymore. The dark theme keeps its navy
-// look and is still available from the theme toggle.
+// WHMCS-blue primary (#1a7bb9), light-blue row hover (#c9d9e8).
+// Gold must not dominate the admin anymore. The dark theme keeps its
+// navy look and is still available from the theme toggle.
 // (3) THEME DEFAULT — the admin header defaults the stored theme to
 // 'dark', and donal's browser already has 'dark' stored, so the CSS
 // alone is not enough: a one-time migration (versioned localStorage
@@ -146,15 +146,15 @@ check('admin palette vars defined (--admin-blue / --admin-slate / --admin-bg)',
   /--admin-bg:\s*#eef1f5/.test(css),
   'WHMCS palette vars missing');
 check('row hover tint is light blue now, not gold',
-  /--table-hover:\s*#e3f0f8/.test(css) && !/--table-hover:\s*#fce9b8/.test(css),
+  /--table-hover:\s*#c9d9e8/.test(css) && !/--table-hover:\s*#fce9b8/.test(css),
   'hover tint still gold');
-check('top bar is WHMCS blue with white text in the light theme (one-line bar)',
-  // fix/whmcs-one-line-topbar: the bar is blue now; the soft off-white
+check('top bar is deep teal with white text in the light theme (one-line bar)',
+  // fix/admin-dashboard-colors: the bar is teal now; the soft off-white
   // surface still applies to CARDS (see the soft-surface suite), not
   // to the bar.
-  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-blue\);/.test(cssTopLevel) &&
+  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);/.test(cssTopLevel) &&
   /\.admin-topbar\s*\{[^}]*color:\s*#fff;/.test(cssTopLevel),
-  'topbar not WHMCS blue/white');
+  'topbar not deep teal/white');
 check('top nav has no separate background in the light theme (it lives on the blue bar)',
   /\.admin-topnav\s*\{[^}]*background:\s*transparent;/.test(cssTopLevel),
   'topnav still has its own background');
@@ -200,8 +200,8 @@ check('login page is a branded navy gradient (not light grey) with the bordered 
   'login page not branded navy');
 
 console.log('Dark theme still available via the toggle');
-check('dark theme keeps the navy top bar',
-  /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*#0a1221;/.test(css),
+check('dark theme keeps the same deep teal top bar',
+  /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);/.test(css),
   'dark topbar override missing');
 check('dark theme keeps the navy drawer',
   /\[data-theme="dark"\] \.admin-sidebar\s*\{[^}]*background:\s*#0a1221;/.test(css),

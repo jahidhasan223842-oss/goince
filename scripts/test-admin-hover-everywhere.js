@@ -204,7 +204,7 @@ check('reduced-motion transform:none covers the full admin button selectors',
 
 // --- Hygiene: theme variables only, no hardcoded grey, braces balanced ---
 check('hover vars defined in both themes',
-  /--table-hover:\s*#e3f0f8/.test(css) && /--table-hover:\s*#22344e/.test(css),
+  /--table-hover:\s*#c9d9e8/.test(css) && /--table-hover:\s*#24486e/.test(css),
   'table-hover vars missing');
 check('no hardcoded grey hover colour in the new section',
   !/#888|#999|#666/.test(hoverSection) && !hoverSection.includes('var(--bg-hover)'),

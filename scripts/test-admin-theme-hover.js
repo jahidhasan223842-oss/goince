@@ -89,14 +89,15 @@ const { csrfProtection } = require('../lib/csrf');
 check('light-mode admin surfaces are soft off-white, not pure white (override rule exists)',
   /html:not\(\[data-theme="dark"\]\) body\.admin-body,\s*html:not\(\[data-theme="dark"\]\) body\.admin-login-body\s*\{\s*--surface:\s*#f7f9fb;/.test(css),
   'soft-surface override rule missing');
-check('top bar is WHMCS blue now, not the soft surface (one-line bar)',
-  // fix/whmcs-one-line-topbar: the whole bar is var(--admin-blue) with
-  // white text — the soft #f7f9fb surface still applies to CARDS and
-  // secondary buttons (checked above/below), just not to the bar.
-  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-blue\);/.test(css)
+check('top bar is deep teal now, not the soft surface (one-line bar)',
+  // fix/admin-dashboard-colors: the whole bar is var(--admin-topbar)
+  // (deep professional teal #0f4c5c) with white text — the soft
+  // #f7f9fb surface still applies to CARDS and secondary buttons
+  // (checked above/below), just not to the bar.
+  /\.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);/.test(css)
   && !/\.admin-topbar\s*\{[^}]*background:\s*var\(--surface\);/.test(css)
   && !/\.admin-topbar\s*\{[^}]*background:\s*#ffffff;/.test(css),
-  'topbar is not WHMCS blue');
+  'topbar is not deep teal');
 check('admin secondary buttons use the soft surface, not pure white',
   /\.admin-content \.btn-secondary\s*\{[^}]*background:\s*var\(--surface\);/.test(css),
   'btn-secondary still #fff');
@@ -114,17 +115,17 @@ check('search button is the same blue in dark mode as in light mode (no gold)',
 check('dark search button no longer uses the gold accent',
   !/\[data-theme="dark"\] \.admin-topbar-search button\s*\{[^}]*var\(--accent\)/.test(css),
   'dark search button still gold');
-check('top nav is transparent inside the bar in both modes (bar is blue light / navy dark)',
+check('top nav is transparent inside the bar in both modes (bar is the same deep teal in both modes)',
   // fix/whmcs-one-line-topbar: the nav moved INTO the bar, so there is no
   // separate slate row any more — the bar carries the colour.
   /\.admin-topnav\s*\{[^}]*background:\s*transparent;/.test(css)
   && /\[data-theme="dark"\] \.admin-topnav\s*\{[^}]*background:\s*transparent;/.test(css)
-  && /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*#0a1221;/.test(css),
+  && /\[data-theme="dark"\] \.admin-topbar\s*\{[^}]*background:\s*var\(--admin-topbar\);/.test(css),
   'topnav still has its own background');
-check('gold stays only as the small logo mark (no gold primary/search buttons in dark)',
+check('dark brand is white now (gold stays only in the logo image, not as brand text)',
   !/\[data-theme="dark"\] \.admin-topbar-search button\s*\{[^}]*var\(--accent\)/.test(css)
-  && /\[data-theme="dark"\] \.admin-topbar-brand\s*\{\s*color:\s*#f0a500/.test(css),
-  'gold used beyond the logo mark');
+  && /\[data-theme="dark"\] \.admin-topbar-brand\s*\{\s*color:\s*#fff/.test(css),
+  'dark brand is still gold text');
 
 // --------------------------------------- 3 — invisible "All" chip (the text bug)
 check('admin link-colour rule excludes every button class (light mode)',
@@ -172,7 +173,7 @@ check('dropdown hover colour token exists in both themes and differs from the ro
   // fix/whmcs-one-line-topbar: the lavender is deepened so the hover is
   // unmistakable (was #e9e7f6 / #37304f).
   /--dropdown-hover:\s*#ddd5f8/.test(css) && /--dropdown-hover:\s*#463c6b/.test(css)
-  && /--table-hover:\s*#e3f0f8/.test(css) && /--table-hover:\s*#22344e/.test(css),
+  && /--table-hover:\s*#c9d9e8/.test(css) && /--table-hover:\s*#24486e/.test(css),
   '--dropdown-hover missing or equal to --table-hover');
 check('profile/bell dropdown items hover with the lavender colour + lift + shadow',
   /\.admin-dropdown-menu a:hover\s*\{[^}]*background:\s*var\(--dropdown-hover\);[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:/.test(css),
@@ -187,10 +188,10 @@ check('dropdown items transition (the lift animates, not snaps)',
 
 // --------------------------------------- 6 — card/row hover: gold gone, lift real
 check('dark row/card hover is deep blue-grey now, not mustard gold',
-  /--table-hover:\s*#22344e/.test(css) && !/--table-hover:\s*#54431c/.test(css),
+  /--table-hover:\s*#24486e/.test(css) && !/--table-hover:\s*#54431c/.test(css),
   'dark --table-hover is still the gold #54431c');
-check('light row/card hover stays the soft pale blue',
-  /--table-hover:\s*#e3f0f8/.test(css), 'light --table-hover changed');
+check('light row/card hover stays the soft pale blue (deepened so the step is visible)',
+  /--table-hover:\s*#c9d9e8/.test(css), 'light --table-hover changed');
 check('metric cards lift perceptibly on hover (-3px + stronger shadow)',
   /\.stat-card:hover,\s*\.report-card:hover,\s*\.analytics-kpi:hover\s*\{[^}]*transform:\s*translateY\(-3px\);[^}]*box-shadow:\s*0 14px 30px/.test(css),
   'card lift still -2px or shadow unchanged');

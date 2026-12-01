@@ -180,7 +180,11 @@ const baseLocals = {
   // new hex may appear in the batch block.
   check('badge css: the batch CSS block introduces no new hex colour except the three Buy Now gradient stops + the three green Add to Cart stops',
     (() => {
-      const block = cssNoComments.slice(cssNoComments.indexOf('.delivery-badge {')).replace(/#fff\b/g, '');
+      // The batch block ends where the admin-dashboard-colours block
+      // (appended later, at the end of the file) begins — its new
+      // hexes are not part of this batch.
+      const blockEnd = cssNoComments.indexOf('.admin-content .admin-form,');
+      const block = cssNoComments.slice(cssNoComments.indexOf('.delivery-badge {'), blockEnd >= 0 ? blockEnd : undefined).replace(/#fff\b/g, '');
       const hexes = [...new Set((block.match(/#[0-9a-f]{3,8}/gi) || []).map(h => h.toLowerCase()))];
       const allowed = ['#ea580c', '#dc2626', '#be123c', '#16a34a', '#15803d', '#166534'];
       return hexes.every(h => allowed.includes(h)) && allowed.every(h => hexes.includes(h));
