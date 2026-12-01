@@ -177,6 +177,50 @@
 
     <% if (_can('orders.manage')) { %>
     <section class="report-card">
+      <h3>📞 Call History</h3>
+      <% const _calls = (typeof callAttempts !== 'undefined' && callAttempts) ? callAttempts : []; %>
+      <% const _callLabels = (typeof callOutcomeLabels !== 'undefined' && callOutcomeLabels) ? callOutcomeLabels : {}; %>
+      <% const _fmtCall = (d) => { try { return new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }; %>
+      <% const _waMsg2 = 'Hi, this is Goince about your order #' + order.id + '.'; %>
+      <% if (_waDigits.length >= 10) { %>
+      <p><a href="https://wa.me/<%= _waDigits %>?text=<%= encodeURIComponent(_waMsg2) %>" target="_blank" rel="noopener" class="btn-wa">💬 WhatsApp</a></p>
+      <% } %>
+      <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form"><%- include('../partials/csrf-field') %>
+        <input type="hidden" name="order_id" value="<%= order.id %>">
+        <input type="hidden" name="return_to" value="/admin/orders/<%= order.id %>">
+        <label class="sr-only" for="order-call-outcome">Call outcome for order #<%= order.id %></label>
+        <select id="order-call-outcome" name="outcome" required>
+          <option value="">Outcome…</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="no_answer">No answer</option>
+          <option value="busy">Busy</option>
+          <option value="wrong_number">Wrong number</option>
+          <option value="callback">Callback requested</option>
+          <option value="cancelled_by_customer">Cancelled by customer</option>
+          <option value="other">Other</option>
+        </select>
+        <label class="sr-only" for="order-call-note">Call note for order #<%= order.id %></label>
+        <input type="text" id="order-call-note" name="note" placeholder="Note (optional)" maxlength="255">
+        <label class="sr-only" for="order-call-callback">Call back at for order #<%= order.id %></label>
+        <input type="datetime-local" id="order-call-callback" name="callback_at" title="Call back at (optional)">
+        <button type="submit" class="btn-secondary">Save call</button>
+      </form>
+      <% if (!_calls.length) { %>
+        <p class="field-hint">No calls logged for this order yet.</p>
+      <% } else { %>
+        <ul class="call-history-list">
+          <% _calls.forEach(c => { %>
+          <li>
+            <strong><%= _callLabels[c.outcome] || c.outcome %></strong><% if (c.callback_at) { %> — ↩ Call back at <%= _fmtCall(c.callback_at) %><% } %><% if (c.note) { %><br><%= c.note %><% } %><br><small><%= _fmtCall(c.created_at) %><% if (c.admin_email) { %> — <%= c.admin_email %><% } %></small>
+          </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+    <% } %>
+
+    <% if (_can('orders.manage')) { %>
+    <section class="report-card">
       <h3>💰 Payment</h3>
       <h4>Update Payment Status</h4>
       <form action="/admin/orders/<%= order.id %>/payment-status" method="POST" class="inline-form"><%- include('../partials/csrf-field') %>

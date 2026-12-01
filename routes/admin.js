@@ -20,6 +20,7 @@ const { PERMISSION_GROUPS, filterGrantable, parsePermissions } = require('../lib
 const { buildCategoryTree, flattenTree } = require('../lib/categories');
 const { validateProfileDetails, validateEmailChange, cropProfilePhoto } = require('../lib/admin-profile');
 const twofa = require('../lib/admin-two-factor');
+const callLog = require('../lib/call-log');
 
 function requireAdmin(req, res, next) {
   if (req.session.isAdmin) return next();
@@ -790,6 +791,55 @@ router.get('/dashboard', requireAdmin, requirePermission('dashboard.view'), asyn
   }
 });
 
+// ---------- CALL FEATURES (fix/call-features) ----------
+// Shared by the phone queue (GET /admin/activity?tab=phone) and the new
+// log-call / queue-confirm / bulk-confirm POST routes below.
+//   confirmOrderByPhone() — the SAME update + status-history call as the
+//     existing POST /orders/:id/phone-confirmed route (phone_confirmed=1,
+//     phone_confirmed_at=NOW(), 'Phone confirmed by admin' history entry).
+//     The existing route itself is left untouched.
+//   loadCallStats() — the stats strip, real rows only; every query is
+//     guarded, so a missing table/column shows 0 / "—" instead of
+//     breaking the page. Confirmation rate is null when the 30-day
+//     denominator is 0 (lib/call-log.js confirmationRate).
+//   queueBack() — redirect back to the phone queue preserving the
+//     admin's search / sort / page, so a logged call never loses
+//     their place in the queue.
+async function confirmOrderByPhone(orderId, order, adminEmail) {
+  await db.query('UPDATE orders SET phone_confirmed = 1, phone_confirmed_at = NOW() WHERE id = ?', [orderId]);
+  await recordStatusChange(orderId, order.status, order.status, 'Phone confirmed by admin', adminEmail);
+}
+
+async function loadCallStats(db, stillWaiting) {
+  const count = async (sql) => {
+    try {
+      const [[r]] = await db.query(sql);
+      return Number((r && r.c) || 0);
+    } catch (e) { return 0; }
+  };
+  const confirmedToday = await count("SELECT COUNT(*) AS c FROM orders WHERE phone_confirmed = 1 AND DATE(phone_confirmed_at) = CURDATE()");
+  const confirmed30 = await count('SELECT COUNT(*) AS c FROM orders WHERE phone_confirmed = 1 AND phone_confirmed_at >= NOW() - INTERVAL 30 DAY');
+  const waiting30 = await count("SELECT COUNT(*) AS c FROM orders WHERE status != 'Cancelled' AND (phone_confirmed = 0 OR phone_confirmed IS NULL) AND created_at >= NOW() - INTERVAL 30 DAY");
+  const noAnswer30 = await count("SELECT COUNT(*) AS c FROM call_attempts WHERE outcome = 'no_answer' AND created_at >= NOW() - INTERVAL 30 DAY");
+  return {
+    confirmedToday,
+    stillWaiting: Number(stillWaiting) || 0,
+    confirmationRate: callLog.confirmationRate(confirmed30, waiting30),
+    noAnswer30,
+  };
+}
+
+function queueBack(req) {
+  const page = Math.max(1, parseInt((req.body && req.body.page) || '1', 10) || 1);
+  const q = String((req.body && req.body.q) || '').trim().slice(0, 100);
+  const sort = ['oldest', 'newest', 'amount'].includes(req.body && req.body.sort) ? req.body.sort : 'oldest';
+  let url = '/admin/activity?tab=phone';
+  if (page > 1) url += '&page=' + page;
+  if (q) url += '&q=' + encodeURIComponent(q);
+  if (sort !== 'oldest') url += '&sort=' + sort;
+  return url;
+}
+
 // ---------- CALLS & ACTIVITY (PR #47) ----------
 // Phone confirmation queue + Recent activity moved off the dashboard into
 // their own paginated page: 20 items per page, tabs ?tab=phone (default)
@@ -821,16 +871,81 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
     activityTotal = ordersCount + historyCount;
 
     if (tab === 'phone') {
-      const totalPages = Math.max(1, Math.ceil(phoneTotal / PER_PAGE));
-      const safePage = Math.min(page, totalPages);
+      // Call features (fix/call-features): queue search + sort, callback
+      // rows first, tries / waiting / WhatsApp data per row, stats strip.
+      const q = String(req.query.q || '').trim().slice(0, 100);
+      const sort = ['oldest', 'newest', 'amount'].includes(req.query.sort) ? req.query.sort : 'oldest';
+      const whereBase = `status != 'Cancelled' AND (phone_confirmed = 0 OR phone_confirmed IS NULL)`;
+      const searchSql = q ? ' AND (CAST(id AS CHAR) LIKE ? OR customer_name LIKE ? OR phone LIKE ?)' : '';
+      const searchParams = q ? ['%' + q + '%', '%' + q + '%', '%' + q + '%'] : [];
+      // Filtered count (the "Showing X–Y of Z" line); the tab label keeps
+      // the unfiltered queue size (phoneTotal, counted above).
+      let filteredTotal = phoneTotal;
       try {
+        const [[fq]] = await db.query(`SELECT COUNT(*) AS c FROM orders WHERE ${whereBase}${searchSql}`, searchParams);
+        filteredTotal = Number((fq && fq.c) || 0);
+      } catch (e) { /* filtered count stays the unfiltered one */ }
+      const totalPages = Math.max(1, Math.ceil(filteredTotal / PER_PAGE));
+      const safePage = Math.min(page, totalPages);
+      const sortSql = sort === 'newest' ? 'o.created_at DESC, o.id DESC'
+        : sort === 'amount' ? 'o.total_amount DESC, o.created_at ASC, o.id ASC'
+        : 'o.created_at ASC, o.id ASC';
+      try {
+        // Callback first: orders with a future callback_at sit at the top
+        // of the queue (with a "Call back at <time>" badge); the chosen
+        // sort orders everything after that.
         [phoneRows] = await db.query(
-          `SELECT id, customer_name, phone, total_amount, created_at FROM orders
-           WHERE status != 'Cancelled' AND (phone_confirmed = 0 OR phone_confirmed IS NULL)
-           ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`,
-          [PER_PAGE, (safePage - 1) * PER_PAGE]);
-      } catch (e) { phoneRows = []; }
-      return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: phoneTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince' });
+          `SELECT o.id, o.customer_name, o.phone, o.total_amount, o.created_at, cb.next_callback FROM orders o
+           LEFT JOIN (SELECT order_id, MAX(callback_at) AS next_callback FROM call_attempts WHERE callback_at > NOW() GROUP BY order_id) cb ON cb.order_id = o.id
+           WHERE ${whereBase}${searchSql}
+           ORDER BY (cb.next_callback IS NOT NULL) DESC, ${sortSql} LIMIT ? OFFSET ?`,
+          [...searchParams, PER_PAGE, (safePage - 1) * PER_PAGE]);
+      } catch (e) {
+        // Fall back to the plain queue query (e.g. call_attempts missing).
+        try {
+          [phoneRows] = await db.query(
+            `SELECT id, customer_name, phone, total_amount, created_at FROM orders
+             WHERE ${whereBase}${searchSql}
+             ORDER BY ${sortSql.replace(/o\./g, '')} LIMIT ? OFFSET ?`,
+            [...searchParams, PER_PAGE, (safePage - 1) * PER_PAGE]);
+        } catch (e2) { phoneRows = []; }
+      }
+      // Per-row call data: tries, last outcome, next callback + waiting.
+      let attemptsByOrder = {};
+      try {
+        const ids = phoneRows.map(o => Number(o.id)).filter(id => id);
+        if (ids.length) {
+          const [attemptRows] = await db.query(
+            'SELECT order_id, outcome, callback_at, created_at FROM call_attempts WHERE order_id IN (' + ids.map(() => '?').join(',') + ') ORDER BY created_at DESC, id DESC', ids);
+          attemptsByOrder = callLog.summarizeAttempts(attemptRows);
+        }
+      } catch (e) { /* attempts stay empty */ }
+      const now = new Date();
+      phoneRows = phoneRows.map(o => {
+        const a = attemptsByOrder[Number(o.id)] || { tries: 0, lastOutcome: null, nextCallbackAt: null };
+        const nextCallback = o.next_callback || a.nextCallbackAt || null;
+        return Object.assign({}, o, {
+          tries: a.tries,
+          lastOutcome: a.lastOutcome,
+          lastOutcomeLabel: a.lastOutcome ? (callLog.CALL_OUTCOME_LABELS[a.lastOutcome] || a.lastOutcome) : null,
+          nextCallbackAt: nextCallback,
+          waiting: callLog.waitingLabel(o.created_at, now),
+          waitingLong: callLog.isWaitingLong(o.created_at, now),
+          waLink: callLog.whatsappOrderLink(o.phone, o.id),
+        });
+      });
+      const callStats = await loadCallStats(db, phoneTotal);
+      const _qc = req.query.count ? parseInt(req.query.count, 10) : 0;
+      const queueMsg = req.query.msg === 'call-logged' ? 'Call logged.' :
+        req.query.msg === 'call-confirmed' ? 'Call logged and order marked as phone-confirmed.' :
+        req.query.msg === 'queue-confirmed' ? 'Order marked as phone-confirmed.' :
+        req.query.msg === 'bulk-confirmed' ? (_qc > 0 ? _qc + (_qc === 1 ? ' order marked as phone-confirmed.' : ' orders marked as phone-confirmed.') : 'Selected orders marked as phone-confirmed.') : null;
+      const queueErr = req.query.err === 'invalid-outcome' ? 'Choose a valid call outcome first.' :
+        req.query.err === 'bad-callback' ? 'That callback time is not valid — use the date and time picker.' :
+        req.query.err === 'not-found' ? 'That order was not found.' :
+        req.query.err === 'call-not-saved' ? 'The call could not be saved — try again.' :
+        req.query.err === 'no-orders' ? 'Select at least one order first.' : null;
+      return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: filteredTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q, sort, callStats, queueMsg, queueErr, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
     }
 
     // Activity tab: merge the newest orders + newest status changes, newest
@@ -868,11 +983,73 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
     });
     entries.sort((a, b) => b.when - a.when);
     activityRows = entries.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
-    return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: activityTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince' });
+    return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: activityTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q: '', sort: 'oldest', callStats: null, queueMsg: null, queueErr: null, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
   } catch (err) {
     console.error('Activity page error:', err);
-    return res.render('admin/activity', { tab, page: 1, totalPages: 1, totalCount: 0, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince' });
+    return res.render('admin/activity', { tab, page: 1, totalPages: 1, totalCount: 0, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q: '', sort: 'oldest', callStats: null, queueMsg: null, queueErr: null, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
   }
+});
+
+// ---------- LOG A CALL FROM THE QUEUE / ORDER PAGE ----------
+// One row in call_attempts per attempt. outcome=confirmed ALSO marks the
+// order phone-confirmed via confirmOrderByPhone() — the same update +
+// status-history call as POST /orders/:id/phone-confirmed. CSRF-protected
+// by the global middleware; orders.manage only. Redirects back to the
+// queue (preserving search / sort / page) or, when return_to is an order
+// page, back to that order.
+router.post('/activity/phone/log-call', requireAdmin, requirePermission('orders.manage'), async (req, res) => {
+  const back = queueBack(req);
+  const orderId = parseInt(req.body.order_id, 10);
+  if (!orderId) return res.redirect(back + '&err=not-found');
+  const [[order]] = await db.query('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order) return res.redirect(back + '&err=not-found');
+  const v = callLog.validateCallAttempt(req.body);
+  if (!v.ok) return res.redirect(back + '&err=' + v.error);
+  try {
+    await db.query('INSERT INTO call_attempts (order_id, admin_email, outcome, note, callback_at) VALUES (?, ?, ?, ?, ?)',
+      [orderId, req.session.adminEmail || null, v.value.outcome, v.value.note, v.value.callbackAt]);
+  } catch (e) { return res.redirect(back + '&err=call-not-saved'); }
+  let msg = 'call-logged';
+  if (v.value.outcome === 'confirmed') {
+    await confirmOrderByPhone(orderId, order, req.session.adminEmail);
+    msg = 'call-confirmed';
+  }
+  const rt = String(req.body.return_to || '');
+  if (/^\/admin\/orders\/\d+$/.test(rt)) return res.redirect(rt + '?msg=' + msg);
+  return res.redirect(back + '&msg=' + msg);
+});
+
+// ---------- CONFIRM FROM THE QUEUE ----------
+// Marks the order phone-confirmed without opening the order page; the
+// row then leaves the queue (it is confirmed). Same update + history
+// call as POST /orders/:id/phone-confirmed.
+router.post('/activity/phone/confirm', requireAdmin, requirePermission('orders.manage'), async (req, res) => {
+  const back = queueBack(req);
+  const orderId = parseInt(req.body.order_id, 10);
+  if (!orderId) return res.redirect(back + '&err=not-found');
+  const [[order]] = await db.query('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order) return res.redirect(back + '&err=not-found');
+  await confirmOrderByPhone(orderId, order, req.session.adminEmail);
+  return res.redirect(back + '&msg=queue-confirmed');
+});
+
+// ---------- BULK CONFIRM FROM THE QUEUE ----------
+// Confirms every selected order at once and reports how many were
+// confirmed. Already-confirmed orders are skipped, not counted twice.
+router.post('/activity/phone/bulk-confirm', requireAdmin, requirePermission('orders.manage'), async (req, res) => {
+  const back = queueBack(req);
+  let ids = req.body.order_ids || [];
+  if (!Array.isArray(ids)) ids = [ids];
+  ids = ids.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
+  if (ids.length === 0) return res.redirect(back + '&err=no-orders');
+  const [orders] = await db.query('SELECT * FROM orders WHERE id IN (' + ids.map(() => '?').join(',') + ')', ids);
+  let confirmed = 0;
+  for (const o of orders) {
+    if (o.phone_confirmed) continue;
+    await confirmOrderByPhone(o.id, o, req.session.adminEmail);
+    confirmed++;
+  }
+  return res.redirect(back + '&msg=bulk-confirmed&count=' + confirmed);
 });
 
 // ==================== INVENTORY / STOCK TRACKING ====================
@@ -2214,6 +2391,10 @@ router.get('/orders/:id', requireAdmin, requirePermission('orders.view'), async 
   const due = inv ? inv.due : 0;
   let invoiceSends = [];
   try { [invoiceSends] = await db.query('SELECT * FROM order_invoice_sends WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 20', [req.params.id]); } catch (e) { /* table not migrated yet */ }
+  // Call features (fix/call-features): the call history for this order,
+  // newest first — when, who, outcome, note, callback time.
+  let callAttempts = [];
+  try { [callAttempts] = await db.query('SELECT * FROM call_attempts WHERE order_id = ? ORDER BY created_at DESC, id DESC', [req.params.id]); } catch (e) { /* table not migrated yet */ }
   const courierMsg = req.query.courier === 'created' ? 'Consignment created with ' + (order.courier_name || 'the courier') + ' — tracking ' + (order.tracking_number || '') + '.' :
     req.query.courier === 'failed' ? 'Courier API call failed — check the API keys in Settings > Courier API and try again.' :
     req.query.courier === 'not-configured' ? 'Courier API is not configured yet — add the API keys in Settings > Courier API first.' :
@@ -2234,7 +2415,9 @@ router.get('/orders/:id', requireAdmin, requirePermission('orders.view'), async 
     req.query.msg === 'whatsapp-sent' ? 'Invoice sent on WhatsApp.' :
     req.query.msg === 'email-not-configured' ? 'Email is not configured yet — set EMAIL_USER and EMAIL_PASS in the .env file first.' :
     req.query.msg === 'whatsapp-not-connected' ? WHATSAPP_NOT_CONFIGURED :
-    req.query.msg === 'bulk-updated' ? 'Selected orders updated.' : null;
+    req.query.msg === 'bulk-updated' ? 'Selected orders updated.' :
+    req.query.msg === 'call-logged' ? 'Call logged.' :
+    req.query.msg === 'call-confirmed' ? 'Call logged and order marked as phone-confirmed.' : null;
   const orderErr = req.query.err === 'cancel-reason' ? 'A cancel reason is required when cancelling an order.' :
     req.query.err === 'invalid-status' ? 'That order status is not valid.' :
     req.query.err === 'no-orders' ? 'Select at least one order first.' :
@@ -2246,8 +2429,12 @@ router.get('/orders/:id', requireAdmin, requirePermission('orders.view'), async 
     req.query.err === 'not-cod' ? 'COD collection only applies to Cash on Delivery orders.' :
     req.query.err === 'already-collected' ? 'COD cash was already marked as collected.' :
     req.query.err === 'not-collected' ? 'COD cash is not marked as collected for this order.' :
-    req.query.err === 'not-phone-confirmed' ? 'This order is not marked as phone-confirmed.' : null;
-  res.render('admin/order-details', { order, items, history, notes, phoneHistory, returns, advances, paid, due, invoiceNo: inv ? inv.invoiceNo : invoiceNo(order.id), invoiceSends, orderMsg, orderErr, siteName: 'Goince', shopPhone: phoneRow ? phoneRow.setting_value : '', courier, courierMsg });
+    req.query.err === 'not-phone-confirmed' ? 'This order is not marked as phone-confirmed.' :
+    req.query.err === 'invalid-outcome' ? 'Choose a valid call outcome first.' :
+    req.query.err === 'bad-callback' ? 'That callback time is not valid — use the date and time picker.' :
+    req.query.err === 'call-not-saved' ? 'The call could not be saved — try again.' :
+    req.query.err === 'not-found' ? 'That order was not found.' : null;
+  res.render('admin/order-details', { order, items, history, notes, phoneHistory, returns, advances, paid, due, invoiceNo: inv ? inv.invoiceNo : invoiceNo(order.id), invoiceSends, callAttempts, callOutcomeLabels: callLog.CALL_OUTCOME_LABELS, orderMsg, orderErr, siteName: 'Goince', shopPhone: phoneRow ? phoneRow.setting_value : '', courier, courierMsg });
 });
 
 // ---------- PRINTABLE INVOICE (separate print-friendly page) ----------

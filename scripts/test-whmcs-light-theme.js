@@ -178,7 +178,7 @@ check('admin content links are blue in the light theme',
   // and invisible) and every button class (admin-theme-hover-profile:
   // the same specificity bug hid the invoices "All" chip label).
   // The rule still makes admin links blue.
-  /\.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\)\s*\{[^}]*color:\s*var\(--admin-blue\);/.test(cssTopLevel),
+  /\.admin-content a:not\(\.btn-primary\):not\(\.btn-secondary\):not\(\.btn-sm\):not\(\.btn-call\):not\(\.btn-wa\):not\(\.report-tab\):not\(\.analytics-report-link\):not\(\.admin-tab\)\s*\{[^}]*color:\s*var\(--admin-blue\);/.test(cssTopLevel),
   'admin links not blue');
 check('admin table header is light grey, not gold-tinted',
   /\.admin-table th\s*\{[^}]*background:\s*#f4f6f9;/.test(cssTopLevel),
