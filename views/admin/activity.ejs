@@ -90,7 +90,7 @@
      no .is-js, so the panel keeps its inline position under the card
      — the detail stays reachable either way. */ %>
   <div class="queue-cards">
-    <% _rows.forEach(o => { %>
+    <% _rows.forEach((o, _qi) => { %>
     <article class="queue-card<%= o.waitingLong ? ' queue-card-waiting-long' : '' %>">
       <% if (_canManage) { %>
       <form id="claim-form-<%= o.id %>" action="/admin/activity/phone/claim" method="POST" class="queue-claim-form"><%- include('../partials/csrf-field') %>
@@ -139,7 +139,24 @@
         <div class="queue-panel">
           <div class="queue-panel-head">
             <h3><%= o.customer_name %> · <a href="/admin/orders/<%= o.id %>">#<%= o.id %></a></h3>
-            <button type="button" class="btn-secondary queue-panel-close" aria-label="Close details for order #<%= o.id %>">✕</button>
+            <% /* Prev/Next inside the panel (fix/call-panel-prev-next):
+               with a panel open the backdrop covers the queue list, so
+               clicking another card's ">" closes the panel instead of
+               swapping it (live deviation found in the PR #130 deploy
+               check). The panel header therefore carries its own card
+               switcher: Prev / Next move to the previous / next card
+               IN THE ORDER RENDERED (the server already applied the
+               current search + sort), so the admin can step through
+               the queue without closing the panel. First card: Prev
+               disabled; last card: Next disabled — visibly disabled,
+               never hidden. The inline script wires the clicks and
+               keeps the states in sync; each card keeps its own panel
+               + record form, so swapping never mixes up order ids. */ %>
+            <div class="queue-panel-nav">
+              <button type="button" class="btn-secondary queue-panel-prev"<%= _qi === 0 ? ' disabled' : '' %> aria-label="Previous order in the queue">‹ Prev</button>
+              <button type="button" class="btn-secondary queue-panel-next"<%= _qi === _rows.length - 1 ? ' disabled' : '' %> aria-label="Next order in the queue">Next ›</button>
+              <button type="button" class="btn-secondary queue-panel-close" aria-label="Close details for order #<%= o.id %>">✕</button>
+            </div>
           </div>
           <dl class="queue-panel-facts">
             <div><dt>Phone</dt><dd><a href="tel:<%= o.phone %>"><%= o.phone %></a></dd></div>
@@ -316,8 +333,11 @@
    slide-over on the right with the shared backdrop dimming the list
    behind it (see style.css); the backdrop, the ✕ button and the
    Escape key all close the open panel, focus returns to the card
-   face, and opening another card swaps the panel's content — only
-   one panel is ever open. No new dependency. No-JS: no .is-js, so
+   face, and the panel header's ‹ Prev / Next › buttons swap to the
+   previous / next card in the rendered order (fix/call-panel-prev-next
+   — clicking another card's ">" cannot swap, because the backdrop
+   covers the list while a panel is open) — only one panel is ever
+   open. No new dependency. No-JS: no .is-js, so
    the panel opens inline under the card exactly as before and the
    backdrop stays hidden. */ %>
 <script>
@@ -343,6 +363,41 @@
         var face = card.querySelector('.queue-card-face');
         if (face && face.focus) face.focus();
       }
+    }
+    // Prev/Next inside the panel (fix/call-panel-prev-next): the
+    // backdrop covers the list while a panel is open, so clicking
+    // another card's ">" closes the panel instead of swapping it.
+    // The header buttons are the swap path: they move to the
+    // previous / next card IN DOM ORDER — the order the list is
+    // rendered in, so the current search + sort are respected.
+    // Swapping only opens another card's <details> (the toggle
+    // handler closes the one that was open), so the panel never
+    // closes, the backdrop stays in place, and each card keeps its
+    // own panel + record form — no order id can be mixed up.
+    function cardIndex(card) { return Array.prototype.indexOf.call(cards, card); }
+    function syncNav() {
+      cards.forEach(function (card, i) {
+        var prev = card.querySelector('.queue-panel-prev');
+        var next = card.querySelector('.queue-panel-next');
+        if (prev) prev.disabled = i === 0;
+        if (next) next.disabled = i === cards.length - 1;
+      });
+    }
+    function showCard(card, dir) {
+      var box = card.querySelector('.queue-card-details');
+      if (!box) return;
+      box.open = true; // the toggle handler closes the others
+      syncNav();
+      // Keep keyboard focus inside the new panel: the same-direction
+      // button if it is still enabled, else the other direction,
+      // else the close button.
+      var prev = card.querySelector('.queue-panel-prev');
+      var next = card.querySelector('.queue-panel-next');
+      var target = null;
+      if (dir === 'next') target = (next && !next.disabled) ? next : (prev && !prev.disabled ? prev : null);
+      else target = (prev && !prev.disabled) ? prev : (next && !next.disabled ? next : null);
+      var focusEl = target || card.querySelector('.queue-panel-close');
+      if (focusEl && focusEl.focus) focusEl.focus();
     }
     if (backdrop) backdrop.addEventListener('click', function () {
       cards.forEach(function (c) {
@@ -396,6 +451,16 @@
       if (cancel) cancel.addEventListener('click', function () { box.open = false; });
       var closer = card.querySelector('.queue-panel-close');
       if (closer) closer.addEventListener('click', function () { closePanel(card, true); });
+      var prevBtn = card.querySelector('.queue-panel-prev');
+      if (prevBtn) prevBtn.addEventListener('click', function () {
+        var i = cardIndex(card);
+        if (i > 0) showCard(cards[i - 1], 'prev');
+      });
+      var nextBtn = card.querySelector('.queue-panel-next');
+      if (nextBtn) nextBtn.addEventListener('click', function () {
+        var i = cardIndex(card);
+        if (i < cards.length - 1) showCard(cards[i + 1], 'next');
+      });
       if (menuBtn) menuBtn.addEventListener('click', function () {
         if (!menu) return;
         var willOpen = menu.hidden;
@@ -424,6 +489,7 @@
         });
       });
     });
+    syncNav();
   })();
 </script>
 
