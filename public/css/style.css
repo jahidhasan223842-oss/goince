@@ -3202,7 +3202,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    same page — no navigation. A shade deeper than the face
    (--table-stripe, the proven table-row tint) with a top border, so
    the panel reads as one inset section. */
-.queue-panel { border-top: 1px solid var(--border); background: var(--table-stripe); padding: 16px; border-radius: 0 0 10px 10px; }
+.queue-panel { border-top: 1px solid var(--border); background: var(--table-stripe); padding: 20px; border-radius: 0 0 10px 10px; }
 /* Side popup panel (fix/call-queue-side-panel): with JS on, the
    inline script adds .is-js to .queue-cards and the open panel stops
    being the inline section under the card and becomes a fixed
@@ -3246,41 +3246,62 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .queue-panel-nav { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 .queue-panel-prev, .queue-panel-next { padding: 4px 10px; }
 .queue-panel-prev:disabled, .queue-panel-next:disabled { opacity: .45; cursor: not-allowed; }
-.queue-panel-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 20px; margin: 14px 0 0; }
-.queue-panel-facts > div { display: flex; flex-direction: column; gap: 2px; }
-.queue-panel-facts dt { font-size: 12px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.queue-panel-facts dd { margin: 0; color: var(--text); font-size: 14px; }
-.queue-panel-items { margin-top: 14px; }
-.queue-panel-items h4, .queue-before h4, .queue-tried h4 { margin: 0 0 8px; font-size: 13px; color: var(--text-strong); text-transform: uppercase; letter-spacing: .04em; }
-.queue-panel-items ul { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; }
-.queue-before { margin-top: 16px; }
-.queue-before-stats { display: flex; gap: 10px; flex-wrap: wrap; }
-.queue-before-stat { background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 110px; box-shadow: var(--admin-elev-row); color: var(--text); font-size: 13px; }
-.queue-before-value { font-size: 22px; font-weight: 700; color: var(--text-strong); line-height: 1.2; }
-.queue-before-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+/* Professional polish (fix/call-panel-polish): every panel section
+   after the contact facts is separated the same way — a hairline
+   divider above it with the same spacing on both sides — so the
+   sections no longer bleed into each other. The divider under the
+   facts block is the next section's top border (items when present,
+   otherwise Before you call), so there is exactly one line in every
+   case. Section headings share one size/weight/spacing, clearly
+   heavier than body text. Colours: existing palette variables only. */
+.queue-panel-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.queue-panel-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 24px; margin: 16px 0 0; }
+.queue-panel-facts > div { display: flex; flex-direction: column; gap: 3px; }
+.queue-panel-facts dt { font-size: 11px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.queue-panel-facts dd { margin: 0; color: var(--text); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.queue-panel-items h4, .queue-before h4, .queue-tried h4 { margin: 0 0 10px; font-size: 14px; color: var(--text-strong); text-transform: uppercase; letter-spacing: .04em; }
+.queue-panel-items ul { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; line-height: 1.6; }
+.queue-panel-items li + li { margin-top: 4px; }
+.queue-before-stats { display: flex; gap: 12px; flex-wrap: wrap; }
+.queue-before-stat { background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; min-width: 110px; box-shadow: var(--admin-elev-row); color: var(--text); font-size: 13px; }
+.queue-before-value { font-size: 26px; font-weight: 700; color: var(--text-strong); line-height: 1.2; }
+.queue-before-label { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 .queue-before-last { flex: 1; min-width: 220px; }
-.queue-tried { margin-top: 16px; }
-.queue-tried ul { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; }
-.queue-panel-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
-.queue-panel-actions .btn-call, .queue-panel-actions .btn-wa, .queue-panel-actions .btn-primary, .queue-panel-actions .btn-secondary { padding: 6px 14px; font-size: 13px; }
+.queue-before-last .queue-before-label { margin-top: 0; }
+.queue-before-last-who { margin-top: 6px; color: var(--text); font-size: 14px; }
+.queue-before-last-outcome { margin-top: 4px; color: var(--text-strong); font-size: 14px; }
+.queue-before-last-note { margin-top: 4px; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.queue-before-last-empty { margin-top: 6px; color: var(--text-muted); font-size: 14px; }
+.queue-tried ul { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; line-height: 1.6; }
+.queue-tried li + li { margin-top: 4px; }
+.queue-panel-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.queue-panel-actions .btn-call, .queue-panel-actions .btn-wa, .queue-panel-actions .btn-primary, .queue-panel-actions .btn-secondary { padding: 8px 18px; font-size: 13px; }
+.queue-panel-actions .btn-call { font-size: 14px; }
 .queue-panel-actions form.inline-form { margin: 0; }
-.queue-record-form { margin-top: 16px; max-width: 520px; }
-.queue-record-form h4 { margin: 0 0 6px; font-size: 13px; color: var(--text-strong); text-transform: uppercase; letter-spacing: .04em; }
-.queue-record-form label:not(.sr-only) { font-size: 13px; font-weight: 700; color: var(--text); }
-.queue-sms { margin-top: 14px; }
-.queue-cancel-form { margin-top: 16px; flex-wrap: wrap; }
+.queue-record-form { max-width: 520px; }
+.queue-record-form h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-strong); text-transform: uppercase; letter-spacing: .04em; }
+.queue-record-form .queue-field { margin-bottom: 14px; }
+.queue-record-form .queue-field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--text); }
+.queue-record-form .queue-field select, .queue-record-form .queue-field input { width: 100%; }
+.queue-cancel-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .queue-cancel-label { font-size: 13px; font-weight: 700; color: var(--text); }
-.queue-timeline { margin-top: 18px; }
-.queue-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.queue-cancel-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.queue-cancel-row input[type="text"] { flex: 1; min-width: 200px; }
+.queue-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .queue-tab-btn.is-active { outline: 2px solid var(--admin-blue); outline-offset: 1px; }
-.queue-timeline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.queue-timeline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 /* fix/call-queue-menu-hidden: same [hidden]-vs-display trap as the
    "…" menu above — the Calls list carries `hidden` until its tab is
    picked, but this display: flex beat the UA [hidden] rule, so both
    timeline lists painted inside an open panel. */
 .queue-timeline-list[hidden] { display: none; }
-.queue-timeline-list li { display: flex; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; color: var(--text); font-size: 14px; }
+.queue-timeline-list li { display: flex; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 14px; color: var(--text); font-size: 14px; }
 .queue-timeline-list li:last-child { border-bottom: none; padding-bottom: 0; }
+.queue-timeline-body { min-width: 0; }
+.queue-timeline-title { display: block; color: var(--text-strong); font-size: 14px; line-height: 1.4; }
+.queue-timeline-detail { display: block; margin-top: 2px; color: var(--text); font-size: 14px; line-height: 1.5; }
+.queue-timeline-meta { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12px; }
+.queue-timeline-meta small { font-size: 12px; }
 .queue-timeline-icon { flex-shrink: 0; }
 @media (max-width: 768px) {
   .queue-card-face { flex-wrap: wrap; }

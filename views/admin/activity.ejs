@@ -169,33 +169,33 @@
             <% if (o.claimedByName) { %><div><dt>Claimed by</dt><dd><%= o.claimedByName %><% if (o.claimedByYou) { %> (you)<% } %></dd></div><% } %>
           </dl>
           <% if (o.items && o.items.length) { %>
-          <div class="queue-panel-items">
+          <div class="queue-panel-items queue-panel-section">
             <h4>Items (<%= o.items.length %>)</h4>
             <ul>
               <% o.items.forEach(it => { %><li><%= it.quantity %> × <%= it.name %><% if (it.variant) { %> (<%= it.variant %>)<% } %> — ৳<%= money(it.price) %></li><% }) %>
             </ul>
           </div>
           <% } %>
-          <div class="queue-before">
+          <div class="queue-before queue-panel-section">
             <h4>Before you call</h4>
             <div class="queue-before-stats">
               <div class="queue-before-stat"><div class="queue-before-value"><%= Number(o.tries || 0) %></div><div class="queue-before-label">Attempts</div></div>
               <div class="queue-before-stat"><div class="queue-before-value"><%= Number(o.answered || 0) %></div><div class="queue-before-label">Answered</div></div>
               <div class="queue-before-stat queue-before-last">
                 <div class="queue-before-label">Last attempt</div>
-                <% if (Number(o.tries || 0) > 0) { %><div><%= o.lastAttemptBy || '—' %><% if (o.lastAgo) { %> · <%= o.lastAgo %><% } %><br><strong><%= o.lastOutcomeLabel || o.lastOutcome || '' %></strong><% if (o.lastNote) { %> — <%= o.lastNote %><% } %></div><% } else { %><div>No calls yet — log the first call below.</div><% } %>
+                <% if (Number(o.tries || 0) > 0) { %><div class="queue-before-last-who"><%= o.lastAttemptBy || '—' %><% if (o.lastAgo) { %> · <%= o.lastAgo %><% } %></div><div class="queue-before-last-outcome"><strong><%= o.lastOutcomeLabel || o.lastOutcome || '' %></strong></div><% if (o.lastNote) { %><div class="queue-before-last-note"><%= o.lastNote %></div><% } %><% } else { %><div class="queue-before-last-empty">No calls yet — log the first call below.</div><% } %>
               </div>
             </div>
           </div>
           <% if (o.triedBy && o.triedBy.length) { %>
-          <div class="queue-tried">
+          <div class="queue-tried queue-panel-section">
             <h4>Who has tried</h4>
             <ul>
               <% o.triedBy.forEach(t => { %><li><%= t.name %> · <%= t.count %> <%= t.count === 1 ? 'attempt' : 'attempts' %></li><% }) %>
             </ul>
           </div>
           <% } %>
-          <div class="queue-panel-actions">
+          <div class="queue-panel-actions queue-panel-section">
             <a class="btn-call" href="tel:<%= o.phone %>">📞 Call <%= o.phone %></a>
             <% if (o.waLink) { %><a class="btn-wa" href="<%= o.waLink %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
             <% if (_canManage) { %>
@@ -215,56 +215,65 @@
             <% } %>
           </div>
           <% if (_canManage) { %>
-          <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form queue-record-form"><%- include('../partials/csrf-field') %>
+          <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form queue-record-form queue-panel-section"><%- include('../partials/csrf-field') %>
             <input type="hidden" name="order_id" value="<%= o.id %>">
             <input type="hidden" name="page" value="<%= page %>">
             <input type="hidden" name="q" value="<%= _q %>">
             <input type="hidden" name="sort" value="<%= _sort %>">
             <h4>Record outcome</h4>
-            <label for="outcome-<%= o.id %>">Outcome</label>
-            <select id="outcome-<%= o.id %>" name="outcome" required>
-              <option value="">Outcome…</option>
-              <% _outcomes.forEach(oc => { %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
-            </select>
-            <label for="note-<%= o.id %>">Note for whoever calls next (what they said, when to try again…)</label>
-            <input type="text" id="note-<%= o.id %>" name="note" placeholder="Note (optional)" maxlength="255">
-            <label for="callback-<%= o.id %>">Call back at (optional)</label>
-            <input type="datetime-local" id="callback-<%= o.id %>" name="callback_at" title="Call back at (optional)">
+            <div class="queue-field">
+              <label for="outcome-<%= o.id %>">Outcome</label>
+              <select id="outcome-<%= o.id %>" name="outcome" required>
+                <option value="">Outcome…</option>
+                <% _outcomes.forEach(oc => { %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
+              </select>
+            </div>
+            <div class="queue-field">
+              <label for="note-<%= o.id %>">Note for whoever calls next (what they said, when to try again…)</label>
+              <input type="text" id="note-<%= o.id %>" name="note" placeholder="Note (optional)" maxlength="255">
+            </div>
+            <div class="queue-field">
+              <label for="callback-<%= o.id %>">Call back at (optional)</label>
+              <input type="datetime-local" id="callback-<%= o.id %>" name="callback_at" title="Call back at (optional)">
+            </div>
             <div class="call-log-actions">
               <button type="submit" class="btn-secondary">Save call</button>
               <button type="button" class="btn-secondary call-log-cancel">Cancel</button>
             </div>
           </form>
-          <div class="queue-sms">
+          <div class="queue-sms queue-panel-section">
             <button type="button" class="btn-secondary" disabled title="<%= _smsNote %>">Send SMS</button>
             <small style="display:block; color:var(--text-muted); font-size:12px; margin-top:4px;"><%= _smsNote %></small>
           </div>
-          <form action="/admin/orders/<%= o.id %>/status" method="POST" class="inline-form queue-cancel-form"><%- include('../partials/csrf-field') %>
+          <form action="/admin/orders/<%= o.id %>/status" method="POST" class="queue-cancel-form queue-panel-section"><%- include('../partials/csrf-field') %>
             <input type="hidden" name="status" value="Cancelled">
             <span class="queue-cancel-label">Order status — now <%= o.status || 'Pending' %>:</span>
-            <input type="text" name="cancel_reason" placeholder="Cancel reason (required)" required>
-            <button type="submit" class="btn-secondary" onclick="return confirm('Cancel order #<%= o.id %>? This cannot be undone.');">Cancel order</button>
+            <div class="queue-cancel-row">
+              <label class="sr-only" for="cancel-reason-<%= o.id %>">Cancel reason</label>
+              <input type="text" id="cancel-reason-<%= o.id %>" name="cancel_reason" placeholder="Cancel reason (required)" required>
+              <button type="submit" class="btn-secondary" onclick="return confirm('Cancel order #<%= o.id %>? This cannot be undone.');">Cancel order</button>
+            </div>
           </form>
           <p class="field-hint">Other status changes (Confirmed, Shipped, Delivered) live on the order page — the queue only offers Cancel, the one action that maps to the existing status route.</p>
           <% } else { %>
-          <div class="queue-sms">
+          <div class="queue-sms queue-panel-section">
             <button type="button" class="btn-secondary" disabled title="<%= _smsNote %>">Send SMS</button>
             <small style="display:block; color:var(--text-muted); font-size:12px; margin-top:4px;"><%= _smsNote %></small>
           </div>
           <% } %>
-          <div class="queue-timeline">
+          <div class="queue-timeline queue-panel-section">
             <div class="queue-tabs" role="tablist" aria-label="Timeline for order #<%= o.id %>">
               <button type="button" class="btn-secondary queue-tab-btn is-active" data-queue-tab="all" role="tab" aria-selected="true">Everything (<%= (o.timeline || []).length %>)</button>
               <button type="button" class="btn-secondary queue-tab-btn" data-queue-tab="calls" role="tab" aria-selected="false">Calls (<%= Number(o.tries || 0) %>)</button>
             </div>
             <ul class="queue-timeline-list" data-queue-list="all">
               <% if (o.timeline && o.timeline.length) { %>
-                <% o.timeline.forEach(e => { %><li><span class="queue-timeline-icon"><%= e.kind === 'call' ? '📞' : '↻' %></span><div><strong><%= e.title %></strong><% if (e.detail) { %> — <%= e.detail %><% } %><br><small><%= fmtDate(e.when) %><% if (e.by) { %> · <%= e.by %><% } %></small></div></li><% }) %>
+                <% o.timeline.forEach(e => { %><li><span class="queue-timeline-icon"><%= e.kind === 'call' ? '📞' : '↻' %></span><div class="queue-timeline-body"><strong class="queue-timeline-title"><%= e.title %></strong><% if (e.detail) { %><span class="queue-timeline-detail"><%= e.detail %></span><% } %><span class="queue-timeline-meta"><small><%= fmtDate(e.when) %><% if (e.by) { %> · <%= e.by %><% } %></small></span></div></li><% }) %>
               <% } else { %><li>No calls or status changes recorded yet.</li><% } %>
             </ul>
             <ul class="queue-timeline-list" data-queue-list="calls" hidden>
               <% if (o.attempts && o.attempts.length) { %>
-                <% o.attempts.forEach(a => { %><li><span class="queue-timeline-icon">📞</span><div><strong><%= a.outcomeLabel %></strong><% if (a.note) { %> — <%= a.note %><% } %><% if (a.callbackAt) { %><br><small>Call back at <%= fmtDate(a.callbackAt) %></small><% } %><br><small><%= fmtDate(a.when) %><% if (a.by) { %> · <%= a.by %><% } %></small></div></li><% }) %>
+                <% o.attempts.forEach(a => { %><li><span class="queue-timeline-icon">📞</span><div class="queue-timeline-body"><strong class="queue-timeline-title"><%= a.outcomeLabel %></strong><% if (a.note) { %><span class="queue-timeline-detail"><%= a.note %></span><% } %><% if (a.callbackAt) { %><span class="queue-timeline-meta">Call back at <%= fmtDate(a.callbackAt) %></span><% } %><span class="queue-timeline-meta"><small><%= fmtDate(a.when) %><% if (a.by) { %> · <%= a.by %><% } %></small></span></div></li><% }) %>
               <% } else { %><li>No calls logged for this order yet.</li><% } %>
             </ul>
           </div>

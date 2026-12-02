@@ -89,6 +89,28 @@
 //      swap, and the rendered order — including a search or sort
 //      filter — is respected. A single-card render has both ends
 //      disabled.
+//  11. Panel polish (fix/call-panel-polish — donal: "show these a bit
+//      more professionally, it feels like everything is on one line"):
+//      CSS + markup polish only, no behaviour change. Contact facts
+//      are label-above-value with roomy gaps (2-across only where a
+//      cell has real breathing room) and a divider under the block;
+//      every section carries the same hairline divider + spacing and
+//      the same 14px section heading; Before-you-call numbers are
+//      bigger with the label beneath and the last attempt is laid out
+//      as who/when, outcome, note on separate lines; the action row
+//      has real gaps with Call most prominent and the disabled SMS
+//      button + note unchanged; the Record Outcome fields are each
+//      label-above-input in their own .queue-field; timeline entries
+//      put the outcome on its own bold line with a muted meta line;
+//      the cancel row is label-above-input too. The "null" check:
+//      no input anywhere in the panel renders the literal string
+//      "null" — the cancel-reason input has no value attribute at
+//      all, it renders empty with its placeholder; the only "null"s
+//      in the rendered page are `null` literals inside <script>
+//      blocks. Prev/Next, the "…" menu fix, the panel mechanics
+//      (✕ / backdrop / Escape / swap), mobile full width and the
+//      no-JS inline fallback are all still covered by the checks
+//      above and must stay green.
 //
 // Run:  node scripts/test-call-queue-cards.js
 // Exit code 0 = all checks passed.
@@ -666,6 +688,76 @@ async function csrfToken() {
   check('WCAG AA: white on the blue badge is ≥ 4.5:1', contrast('#ffffff', '#1565c0') >= 4.5);
   check('WCAG AA: white on the green Call pill is ≥ 4.5:1', contrast('#ffffff', '#1f7a30') >= 4.5);
 
+  // ---------- (11) panel polish (fix/call-panel-polish) ----------
+  console.log('Panel polish (fix/call-panel-polish)');
+  const polishCss = queueCss.slice(queueCss.indexOf('/* Professional polish'), queueCss.indexOf('/* fix/call-queue-menu-hidden: same [hidden]'));
+  check('polish: shared section rule exists — same divider + spacing between every panel section',
+    polishCss.includes('.queue-panel-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }'));
+  check('polish: every panel section carries the shared section class (items, before, tried, actions, record, SMS x2, cancel, timeline = 9 in the template)',
+    countOf(activityEjs, 'queue-panel-section') === 9,
+    'got ' + countOf(activityEjs, 'queue-panel-section'));
+  check('polish: section headings share one size/weight/spacing (14px, clearly heavier than body text)',
+    polishCss.includes('.queue-panel-items h4, .queue-before h4, .queue-tried h4 { margin: 0 0 10px; font-size: 14px;') &&
+    polishCss.includes('.queue-record-form h4 { margin: 0 0 12px; font-size: 14px;'));
+  check('polish: facts are label-above-value (dt then dd in a column cell, phone first) with roomy gaps — 2-across only where a cell has breathing room (220px min)',
+    activityEjs.includes('<div><dt>Phone</dt><dd><a href="tel:<%= o.phone %>"><%= o.phone %></a></dd></div>') &&
+    polishCss.includes('.queue-panel-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 24px; margin: 16px 0 0; }') &&
+    polishCss.includes('.queue-panel-facts > div { display: flex; flex-direction: column; gap: 3px; }') &&
+    polishCss.includes('.queue-panel-facts dt { font-size: 11px;') &&
+    polishCss.includes('.queue-panel-facts dd { margin: 0; color: var(--text); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }'));
+  check('polish: facts keep the same facts in the same order (phone, email, amount, payment method, payment, order status, placed, claimed by)',
+    (() => {
+      const f = section(activityEjs, '<dl class="queue-panel-facts">', '</dl>');
+      return ['<dt>Phone</dt>', '<dt>Email</dt>', '<dt>Amount</dt>', '<dt>Payment method</dt>', '<dt>Payment</dt>', '<dt>Order status</dt>', '<dt>Placed</dt>', '<dt>Claimed by</dt>']
+        .every((dt, i, arr) => f.indexOf(dt) > -1 && (i === 0 || f.indexOf(dt) > f.indexOf(arr[i - 1])));
+    })());
+  check('polish: Before-you-call numbers are bigger (26px), labels beneath them, stat cards have real gaps and padding',
+    polishCss.includes('.queue-before-value { font-size: 26px;') &&
+    polishCss.includes('.queue-before-stats { display: flex; gap: 12px; flex-wrap: wrap; }') &&
+    polishCss.includes('.queue-before-stat { background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px;'));
+  check('polish: last attempt is structured — who/when, outcome, note on separate lines (no more one cramped line)',
+    activityEjs.includes('<div class="queue-before-last-who">') &&
+    activityEjs.includes('<div class="queue-before-last-outcome"><strong><%= o.lastOutcomeLabel || o.lastOutcome || \'\' %></strong></div>') &&
+    activityEjs.includes('<div class="queue-before-last-note"><%= o.lastNote %></div>') &&
+    activityEjs.includes('<div class="queue-before-last-empty">No calls yet — log the first call below.</div>') &&
+    polishCss.includes('.queue-before-last-outcome { margin-top: 4px;') &&
+    polishCss.includes('.queue-before-last-note { margin-top: 4px;'));
+  check('polish: action row has real gaps and the Call action stays most prominent (bigger than the other buttons)',
+    polishCss.includes('.queue-panel-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }') &&
+    polishCss.includes('.queue-panel-actions .btn-call, .queue-panel-actions .btn-wa, .queue-panel-actions .btn-primary, .queue-panel-actions .btn-secondary { padding: 8px 18px; font-size: 13px; }') &&
+    polishCss.includes('.queue-panel-actions .btn-call { font-size: 14px; }'));
+  check('polish: disabled Send SMS button + its note keep their current meaning and stay visually muted (no SMS restyle in the polish rules)',
+    activityEjs.includes('disabled title="<%= _smsNote %>">Send SMS</button>') &&
+    activityEjs.includes('SMS not configured') &&
+    !polishCss.includes('.queue-sms'));
+  check('polish: Record Outcome fields are each label-above-input in their own .queue-field (same fields, same route, same behaviour)',
+    countOf(activityEjs, '<div class="queue-field">') === 3 &&
+    polishCss.includes('.queue-record-form .queue-field { margin-bottom: 14px; }') &&
+    polishCss.includes('.queue-record-form .queue-field label { display: block; margin-bottom: 6px;') &&
+    polishCss.includes('.queue-record-form .queue-field select, .queue-record-form .queue-field input { width: 100%; }'));
+  check('polish: timeline entries are structured — outcome on its own bold line, detail below it, date + who as a muted meta line',
+    activityEjs.includes('<div class="queue-timeline-body"><strong class="queue-timeline-title">') &&
+    activityEjs.includes('<span class="queue-timeline-detail">') &&
+    activityEjs.includes('<span class="queue-timeline-meta">') &&
+    queueCss.includes('.queue-timeline-title { display: block; color: var(--text-strong); font-size: 14px; line-height: 1.4; }') &&
+    queueCss.includes('.queue-timeline-meta { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12px; }') &&
+    polishCss.includes('.queue-timeline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }'));
+  check('polish: cancel row is label-above-input (label, then an input + button row) with the same label text, route and confirm',
+    activityEjs.includes('<span class="queue-cancel-label">Order status — now <%= o.status || \'Pending\' %>:</span>') &&
+    activityEjs.includes('<div class="queue-cancel-row">') &&
+    polishCss.includes('.queue-cancel-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }') &&
+    polishCss.includes('.queue-cancel-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }'));
+  check('polish ("null" check): no input in the template renders the literal string "null" — the cancel-reason input has no value attribute at all',
+    !/value="null"/.test(activityEjs) &&
+    !activityEjs.includes('value="<%= o.cancel_reason') &&
+    activityEjs.includes('name="cancel_reason" placeholder="Cancel reason (required)" required>'));
+  check('polish: no new colour anywhere in the polish rules (palette variables only, no hex) and no display:none (no new [hidden] trap)',
+    polishCss.length > 0 && !/#[0-9a-fA-F]{3,8}/.test(polishCss) && !/display:\s*none/.test(polishCss));
+  check('polish: panel header still has Prev/Next + close, panel mechanics untouched (no-JS inline fallback, mobile full width still in the queue block)',
+    activityEjs.includes('<div class="queue-panel-nav">') &&
+    activityEjs.includes('class="btn-secondary queue-panel-close"') &&
+    queueCss.includes('.queue-cards.is-js .queue-card-details[open] .queue-panel { width: 100%; }'));
+
   // ---------- (5) inline script, fake DOM ----------
   console.log('Inline card script + side panel (fake DOM)');
   const _si = activityEjs.indexOf("querySelectorAll('.queue-card')");
@@ -1019,6 +1111,45 @@ async function csrfToken() {
   check('#4 panel: empty timeline states (no calls, no history)',
     has(c4, 'No calls or status changes recorded yet.') && has(c4, 'No calls logged for this order yet.'));
 
+  // ---------- (11) panel polish, rendered ----------
+  check('polish: every panel section is divided the same way — 54 section dividers in the 8-card render (items 2 + before 8 + tried 4 + actions 8 + record 8 + SMS 8 + cancel 8 + timeline 8)',
+    countOf(q1.text, 'queue-panel-section') === 54,
+    'got ' + countOf(q1.text, 'queue-panel-section'));
+  check('polish: facts render label-above-value in the same order (Phone, Email, Amount, Payment method, Payment, Order status, Placed)',
+    has(c1, '<div><dt>Phone</dt><dd><a href="tel:01810000001">01810000001</a></dd></div>') &&
+    has(c1, '<div><dt>Email</dt><dd>rahim@example.com</dd></div>') &&
+    has(c1, '<div><dt>Amount</dt><dd>৳1,500</dd></div>') &&
+    c1.indexOf('<dt>Phone</dt>') < c1.indexOf('<dt>Email</dt>') &&
+    c1.indexOf('<dt>Email</dt>') < c1.indexOf('<dt>Amount</dt>') &&
+    c1.indexOf('<dt>Amount</dt>') < c1.indexOf('<dt>Payment method</dt>') &&
+    c1.indexOf('<dt>Placed</dt>') > c1.indexOf('<dt>Order status</dt>'));
+  check('polish: last attempt renders structured — who/when, outcome, note on separate lines (same words as before)',
+    has(c1, '<div class="queue-before-last-who">MD Jahid Hasan · 1 d ago</div>') &&
+    has(c1, '<div class="queue-before-last-outcome"><strong>No answer</strong></div>') &&
+    has(c3, '<div class="queue-before-last-note">Will pay after lunch</div>') &&
+    has(c4, '<div class="queue-before-last-empty">No calls yet — log the first call below.</div>'));
+  check('polish: Record Outcome renders as three label-above-input fields (3 per card × 8 cards), labels before their inputs',
+    countOf(q1.text, '<div class="queue-field">') === 24 &&
+    c1.indexOf('<label for="outcome-1">Outcome</label>') < c1.indexOf('name="outcome"') &&
+    c1.indexOf('name="outcome"') < c1.indexOf('<label for="note-1">') &&
+    c1.indexOf('<label for="note-1">') < c1.indexOf('name="note"') &&
+    c1.indexOf('name="note"') < c1.indexOf('<label for="callback-1">') &&
+    c1.indexOf('<label for="callback-1">') < c1.indexOf('name="callback_at"'));
+  check('polish: timeline entries render structured — outcome on its own bold line, detail below it, date + who as a muted meta line',
+    has(c1, '<strong class="queue-timeline-title">No answer</strong>') &&
+    has(c1, '<span class="queue-timeline-detail">Rang twice, no pickup</span>') &&
+    has(c1, '<span class="queue-timeline-meta"><small>') &&
+    c1.indexOf('<strong class="queue-timeline-title">No answer</strong>') < c1.indexOf('Rang twice, no pickup') &&
+    c1.indexOf('<span class="queue-timeline-meta">', c1.indexOf('Rang twice, no pickup')) > c1.indexOf('Rang twice, no pickup'));
+  check('polish: cancel row renders label-above-input, one per card, with the same label text and placeholder',
+    countOf(q1.text, '<div class="queue-cancel-row">') === 8 &&
+    countOf(q1.text, 'Order status — now Pending:') === 8 &&
+    countOf(q1.text, 'placeholder="Cancel reason (required)"') === 8);
+  check('polish ("null" check): no input anywhere on the rendered queue page carries the literal value "null", and every cancel-reason input is genuinely empty (no value attribute)',
+    !/value="null"/.test(q1.text) &&
+    (q1.text.match(/<input[^>]*name="cancel_reason"[^>]*>/g) || []).length === 8 &&
+    (q1.text.match(/<input[^>]*name="cancel_reason"[^>]*>/g) || []).every((tag) => !tag.includes('value=')));
+
   // ---------- (4) claim flow ----------
   const claim4 = await postForm('/admin/activity/phone/claim',
     { order_id: '4', action: 'claim', _csrf: csrf, page: '1', q: 'Rahim', sort: 'amount' });
@@ -1158,6 +1289,31 @@ async function csrfToken() {
     has(full, 'Claimed by MD Jahid Hasan (you)') && has(full, 'Before you call') &&
     has(full, '2 × A.T.Z T-Shirt (M) — ৳500') && has(full, 'Everything (1)') &&
     has(full, 'Record outcome') && has(full, 'Cancel order'));
+  // Polish ("null" check): a row whose status is null — the state
+  // donal's screenshot showed ("Order status — now Pending") — must
+  // render "Pending" and no input anywhere in the panel may carry
+  // the literal string "null". The cancel-reason input has no value
+  // attribute, so it renders genuinely empty with its placeholder.
+  const nullRow = Object.assign({}, fullRow, {
+    id: 38, customer_name: 'Rohim', phone: '01810000038', email: '', status: null,
+    payment_status: null, payment_method: null, tries: 0, answered: 0,
+    lastOutcome: null, lastOutcomeLabel: null, lastAttemptBy: null, lastAgo: null,
+    lastNote: null, triedBy: [], attempts: [], timeline: [], items: [],
+    nextCallbackAt: null, waiting: '1 h', waitingLong: false, placedAgo: '1 h ago',
+    isRepeat: false, isUnpaid: false, claimedBy: null, claimedByName: null,
+    claimedByYou: false, waLink: 'https://wa.me/8801810000038?text=x',
+  });
+  const nullRender = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'),
+    activityLocals({ phoneRows: [nullRow] }));
+  const nullPanel = nullRender.slice(nullRender.indexOf('<div class="queue-panel">'), nullRender.indexOf('<div class="queue-menu"'));
+  check('direct render (null check): status-null row shows "Order status — now Pending:" and no "null" anywhere in the panel',
+    has(nullRender, 'Order status — now Pending:') && !nullPanel.includes('null'));
+  check('direct render (null check): the rendered page has no input with value="null", and the cancel-reason input has no value attribute',
+    !/value="null"/.test(nullRender) &&
+    (() => {
+      const m = nullRender.match(/<input[^>]*name="cancel_reason"[^>]*>/);
+      return !!m && !m[0].includes('value=') && m[0].includes('placeholder="Cancel reason (required)"');
+    })());
 
   console.log(`\n${passes.length} passed, ${failures.length} failed.`);
   if (failures.length) { console.log('Failures: ' + failures.join(', ')); process.exit(1); }
