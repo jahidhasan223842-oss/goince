@@ -45,6 +45,15 @@
 //      for the badge greens/blues/amber, braces balanced.
 //   8. Direct EJS renders: full row + minimal row (missing optional
 //      fields never crash the render).
+//   9. Menu-hidden regression (fix/call-queue-menu-hidden — live defect
+//      found by the PR #128 deploy check): every "…" menu is `hidden`
+//      in the multi-card render, and the CSS cascade really hides it —
+//      a `.queue-menu[hidden]` display:none rule must beat the menu's
+//      own display:flex (an author display rule beats the UA [hidden]
+//      rule, which is why every collapsed menu stayed painted on every
+//      card). Same check for the Calls timeline list. Fake-DOM: menu
+//      hidden by default on every card, opens only its own, closes
+//      again, accordion still works after menu use.
 //
 // Run:  node scripts/test-call-queue-cards.js
 // Exit code 0 = all checks passed.
@@ -488,6 +497,51 @@ async function csrfToken() {
     css.includes('  .queue-card,\n  .queue-expand,') && css.includes('  .queue-card:hover,\n  .queue-card-waiting-long:hover,'));
   check('CSS: old .call-log-details rules are gone',
     !css.includes('.call-log-details > summary'));
+  // fix/call-queue-menu-hidden (live defect in PR #128): the "…" menu
+  // and the Calls timeline list both rely on the `hidden` attribute,
+  // but each also has an author `display: flex` rule — and an author
+  // display rule beats the UA stylesheet's [hidden] { display: none },
+  // so every collapsed menu stayed painted on every card even though
+  // menu.hidden toggled correctly. The fix is a [hidden] rule for each
+  // of them (the repo's own mini-cart pattern). These checks replay
+  // the author cascade: for a given element, the winning `display` is
+  // the matching rule with the highest specificity (class/attribute
+  // selectors), ties broken by source order. A [hidden] rule
+  // (class + attribute = 2) always beats the base rule (class = 1).
+  function effectiveDisplay(selector, isHidden) {
+    let best = null;
+    // Strip /* … */ comments first: comment text must never glue onto
+    // the next rule's selector (a "{" inside a comment would do that).
+    const cleanCss = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const re = /([^{}]+)\{([^{}]*)\}/g;
+    let m; let order = 0;
+    while ((m = re.exec(cleanCss))) {
+      order += 1;
+      const dm = m[2].match(/display\s*:\s*([^;!]+)/);
+      if (!dm) continue;
+      for (const sel of m[1].split(',')) {
+        const s = sel.trim();
+        const isHiddenRule = s === selector + '[hidden]';
+        if (s !== selector && !isHiddenRule) continue;
+        if (isHiddenRule && !isHidden) continue;
+        const spec = (s.match(/\.[\w-]+/g) || []).length + (s.match(/\[[^\]]+\]/g) || []).length;
+        if (!best || spec > best.spec || (spec === best.spec && order > best.order)) {
+          best = { spec, order, display: dm[1].trim() };
+        }
+      }
+    }
+    return best ? best.display : null;
+  }
+  check('CSS (menu-hidden): .queue-menu[hidden] sets display:none so a collapsed menu is not painted',
+    queueCss.includes('.queue-menu[hidden] { display: none; }'));
+  check('CSS (menu-hidden): effective display of a hidden "…" menu is none, of an open one is flex',
+    effectiveDisplay('.queue-menu', true) === 'none' && effectiveDisplay('.queue-menu', false) === 'flex',
+    'hidden=' + effectiveDisplay('.queue-menu', true) + ' open=' + effectiveDisplay('.queue-menu', false));
+  check('CSS (menu-hidden): .queue-timeline-list[hidden] sets display:none so the Calls list is not painted until its tab is picked',
+    queueCss.includes('.queue-timeline-list[hidden] { display: none; }'));
+  check('CSS (menu-hidden): effective display of a hidden timeline list is none, of a shown one is flex',
+    effectiveDisplay('.queue-timeline-list', true) === 'none' && effectiveDisplay('.queue-timeline-list', false) === 'flex',
+    'hidden=' + effectiveDisplay('.queue-timeline-list', true) + ' shown=' + effectiveDisplay('.queue-timeline-list', false));
   check('stylesheet braces balanced', (css.match(/\{/g) || []).length === (css.match(/\}/g) || []).length);
   console.log(`  white on #a15c00 (Waiting long / Unpaid): ${contrast('#ffffff', '#a15c00').toFixed(2)}:1, white on #1565c0 (repeat / Call back at): ${contrast('#ffffff', '#1565c0').toFixed(2)}:1, white on #1f7a30 (Call / WhatsApp): ${contrast('#ffffff', '#1f7a30').toFixed(2)}:1`);
   check('WCAG AA: white on the amber badge is ≥ 4.5:1', contrast('#ffffff', '#a15c00') >= 4.5);
@@ -542,6 +596,10 @@ async function csrfToken() {
     const fakes = [fakeCard(), fakeCard(), fakeCard()];
     const fakeDocument = { querySelectorAll: (sel) => (sel === '.queue-card' ? fakes.map(f => f.card) : []) };
     new Function('document', cardJs)(fakeDocument);
+    check('"…" menu hidden by default on every card (page load, before any click)',
+      fakes.every((f) => f.menu.hidden === true));
+    check('timeline Calls list hidden by default on every card (Everything shows)',
+      fakes.every((f) => f.listCalls.hidden === true && f.listAll.hidden === false));
     fakes[0].box.open = true; fakes[0].box._fire('toggle');
     check('accordion: opening one card leaves the others closed', fakes[1].box.open === false && fakes[2].box.open === false);
     fakes[1].box.open = true; fakes[1].box._fire('toggle');
@@ -562,6 +620,17 @@ async function csrfToken() {
     check('"…" toggles its own menu closed again', fakes[1].menu.hidden === true && fakes[1].menuBtn.getAttribute('aria-expanded') === 'false');
     fakes[0].box.open = false; fakes[0].box._fire('toggle');
     check('closing a card also closes its menu', fakes[0].menu.hidden === true);
+    fakes[2].menuBtn._click();
+    check('"…" opens only its own menu — the other two cards stay hidden',
+      fakes[2].menu.hidden === false && fakes[0].menu.hidden === true && fakes[1].menu.hidden === true &&
+      fakes[2].menuBtn.getAttribute('aria-expanded') === 'true');
+    fakes[2].menuBtn._click();
+    check('"…" closes its own menu again (aria-expanded back to false)',
+      fakes[2].menu.hidden === true && fakes[2].menuBtn.getAttribute('aria-expanded') === 'false');
+    fakes[0].box.open = true; fakes[0].box._fire('toggle');
+    fakes[1].box.open = true; fakes[1].box._fire('toggle');
+    check('accordion still works after menu use: opening a second card closes the first',
+      fakes[0].box.open === false && fakes[1].box.open === true);
     fakes[2].tabCalls._click();
     check('timeline tab Calls shows only the Calls list', fakes[2].listAll.hidden === true && fakes[2].listCalls.hidden === false && fakes[2].tabCalls._cls.isActive === true && fakes[2].tabAll._cls.isActive === false);
     fakes[2].tabAll._click();
@@ -623,6 +692,12 @@ async function csrfToken() {
     countOf(q1.text, '>Release</button>') === 4);
   check('"…" menu button once per card, View order once per card',
     countOf(q1.text, 'queue-menu-btn" aria-expanded') === 8 && countOf(q1.text, 'View order') === 8);
+  check('"…" menu hidden by default on every card in the multi-card render (JS-off page load: 8 menus, all hidden)',
+    (q1.text.match(/<div class="queue-menu"[^>]*hidden>/g) || []).length === 8 &&
+    countOf(q1.text, '<div class="queue-menu"') === 8);
+  check('timeline Calls list hidden by default on every card, Everything list shown (8 each)',
+    (q1.text.match(/<ul class="queue-timeline-list" data-queue-list="calls" hidden>/g) || []).length === 8 &&
+    countOf(q1.text, '<ul class="queue-timeline-list" data-queue-list="all">') === 8);
   check('WhatsApp link twice per callable card (menu + panel): 7 numbers × 2 = 14 wa.me links',
     countOf(q1.text, 'wa.me/') === 14 && countOf(q1.text, '💬 WhatsApp') === 14);
   check('no WhatsApp for the <10-digit phone (#7)', !q1.text.includes('wa.me/12345'));
