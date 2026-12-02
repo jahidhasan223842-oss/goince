@@ -502,7 +502,20 @@ function contrast(hexA, hexB) {
       return { card, box, select };
     }
     const fakes = [fakeCard(), fakeCard(), fakeCard()];
-    const fakeDocument = { querySelectorAll: (sel) => (sel === '.queue-card' ? fakes.map(f => f.card) : []) };
+    // Side panel (fix/call-queue-side-panel): the inline script now
+    // also reads .queue-cards (to add .is-js), .queue-backdrop (to
+    // sync it) and document keydown (Escape) — the fake document
+    // provides those, as no-ops, so this older accordion-only fake
+    // keeps working.
+    const fakeDocument = {
+      querySelector: (sel) => {
+        if (sel === '.queue-cards') return { classList: { add() {} } };
+        if (sel === '.queue-backdrop') return { hidden: true, addEventListener() {} };
+        return null;
+      },
+      addEventListener() {},
+      querySelectorAll: (sel) => (sel === '.queue-card' ? fakes.map(f => f.card) : []),
+    };
     new Function('document', accordionJs)(fakeDocument);
     fakes[0].box.open = true; fakes[0].box._fire('toggle');
     check('accordion: opening one card leaves the other cards closed', fakes[1].box.open === false && fakes[2].box.open === false);

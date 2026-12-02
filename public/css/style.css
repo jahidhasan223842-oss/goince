@@ -3203,6 +3203,39 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    (--table-stripe, the proven table-row tint) with a top border, so
    the panel reads as one inset section. */
 .queue-panel { border-top: 1px solid var(--border); background: var(--table-stripe); padding: 16px; border-radius: 0 0 10px 10px; }
+/* Side popup panel (fix/call-queue-side-panel): with JS on, the
+   inline script adds .is-js to .queue-cards and the open panel stops
+   being the inline section under the card and becomes a fixed
+   slide-over on the right — the card list stays visible on the left
+   behind the dimmed backdrop, like donal's screenshot. Without JS
+   there is no .is-js, so this rule never matches and the panel keeps
+   its inline position (the no-JS fallback). COLOURS: no new colour —
+   the panel keeps its existing --table-stripe surface and the
+   backdrop reuses the mini-cart overlay's dim (rgba(0, 0, 0, .5)),
+   which dims the list the same way in both themes; the panel keeps
+   its existing --admin-elev shadow. STACKING: the same z-indexes as
+   the proven mini-cart slide-over (overlay 1000, drawer 1001), so
+   the panel sits above the sticky site header (500) and the admin
+   top bar. The backdrop's [hidden] rule is the same
+   author-display-beats-UA trap as the "…" menu
+   (fix/call-queue-menu-hidden). The slide-in is subtle (24px,
+   .18s) and only runs where hover exists, so touch devices get the
+   panel instantly; reduced-motion kills it (see the admin
+   reduced-motion block below). */
+.queue-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .5); z-index: 1000; }
+.queue-backdrop[hidden] { display: none; }
+.queue-cards.is-js .queue-card-details[open] .queue-panel {
+  position: fixed; top: 0; right: 0; bottom: 0;
+  width: min(560px, 100%);
+  z-index: 1001;
+  overflow-y: auto;
+  border-top: none; border-left: 1px solid var(--border); border-radius: 0;
+  box-shadow: var(--admin-elev);
+}
+@keyframes queue-panel-in { from { transform: translateX(24px); } to { transform: translateX(0); } }
+@media (hover: hover) {
+  .queue-cards.is-js .queue-card-details[open] .queue-panel { animation: queue-panel-in .18s ease-out; }
+}
 .queue-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .queue-panel-head h3 { margin: 0; font-size: 16px; color: var(--text-strong); }
 .queue-panel-close { padding: 4px 12px; }
@@ -3248,6 +3281,9 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .queue-card-actions { order: 2; }
   .queue-expand { order: 3; margin-left: auto; }
   .queue-menu { top: auto; right: 14px; }
+  /* Side panel (fix/call-queue-side-panel): on a phone the panel
+     takes the full width, like donal's reference screenshot. */
+  .queue-cards.is-js .queue-card-details[open] .queue-panel { width: 100%; }
 }
 
 /* ===== fix/complete-website: hero, trust bar, footer, track ===== */
@@ -4115,6 +4151,10 @@ body.account-modal-open { overflow: hidden; }
   .admin-dropdown-menu a { animation: none; }
   .admin-topnav-menu-link:active,
   .admin-dropdown-menu a:active { transform: none; filter: none; }
+  /* Side panel (fix/call-queue-side-panel): the slide-in is an
+     animation, so the transition: none list above does not stop it —
+     kill the animation itself and the panel appears instantly. */
+  .queue-panel { animation: none; }
 }
 
 /* =========================================================

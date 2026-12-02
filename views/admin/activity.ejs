@@ -76,14 +76,19 @@
      claim + waiting, last-call line, outcome pill; on the right the
      Call / Claim / Outcome buttons, a "…" menu and the ">" expand
      arrow. The card face IS the <summary> of a <details>, so clicking
-     anywhere on it (or the arrow) opens the inline detail panel below
-     it on the SAME page — no navigation, and it works with JS off.
-     Buttons and links inside the summary are interactive content, so
-     clicking them does NOT toggle the panel (native behaviour). The
-     Claim / Release buttons submit the hidden forms above the
-     <details> via form="…", so no <form> ever sits inside the
-     <summary>. The "…" menu lives outside the <details> so it opens
-     even while the card is closed. */ %>
+     anywhere on it (or the arrow) opens the detail on the SAME page —
+     no navigation, and it works with JS off. Buttons and links inside
+     the summary are interactive content, so clicking them does NOT
+     toggle the panel (native behaviour). The Claim / Release buttons
+     submit the hidden forms above the <details> via form="…", so no
+     <form> ever sits inside the <summary>. The "…" menu lives
+     outside the <details> so it opens even while the card is closed.
+     SIDE PANEL (fix/call-queue-side-panel): with JS on, the inline
+     script adds .is-js to .queue-cards and the open panel becomes a
+     fixed slide-over on the right (see style.css) with the shared
+     .queue-backdrop dimming the list behind it; with JS off there is
+     no .is-js, so the panel keeps its inline position under the card
+     — the detail stays reachable either way. */ %>
   <div class="queue-cards">
     <% _rows.forEach(o => { %>
     <article class="queue-card<%= o.waitingLong ? ' queue-card-waiting-long' : '' %>">
@@ -255,6 +260,14 @@
     </article>
     <% }) %>
   </div>
+  <% /* Side panel (fix/call-queue-side-panel): one shared backdrop
+     for the slide-over — the inline script shows it while any panel
+     is open and hides it again on close. `hidden` by default; the
+     [hidden] rule in style.css is what keeps it unpainted (same
+     author-display-beats-UA trap as the "…" menu — see
+     fix/call-queue-menu-hidden). With JS off it stays hidden and the
+     panels open inline instead. */ %>
+  <div class="queue-backdrop" hidden aria-hidden="true"></div>
   <% } %>
 <% } else { %>
   <% if (!_rows.length) { %>
@@ -297,14 +310,63 @@
    as before), the Outcome button opens its card and focuses the
    record form, Cancel / ✕ close the card, the "…" button toggles its
    menu (and closes the other menus), and the timeline tabs switch
-   between Everything and Calls. No new dependency. */ %>
+   between Everything and Calls. SIDE PANEL
+   (fix/call-queue-side-panel): with JS on the script also adds
+   .is-js to .queue-cards, which turns the open panel into a fixed
+   slide-over on the right with the shared backdrop dimming the list
+   behind it (see style.css); the backdrop, the ✕ button and the
+   Escape key all close the open panel, focus returns to the card
+   face, and opening another card swaps the panel's content — only
+   one panel is ever open. No new dependency. No-JS: no .is-js, so
+   the panel opens inline under the card exactly as before and the
+   backdrop stays hidden. */ %>
 <script>
   (function () {
     var cards = document.querySelectorAll('.queue-card');
     if (!cards.length) return;
+    var list = document.querySelector('.queue-cards');
+    if (list) list.classList.add('is-js');
+    var backdrop = document.querySelector('.queue-backdrop');
+    function syncBackdrop() {
+      if (!backdrop) return;
+      var anyOpen = false;
+      cards.forEach(function (c) {
+        var b = c.querySelector('.queue-card-details');
+        if (b && b.open) anyOpen = true;
+      });
+      backdrop.hidden = !anyOpen;
+    }
+    function closePanel(card, refocus) {
+      var b = card.querySelector('.queue-card-details');
+      if (b) b.open = false;
+      if (refocus) {
+        var face = card.querySelector('.queue-card-face');
+        if (face && face.focus) face.focus();
+      }
+    }
+    if (backdrop) backdrop.addEventListener('click', function () {
+      cards.forEach(function (c) {
+        var b = c.querySelector('.queue-card-details');
+        if (b && b.open) closePanel(c, true);
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      var openCard = null;
+      cards.forEach(function (c) {
+        var b = c.querySelector('.queue-card-details');
+        if (b && b.open) openCard = c;
+      });
+      if (openCard) closePanel(openCard, true);
+    });
     cards.forEach(function (card) {
       var box = card.querySelector('.queue-card-details');
       if (!box) return;
+      var panel = card.querySelector('.queue-panel');
+      if (panel) {
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Call detail');
+      }
       var menu = card.querySelector('.queue-menu');
       var menuBtn = card.querySelector('.queue-menu-btn');
       function closeMenu() {
@@ -312,7 +374,7 @@
         if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
       }
       box.addEventListener('toggle', function () {
-        if (!box.open) { closeMenu(); return; }
+        if (!box.open) { closeMenu(); syncBackdrop(); return; }
         cards.forEach(function (other) {
           if (other === card) return;
           var otherBox = other.querySelector('.queue-card-details');
@@ -322,6 +384,7 @@
           var otherBtn = other.querySelector('.queue-menu-btn');
           if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
         });
+        syncBackdrop();
       });
       var outcome = card.querySelector('.queue-outcome-btn');
       if (outcome) outcome.addEventListener('click', function () {
@@ -332,7 +395,7 @@
       var cancel = card.querySelector('.call-log-cancel');
       if (cancel) cancel.addEventListener('click', function () { box.open = false; });
       var closer = card.querySelector('.queue-panel-close');
-      if (closer) closer.addEventListener('click', function () { box.open = false; });
+      if (closer) closer.addEventListener('click', function () { closePanel(card, true); });
       if (menuBtn) menuBtn.addEventListener('click', function () {
         if (!menu) return;
         var willOpen = menu.hidden;
