@@ -26,23 +26,38 @@
 //      last-call line ("N attempts by <admin> · Last: <label> · <ago>"
 //      / "No calls yet"), outcome pill, Call / Claim / Outcome / "…"
 //      menu / ">" expand — and NO talk-time / duration anywhere.
-//   3. Inline panel: contact + order facts (email only when stored),
-//      items, Before-you-call stats (Attempts / Answered with the
-//      documented definition / Last attempt), Who has tried, the SAME
-//      record-outcome form (route + CSRF), Call / WhatsApp / Confirmed
-//      / Claim-Release, Cancel order via the existing status route,
-//      Everything vs Calls timeline tabs, disabled SMS button.
+//   3. Side popup panel (fix/call-queue-side-panel): with JS on, the
+//      ">" arrow / card face opens the detail as a fixed slide-over
+//      on the right with the shared backdrop dimming the list behind
+//      it; ✕ / backdrop click / Escape close it, opening another
+//      card swaps the content (one panel only), Outcome opens it with
+//      the record form focused. Panel contents are unchanged from
+//      PR #128 (contact + order facts, Before-you-call stats, Who has
+//      tried, the same record-outcome form with the same route/CSRF,
+//      Call / WhatsApp / Confirmed / Claim-Release, Cancel order,
+//      Everything/Calls timeline, disabled SMS button). With JS off
+//      there is no .is-js, so the panel opens inline under the card
+//      exactly as in PR #128 — the detail stays reachable either way.
 //   4. Claim: claim sets claimed_by to the signed-in admin and shows
 //      "Claimed by <name> (you)"; release clears it; another admin's
 //      claim can be taken over or released; staff (no orders.manage)
 //      gets 403; claim preserves search / sort / page.
-//   5. Accordion + Outcome + Cancel + ✕ + menu + tabs: the inline
-//      script run against a fake DOM; no navigation anywhere (native
-//      <details>, no location change).
+//   5. Accordion + Outcome + Cancel + ✕ + menu + tabs + side panel:
+//      the inline script run against a fake DOM; no navigation
+//      anywhere (native <details>, no location change). Side panel:
+//      arrow opens it (backdrop shown, list still rendered behind),
+//      ✕ / backdrop click / Escape close it (focus back on the card
+//      face), opening a second card swaps the content, Outcome opens
+//      it with the record form focused, panels get dialog semantics.
 //   6. Search / sort / pagination / bulk-confirm still work on cards.
 //   7. Source + CSS: boot columns, palette-only colours (no reference
 //      black), (hover: hover) gating, reduced-motion guard, WCAG AA
-//      for the badge greens/blues/amber, braces balanced.
+//      for the badge greens/blues/amber, braces balanced. Side panel:
+//      fixed right-side panel + shared backdrop (mini-cart dim and
+//      z-indexes), slide-in keyframes gated on (hover: hover),
+//      reduced-motion kills the slide, full width on mobile, no new
+//      colour anywhere in the new rules, no-JS fallback is the inline
+//      panel (the fixed rule only matches under .is-js).
 //   8. Direct EJS renders: full row + minimal row (missing optional
 //      fields never crash the render).
 //   9. Menu-hidden regression (fix/call-queue-menu-hidden — live defect
@@ -449,6 +464,16 @@ async function csrfToken() {
     activityEjs.includes('<details class="queue-card-details">') &&
     activityEjs.includes('<summary class="queue-card-face">') &&
     !activityEjs.includes('location.href') && !activityEjs.includes('window.open'));
+  check('template (side panel): one shared backdrop after the cards, hidden by default',
+    activityEjs.includes('<div class="queue-backdrop" hidden aria-hidden="true"></div>') &&
+    activityEjs.indexOf('<div class="queue-backdrop"') > activityEjs.indexOf('<div class="queue-cards">') &&
+    countOf(activityEjs, '<div class="queue-backdrop"') === 1);
+  check('template (side panel): script adds .is-js to the list, syncs the backdrop, closes on Escape and on backdrop click',
+    activityEjs.includes("list.classList.add('is-js')") &&
+    activityEjs.includes('function syncBackdrop()') &&
+    activityEjs.includes("e.key !== 'Escape'") &&
+    activityEjs.includes("backdrop.addEventListener('click'") &&
+    activityEjs.includes("panel.setAttribute('role', 'dialog')"));
   check('template: card has Call / Claim / Outcome / "…" menu / ">" expand',
     activityEjs.includes('class="btn-call"') && activityEjs.includes('queue-claim-btn') &&
     activityEjs.includes('queue-outcome-btn') && activityEjs.includes('queue-menu-btn') &&
@@ -495,6 +520,51 @@ async function csrfToken() {
     queueCss.includes('.queue-card-waiting-long { box-shadow: inset 4px 0 0 #a15c00, var(--admin-elev-row); }'));
   check('CSS: card + arrow are in the existing admin reduced-motion block (no new block)',
     css.includes('  .queue-card,\n  .queue-expand,') && css.includes('  .queue-card:hover,\n  .queue-card-waiting-long:hover,'));
+  // Side popup panel (fix/call-queue-side-panel).
+  check('CSS (side panel): open panel is a fixed right-side slide-over on the existing panel surface, scrolling on its own',
+    queueCss.includes('.queue-cards.is-js .queue-card-details[open] .queue-panel {') &&
+    queueCss.includes('position: fixed; top: 0; right: 0; bottom: 0;') &&
+    queueCss.includes('width: min(560px, 100%);') &&
+    queueCss.includes('z-index: 1001;') &&
+    queueCss.includes('overflow-y: auto;') &&
+    queueCss.includes('border-left: 1px solid var(--border);') &&
+    queueCss.includes('box-shadow: var(--admin-elev);'));
+  check('CSS (side panel): backdrop reuses the mini-cart overlay dim + z-index, and its [hidden] rule hides it',
+    queueCss.includes('.queue-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .5); z-index: 1000; }') &&
+    queueCss.includes('.queue-backdrop[hidden] { display: none; }') &&
+    css.includes('.mini-cart-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .5); z-index: 1000;'));
+  check('CSS (side panel): effective display of a hidden backdrop is none',
+    effectiveDisplay('.queue-backdrop', true) === 'none',
+    'hidden=' + effectiveDisplay('.queue-backdrop', true));
+  check('CSS (side panel): slide-in keyframes exist and are subtle (24px, .18s)',
+    queueCss.includes('@keyframes queue-panel-in { from { transform: translateX(24px); } to { transform: translateX(0); } }'));
+  check('CSS (side panel): slide-in animation is gated on (hover: hover) — touch devices get the panel instantly',
+    queueCss.includes('@media (hover: hover) {\n  .queue-cards.is-js .queue-card-details[open] .queue-panel { animation: queue-panel-in .18s ease-out; }\n}'));
+  check('CSS (side panel): on mobile (≤768px) the panel takes the full width',
+    queueCss.slice(queueCss.indexOf('@media (max-width: 768px)'))
+      .includes('.queue-cards.is-js .queue-card-details[open] .queue-panel { width: 100%; }'));
+  const reducedAdmin = css.slice(css.indexOf('/* Respect reduced-motion: no hover lift or transitions in the admin */'), css.indexOf('/* =========================================================\n   MOBILE FRIENDLY'));
+  check('CSS (side panel): the existing admin reduced-motion block kills the slide (panel appears instantly)',
+    reducedAdmin.includes('.queue-panel { animation: none; }'));
+  check('CSS (side panel): no new colour anywhere in the new rules (no hex at all — palette variables + the mini-cart dim only)',
+    (() => {
+      const start = queueCss.indexOf('/* Side popup panel (fix/call-queue-side-panel)');
+      const end = queueCss.indexOf('.queue-panel-head {');
+      const slice = queueCss.slice(start, end);
+      return start > -1 && end > start && !/#[0-9a-fA-F]{3,8}/.test(slice);
+    })());
+  check('CSS (side panel): the fixed-position panel rule only matches under .is-js — with JS off the panel can never become fixed (inline fallback)',
+    (() => {
+      const re = /([^{}]+)\{([^{}]*)\}/g;
+      let m; let found = 0; let gated = 0;
+      while ((m = re.exec(queueCss))) {
+        if (m[2].includes('position: fixed') && m[1].includes('.queue-panel')) {
+          found += 1;
+          if (m[1].includes('.is-js')) gated += 1;
+        }
+      }
+      return found === 1 && gated === 1;
+    })());
   check('CSS: old .call-log-details rules are gone',
     !css.includes('.call-log-details > summary'));
   // fix/call-queue-menu-hidden (live defect in PR #128): the "…" menu
@@ -549,7 +619,7 @@ async function csrfToken() {
   check('WCAG AA: white on the green Call pill is ≥ 4.5:1', contrast('#ffffff', '#1f7a30') >= 4.5);
 
   // ---------- (5) inline script, fake DOM ----------
-  console.log('Inline card script (fake DOM)');
+  console.log('Inline card script + side panel (fake DOM)');
   const _si = activityEjs.indexOf("querySelectorAll('.queue-card')");
   const _sOpen = activityEjs.lastIndexOf('<script>', _si);
   const _sClose = activityEjs.indexOf('</script>', _si);
@@ -563,14 +633,29 @@ async function csrfToken() {
       return el;
     }
     function fakeCard() {
-      const listeners = {};
+      // The fake details box fires its toggle listeners when .open
+      // changes, like a real browser (setting .open fires toggle
+      // synchronously) — that is what drives the backdrop sync and
+      // the accordion in the new script. The explicit _fire('toggle')
+      // calls below then just re-run the handler, harmlessly.
       const box = {
-        open: false,
-        addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
-        _fire: (ev) => (listeners[ev] || []).forEach((fn) => fn()),
+        _open: false,
+        _listeners: {},
+        addEventListener: function (ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
+        _fire: function (ev) { (this._listeners[ev] || []).forEach((fn) => fn()); },
       };
+      Object.defineProperty(box, 'open', {
+        get: function () { return this._open; },
+        set: function (v) {
+          const changed = this._open !== !!v;
+          this._open = !!v;
+          if (changed) this._fire('toggle');
+        },
+      });
       const select = { _focused: false, focus() { this._focused = true; } };
       const menu = { hidden: true };
+      const panel = { _attrs: {}, setAttribute(k, v) { this._attrs[k] = v; }, getAttribute(k) { return this._attrs[k]; } };
+      const face = { _focused: false, focus() { this._focused = true; } };
       const fns = { menuBtn: fakeBtn(), outcomeBtn: fakeBtn(), cancelBtn: fakeBtn(), closeBtn: fakeBtn() };
       const tabAll = Object.assign(fakeBtn(), { _cls: { isActive: true }, classList: { toggle(cls, force) { if (cls === 'is-active') tabAll._cls.isActive = !!force; } } });
       const tabCalls = Object.assign(fakeBtn(), { _cls: { isActive: false }, classList: { toggle(cls, force) { if (cls === 'is-active') tabCalls._cls.isActive = !!force; } } });
@@ -581,6 +666,8 @@ async function csrfToken() {
       const card = {
         querySelector: (sel) => {
           if (sel === '.queue-card-details') return box;
+          if (sel === '.queue-panel') return panel;
+          if (sel === '.queue-card-face') return face;
           if (sel === '.queue-menu') return menu;
           if (sel === '.queue-menu-btn') return fns.menuBtn;
           if (sel === '.queue-outcome-btn') return fns.outcomeBtn;
@@ -591,10 +678,26 @@ async function csrfToken() {
         },
         querySelectorAll: (sel) => (sel === '.queue-tab-btn' ? [tabAll, tabCalls] : sel === '.queue-timeline-list' ? [listAll, listCalls] : []),
       };
-      return { card, box, menu, menuBtn: fns.menuBtn, outcomeBtn: fns.outcomeBtn, cancelBtn: fns.cancelBtn, closeBtn: fns.closeBtn, select, tabAll, tabCalls, listAll, listCalls };
+      return { card, box, menu, menuBtn: fns.menuBtn, outcomeBtn: fns.outcomeBtn, cancelBtn: fns.cancelBtn, closeBtn: fns.closeBtn, select, panel, face, tabAll, tabCalls, listAll, listCalls };
     }
     const fakes = [fakeCard(), fakeCard(), fakeCard()];
-    const fakeDocument = { querySelectorAll: (sel) => (sel === '.queue-card' ? fakes.map(f => f.card) : []) };
+    const backdropEl = {
+      hidden: true,
+      _listeners: {},
+      addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
+      _click() { (this._listeners.click || []).forEach((fn) => fn()); },
+    };
+    const cardsContainer = {
+      _classes: [],
+      classList: { add(c) { if (!cardsContainer._classes.includes(c)) cardsContainer._classes.push(c); } },
+    };
+    const fakeDocument = {
+      _listeners: {},
+      addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
+      querySelector: (sel) => (sel === '.queue-cards' ? cardsContainer : sel === '.queue-backdrop' ? backdropEl : null),
+      querySelectorAll: (sel) => (sel === '.queue-card' ? fakes.map(f => f.card) : []),
+      _fireKey(key) { (this._listeners.keydown || []).forEach((fn) => fn({ key })); },
+    };
     new Function('document', cardJs)(fakeDocument);
     check('"…" menu hidden by default on every card (page load, before any click)',
       fakes.every((f) => f.menu.hidden === true));
@@ -635,6 +738,44 @@ async function csrfToken() {
     check('timeline tab Calls shows only the Calls list', fakes[2].listAll.hidden === true && fakes[2].listCalls.hidden === false && fakes[2].tabCalls._cls.isActive === true && fakes[2].tabAll._cls.isActive === false);
     fakes[2].tabAll._click();
     check('timeline tab Everything shows only the Everything list', fakes[2].listAll.hidden === false && fakes[2].listCalls.hidden === true);
+    // Side popup panel (fix/call-queue-side-panel). State on entry:
+    // card 1 is open (accordion check above), the others closed.
+    check('side panel: script marks the list .is-js on load', cardsContainer._classes.includes('is-js'));
+    check('side panel: panels get dialog semantics (role=dialog, aria-label)',
+      fakes.every((f) => f.panel.getAttribute('role') === 'dialog' && f.panel.getAttribute('aria-label') === 'Call detail'));
+    fakes[0].box.open = true;
+    check('side panel: arrow opens the panel — details open, backdrop shown, list still rendered behind',
+      fakes[0].box.open === true && backdropEl.hidden === false && fakes.length === 3);
+    fakes[1].box.open = true;
+    check('side panel: opening a second card swaps the content — first closes, backdrop stays, only one open',
+      fakes[0].box.open === false && fakes[1].box.open === true && backdropEl.hidden === false);
+    fakes[1].closeBtn._click();
+    check('side panel: ✕ closes the panel, hides the backdrop, returns focus to the card face',
+      fakes[1].box.open === false && backdropEl.hidden === true && fakes[1].face._focused === true);
+    fakes[2].box.open = true;
+    backdropEl._click();
+    check('side panel: backdrop click closes the open panel and hides the backdrop',
+      fakes[2].box.open === false && backdropEl.hidden === true && fakes[2].face._focused === true);
+    fakes[0].box.open = true;
+    fakeDocument._fireKey('Escape');
+    check('side panel: Escape closes the open panel, hides the backdrop, returns focus to the card face',
+      fakes[0].box.open === false && backdropEl.hidden === true && fakes[0].face._focused === true);
+    fakeDocument._fireKey('Escape');
+    check('side panel: Escape with nothing open does nothing (no crash, backdrop stays hidden)',
+      backdropEl.hidden === true && fakes.every((f) => f.box.open === false));
+    fakeDocument._fireKey('Enter');
+    check('side panel: a non-Escape key does nothing',
+      backdropEl.hidden === true && fakes.every((f) => f.box.open === false));
+    fakes[0].select._focused = false;
+    fakes[0].outcomeBtn._click();
+    check('side panel: Outcome opens the panel with the record form focused and the backdrop shown',
+      fakes[0].box.open === true && fakes[0].select._focused === true && backdropEl.hidden === false);
+    fakes[0].menuBtn._click();
+    check('side panel (menu-hidden): "…" still opens its menu while the panel is open',
+      fakes[0].menu.hidden === false && fakes[0].menuBtn.getAttribute('aria-expanded') === 'true');
+    fakes[0].closeBtn._click();
+    check('side panel (menu-hidden): closing the panel also closes its menu (PR #129 behaviour kept)',
+      fakes[0].box.open === false && fakes[0].menu.hidden === true && backdropEl.hidden === true);
   }
 
   // ---------- HTTP ----------
@@ -651,6 +792,9 @@ async function csrfToken() {
   const q1 = await get('/admin/activity');
   check('queue renders 200', q1.status === 200, 'got ' + q1.status);
   check('queue shows 8 cards, no table', countOf(q1.text, '<details class="queue-card-details">') === 8 && !has(q1.text, '<table'));
+  check('side panel: one shared backdrop (hidden) renders with the queue, list still 8 cards behind it',
+    countOf(q1.text, '<div class="queue-backdrop" hidden') === 1 &&
+    countOf(q1.text, '<details class="queue-card-details">') === 8);
   const idxCard = (id) => q1.text.indexOf('<strong>#' + id + '</strong>');
   check('callback-first kept: #3 (future callback) before the newest #7',
     idxCard(3) > -1 && idxCard(3) < idxCard(7));
