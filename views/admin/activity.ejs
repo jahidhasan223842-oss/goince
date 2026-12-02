@@ -30,6 +30,7 @@
 <p><strong><%= totalCount %></strong> <%= Number(totalCount) === 1 ? 'item' : 'items' %> — showing <%= _from %>–<%= _to %> of <%= totalCount %> — page <%= page %> of <%= totalPages %></p>
 
 <% if (tab === 'phone') { %>
+<div class="queue-page">
   <% if (_stats) { %>
   <div class="call-stats" aria-label="Call statistics">
     <div class="call-stat"><div class="call-stat-value"><%= Number(_stats.confirmedToday || 0) %></div><div class="call-stat-label">Confirmed today</div></div>
@@ -295,6 +296,7 @@
      panels open inline instead. */ %>
   <div class="queue-backdrop" hidden aria-hidden="true"></div>
   <% } %>
+</div>
 <% } else { %>
   <% if (!_rows.length) { %>
     <div class="empty-state">
@@ -320,7 +322,7 @@
    disabled span on page 1, Next a disabled span on the last page —
    visibly disabled, never hidden. Links keep the search + sort query
    params (_qs) so paging never loses the admin's place. */ %>
-<nav aria-label="Pagination" style="margin-top:16px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+<nav aria-label="Pagination" class="<%= tab === 'phone' ? 'queue-pagination' : '' %>" style="margin-top:16px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
   <% if (page > 1) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page - 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">&larr; Prev</a><% } else { %><span class="btn-secondary pagination-disabled" aria-disabled="true">&larr; Prev</span><% } %>
   <% for (let p = 1; p <= totalPages; p++) { %>
     <% if (p === 1 || p === totalPages || Math.abs(p - page) <= 2) { %>
