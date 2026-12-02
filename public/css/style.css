@@ -3314,6 +3314,111 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .queue-cards.is-js .queue-card-details[open] .queue-panel { width: 100%; }
 }
 
+/* Call queue light-mode colours (fix/call-queue-light-colors): donal
+   (2026-12-02) — in dark mode the queue colours are right, in light
+   mode everything was one flat pale blue-grey family (cards #dde5ee
+   on page #eef1f5, panel #e6edf4, white buttons, blue primaries) and
+   the separate parts did not read as distinct. His standing rule
+   (2026-11-26) is that the admin keeps its dark-mode colour
+   character in light mode, so in LIGHT mode only the queue page +
+   side panel reuse the exact dark-mode values: dark slate-blue cards
+   (#22344e), the middle-tier panel (#182a45), dark inputs (#111c2f)
+   with a visible light border, amber primaries (#f0a500) and navy
+   secondaries (#1a1a2e, white text). The light page background
+   (#eef1f5) STAYS light, so the dark surfaces stand out against it.
+   Dark mode is untouched — every rule here only matches
+   html:not([data-theme="dark"]). SCOPE is the queue page + side
+   panel only: the values are queue-scoped variable overrides
+   (.call-stats, .queue-card) and queue-scoped button/link rules
+   (.queue-page, .queue-pagination), never a change to the shared
+   variables — the rest of the admin keeps its light look. No new
+   colour anywhere: every hex below is a value the dark theme
+   already uses. */
+html:not([data-theme="dark"]) .call-stats,
+html:not([data-theme="dark"]) .queue-card {
+  --admin-card: #22344e;
+  --surface: #111c2f;
+  --text: #f2f2f5;
+  --text-strong: #ffffff;
+  --text-muted: #d2d2dc;
+  --border: #26354b;
+  --border-strong: #3a4d68;
+  /* Native controls inside the dark surfaces (outcome select
+     dropdown, date picker, row checkbox) render dark too. */
+  color-scheme: dark;
+}
+/* The panel background, the outcome pill and the menu hover are set
+   as direct light-mode rules, NOT by redefining --table-stripe /
+   --table-hover: the dashboard-colours suite requires those two
+   variables (and the --admin-elev shadows) to be defined exactly
+   twice — once per theme — and a scoped third definition breaks it.
+   The values are still the dark theme's own (#182a45 stripe,
+   #24486e hover). The shadows are deliberately NOT converged: the
+   light --admin-elev shadows fall on the light page behind the dark
+   cards, where they read as raised exactly as they do for light
+   cards — the dark shadows (with their inset white edge) exist
+   because a shadow disappears on a near-black page. */
+html:not([data-theme="dark"]) .queue-card .queue-panel { background: #182a45; }
+html:not([data-theme="dark"]) .queue-card .queue-status-pill { background: #182a45; }
+@media (hover: hover) {
+  html:not([data-theme="dark"]) .queue-card .queue-menu a:hover { background: #24486e; }
+}
+/* Amber primaries in light mode, exactly as in dark mode (the dark
+   admin rule is gold #f0a500 with navy text; the light admin rule is
+   blue #1a7bb9 with white text). Scoped to the queue page wrapper +
+   the queue pagination bar, so the rest of the admin keeps its blue
+   primaries. Covers Search, Mark selected confirmed, Outcome, panel
+   Confirmed and the current page / Prev / Next pagination links. */
+html:not([data-theme="dark"]) .admin-content .queue-page .btn-primary,
+html:not([data-theme="dark"]) .admin-content .queue-pagination .btn-primary {
+  background: var(--accent);
+  color: var(--navy);
+}
+@media (hover: hover) {
+  html:not([data-theme="dark"]) .admin-content .queue-page .btn-primary:hover,
+  html:not([data-theme="dark"]) .admin-content .queue-pagination .btn-primary:hover {
+    background: var(--accent-hover);
+    color: var(--navy);
+  }
+}
+/* Navy secondaries in light mode, exactly as in dark mode (the dark
+   admin rule is navy #1a1a2e with white text and a #3a4d68 border;
+   the light admin rule is off-white with slate text). Covers Claim /
+   Release, the "…" menu button, Prev / Next / ✕, Save call, Cancel,
+   Send SMS, Cancel order, the timeline tabs, the Clear link and the
+   non-current page numbers. The border is the dark --border-strong
+   value as a literal: outside the cards var(--border-strong) is
+   still the light #b9b9c2, inside them it is already #3a4d68. */
+html:not([data-theme="dark"]) .admin-content .queue-page .btn-secondary,
+html:not([data-theme="dark"]) .admin-content .queue-pagination .btn-secondary {
+  background: var(--navy);
+  color: #fff;
+  border-color: #3a4d68;
+}
+@media (hover: hover) {
+  html:not([data-theme="dark"]) .admin-content .queue-page .btn-secondary:hover,
+  html:not([data-theme="dark"]) .admin-content .queue-pagination .btn-secondary:hover {
+    background: var(--navy-2);
+    color: #fff;
+  }
+}
+/* Links on the now-dark queue surfaces: the light admin-blue
+   (#1a7bb9) is 2.74:1 on a dark card — unreadable — so queue links
+   use the dark theme's link colours (#8bb4ff, hover #b5ceff) in
+   light mode too: order #, phone, panel facts, the "…" menu links.
+   Buttons are excluded, as in the generic admin link rules. Only
+   links inside .queue-page are affected — every one of them sits on
+   a dark surface (the page-background hints and labels in the
+   wrapper carry no links). */
+html:not([data-theme="dark"]) .admin-content .queue-page a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab) {
+  color: #8bb4ff;
+}
+@media (hover: hover) {
+  html:not([data-theme="dark"]) .admin-content .queue-page a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab):hover {
+    color: #b5ceff;
+  }
+}
+
 /* ===== fix/complete-website: hero, trust bar, footer, track ===== */
 .hero { background: linear-gradient(135deg, #1a2a4a, #f0a500); color: #fff; border-radius: 12px; padding: 36px 28px; margin: 16px 0; }
 .hero h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.3; }

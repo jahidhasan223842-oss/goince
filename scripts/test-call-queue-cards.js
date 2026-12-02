@@ -112,6 +112,33 @@
 //      no-JS inline fallback are all still covered by the checks
 //      above and must stay green.
 //
+//  12. Light-mode colours (fix/call-queue-light-colors — donal,
+//      2026-12-02: "in night mode the colours are right, in light
+//      mode those colours are missing and the separate parts do not
+//      look distinct"): in LIGHT mode only, the queue page + side
+//      panel reuse the exact dark-mode values — cards / top stat
+//      cards / panel stat cards #22344e, panel #182a45, panel inputs
+//      #111c2f with a #3a4d68 border, amber primaries #f0a500 (navy
+//      text), navy secondaries #1a1a2e (white text), links #8bb4ff
+//      (hover #b5ceff) — while the light page background #eef1f5
+//      STAYS light, so the dark surfaces stand out (card vs page
+//      11.10:1, was ~22 RGB steps apart). Scope is queue-only:
+//      queue-scoped variable overrides (.call-stats, .queue-card)
+//      and queue-scoped button/link rules (.queue-page,
+//      .queue-pagination), never a change to the shared variables.
+//      The panel background, outcome pill and menu hover are direct
+//      light-mode rules, not variable redefinitions — the
+//      dashboard-colours suite requires the stripe / hover /
+//      elevation variables to be defined exactly twice (light +
+//      dark). The light shadows are kept: they fall on the light
+//      page behind the dark cards, where they read as raised.
+//      Dark mode is exactly unchanged (its rules are asserted
+//      verbatim), badges / Call green / top bar / active tab / the
+//      orange left edge are untouched, and every text pair on the
+//      new dark surfaces is WCAG AA in light mode. The old palette
+//      check now allowlists the dark-mode values instead of
+//      forbidding every dark hex — they are reused, not new colours.
+//
 // Run:  node scripts/test-call-queue-cards.js
 // Exit code 0 = all checks passed.
 'use strict';
@@ -154,6 +181,13 @@ function contrast(hexA, hexB) {
   };
   const l1 = lum(hexA), l2 = lum(hexB);
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+// Blend a foreground hex over a background hex at the given opacity
+// (for placeholder text, which the stylesheet renders at opacity .8).
+function blend(hexFg, hexBg, opacity) {
+  const ch = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  const fg = ch(hexFg), bg = ch(hexBg);
+  return '#' + fg.map((v, i) => Math.round(opacity * v + (1 - opacity) * bg[i]).toString(16).padStart(2, '0')).join('');
 }
 
 // ---------- lib under test (pure functions) ----------
@@ -577,11 +611,22 @@ async function csrfToken() {
       const slice = queueCss.slice(start, queueCss.indexOf('.queue-panel-facts {'));
       return start > -1 && !/#[0-9a-fA-F]{3,8}/.test(slice) && !/display:\s*none/.test(slice);
     })());
-  check('CSS: cards use the existing admin palette only (no reference near-black)',
+  check('CSS: cards use the existing admin palette only — every hex in the queue block (comments stripped) is a value the admin already uses (no reference near-black, no brand-new colour)',
     queueCss.includes('.queue-card { position: relative; background: var(--admin-card);') &&
     queueCss.includes('.queue-panel {') && queueCss.includes('background: var(--table-stripe);') &&
+    (() => {
+      // The one hex the queue block had on base (the amber edge) plus
+      // the dark-mode values the light-mode convergence reuses — all
+      // of them already defined by the dark theme (see the dark-mode
+      // checks in section 12). #fff is the same white as #ffffff.
+      const allowed = new Set(['#a15c00', '#22344e', '#182a45', '#24486e', '#111c2f', '#f2f2f5', '#ffffff', '#fff', '#d2d2dc', '#26354b', '#3a4d68', '#8bb4ff', '#b5ceff']);
+      const stripped = queueCss.replace(/\/\*[\s\S]*?\*\//g, '');
+      const found = [...stripped.matchAll(/#[0-9a-fA-F]{3,8}/g)].map((m) => m[0].toLowerCase());
+      const bad = found.filter((h) => !allowed.has(h));
+      return bad.length === 0;
+    })() &&
     !queueCss.includes('#000') && !queueCss.includes('#0f0f18') &&
-    !queueCss.includes('#14141f') && !queueCss.includes('#111') && !queueCss.includes('#0a0a0a'));
+    !queueCss.includes('#14141f') && !queueCss.includes('#0a0a0a'));
   check('CSS: card lift reuses --admin-elev shadows, hover gated on (hover: hover)',
     queueCss.includes('box-shadow: var(--admin-elev-row);') &&
     queueCss.includes('@media (hover: hover)') &&
@@ -757,6 +802,126 @@ async function csrfToken() {
     activityEjs.includes('<div class="queue-panel-nav">') &&
     activityEjs.includes('class="btn-secondary queue-panel-close"') &&
     queueCss.includes('.queue-cards.is-js .queue-card-details[open] .queue-panel { width: 100%; }'));
+
+  // ---------- (12) light-mode colours (fix/call-queue-light-colors) ----------
+  console.log('Light-mode colours (fix/call-queue-light-colors)');
+  const lightCss = css.slice(css.indexOf('/* Call queue light-mode colours'), css.indexOf('/* ===== fix/complete-website'));
+  const lightCssNoComments = lightCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  check('light colours: phone tab is wrapped in one .queue-page hook (stats + search + cards + panel) and pagination carries a .queue-pagination hook only on the phone tab',
+    activityEjs.includes('<div class="queue-page">') &&
+    activityEjs.indexOf('<div class="queue-page">') > activityEjs.indexOf("if (tab === 'phone')") &&
+    activityEjs.indexOf('<div class="queue-page">') < activityEjs.indexOf('<div class="call-stats"') &&
+    activityEjs.includes('</div>\n<% } else { %>') &&
+    activityEjs.includes("tab === 'phone' ? 'queue-pagination' : ''") &&
+    countOf(activityEjs, '<div class="queue-page">') === 1);
+  check('light colours: the new block only matches light mode — every dark-theme mention is inside :not([data-theme="dark"])',
+    lightCss.length > 0 &&
+    countOf(lightCss, '[data-theme="dark"]') === countOf(lightCss, ':not([data-theme="dark"])') &&
+    countOf(lightCssNoComments, 'html:not([data-theme="dark"])') === 15);
+  check('light colours: queue surfaces reuse the exact dark-mode values (cards #22344e, inputs #111c2f, text #f2f2f5 / #ffffff / #d2d2dc, borders #26354b / #3a4d68) with dark native controls — and the panel / pill / menu-hover get the dark stripe+hover as direct rules (see below)',
+    lightCss.includes('html:not([data-theme="dark"]) .call-stats,') &&
+    lightCss.includes('html:not([data-theme="dark"]) .queue-card {') &&
+    lightCss.includes('--admin-card: #22344e;') &&
+    lightCss.includes('--surface: #111c2f;') &&
+    lightCss.includes('--text: #f2f2f5;') &&
+    lightCss.includes('--text-strong: #ffffff;') &&
+    lightCss.includes('--text-muted: #d2d2dc;') &&
+    lightCss.includes('--border: #26354b;') &&
+    lightCss.includes('--border-strong: #3a4d68;') &&
+    lightCss.includes('color-scheme: dark;') &&
+    lightCss.includes('html:not([data-theme="dark"]) .queue-card .queue-panel { background: #182a45; }') &&
+    lightCss.includes('html:not([data-theme="dark"]) .queue-card .queue-status-pill { background: #182a45; }') &&
+    lightCss.includes('html:not([data-theme="dark"]) .queue-card .queue-menu a:hover { background: #24486e; }'));
+  check('light colours: the new block never redefines the shared stripe / hover / elevation variables (the dashboard-colours suite requires exactly two definitions — light + dark)',
+    !lightCssNoComments.includes('--table-stripe:') && !lightCssNoComments.includes('--table-hover:') &&
+    !lightCssNoComments.includes('--admin-elev:') && !lightCssNoComments.includes('--admin-elev-hover:') &&
+    !lightCssNoComments.includes('--admin-elev-row:') && !lightCssNoComments.includes('--admin-elev-row-hover:'));
+  check('light colours: the values above are the ones the dark theme already defines (dark admin block + dark link rules, verbatim) — panel #182a45 and menu-hover #24486e are the dark stripe / hover',
+    (() => {
+      const darkVars = css.slice(css.indexOf('--bg: #0b1120;'), css.indexOf('/* Soft light theme'));
+      const darkLinks = css.slice(css.indexOf('/* Dark theme-specific analytics and link colors */'), css.indexOf('/* Call button: green pill'));
+      return ['--admin-card: #22344e;', '--surface: #111c2f;', '--text: #f2f2f5;', '--text-strong: #ffffff;', '--text-muted: #d2d2dc;', '--border: #26354b;', '--border-strong: #3a4d68;']
+        .every((v) => darkVars.includes(v)) &&
+        darkVars.includes('--table-stripe: #182a45;') && darkVars.includes('--table-hover: #24486e;') &&
+        darkLinks.includes('color: #8bb4ff;') && darkLinks.includes('color: #b5ceff;');
+    })());
+  check('light colours: the light page background is NOT touched by the new block (page stays #eef1f5, only the surfaces go dark)',
+    !lightCss.includes('--admin-bg') && css.includes('--admin-bg: #eef1f5;'));
+  check('light colours: no old flat light value survives in the new rules (comments stripped) — no #dde5ee cards, #e6edf4 panel, #f7f9fb inputs, blue #1a7bb9 / #146a9e primaries or pale #cfd8e3 borders',
+    !lightCssNoComments.includes('#dde5ee') && !lightCssNoComments.includes('#e6edf4') &&
+    !lightCssNoComments.includes('#f7f9fb') && !lightCssNoComments.includes('#1a7bb9') &&
+    !lightCssNoComments.includes('#146a9e') && !lightCssNoComments.includes('#cfd8e3'));
+  check('light colours: amber primaries in light mode, scoped to the queue page + queue pagination (gold bg, navy text; dark hover)',
+    lightCss.includes('html:not([data-theme="dark"]) .admin-content .queue-page .btn-primary,') &&
+    lightCss.includes('html:not([data-theme="dark"]) .admin-content .queue-pagination .btn-primary {') &&
+    lightCss.includes('background: var(--accent);\n  color: var(--navy);') &&
+    lightCss.includes('background: var(--accent-hover);\n    color: var(--navy);'));
+  check('light colours: navy secondaries in light mode, scoped to the queue page + queue pagination (navy bg, white text, dark border; dark hover)',
+    lightCss.includes('html:not([data-theme="dark"]) .admin-content .queue-page .btn-secondary,') &&
+    lightCss.includes('html:not([data-theme="dark"]) .admin-content .queue-pagination .btn-secondary {') &&
+    lightCss.includes('background: var(--navy);\n  color: #fff;\n  border-color: #3a4d68;') &&
+    lightCss.includes('background: var(--navy-2);\n    color: #fff;'));
+  check('light colours: links on the dark surfaces use the dark link colours — the old light blue #1a7bb9 would be 2.74:1 on a dark card',
+    lightCss.includes('.queue-page a:not(.btn-primary):not(.btn-secondary):not(.btn-sm):not(.btn-call):not(.btn-wa):not(.report-tab):not(.analytics-report-link):not(.admin-tab) {') &&
+    lightCss.includes('color: #8bb4ff;') &&
+    lightCss.includes('color: #b5ceff;') &&
+    contrast('#1a7bb9', '#22344e') < 4.5 &&
+    contrast('#8bb4ff', '#22344e') >= 4.5);
+  check('light colours: panel inputs resolve dark through the shared input rules (background var(--surface), border var(--border-strong)) — no per-input override',
+    css.includes('.call-log-form select, .call-log-form input { padding: 5px 8px; font-size: 13px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }') &&
+    css.includes('background: var(--surface);\n  color: var(--text);\n  border: 1px solid var(--border-strong);'));
+  check('light colours: section dividers + timeline rules still read var(--border), which the queue override sets to the dark #26354b (visible on the #182a45 panel, exactly as in dark mode)',
+    queueCss.includes('.queue-panel-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }') &&
+    queueCss.includes('border-bottom: 1px solid var(--border); padding-bottom: 14px;') &&
+    lightCss.includes('--border: #26354b;'));
+  check('light colours: "…" menu keeps its dark card surface (background var(--admin-card)) and gets the dark hover as a direct rule (#24486e)',
+    queueCss.includes('.queue-menu { position: absolute; top: 54px; right: 14px; z-index: 5; background: var(--admin-card);') &&
+    queueCss.includes('.queue-menu a:hover { background: var(--table-hover);') &&
+    lightCss.includes('html:not([data-theme="dark"]) .queue-card .queue-menu a:hover { background: #24486e; }'));
+  check('light colours: dark mode exactly unchanged — dark primary / secondary rules still verbatim (gold primary, navy secondary)',
+    css.includes('[data-theme="dark"] .admin-content .btn-primary,\n[data-theme="dark"] .admin-login-box .btn-primary {\n  background: var(--accent);\n  color: var(--navy);\n}') &&
+    css.includes('[data-theme="dark"] .admin-content .btn-primary:hover,\n  [data-theme="dark"] .admin-login-box .btn-primary:hover {\n    background: var(--accent-hover);') &&
+    css.includes('[data-theme="dark"] .admin-content .btn-secondary {\n  background: var(--navy);\n  color: #fff;\n  border-color: var(--border-strong);\n}') &&
+    css.includes('[data-theme="dark"] .admin-content .btn-secondary:hover {\n    background: var(--navy-2);\n    color: #fff;\n  }'));
+  check('light colours: shared light variables untouched — the rest of the admin still gets #dde5ee cards, #e6edf4 stripes, #eef1f5 page',
+    css.includes('--admin-card: #dde5ee;') &&
+    css.includes('--table-stripe: #e6edf4;') &&
+    css.includes('--admin-bg: #eef1f5;'));
+  check('light colours: shared light button rules untouched outside the queue (blue primary, off-white secondary)',
+    css.includes('.admin-content .btn-primary,\n.admin-login-box .btn-primary {\n  background: var(--admin-blue);') &&
+    css.includes('.admin-content .btn-secondary {\n  background: var(--surface);'));
+  check('light colours: badges, Call green, top bar and active tab untouched — the new block restyles none of them',
+    !lightCssNoComments.includes('status-badge') && !lightCssNoComments.includes('admin-topbar') &&
+    !lightCssNoComments.includes(':disabled') &&
+    countOf(lightCssNoComments, '.btn-call') === countOf(lightCssNoComments, ':not(.btn-call)') &&
+    countOf(lightCssNoComments, '.btn-wa') === countOf(lightCssNoComments, ':not(.btn-wa)') &&
+    countOf(lightCssNoComments, '.admin-tab') === countOf(lightCssNoComments, ':not(.admin-tab)') &&
+    css.includes('--admin-topbar: #0f4c5c;') &&
+    css.includes('.status-pending { background: #a15c00; }') &&
+    css.includes('.btn-wa { background: var(--success);'));
+  console.log(`  card #22344e vs page #eef1f5: ${contrast('#22344e', '#eef1f5').toFixed(2)}:1, panel #182a45 vs page: ${contrast('#182a45', '#eef1f5').toFixed(2)}:1 (old card vs page was ~22 RGB steps apart)`);
+  check('light colours: dark cards stand out against the light page (card vs page 11.10:1, panel vs page 12.73:1 — the old flat card was only ~22 RGB steps from the page)',
+    contrast('#22344e', '#eef1f5') >= 4.5 && contrast('#182a45', '#eef1f5') >= 4.5);
+  check('light colours: panel is its own middle tier, distinct from the cards (panel #182a45 ≠ card #22344e, same step as dark mode)',
+    '#182a45' !== '#22344e' && lightCss.includes('html:not([data-theme="dark"]) .queue-card .queue-panel { background: #182a45; }') && lightCss.includes('--admin-card: #22344e;'));
+  console.log(`  white on card #22344e: ${contrast('#ffffff', '#22344e').toFixed(2)}:1, text #f2f2f5: ${contrast('#f2f2f5', '#22344e').toFixed(2)}:1, muted #d2d2dc: ${contrast('#d2d2dc', '#22344e').toFixed(2)}:1, link #8bb4ff: ${contrast('#8bb4ff', '#22344e').toFixed(2)}:1`);
+  console.log(`  white on panel #182a45: ${contrast('#ffffff', '#182a45').toFixed(2)}:1, text: ${contrast('#f2f2f5', '#182a45').toFixed(2)}:1, muted: ${contrast('#d2d2dc', '#182a45').toFixed(2)}:1, link: ${contrast('#8bb4ff', '#182a45').toFixed(2)}:1`);
+  console.log(`  input text #f2f2f5 on #111c2f: ${contrast('#f2f2f5', '#111c2f').toFixed(2)}:1, placeholder #d2d2dc raw: ${contrast('#d2d2dc', '#111c2f').toFixed(2)}:1, at opacity .8 (${blend('#d2d2dc', '#111c2f', 0.8)}): ${contrast(blend('#d2d2dc', '#111c2f', 0.8), '#111c2f').toFixed(2)}:1`);
+  console.log(`  navy #1a1a2e on amber #f0a500: ${contrast('#1a1a2e', '#f0a500').toFixed(2)}:1, white on navy #1a1a2e: ${contrast('#ffffff', '#1a1a2e').toFixed(2)}:1, link hover #b5ceff on menu-hover #24486e: ${contrast('#b5ceff', '#24486e').toFixed(2)}:1`);
+  check('WCAG AA (light mode, card #22344e): white strong / light text / muted text / link all ≥ 4.5:1',
+    contrast('#ffffff', '#22344e') >= 4.5 && contrast('#f2f2f5', '#22344e') >= 4.5 &&
+    contrast('#d2d2dc', '#22344e') >= 4.5 && contrast('#8bb4ff', '#22344e') >= 4.5);
+  check('WCAG AA (light mode, panel #182a45): white strong / light text / muted text / link all ≥ 4.5:1',
+    contrast('#ffffff', '#182a45') >= 4.5 && contrast('#f2f2f5', '#182a45') >= 4.5 &&
+    contrast('#d2d2dc', '#182a45') >= 4.5 && contrast('#8bb4ff', '#182a45') >= 4.5);
+  check('WCAG AA (light mode, panel inputs #111c2f): input text and placeholder (raw and at opacity .8) all ≥ 4.5:1',
+    contrast('#f2f2f5', '#111c2f') >= 4.5 && contrast('#d2d2dc', '#111c2f') >= 4.5 &&
+    contrast(blend('#d2d2dc', '#111c2f', 0.8), '#111c2f') >= 4.5);
+  check('WCAG AA (light mode, buttons): navy text on amber primary and white text on navy secondary both ≥ 4.5:1',
+    contrast('#1a1a2e', '#f0a500') >= 4.5 && contrast('#ffffff', '#1a1a2e') >= 4.5);
+  check('WCAG AA (light mode, menu hover + outcome pill): link on menu-hover #24486e and white pill text on #182a45 both ≥ 4.5:1',
+    contrast('#8bb4ff', '#24486e') >= 4.5 && contrast('#b5ceff', '#24486e') >= 4.5 &&
+    contrast('#ffffff', '#182a45') >= 4.5);
 
   // ---------- (5) inline script, fake DOM ----------
   console.log('Inline card script + side panel (fake DOM)');
@@ -1074,6 +1239,18 @@ async function csrfToken() {
   check('stats strip + search + sort + pagination still above the cards',
     has(q1.text, 'Confirmed today') && has(q1.text, 'name="q"') && has(q1.text, 'name="sort"') &&
     has(q1.text, 'aria-label="Pagination"') && has(q1.text, 'showing 1–8 of 8'));
+
+  // ---------- (12) light-mode colours, rendered ----------
+  check('light colours: phone tab renders inside exactly one .queue-page wrapper',
+    countOf(q1.text, 'class="queue-page"') === 1 &&
+    q1.text.indexOf('class="queue-page"') < q1.text.indexOf('class="call-stats"') &&
+    q1.text.indexOf('class="queue-page"') < q1.text.indexOf('<div class="queue-cards">'));
+  check('light colours: pagination on the phone tab carries .queue-pagination (so the amber/navy pagination rules apply there)',
+    has(q1.text, '<nav aria-label="Pagination" class="queue-pagination"'));
+  const qaTab = await get('/admin/activity?tab=activity');
+  check('light colours: the Recent Activity tab renders 200 and carries neither queue hook (queue-only scope — its pagination stays the shared light look)',
+    qaTab.status === 200 && !has(qaTab.text, 'class="queue-page"') && !has(qaTab.text, 'queue-pagination') &&
+    has(qaTab.text, '<nav aria-label="Pagination" class=""'), 'got ' + qaTab.status);
 
   // Panel contents, per card.
   function cardSection(html, id) {
