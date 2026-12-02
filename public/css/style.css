@@ -3087,13 +3087,13 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    It uses class-only selectors — the generic admin link-colour rules
    exclude .btn-wa (like .btn-call), so no anchor-variant selectors
    are needed.
-   Log-call form: compact stacked controls inside the queue row.
-   Waiting-long rows: an amber left edge on the first cell plus the
-   "Waiting long" badge (status-pending #a15c00, white text ~5.2:1) —
-   the existing amber from the admin palette, no new colour. <tr>
-   carries no box-shadow under border-collapse, so the edge lives on
-   the first <td> instead. Hover is gated on (hover: hover); the
-   button lift has a prefers-reduced-motion guard. */
+   Log-call form: compact stacked controls inside the queue card's
+   panel (fix/call-queue-cards moved it there from the old table row).
+   Waiting-long cards: an amber left edge (.queue-card-waiting-long)
+   plus the "Waiting long" badge (status-pending #a15c00, white text
+   ~5.2:1) — the existing amber from the admin palette, no new colour.
+   Hover is gated on (hover: hover); the button lift has a
+   prefers-reduced-motion guard. */
 .call-stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
 .call-stat { background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 130px; box-shadow: var(--admin-elev-row); }
 .call-stat-value { font-size: 22px; font-weight: 700; color: var(--text-strong); line-height: 1.2; }
@@ -3117,16 +3117,11 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .call-log-form { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
 .call-log-form select, .call-log-form input { padding: 5px 8px; font-size: 13px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
 .call-log-form .btn-secondary { align-self: flex-start; padding: 6px 14px; }
-/* Call queue: collapsible log-call form (fix/call-log-collapsible). The
-   <summary> is the one compact "Log call" button per row — styled like
-   the other .btn-secondary buttons, with the native disclosure marker
-   hidden. No new colour: the existing admin .btn-secondary palette in
-   both themes. The hover lift comes from the shared secondary-button
-   hover rule, already covered by the global admin reduced-motion block. */
-.call-log-details > summary { list-style: none; cursor: pointer; padding: 6px 14px; }
-.call-log-details > summary::-webkit-details-marker { display: none; }
-.call-log-details > summary::marker { content: ''; }
-.call-log-details[open ] .call-log-form { margin-top: 8px; }
+/* Call queue cards (fix/call-queue-cards): the record form now lives in
+   the card's inline panel (same fields, route, CSRF and validation as
+   the old per-row <details> form) — the old .call-log-details wrapper
+   is gone, its marker-hiding rules with it. The panel's <details> is
+   .queue-card-details (see the card rules below). */
 .call-log-actions { display: flex; gap: 6px; flex-wrap: wrap; align-self: flex-start; }
 .call-log-actions .btn-secondary { padding: 6px 14px; }
 /* Call queue pagination (fix/call-queue-order-pagination): the bar always
@@ -3139,12 +3134,106 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    no new motion — and no new reduced-motion block (see the note above
    about the single early block). */
 .pagination-disabled { opacity: .55; cursor: not-allowed; pointer-events: none; }
-.admin-table tr.call-row-waiting-long td:first-child { box-shadow: inset 4px 0 0 #a15c00; }
-.admin-table tr.call-row-waiting-long .call-waiting { font-weight: 700; }
 /* Call history list on the order-details page. */
 .call-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .call-history-list li { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
 .call-history-list li:last-child { border-bottom: none; padding-bottom: 0; }
+
+/* Call queue cards (fix/call-queue-cards) — the queue is a list of
+   cards, not a table. COLOURS: the reference donal sent is very dark /
+   near-black; that colour was DELIBERATELY NOT copied. The cards use
+   only the existing admin palette, so they read in both themes and
+   feel distinct from the reference: --admin-card rest (soft blue-grey
+   light #dde5ee, navy #22344e dark), --table-stripe for the panel and
+   the stat chips, --admin-elev-row rest / --admin-elev-hover lift,
+   the existing green .btn-call / .btn-wa (#1f7a30, white ~5.4:1),
+   the admin-blue .btn-primary for Outcome, amber #a15c00 for the
+   "Waiting long" edge + "Unpaid" badge (white ~5.2:1), blue #1565c0
+   for the "repeat" badge + "Call back at" badge (white ~5.9:1).
+   No new colour anywhere. Hover is gated on (hover: hover); the
+   card lift + arrow turn are covered by the global admin
+   reduced-motion block below (transition:none / hover:none lists). */
+.queue-cards { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
+.queue-card { position: relative; background: var(--admin-card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--admin-elev-row); transition: box-shadow .2s ease; }
+.queue-card-waiting-long { box-shadow: inset 4px 0 0 #a15c00, var(--admin-elev-row); }
+@media (hover: hover) {
+  .queue-card:hover { box-shadow: var(--admin-elev-hover); }
+  .queue-card-waiting-long:hover { box-shadow: inset 4px 0 0 #a15c00, var(--admin-elev-hover); }
+}
+.queue-claim-form { display: contents; }
+.queue-card-details > summary { list-style: none; cursor: pointer; }
+.queue-card-details > summary::-webkit-details-marker { display: none; }
+.queue-card-details > summary::marker { content: ''; }
+.queue-card-face { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; }
+.queue-card-face input[type="checkbox"] { margin-top: 4px; flex-shrink: 0; }
+.queue-card-main { flex: 1; min-width: 0; display: block; }
+.queue-card-line1, .queue-card-line2, .queue-card-line3, .queue-card-line4 { display: block; }
+.queue-card-line1 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.queue-card-name { font-weight: 700; color: var(--text-strong); font-size: 15px; }
+.queue-order-link { text-decoration: none; }
+.queue-card-line2 { margin-top: 4px; color: var(--text); font-size: 13px; }
+.queue-card-line3 { margin-top: 4px; color: var(--text); font-size: 13px; }
+.queue-card-line4 { margin-top: 4px; color: var(--text-muted); font-size: 13px; }
+.queue-status-pill { display: inline-block; margin-top: 8px; background: var(--table-stripe); color: var(--text-strong); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
+.queue-card-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex-shrink: 0; padding-top: 2px; }
+.queue-card-actions .btn-primary, .queue-card-actions .btn-secondary, .queue-card-actions .btn-call { padding: 6px 14px; font-size: 13px; }
+.queue-expand { font-size: 22px; line-height: 1; color: var(--text-muted); padding-top: 2px; flex-shrink: 0; transition: transform .2s ease; }
+.queue-card-details[open] .queue-expand { transform: rotate(90deg); }
+/* "…" menu: an absolutely positioned dropdown under the card's action
+   row (the card is position:relative). Plain links — no button
+   classes — so the generic admin link colour applies and no new
+   link-colour rule is needed. */
+.queue-menu { position: absolute; top: 54px; right: 14px; z-index: 5; background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--admin-elev); padding: 6px; display: flex; flex-direction: column; gap: 2px; min-width: 170px; }
+.queue-menu a { display: block; padding: 8px 10px; border-radius: 6px; text-decoration: none; }
+@media (hover: hover) {
+  .queue-menu a:hover { background: var(--table-hover); text-decoration: none; }
+}
+/* Inline detail panel: opens directly beneath the card face, on the
+   same page — no navigation. A shade deeper than the face
+   (--table-stripe, the proven table-row tint) with a top border, so
+   the panel reads as one inset section. */
+.queue-panel { border-top: 1px solid var(--border); background: var(--table-stripe); padding: 16px; border-radius: 0 0 10px 10px; }
+.queue-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.queue-panel-head h3 { margin: 0; font-size: 16px; color: var(--text-strong); }
+.queue-panel-close { padding: 4px 12px; }
+.queue-panel-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 20px; margin: 14px 0 0; }
+.queue-panel-facts > div { display: flex; flex-direction: column; gap: 2px; }
+.queue-panel-facts dt { font-size: 12px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.queue-panel-facts dd { margin: 0; color: var(--text); font-size: 14px; }
+.queue-panel-items { margin-top: 14px; }
+.queue-panel-items h4, .queue-before h4, .queue-tried h4 { margin: 0 0 8px; font-size: 13px; color: var(--text-strong); text-transform: uppercase; letter-spacing: .04em; }
+.queue-panel-items ul { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; }
+.queue-before { margin-top: 16px; }
+.queue-before-stats { display: flex; gap: 10px; flex-wrap: wrap; }
+.queue-before-stat { background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 110px; box-shadow: var(--admin-elev-row); color: var(--text); font-size: 13px; }
+.queue-before-value { font-size: 22px; font-weight: 700; color: var(--text-strong); line-height: 1.2; }
+.queue-before-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.queue-before-last { flex: 1; min-width: 220px; }
+.queue-tried { margin-top: 16px; }
+.queue-tried ul { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; }
+.queue-panel-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+.queue-panel-actions .btn-call, .queue-panel-actions .btn-wa, .queue-panel-actions .btn-primary, .queue-panel-actions .btn-secondary { padding: 6px 14px; font-size: 13px; }
+.queue-panel-actions form.inline-form { margin: 0; }
+.queue-record-form { margin-top: 16px; max-width: 520px; }
+.queue-record-form h4 { margin: 0 0 6px; font-size: 13px; color: var(--text-strong); text-transform: uppercase; letter-spacing: .04em; }
+.queue-record-form label:not(.sr-only) { font-size: 13px; font-weight: 700; color: var(--text); }
+.queue-sms { margin-top: 14px; }
+.queue-cancel-form { margin-top: 16px; flex-wrap: wrap; }
+.queue-cancel-label { font-size: 13px; font-weight: 700; color: var(--text); }
+.queue-timeline { margin-top: 18px; }
+.queue-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.queue-tab-btn.is-active { outline: 2px solid var(--admin-blue); outline-offset: 1px; }
+.queue-timeline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.queue-timeline-list li { display: flex; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; color: var(--text); font-size: 14px; }
+.queue-timeline-list li:last-child { border-bottom: none; padding-bottom: 0; }
+.queue-timeline-icon { flex-shrink: 0; }
+@media (max-width: 768px) {
+  .queue-card-face { flex-wrap: wrap; }
+  .queue-card-main { flex: 1 1 100%; order: 1; }
+  .queue-card-actions { order: 2; }
+  .queue-expand { order: 3; margin-left: auto; }
+  .queue-menu { top: auto; right: 14px; }
+}
 
 /* ===== fix/complete-website: hero, trust bar, footer, track ===== */
 .hero { background: linear-gradient(135deg, #1a2a4a, #f0a500); color: #fff; border-radius: 12px; padding: 36px 28px; margin: 16px 0; }
@@ -3925,6 +4014,8 @@ body.account-modal-open { overflow: hidden; }
   .admin-sidebar nav a,
   .stat-card,
   .report-card,
+  .queue-card,
+  .queue-expand,
   .analytics-kpi,
   .btn-primary,
   .btn-wa,
@@ -3966,6 +4057,8 @@ body.account-modal-open { overflow: hidden; }
   .admin-sidebar nav a:hover,
   .stat-card:hover,
   .report-card:hover,
+  .queue-card:hover,
+  .queue-card-waiting-long:hover,
   .analytics-kpi:hover,
   .btn-primary:hover,
   .admin-content .btn-primary:hover,

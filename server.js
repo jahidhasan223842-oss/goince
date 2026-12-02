@@ -200,6 +200,11 @@ const SITE_SETTING_DEFAULTS = {
       ['phone_confirmed', 'TINYINT(1) NOT NULL DEFAULT 0'],
       ['phone_confirmed_at', 'DATETIME DEFAULT NULL'],
       ['cancel_reason', 'VARCHAR(255) DEFAULT NULL'],
+      // Call queue cards (fix/call-queue-cards): who claimed this order
+      // for calling, and when. Any admin may claim or release; the
+      // queue shows "Claimed by <name>" ("you" for the signed-in admin).
+      ['claimed_by', 'VARCHAR(100) DEFAULT NULL'],
+      ['claimed_at', 'DATETIME DEFAULT NULL'],
       // Orders Pro 2: COD collection tracking.
       ['cod_collected', 'TINYINT(1) NOT NULL DEFAULT 0'],
       ['cod_collected_at', 'DATETIME DEFAULT NULL']

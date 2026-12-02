@@ -1,0 +1,816 @@
+// Call queue cards (fix/call-queue-cards) — stubbed-DB smoke test.
+//
+// The phone queue (/admin/activity?tab=phone) is a list of CARDS, not a
+// table, with an inline detail panel per card on the SAME page (no
+// navigation) plus a real Claim feature. Reference: the two screenshots
+// donal sent (dark WHMCS-style panel) — the layout is copied, the
+// near-black colour is deliberately NOT copied: the cards use only the
+// existing admin palette.
+//
+// No live MySQL needed: config/db is stubbed in the require cache, the
+// real server.js + routers + EJS render over real HTTP on a throwaway
+// port. The stub is a faithful little in-memory DB: the queue fixture
+// is filtered / sorted / sliced the way the route's SQL asks, claim /
+// confirm / cancel updates mutate the fixture, so a claim really shows
+// on the next queue read.
+//
+// Checks:
+//   1. lib/call-log.js: relativeTimeAgo / isAnsweredOutcome /
+//      summarizeAttempts.answered / groupAttemptDetails /
+//      mergeTimeline (Everything vs Calls, newest first) / the
+//      callback label is "Will pay later".
+//   2. Card rendering: name + order #, real badges only (Pending,
+//      Unpaid only when payment_status is not Paid, repeat only when
+//      the same phone has >1 order, Waiting long >48h, Call back at),
+//      amount + payment method + placed-ago, phone + claim + waiting,
+//      last-call line ("N attempts by <admin> · Last: <label> · <ago>"
+//      / "No calls yet"), outcome pill, Call / Claim / Outcome / "…"
+//      menu / ">" expand — and NO talk-time / duration anywhere.
+//   3. Inline panel: contact + order facts (email only when stored),
+//      items, Before-you-call stats (Attempts / Answered with the
+//      documented definition / Last attempt), Who has tried, the SAME
+//      record-outcome form (route + CSRF), Call / WhatsApp / Confirmed
+//      / Claim-Release, Cancel order via the existing status route,
+//      Everything vs Calls timeline tabs, disabled SMS button.
+//   4. Claim: claim sets claimed_by to the signed-in admin and shows
+//      "Claimed by <name> (you)"; release clears it; another admin's
+//      claim can be taken over or released; staff (no orders.manage)
+//      gets 403; claim preserves search / sort / page.
+//   5. Accordion + Outcome + Cancel + ✕ + menu + tabs: the inline
+//      script run against a fake DOM; no navigation anywhere (native
+//      <details>, no location change).
+//   6. Search / sort / pagination / bulk-confirm still work on cards.
+//   7. Source + CSS: boot columns, palette-only colours (no reference
+//      black), (hover: hover) gating, reduced-motion guard, WCAG AA
+//      for the badge greens/blues/amber, braces balanced.
+//   8. Direct EJS renders: full row + minimal row (missing optional
+//      fields never crash the render).
+//
+// Run:  node scripts/test-call-queue-cards.js
+// Exit code 0 = all checks passed.
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const Module = require('module');
+const util = require('util');
+const ejs = require('ejs');
+const bcrypt = require('bcryptjs');
+
+const PORT = process.env.TEST_PORT || '3466';
+process.env.PORT = PORT;
+process.env.SESSION_SECRET = 'test-secret-for-call-queue-cards';
+
+// ---------- checks ----------
+const failures = [];
+const passes = [];
+function check(name, ok, detail) {
+  if (ok) { passes.push(name); console.log(`  PASS  ${name}`); }
+  else { failures.push(name); console.log(`  FAIL  ${name}${detail ? ' — ' + detail : ''}`); }
+}
+function has(html, needle) { return html.includes(needle); }
+function countOf(html, needle) { return html.split(needle).length - 1; }
+function section(html, start, end) {
+  const i = html.indexOf(start);
+  if (i < 0) return '';
+  const j = end ? html.indexOf(end, i + start.length) : html.length;
+  return html.slice(i, j < 0 ? html.length : j);
+}
+// WCAG contrast (same math as test-call-features.js).
+function contrast(hexA, hexB) {
+  const lum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const l1 = lum(hexA), l2 = lum(hexB);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+// ---------- lib under test (pure functions) ----------
+const callLog = require('../lib/call-log');
+
+// ---------- fixture ----------
+const NOW = Date.now();
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+
+function mkOrder(id, name, phone, total, createdAgoMs, opts) {
+  const o = Object.assign({
+    payment_method: 'Cash on Delivery', payment_status: 'Unpaid', email: '',
+    status: 'Pending', phone_confirmed: 0, phone_confirmed_at: null,
+    claimed_by: null, claimed_at: null,
+  }, opts || {});
+  return Object.assign({
+    id, customer_name: name, phone, total_amount: total,
+    created_at: new Date(NOW - createdAgoMs),
+  }, o);
+}
+
+// 8 unconfirmed open orders in the queue + 1 already-confirmed (never
+// queued). #3 and #8 share a phone, so both get the "repeat" badge.
+// #1 is claimed by the owner, #9 by staff (take-over / release test).
+const orders = [
+  mkOrder(1, 'Rahim Uddin', '01810000001', 1500, 3 * DAY, { email: 'rahim@example.com', claimed_by: 'admin@goince.com', claimed_at: new Date(NOW - 2 * HOUR) }),
+  mkOrder(2, 'Karim Mia', '01810000002', 2500, 5 * HOUR, { payment_method: 'bKash' }),
+  mkOrder(3, 'Sakib Hasan', '01810000003', 300, 30 * 60000, { payment_status: 'Paid' }),
+  mkOrder(4, 'Rahim Uddin', '01810000004', 900, 1 * DAY),
+  mkOrder(5, 'Nusrat Jahan', '01712345678', 800, 49 * HOUR),
+  mkOrder(6, 'Done Customer', '01810000006', 900, 2 * DAY, { phone_confirmed: 1, phone_confirmed_at: new Date(NOW - HOUR) }),
+  mkOrder(7, 'Short Phone', '12345', 100, 2 * HOUR),
+  mkOrder(8, 'Sakib Hasan', '01810000003', 450, 4 * HOUR),
+  mkOrder(9, 'Claimed Other', '01810000009', 700, 6 * HOUR, { claimed_by: 'staff@goince.com', claimed_at: new Date(NOW - 3 * HOUR) }),
+];
+const queueOrders = () => orders.filter(o => !o.phone_confirmed && o.status !== 'Cancelled');
+// Repeat counts, the way the route's pc subquery computes them.
+const phoneCounts = {};
+for (const o of orders) phoneCounts[o.phone] = (phoneCounts[o.phone] || 0) + 1;
+
+const attempts = [
+  { id: 1, order_id: 1, admin_email: 'admin@goince.com', outcome: 'no_answer', note: 'Rang twice, no pickup', callback_at: null, created_at: new Date(NOW - 2 * DAY) },
+  { id: 2, order_id: 1, admin_email: 'admin@goince.com', outcome: 'no_answer', note: '', callback_at: null, created_at: new Date(NOW - 1 * DAY) },
+  { id: 3, order_id: 2, admin_email: 'staff@goince.com', outcome: 'busy', note: 'Line busy', callback_at: null, created_at: new Date(NOW - 1 * HOUR) },
+  { id: 4, order_id: 3, admin_email: 'admin@goince.com', outcome: 'callback', note: 'Will pay after lunch', callback_at: new Date(NOW + 2 * HOUR), created_at: new Date(NOW - 10 * 60000) },
+  { id: 5, order_id: 5, admin_email: 'admin@goince.com', outcome: 'other', note: 'Asked for evening delivery', callback_at: null, created_at: new Date(NOW - 2 * HOUR) },
+];
+const insertedAttempts = [];
+let nextAttemptId = 100;
+const allAttemptsFor = (orderId) => attempts.concat(insertedAttempts)
+  .filter(a => a.order_id === orderId)
+  .sort((a, b) => b.created_at - a.created_at || b.id - a.id);
+
+// Status history for the timeline merge (#1 only): a same-status note
+// 26h ago sits between the two call attempts (24h / 48h).
+const historyRows = [
+  { id: 1, order_id: 1, old_status: 'Pending', new_status: 'Pending', note: 'Customer asked for evening delivery', changed_by: 'admin@goince.com', created_at: new Date(NOW - 26 * HOUR) },
+];
+const insertedHistory = [];
+
+// Order items for the panel (#1 has two, #2 one, the rest none).
+const itemRows = [
+  { id: 1, order_id: 1, product_name: 'A.T.Z T-Shirt', price: 500, quantity: 2, variant_label: 'M' },
+  { id: 2, order_id: 1, product_name: 'Cap', price: 250, quantity: 1, variant_label: '' },
+  { id: 3, order_id: 2, product_name: 'Sewing Machine', price: 2500, quantity: 1, variant_label: '' },
+];
+
+const admins = [
+  { email: 'admin@goince.com', display_name: 'MD Jahid Hasan' },
+  { email: 'staff@goince.com', display_name: 'Staff Member' },
+];
+
+const ADMIN_EMAIL = 'admin@goince.com';
+const STAFF_EMAIL = 'staff@goince.com';
+const ADMIN_PASSWORD = 'admin123';
+const adminHash = bcrypt.hashSync(ADMIN_PASSWORD, 8);
+
+function queueFiltered(q) {
+  const needle = String(q || '').replace(/%/g, '').toLowerCase();
+  if (!needle) return queueOrders();
+  return queueOrders().filter(o =>
+    String(o.id).includes(needle) ||
+    String(o.customer_name).toLowerCase().includes(needle) ||
+    String(o.phone).includes(needle));
+}
+
+function rowsFor(sql, params) {
+  const s = String(sql).replace(/\s+/g, ' ');
+  const p = params || [];
+  if (s.includes("setting_key = 'shop_phone'")) return [{ setting_value: '' }];
+  if (s.includes('FROM settings WHERE setting_key IN')) return [];
+  if (s.includes('FROM admins WHERE email = ?')) {
+    return [{ id: 1, email: p[0], password: adminHash, role: p[0] === STAFF_EMAIL ? 'staff' : 'owner' }];
+  }
+  if (s === 'SELECT email, display_name FROM admins') return admins;
+  if (s.includes('SELECT phone, COUNT(*) AS c FROM orders WHERE phone IN')) {
+    return p.map(ph => ({ phone: ph, c: phoneCounts[ph] || 0 }));
+  }
+  // Call stats: all zero here (the strip itself is covered by
+  // test-call-features.js); a 0/0 rate renders as "—".
+  if (s.includes('phone_confirmed') && s.includes('COUNT(*)') && s.includes('CURDATE()')) return [{ c: 0 }];
+  if (s.includes('phone_confirmed_at >= NOW() - INTERVAL 30 DAY') && s.includes('COUNT(*)')) return [{ c: 0 }];
+  if (s.includes('created_at >= NOW() - INTERVAL 30 DAY') && s.includes('phone_confirmed') && s.includes('COUNT(*)')) return [{ c: 0 }];
+  if (s.includes('call_attempts') && s.includes("outcome = 'no_answer'") && s.includes('COUNT(*)')) return [{ c: 0 }];
+  if (s.includes('CAST(id AS CHAR) LIKE ?') && s.includes('COUNT(*)')) {
+    return [{ c: queueFiltered(p[0]).length }];
+  }
+  if (s.includes('phone_confirmed') && s.includes('COUNT(*)')) return [{ c: queueOrders().length }];
+  // Phone queue: page rows. The route's SELECT carries the new card
+  // columns (claimed_by, order_count, ...); the fixture orders carry
+  // them, so the rows come back exactly as the route needs them.
+  if (s.includes('phone_confirmed') && s.includes('LIMIT ? OFFSET ?')) {
+    const hasSearch = p.length === 5;
+    const like = hasSearch ? p[0] : null;
+    const limit = p[hasSearch ? 3 : 0];
+    const offset = p[hasSearch ? 4 : 1];
+    let rows = queueFiltered(like);
+    const callbackFirst = s.includes('cb.next_callback IS NOT NULL');
+    const sortKey = s.includes('total_amount DESC') ? 'amount'
+      : s.includes('o.created_at DESC') ? 'newest' : 'oldest';
+    const byTime = (a, b) => new Date(a.created_at) - new Date(b.created_at);
+    rows = rows.slice().sort((a, b) => {
+      if (callbackFirst) {
+        const ac = allAttemptsFor(a.id).some(x => x.callback_at && new Date(x.callback_at) > Date.now());
+        const bc = allAttemptsFor(b.id).some(x => x.callback_at && new Date(x.callback_at) > Date.now());
+        if (ac !== bc) return ac ? -1 : 1;
+      }
+      if (sortKey === 'amount') return b.total_amount - a.total_amount || byTime(a, b);
+      if (sortKey === 'newest') return byTime(b, a) || b.id - a.id;
+      return byTime(a, b) || a.id - b.id;
+    });
+    return rows.slice(offset, offset + limit).map(o => Object.assign({}, o, { order_count: phoneCounts[o.phone] || 1 }));
+  }
+  if (s.includes('FROM call_attempts WHERE order_id IN')) {
+    return attempts.concat(insertedAttempts)
+      .filter(a => p.includes(a.order_id))
+      .sort((a, b) => b.created_at - a.created_at || b.id - a.id);
+  }
+  if (s.includes('FROM order_status_history WHERE order_id IN')) {
+    return historyRows.concat(insertedHistory)
+      .filter(h => p.includes(h.order_id))
+      .sort((a, b) => b.created_at - a.created_at || b.id - a.id);
+  }
+  if (s.includes('FROM order_items WHERE order_id IN')) {
+    return itemRows.filter(it => p.includes(it.order_id));
+  }
+  if (s === 'SELECT * FROM orders WHERE id = ?') {
+    const o = orders.find(x => x.id === Number(p[0]));
+    return o ? [o] : [];
+  }
+  if (s.includes('FROM orders WHERE id IN')) {
+    return orders.filter(x => p.map(Number).includes(x.id));
+  }
+  if (s.startsWith('INSERT INTO call_attempts')) {
+    insertedAttempts.push({
+      id: nextAttemptId++, order_id: Number(p[0]), admin_email: p[1] || null,
+      outcome: p[2], note: p[3] || null, callback_at: p[4] || null, created_at: new Date(),
+    });
+    return [{ insertId: nextAttemptId - 1, affectedRows: 1 }];
+  }
+  if (s.startsWith('INSERT INTO order_status_history')) {
+    insertedHistory.push({ id: insertedHistory.length + 1, order_id: Number(p[0]), old_status: p[1], new_status: p[2], note: p[3], changed_by: p[4], created_at: new Date() });
+    return [{ insertId: insertedHistory.length, affectedRows: 1 }];
+  }
+  if (s.startsWith('UPDATE orders SET phone_confirmed = 1')) {
+    const o = orders.find(x => x.id === Number(p[0]));
+    if (o) { o.phone_confirmed = 1; o.phone_confirmed_at = new Date(); }
+    return [{ affectedRows: o ? 1 : 0 }];
+  }
+  if (s.startsWith('UPDATE orders SET claimed_by = ?, claimed_at = NOW()')) {
+    const o = orders.find(x => x.id === Number(p[1]));
+    if (o) { o.claimed_by = p[0]; o.claimed_at = new Date(); }
+    return [{ affectedRows: o ? 1 : 0 }];
+  }
+  if (s.startsWith('UPDATE orders SET claimed_by = NULL')) {
+    const o = orders.find(x => x.id === Number(p[0]));
+    if (o) { o.claimed_by = null; o.claimed_at = null; }
+    return [{ affectedRows: o ? 1 : 0 }];
+  }
+  if (s.startsWith('UPDATE orders SET status = ?, cancel_reason = ? WHERE id = ?')) {
+    const o = orders.find(x => x.id === Number(p[2]));
+    if (o) { o.status = p[0]; o.cancel_reason = p[1]; }
+    return [{ affectedRows: o ? 1 : 0 }];
+  }
+  // Order details page (touched only by the cancel check).
+  if (s.includes('FROM order_items WHERE order_id = ?')) return itemRows.filter(it => it.order_id === Number(p[0]));
+  if (s.includes('FROM order_payments WHERE order_id = ?')) return [];
+  if (s.includes('FROM order_status_history WHERE order_id = ?')) return historyRows.filter(h => h.order_id === Number(p[0]));
+  if (s.includes('FROM order_notes WHERE order_id = ?')) return [];
+  if (s.includes("SUM(status = 'Cancelled')")) return [{ total: 0, cancelled: 0, delivered: 0 }];
+  if (s.includes('FROM order_returns WHERE order_id = ?')) return [];
+  if (s.includes('FROM order_invoice_sends WHERE order_id = ?')) return [];
+  if (s.includes('FROM call_attempts WHERE order_id = ?')) return allAttemptsFor(Number(p[0]));
+  if (s.startsWith('UPDATE settings SET setting_value') || s.startsWith('UPDATE products SET name')) return [{ affectedRows: 0 }];
+  return [];
+}
+
+const stubDb = {
+  query: async (sql, params) => [rowsFor(sql, params)],
+  execute: async (sql, params) => [rowsFor(sql, params)],
+};
+
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (typeof request === 'string' && /(^|\/)config\/db$/.test(request.replace(/\\/g, '/'))) {
+    return stubDb;
+  }
+  return originalLoad.apply(this, arguments);
+};
+
+// The real server (listens on PORT as a side effect of being required).
+require('../server.js');
+
+const jar = {};
+function storeCookies(res) {
+  const setCookie = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  for (const c of setCookie) {
+    const [pair] = c.split(';');
+    const idx = pair.indexOf('=');
+    if (idx > 0) jar[pair.slice(0, idx).trim()] = pair.slice(idx + 1).trim();
+  }
+}
+function cookieHeader() {
+  return Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+}
+async function get(pathname) {
+  const res = await fetch(`http://127.0.0.1:${PORT}${pathname}`, {
+    headers: cookieHeader() ? { Cookie: cookieHeader() } : {},
+    redirect: 'manual',
+  });
+  storeCookies(res);
+  return { status: res.status, headers: res.headers, text: await res.text() };
+}
+async function postForm(pathname, fields) {
+  const body = fields instanceof URLSearchParams ? fields : new URLSearchParams(fields);
+  const res = await fetch(`http://127.0.0.1:${PORT}${pathname}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      ...(cookieHeader() ? { Cookie: cookieHeader() } : {}),
+    },
+    body: body.toString(),
+    redirect: 'manual',
+  });
+  storeCookies(res);
+  return { status: res.status, headers: res.headers, text: await res.text() };
+}
+async function loginAs(email) {
+  const login = await get('/admin/login');
+  const csrf = (login.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
+  return postForm('/admin/login', { email, password: ADMIN_PASSWORD, _csrf: csrf || '' });
+}
+async function waitForServer(tries = 50) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${PORT}/`, { redirect: 'manual' });
+      await res.text();
+      return true;
+    } catch (e) { await new Promise((r) => setTimeout(r, 200)); }
+  }
+  return false;
+}
+async function csrfToken() {
+  const page = await get('/admin/activity');
+  return (page.text.match(/name="_csrf" value="([^"]+)"/) || [])[1] || '';
+}
+
+(async () => {
+  // ---------- (1) lib ----------
+  console.log('lib/call-log.js');
+  check('CALL_OUTCOME_LABELS: callback is "Will pay later"',
+    callLog.CALL_OUTCOME_LABELS.callback === 'Will pay later');
+  check('relativeTimeAgo: just now / mins / h / d',
+    callLog.relativeTimeAgo(new Date(NOW - 30 * 1000), NOW) === 'just now' &&
+    callLog.relativeTimeAgo(new Date(NOW - 1 * 60000), NOW) === '1 min ago' &&
+    callLog.relativeTimeAgo(new Date(NOW - 45 * 60000), NOW) === '45 mins ago' &&
+    callLog.relativeTimeAgo(new Date(NOW - 1 * HOUR), NOW) === '1 h ago' &&
+    callLog.relativeTimeAgo(new Date(NOW - 18 * HOUR), NOW) === '18 h ago' &&
+    callLog.relativeTimeAgo(new Date(NOW - 1 * DAY), NOW) === '1 d ago' &&
+    callLog.relativeTimeAgo(new Date(NOW - 3 * DAY), NOW) === '3 d ago');
+  check('relativeTimeAgo: invalid date -> "—"',
+    callLog.relativeTimeAgo('not-a-date', NOW) === '—');
+  check('isAnsweredOutcome: confirmed / callback / cancelled / other answer; no_answer / busy / wrong_number do not',
+    ['confirmed', 'callback', 'cancelled_by_customer', 'other'].every(o => callLog.isAnsweredOutcome(o)) &&
+    ['no_answer', 'busy', 'wrong_number'].every(o => !callLog.isAnsweredOutcome(o)));
+  const summary = callLog.summarizeAttempts([
+    { order_id: 1, outcome: 'no_answer', callback_at: null, created_at: new Date(NOW - 2 * DAY) },
+    { order_id: 1, outcome: 'other', callback_at: null, created_at: new Date(NOW - 2 * HOUR) },
+    { order_id: 2, outcome: 'callback', callback_at: new Date(NOW + 2 * HOUR), created_at: new Date(NOW - 10 * 60000) },
+    { order_id: 2, outcome: 'busy', callback_at: null, created_at: new Date(NOW - 3 * HOUR) },
+  ], NOW);
+  check('summarizeAttempts.answered: "other" counts, "no_answer"/"busy" do not',
+    summary[1].tries === 2 && summary[1].answered === 1 &&
+    summary[2].tries === 2 && summary[2].answered === 1 && summary[2].lastOutcome === 'callback');
+  const details = callLog.groupAttemptDetails([
+    { order_id: 1, admin_email: 'admin@goince.com', outcome: 'other', created_at: new Date(NOW - 2 * HOUR) },
+    { order_id: 1, admin_email: 'staff@goince.com', outcome: 'busy', created_at: new Date(NOW - 1 * DAY) },
+    { order_id: 1, admin_email: 'admin@goince.com', outcome: 'no_answer', created_at: new Date(NOW - 2 * DAY) },
+  ]);
+  check('groupAttemptDetails: attempts kept newest first, Who-has-tried counts per admin',
+    details[1].attempts.length === 3 && details[1].attempts[0].outcome === 'other' &&
+    details[1].triedBy.length === 2 &&
+    details[1].triedBy.find(t => t.email === 'admin@goince.com').count === 2 &&
+    details[1].triedBy.find(t => t.email === 'staff@goince.com').count === 1);
+  const merged = callLog.mergeTimeline(
+    [
+      { admin_email: 'admin@goince.com', outcome: 'no_answer', note: '', created_at: new Date(NOW - 1 * DAY) },
+      { admin_email: 'admin@goince.com', outcome: 'no_answer', note: 'Rang twice', created_at: new Date(NOW - 2 * DAY) },
+    ],
+    [{ old_status: 'Pending', new_status: 'Pending', note: 'Evening delivery', changed_by: 'admin@goince.com', created_at: new Date(NOW - 26 * HOUR) }]);
+  check('mergeTimeline: calls + history merged newest first (call 24h, note 26h, call 48h)',
+    merged.length === 3 && merged[0].kind === 'call' && merged[1].kind === 'status' &&
+    merged[1].title === 'Evening delivery' && merged[2].kind === 'call' &&
+    merged[2].detail === 'Rang twice');
+  check('mergeTimeline: a real status change shows "Old → New"',
+    callLog.mergeTimeline([], [{ old_status: 'Pending', new_status: 'Confirmed', note: '', changed_by: 'a@b.c', created_at: new Date() }])[0].title === 'Pending → Confirmed');
+  check('mergeTimeline: no talk-time / duration is ever produced',
+    !JSON.stringify(merged).toLowerCase().match(/talk|duration|spoke/));
+
+  // ---------- source ----------
+  console.log('Source (server.js + routes/admin.js + views + CSS)');
+  const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  check('server.js boot adds claimed_by + claimed_at on orders (no manual SQL)',
+    serverSrc.includes("['claimed_by', 'VARCHAR(100) DEFAULT NULL']") &&
+    serverSrc.includes("['claimed_at', 'DATETIME DEFAULT NULL']"));
+  const adminSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
+  check('route exists and requires orders.manage: POST /activity/phone/claim',
+    adminSrc.includes("router.post('/activity/phone/claim', requireAdmin, requirePermission('orders.manage')"));
+  check('claim route sets claimed_by to the signed-in admin + claimed_at NOW()',
+    adminSrc.includes('UPDATE orders SET claimed_by = ?, claimed_at = NOW() WHERE id = ?'));
+  check('claim route releases by clearing both columns',
+    adminSrc.includes('UPDATE orders SET claimed_by = NULL, claimed_at = NULL WHERE id = ?'));
+  check('queue query selects the card columns (claim, email, payment, status) and counts repeats separately',
+    adminSrc.includes('o.claimed_by, o.claimed_at') &&
+    adminSrc.includes('o.email, o.total_amount, o.payment_method, o.payment_status, o.status') &&
+    adminSrc.includes('SELECT phone, COUNT(*) AS c FROM orders WHERE phone IN'));
+  check('queue fetches full attempt rows (who / note) + history + items + admin names for the panel',
+    adminSrc.includes('SELECT order_id, admin_email, outcome, note, callback_at, created_at FROM call_attempts WHERE order_id IN') &&
+    adminSrc.includes('SELECT order_id, old_status, new_status, note, changed_by, created_at FROM order_status_history WHERE order_id IN') &&
+    adminSrc.includes('SELECT order_id, product_name, price, quantity, variant_label FROM order_items WHERE order_id IN') &&
+    adminSrc.includes('SELECT email, display_name FROM admins'));
+  check('queue still defaults to newest first, callback first, 20 per page',
+    adminSrc.includes("? req.query.sort : 'newest'") && adminSrc.includes('(cb.next_callback IS NOT NULL) DESC') &&
+    adminSrc.includes('const PER_PAGE = 20'));
+  const activityEjs = fs.readFileSync(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'), 'utf8');
+  check('template: queue is cards, not a table (no <table> at all)',
+    activityEjs.includes('class="queue-cards"') && !activityEjs.includes('<table'));
+  check('template: card face is a native <details>/<summary> (works with JS off, no navigation)',
+    activityEjs.includes('<details class="queue-card-details">') &&
+    activityEjs.includes('<summary class="queue-card-face">') &&
+    !activityEjs.includes('location.href') && !activityEjs.includes('window.open'));
+  check('template: card has Call / Claim / Outcome / "…" menu / ">" expand',
+    activityEjs.includes('class="btn-call"') && activityEjs.includes('queue-claim-btn') &&
+    activityEjs.includes('queue-outcome-btn') && activityEjs.includes('queue-menu-btn') &&
+    activityEjs.includes('class="queue-expand"'));
+  check('template: panel has Before you call / Who has tried / timeline tabs Everything + Calls (no Tasks tab)',
+    activityEjs.includes('Before you call') && activityEjs.includes('Who has tried') &&
+    activityEjs.includes('data-queue-tab="all"') && activityEjs.includes('data-queue-tab="calls"') &&
+    activityEjs.includes('Everything (') && activityEjs.includes('Calls (') &&
+    !activityEjs.includes('Tasks ('));
+  check('template: panel record form posts to the SAME log-call route with the same fields',
+    activityEjs.includes('action="/admin/activity/phone/log-call"') &&
+    activityEjs.includes('name="outcome"') && activityEjs.includes('name="note"') &&
+    activityEjs.includes('name="callback_at"') && activityEjs.includes('Save call') &&
+    activityEjs.includes('call-log-cancel">Cancel</button>'));
+  check('template: panel Cancel order posts to the existing status route with a reason + confirm',
+    activityEjs.includes('action="/admin/orders/<%= o.id %>/status"') &&
+    activityEjs.includes('name="cancel_reason"') &&
+    activityEjs.includes("confirm('Cancel order #"));
+  check('template: no reference-only options are built (no talk time, no do-not-call, no hold, no hand-over, no fraud)',
+    !activityEjs.includes('Total talk') && !activityEjs.includes('Do not call before') &&
+    !activityEjs.includes('Hold auto-cancel') && !activityEjs.includes('Hand over') &&
+    !activityEjs.includes('Mark fraud') && !/talk[- ]?time/i.test(activityEjs) &&
+    !adminSrc.includes('Total talk') && !adminSrc.includes('Mark fraud'));
+  check('template: outcome select uses the "Will pay later" label',
+    activityEjs.includes("['callback', 'Will pay later']"));
+  check('template: old per-row <details class="call-log-details"> is gone',
+    !activityEjs.includes('call-log-details'));
+  const detailsEjs = fs.readFileSync(path.join(__dirname, '..', 'views', 'admin', 'order-details.ejs'), 'utf8');
+  check('order-details.ejs outcome option kept in sync ("Will pay later")',
+    detailsEjs.includes('<option value="callback">Will pay later</option>'));
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  // Just the new card block (it ends where the complete-website section starts).
+  const queueCss = css.slice(css.indexOf('.queue-cards {'), css.indexOf('/* ===== fix/complete-website'));
+  check('CSS: cards use the existing admin palette only (no reference near-black)',
+    queueCss.includes('.queue-card { position: relative; background: var(--admin-card);') &&
+    queueCss.includes('.queue-panel {') && queueCss.includes('background: var(--table-stripe);') &&
+    !queueCss.includes('#000') && !queueCss.includes('#0f0f18') &&
+    !queueCss.includes('#14141f') && !queueCss.includes('#111') && !queueCss.includes('#0a0a0a'));
+  check('CSS: card lift reuses --admin-elev shadows, hover gated on (hover: hover)',
+    queueCss.includes('box-shadow: var(--admin-elev-row);') &&
+    queueCss.includes('@media (hover: hover)') &&
+    queueCss.includes('.queue-card:hover { box-shadow: var(--admin-elev-hover); }'));
+  check('CSS: waiting-long card reuses the existing amber edge (#a15c00)',
+    queueCss.includes('.queue-card-waiting-long { box-shadow: inset 4px 0 0 #a15c00, var(--admin-elev-row); }'));
+  check('CSS: card + arrow are in the existing admin reduced-motion block (no new block)',
+    css.includes('  .queue-card,\n  .queue-expand,') && css.includes('  .queue-card:hover,\n  .queue-card-waiting-long:hover,'));
+  check('CSS: old .call-log-details rules are gone',
+    !css.includes('.call-log-details > summary'));
+  check('stylesheet braces balanced', (css.match(/\{/g) || []).length === (css.match(/\}/g) || []).length);
+  console.log(`  white on #a15c00 (Waiting long / Unpaid): ${contrast('#ffffff', '#a15c00').toFixed(2)}:1, white on #1565c0 (repeat / Call back at): ${contrast('#ffffff', '#1565c0').toFixed(2)}:1, white on #1f7a30 (Call / WhatsApp): ${contrast('#ffffff', '#1f7a30').toFixed(2)}:1`);
+  check('WCAG AA: white on the amber badge is ≥ 4.5:1', contrast('#ffffff', '#a15c00') >= 4.5);
+  check('WCAG AA: white on the blue badge is ≥ 4.5:1', contrast('#ffffff', '#1565c0') >= 4.5);
+  check('WCAG AA: white on the green Call pill is ≥ 4.5:1', contrast('#ffffff', '#1f7a30') >= 4.5);
+
+  // ---------- (5) inline script, fake DOM ----------
+  console.log('Inline card script (fake DOM)');
+  const _si = activityEjs.indexOf("querySelectorAll('.queue-card')");
+  const _sOpen = activityEjs.lastIndexOf('<script>', _si);
+  const _sClose = activityEjs.indexOf('</script>', _si);
+  check('inline card script is present in activity.ejs', _si > 0 && _sOpen > 0 && _sClose > _sOpen);
+  if (_si > 0 && _sOpen > 0 && _sClose > _sOpen) {
+    const cardJs = activityEjs.slice(_sOpen + '<script>'.length, _sClose);
+    check('script never navigates (no location / href assignment)',
+      !cardJs.includes('location') && !cardJs.includes('href'));
+    function fakeBtn() {
+      const el = { _listeners: {}, _attrs: {}, addEventListener(ev, fn) { this._listeners[ev] = fn; }, setAttribute(k, v) { this._attrs[k] = v; }, getAttribute(k) { return this._attrs[k]; }, _click() { if (this._listeners.click) this._listeners.click(); } };
+      return el;
+    }
+    function fakeCard() {
+      const listeners = {};
+      const box = {
+        open: false,
+        addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+        _fire: (ev) => (listeners[ev] || []).forEach((fn) => fn()),
+      };
+      const select = { _focused: false, focus() { this._focused = true; } };
+      const menu = { hidden: true };
+      const fns = { menuBtn: fakeBtn(), outcomeBtn: fakeBtn(), cancelBtn: fakeBtn(), closeBtn: fakeBtn() };
+      const tabAll = Object.assign(fakeBtn(), { _cls: { isActive: true }, classList: { toggle(cls, force) { if (cls === 'is-active') tabAll._cls.isActive = !!force; } } });
+      const tabCalls = Object.assign(fakeBtn(), { _cls: { isActive: false }, classList: { toggle(cls, force) { if (cls === 'is-active') tabCalls._cls.isActive = !!force; } } });
+      tabAll.getAttribute = () => 'all';
+      tabCalls.getAttribute = () => 'calls';
+      const listAll = { hidden: false, getAttribute: () => 'all' };
+      const listCalls = { hidden: true, getAttribute: () => 'calls' };
+      const card = {
+        querySelector: (sel) => {
+          if (sel === '.queue-card-details') return box;
+          if (sel === '.queue-menu') return menu;
+          if (sel === '.queue-menu-btn') return fns.menuBtn;
+          if (sel === '.queue-outcome-btn') return fns.outcomeBtn;
+          if (sel === '.call-log-cancel') return fns.cancelBtn;
+          if (sel === '.queue-panel-close') return fns.closeBtn;
+          if (sel === '.queue-panel select[name="outcome"]') return select;
+          return null;
+        },
+        querySelectorAll: (sel) => (sel === '.queue-tab-btn' ? [tabAll, tabCalls] : sel === '.queue-timeline-list' ? [listAll, listCalls] : []),
+      };
+      return { card, box, menu, menuBtn: fns.menuBtn, outcomeBtn: fns.outcomeBtn, cancelBtn: fns.cancelBtn, closeBtn: fns.closeBtn, select, tabAll, tabCalls, listAll, listCalls };
+    }
+    const fakes = [fakeCard(), fakeCard(), fakeCard()];
+    const fakeDocument = { querySelectorAll: (sel) => (sel === '.queue-card' ? fakes.map(f => f.card) : []) };
+    new Function('document', cardJs)(fakeDocument);
+    fakes[0].box.open = true; fakes[0].box._fire('toggle');
+    check('accordion: opening one card leaves the others closed', fakes[1].box.open === false && fakes[2].box.open === false);
+    fakes[1].box.open = true; fakes[1].box._fire('toggle');
+    check('accordion: opening a second card closes the first', fakes[0].box.open === false && fakes[1].box.open === true);
+    fakes[1].cancelBtn._click();
+    check('Cancel closes its own card', fakes[1].box.open === false);
+    fakes[2].box.open = true; fakes[2].box._fire('toggle');
+    fakes[2].closeBtn._click();
+    check('panel ✕ closes its own card', fakes[2].box.open === false);
+    fakes[0].outcomeBtn._click(); fakes[0].box._fire('toggle');
+    check('Outcome opens its card and focuses the record form', fakes[0].box.open === true && fakes[0].select._focused === true);
+    check('Outcome opening a card closes the previously open one', fakes[1].box.open === false);
+    fakes[0].menuBtn._click();
+    check('"…" opens its menu (aria-expanded true)', fakes[0].menu.hidden === false && fakes[0].menuBtn.getAttribute('aria-expanded') === 'true');
+    fakes[1].menuBtn._click();
+    check('"…" on a second card closes the first menu', fakes[0].menu.hidden === true && fakes[1].menu.hidden === false);
+    fakes[1].menuBtn._click();
+    check('"…" toggles its own menu closed again', fakes[1].menu.hidden === true && fakes[1].menuBtn.getAttribute('aria-expanded') === 'false');
+    fakes[0].box.open = false; fakes[0].box._fire('toggle');
+    check('closing a card also closes its menu', fakes[0].menu.hidden === true);
+    fakes[2].tabCalls._click();
+    check('timeline tab Calls shows only the Calls list', fakes[2].listAll.hidden === true && fakes[2].listCalls.hidden === false && fakes[2].tabCalls._cls.isActive === true && fakes[2].tabAll._cls.isActive === false);
+    fakes[2].tabAll._click();
+    check('timeline tab Everything shows only the Everything list', fakes[2].listAll.hidden === false && fakes[2].listCalls.hidden === true);
+  }
+
+  // ---------- HTTP ----------
+  console.log('HTTP (stubbed DB, real server)');
+  if (!(await waitForServer())) {
+    console.log('FAIL  server did not start');
+    process.exit(1);
+  }
+  const doLogin = await loginAs(ADMIN_EMAIL);
+  check('admin login POST redirects to dashboard', doLogin.status === 302 && String(doLogin.headers.get('location') || '').includes('/admin/dashboard'), 'got ' + doLogin.status);
+  const csrf = await csrfToken();
+  check('CSRF token can be read from the queue page', csrf.length > 10);
+
+  const q1 = await get('/admin/activity');
+  check('queue renders 200', q1.status === 200, 'got ' + q1.status);
+  check('queue shows 8 cards, no table', countOf(q1.text, '<details class="queue-card-details">') === 8 && !has(q1.text, '<table'));
+  const idxCard = (id) => q1.text.indexOf('<strong>#' + id + '</strong>');
+  check('callback-first kept: #3 (future callback) before the newest #7',
+    idxCard(3) > -1 && idxCard(3) < idxCard(7));
+  check('default order is newest first after the callback row (#7 before #2 before #1)',
+    idxCard(7) < idxCard(2) && idxCard(2) < idxCard(1) && idxCard(5) < idxCard(1));
+  check('status badge "Pending" on all 8 cards', countOf(q1.text, '<span class="status-badge status-pending">Pending</span>') === 8);
+  check('"Unpaid" badge only on the 7 unpaid orders (not on Paid #3)',
+    countOf(q1.text, '<span class="status-badge status-pending">Unpaid</span>') === 7);
+  check('"repeat" badge only where the same phone has >1 order (#3 and #8)',
+    countOf(q1.text, '<span class="status-badge status-confirmed">repeat</span>') === 2);
+  check('"Waiting long" badge on exactly the two >48h cards (#1, #5)',
+    countOf(q1.text, '⏱ Waiting long') === 2);
+  check('"Call back at" badge only on #3', countOf(q1.text, '↩ Call back at') === 1);
+  check('second line: amount + method + placed-ago ("৳1,500 · Cash on Delivery · placed 3 d ago")',
+    has(q1.text, '৳1,500 · Cash on Delivery · placed 3 d ago') &&
+    has(q1.text, '৳2,500 · bKash · placed 5 h ago') &&
+    has(q1.text, '৳300 · Cash on Delivery · placed 30 mins ago'));
+  check('phone line: phone + claim + waiting ("Claimed by MD Jahid Hasan (you)" on #1)',
+    has(q1.text, 'tel:01810000001">01810000001</a> · Claimed by MD Jahid Hasan (you)') &&
+    has(q1.text, 'Claimed by Staff Member') &&
+    has(q1.text, '<span class="call-waiting">3 days</span> waiting'));
+  check('last-call line: "2 attempts by MD Jahid Hasan · Last: No answer · 1 d ago"',
+    has(q1.text, '2 attempts by MD Jahid Hasan · Last: No answer · 1 d ago'));
+  check('last-call line: "1 attempt by Staff Member · Last: Busy · 1 h ago"',
+    has(q1.text, '1 attempt by Staff Member · Last: Busy · 1 h ago'));
+  check('last-call line: callback outcome reads "Will pay later"',
+    has(q1.text, '1 attempt by MD Jahid Hasan · Last: Will pay later · 10 mins ago'));
+  check('last-call line: "1 attempt by MD Jahid Hasan · Last: Other · 2 h ago" (#5)',
+    has(q1.text, '1 attempt by MD Jahid Hasan · Last: Other · 2 h ago'));
+  check('"No calls yet" on the 4 cards with no attempts (card line + panel text)',
+    countOf(q1.text, 'No calls yet') === 8);
+  check('outcome pill: "Will pay later · 1 call" / "No answer · 2 calls" / "Busy · 1 call"',
+    has(q1.text, 'Will pay later · 1 call') && has(q1.text, 'No answer · 2 calls') && has(q1.text, 'Busy · 1 call'));
+  check('Call button (tel:) once per card face', countOf(q1.text, '📞 Call</a>') === 8);
+  check('Outcome button once per card', countOf(q1.text, '>Outcome</button>') === 8);
+  check('Claim buttons: 6 unclaimed cards × (face + panel) + take-over on #9 = 13',
+    countOf(q1.text, '>Claim</button>') === 13);
+  check('Release buttons: 2 claimed cards × (face + panel) = 4',
+    countOf(q1.text, '>Release</button>') === 4);
+  check('"…" menu button once per card, View order once per card',
+    countOf(q1.text, 'queue-menu-btn" aria-expanded') === 8 && countOf(q1.text, 'View order') === 8);
+  check('WhatsApp link twice per callable card (menu + panel): 7 numbers × 2 = 14 wa.me links',
+    countOf(q1.text, 'wa.me/') === 14 && countOf(q1.text, '💬 WhatsApp') === 14);
+  check('no WhatsApp for the <10-digit phone (#7)', !q1.text.includes('wa.me/12345'));
+  check('bulk-confirm form + 8 row checkboxes are present',
+    has(q1.text, 'Mark selected confirmed') && countOf(q1.text, 'name="order_ids"') === 8);
+  check('record-outcome forms present (one per card) with outcome + note + callback + Save + Cancel',
+    countOf(q1.text, 'action="/admin/activity/phone/log-call"') === 8 &&
+    countOf(q1.text, 'name="outcome" required') === 8 && countOf(q1.text, 'name="note"') === 8 &&
+    countOf(q1.text, 'name="callback_at"') === 8 && countOf(q1.text, 'Save call') === 8 &&
+    countOf(q1.text, 'call-log-cancel">Cancel</button>') === 8);
+  check('per-card confirm buttons are present', countOf(q1.text, 'action="/admin/activity/phone/confirm"') === 8);
+  check('disabled SMS button + note once per card',
+    countOf(q1.text, 'Send SMS') === 8 && has(q1.text, 'SMS not configured — add provider keys in Settings → Messages'));
+  check('no talk-time / duration / reference-only option anywhere on the queue page',
+    !/total talk|talk[- ]?time|spoke \d/i.test(q1.text) &&
+    !has(q1.text, 'Do not call before') && !has(q1.text, 'Hold auto-cancel') &&
+    !has(q1.text, 'Hand over') && !has(q1.text, 'Mark fraud') && !has(q1.text, 'Tasks ('));
+  check('stats strip + search + sort + pagination still above the cards',
+    has(q1.text, 'Confirmed today') && has(q1.text, 'name="q"') && has(q1.text, 'name="sort"') &&
+    has(q1.text, 'aria-label="Pagination"') && has(q1.text, 'showing 1–8 of 8'));
+
+  // Panel contents, per card.
+  function cardSection(html, id) {
+    const start = html.indexOf('<strong>#' + id + '</strong>');
+    if (start < 0) return '';
+    const next = html.indexOf('<article', start + 1);
+    return html.slice(start, next < 0 ? html.length : next);
+  }
+  const c1 = cardSection(q1.text, 1);
+  check('#1 panel: email, method, placed date, items',
+    has(c1, 'rahim@example.com') && has(c1, 'Cash on Delivery') && has(c1, 'Placed') &&
+    has(c1, '2 × A.T.Z T-Shirt (M) — ৳500') && has(c1, '1 × Cap — ৳250'));
+  check('#1 panel: Before you call shows Attempts 2 / Answered 0',
+    has(c1, 'Before you call') &&
+    has(c1, '<div class="queue-before-value">2</div><div class="queue-before-label">Attempts</div>') &&
+    has(c1, '<div class="queue-before-value">0</div><div class="queue-before-label">Answered</div>'));
+  check('#1 panel: Who has tried lists MD Jahid Hasan × 2',
+    has(c1, 'Who has tried') && has(c1, 'MD Jahid Hasan · 2 attempts'));
+  check('#1 panel: timeline Everything (3) / Calls (2), merged newest first',
+    has(c1, 'Everything (3)') && has(c1, 'Calls (2)') &&
+    c1.indexOf('<strong>No answer</strong>') > -1 &&
+    c1.indexOf('<strong>No answer</strong>') < c1.indexOf('Customer asked for evening delivery') &&
+    c1.indexOf('Customer asked for evening delivery') < c1.indexOf('Rang twice, no pickup'));
+  const c3 = cardSection(q1.text, 3);
+  check('#3 panel: Answered is 1 (a callback counts as answered)',
+    has(c3, '<div class="queue-before-value">1</div><div class="queue-before-label">Answered</div>'));
+  check('#3 panel: last attempt shows who / when / outcome / note + callback time',
+    has(c3, 'Will pay later') && has(c3, 'Will pay after lunch') && has(c3, 'Call back at'));
+  const c5 = cardSection(q1.text, 5);
+  check('#5 panel: Answered is 1 (an "other" outcome counts as answered)',
+    has(c5, '<div class="queue-before-value">1</div><div class="queue-before-label">Answered</div>'));
+  const c4 = cardSection(q1.text, 4);
+  check('#4 panel: no email row and no items (nothing stored, nothing invented)',
+    !has(c4, '<dt>Email</dt>') && !has(c4, 'Items ('));
+  check('#4 panel: empty timeline states (no calls, no history)',
+    has(c4, 'No calls or status changes recorded yet.') && has(c4, 'No calls logged for this order yet.'));
+
+  // ---------- (4) claim flow ----------
+  const claim4 = await postForm('/admin/activity/phone/claim',
+    { order_id: '4', action: 'claim', _csrf: csrf, page: '1', q: 'Rahim', sort: 'amount' });
+  check('claim redirects with msg=claim-set, preserving search + sort',
+    claim4.status === 302 && String(claim4.headers.get('location') || '').includes('msg=claim-set') &&
+    String(claim4.headers.get('location') || '').includes('q=Rahim') &&
+    String(claim4.headers.get('location') || '').includes('sort=amount'),
+    'got ' + claim4.status + ' -> ' + claim4.headers.get('location'));
+  check('claim stored the signed-in admin on the order',
+    orders.find(o => o.id === 4).claimed_by === ADMIN_EMAIL);
+  const qAfterClaim = await get('/admin/activity');
+  check('after claiming, #4 shows "Claimed by MD Jahid Hasan (you)"',
+    has(cardSection(qAfterClaim.text, 4), 'Claimed by MD Jahid Hasan (you)'));
+  const release1 = await postForm('/admin/activity/phone/claim',
+    { order_id: '1', action: 'release', _csrf: csrf });
+  check('release redirects with msg=claim-released',
+    release1.status === 302 && String(release1.headers.get('location') || '').includes('msg=claim-released'));
+  check('release cleared the claim on the order',
+    orders.find(o => o.id === 1).claimed_by === null);
+  const qAfterRelease = await get('/admin/activity');
+  check('after releasing, #1 no longer shows a claim (and #4 still does)',
+    !has(cardSection(qAfterRelease.text, 1), 'Claimed by') &&
+    has(cardSection(qAfterRelease.text, 4), 'Claimed by MD Jahid Hasan (you)'));
+  const takeover9 = await postForm('/admin/activity/phone/claim',
+    { order_id: '9', action: 'claim', _csrf: csrf });
+  check('take-over: claiming a staff-claimed order reassigns it to the signed-in admin',
+    takeover9.status === 302 && orders.find(o => o.id === 9).claimed_by === ADMIN_EMAIL);
+  const qAfterTakeover = await get('/admin/activity');
+  check('after take-over, #9 shows "(you)" and no longer "Staff Member"',
+    has(cardSection(qAfterTakeover.text, 9), 'Claimed by MD Jahid Hasan (you)') &&
+    !has(cardSection(qAfterTakeover.text, 9), 'Claimed by Staff Member'));
+  const claimMissing = await postForm('/admin/activity/phone/claim',
+    { order_id: '999', action: 'claim', _csrf: csrf });
+  check('claim for a missing order redirects with err=not-found',
+    claimMissing.status === 302 && String(claimMissing.headers.get('location') || '').includes('err=not-found'));
+
+  // Staff cannot claim (orders.manage only); staff sees no manage controls.
+  for (const k of Object.keys(jar)) delete jar[k];
+  const staffLogin = await loginAs(STAFF_EMAIL);
+  check('staff login works', staffLogin.status === 302, 'got ' + staffLogin.status);
+  const staffPage = await get('/admin/activity');
+  check('staff can still open the queue page', staffPage.status === 200, 'got ' + staffPage.status);
+  check('staff sees cards but no Claim / Outcome / record-form controls',
+    countOf(staffPage.text, '<details class="queue-card-details">') === 8 &&
+    countOf(staffPage.text, 'queue-outcome-btn">') === 0 &&
+    countOf(staffPage.text, '>Claim</button>') === 0 &&
+    countOf(staffPage.text, 'action="/admin/activity/phone/log-call"') === 0);
+  const staffCsrf = (staffPage.text.match(/name="_csrf" value="([^"]+)"/) || [])[1] || '';
+  const staffClaim = await postForm('/admin/activity/phone/claim',
+    { order_id: '4', action: 'claim', _csrf: staffCsrf });
+  check('staff claim is refused with 403', staffClaim.status === 403, 'got ' + staffClaim.status);
+  check('staff claim changed nothing', orders.find(o => o.id === 4).claimed_by === ADMIN_EMAIL);
+
+  // Back as owner: log a call from the panel + cancel from the panel.
+  for (const k of Object.keys(jar)) delete jar[k];
+  await loginAs(ADMIN_EMAIL);
+  const csrf2 = await csrfToken();
+  const log4 = await postForm('/admin/activity/phone/log-call',
+    { order_id: '4', outcome: 'no_answer', note: 'No pickup', callback_at: '', _csrf: csrf2 });
+  check('log-call from the panel redirects with msg=call-logged',
+    log4.status === 302 && String(log4.headers.get('location') || '').includes('msg=call-logged'));
+  const qAfterLog = await get('/admin/activity');
+  check('after logging, #4 shows "1 attempt by MD Jahid Hasan · Last: No answer · just now"',
+    has(cardSection(qAfterLog.text, 4), '1 attempt by MD Jahid Hasan · Last: No answer · just now'));
+  const cancelNoReason = await postForm('/admin/orders/4/status',
+    { status: 'Cancelled', cancel_reason: '', _csrf: csrf2 });
+  check('panel cancel without a reason is refused (existing route rule)',
+    cancelNoReason.status === 302 && String(cancelNoReason.headers.get('location') || '').includes('err=cancel-reason'));
+  const cancel4 = await postForm('/admin/orders/4/status',
+    { status: 'Cancelled', cancel_reason: 'Customer asked to cancel', _csrf: csrf2 });
+  check('panel cancel with a reason redirects to the order page (existing route)',
+    cancel4.status === 302 && String(cancel4.headers.get('location') || '').includes('/admin/orders/4'),
+    'got ' + cancel4.headers.get('location'));
+  check('cancelled order #4 left the queue',
+    !(await get('/admin/activity')).text.includes('<strong>#4</strong>'));
+
+  // (6) search / sort / pagination / bulk still work. (Note: #4 was
+  // cancelled above, so search here uses Sakib — #3 and #8, untouched.)
+  const qs = await get('/admin/activity?tab=phone&q=Sakib');
+  check('search by name still works on cards (2 Sakib rows)',
+    has(qs.text, 'showing 1–2 of 2') && has(qs.text, '<strong>#3</strong>') && has(qs.text, '<strong>#8</strong>') && !has(qs.text, '<strong>#2</strong>'));
+  const qa = await get('/admin/activity?tab=phone&sort=amount');
+  check('sort=amount still works on cards (#3 callback first, then #2 at 2500 before #1 at 1500)',
+    qa.text.indexOf('<strong>#3</strong>') < qa.text.indexOf('<strong>#2</strong>') &&
+    qa.text.indexOf('<strong>#2</strong>') < qa.text.indexOf('<strong>#1</strong>'));
+  const bulkNone = await postForm('/admin/activity/phone/bulk-confirm', { _csrf: csrf2 });
+  check('bulk confirm with nothing selected still redirects with err=no-orders',
+    bulkNone.status === 302 && String(bulkNone.headers.get('location') || '').includes('err=no-orders'));
+
+  // ---------- (8) direct EJS renders ----------
+  console.log('Direct EJS render (activity.ejs)');
+  const renderFile = util.promisify(ejs.renderFile);
+  function activityLocals(overrides) {
+    return Object.assign({
+      tab: 'phone', page: 1, totalPages: 1, totalCount: 1, perPage: 20,
+      phoneTotal: 1, activityTotal: 0,
+      phoneRows: [{ id: 25, customer_name: 'Rahim 25', phone: '01810000025', total_amount: 100, created_at: new Date(NOW - 2 * HOUR), status: 'Pending', phone_confirmed: 0 }],
+      activityRows: [], siteName: 'Goince', q: '', sort: 'newest',
+      callStats: null, queueMsg: null, queueErr: null, smsNotConfigured: callLog.SMS_NOT_CONFIGURED,
+      siteSettings: { logo_url: '/icons/icon-192.png' },
+      adminRole: 'owner', csrfToken: 'test-csrf', assetUrl: (p) => p,
+    }, overrides || {});
+  }
+  const minimal = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'), activityLocals());
+  check('direct render: minimal row (missing optional fields) renders a card, "No calls yet", no crash',
+    has(minimal, 'queue-card') && has(minimal, 'No calls yet') && has(minimal, '<strong>#25</strong>') &&
+    !has(minimal, 'undefined') && !has(minimal, 'NaN'));
+  const fullRow = {
+    id: 1, customer_name: 'Rahim Uddin', phone: '01810000001', email: 'rahim@example.com',
+    total_amount: 1500, payment_method: 'Cash on Delivery', payment_status: 'Unpaid', status: 'Pending',
+    created_at: new Date(NOW - 3 * DAY), tries: 2, answered: 0, lastOutcome: 'no_answer',
+    lastOutcomeLabel: 'No answer', lastAttemptBy: 'MD Jahid Hasan', lastAgo: '1 d ago', lastNote: '',
+    triedBy: [{ name: 'MD Jahid Hasan', count: 2 }],
+    attempts: [{ by: 'MD Jahid Hasan', when: new Date(NOW - 1 * DAY), outcomeLabel: 'No answer', note: '', callbackAt: null }],
+    timeline: [{ kind: 'call', when: new Date(NOW - 1 * DAY), title: 'No answer', detail: '', by: 'MD Jahid Hasan' }],
+    items: [{ name: 'A.T.Z T-Shirt', quantity: 2, price: 500, variant: 'M' }],
+    nextCallbackAt: null, waiting: '3 days', waitingLong: true, placedAgo: '3 d ago',
+    isRepeat: false, isUnpaid: true, claimedBy: 'admin@goince.com',
+    claimedByName: 'MD Jahid Hasan', claimedByYou: true, waLink: 'https://wa.me/8801810000001?text=x',
+  };
+  const full = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'),
+    activityLocals({ phoneRows: [fullRow] }));
+  check('direct render: full row shows claim, Before you call, items, timeline, record form',
+    has(full, 'Claimed by MD Jahid Hasan (you)') && has(full, 'Before you call') &&
+    has(full, '2 × A.T.Z T-Shirt (M) — ৳500') && has(full, 'Everything (1)') &&
+    has(full, 'Record outcome') && has(full, 'Cancel order'));
+
+  console.log(`\n${passes.length} passed, ${failures.length} failed.`);
+  if (failures.length) { console.log('Failures: ' + failures.join(', ')); process.exit(1); }
+  process.exit(0);
+})().catch((err) => {
+  console.error('Test crashed:', err);
+  process.exit(1);
+});

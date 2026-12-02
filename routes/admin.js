@@ -898,8 +898,12 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
         // Callback first: orders with a future callback_at sit at the top
         // of the queue (with a "Call back at <time>" badge); the chosen
         // sort orders everything after that.
+        // Call queue cards (fix/call-queue-cards): the card face also
+        // needs the real status / payment method + payment status
+        // ("Unpaid" badge only when payment_status is not Paid), the
+        // customer email, and the claim (claimed_by / claimed_at).
         [phoneRows] = await db.query(
-          `SELECT o.id, o.customer_name, o.phone, o.total_amount, o.created_at, cb.next_callback FROM orders o
+          `SELECT o.id, o.customer_name, o.phone, o.email, o.total_amount, o.payment_method, o.payment_status, o.status, o.created_at, o.claimed_by, o.claimed_at, cb.next_callback FROM orders o
            LEFT JOIN (SELECT order_id, MAX(callback_at) AS next_callback FROM call_attempts WHERE callback_at > NOW() GROUP BY order_id) cb ON cb.order_id = o.id
            WHERE ${whereBase}${searchSql}
            ORDER BY (cb.next_callback IS NOT NULL) DESC, ${sortSql} LIMIT ? OFFSET ?`,
@@ -908,33 +912,115 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
         // Fall back to the plain queue query (e.g. call_attempts missing).
         try {
           [phoneRows] = await db.query(
-            `SELECT id, customer_name, phone, total_amount, created_at FROM orders
+            `SELECT id, customer_name, phone, email, total_amount, payment_method, payment_status, status, created_at, claimed_by, claimed_at FROM orders
              WHERE ${whereBase}${searchSql}
              ORDER BY ${sortSql.replace(/o\./g, '')} LIMIT ? OFFSET ?`,
             [...searchParams, PER_PAGE, (safePage - 1) * PER_PAGE]);
         } catch (e2) { phoneRows = []; }
       }
       // Per-row call data: tries, last outcome, next callback + waiting.
+      // Call queue cards (fix/call-queue-cards): the inline panel needs
+      // the full attempt rows (who / when / outcome / note), the order's
+      // status history (merged into the panel timeline), its items, and
+      // the admins' display names (so "Claimed by" shows a name, not an
+      // email). All four are one IN-query each over this page's ids (or
+      // one small table scan for admins) — no per-row queries. The
+      // "repeat" badge counts come from one more grouped query over
+      // this page's phones (not a JOIN in the main query, so the main
+      // query keeps its old shape): the badge is real, it only shows
+      // when the same phone has more than one order.
       let attemptsByOrder = {};
+      let attemptDetailsByOrder = {};
+      let historyByOrder = {};
+      let itemsByOrder = {};
+      let adminNames = {};
+      let phoneOrderCounts = {};
       try {
         const ids = phoneRows.map(o => Number(o.id)).filter(id => id);
         if (ids.length) {
           const [attemptRows] = await db.query(
-            'SELECT order_id, outcome, callback_at, created_at FROM call_attempts WHERE order_id IN (' + ids.map(() => '?').join(',') + ') ORDER BY created_at DESC, id DESC', ids);
+            'SELECT order_id, admin_email, outcome, note, callback_at, created_at FROM call_attempts WHERE order_id IN (' + ids.map(() => '?').join(',') + ') ORDER BY created_at DESC, id DESC', ids);
           attemptsByOrder = callLog.summarizeAttempts(attemptRows);
+          attemptDetailsByOrder = callLog.groupAttemptDetails(attemptRows);
+          try {
+            const [historyRows] = await db.query(
+              'SELECT order_id, old_status, new_status, note, changed_by, created_at FROM order_status_history WHERE order_id IN (' + ids.map(() => '?').join(',') + ') ORDER BY created_at DESC, id DESC', ids);
+            for (const h of historyRows || []) {
+              const k = Number(h.order_id);
+              if (!k) continue;
+              (historyByOrder[k] = historyByOrder[k] || []).push(h);
+            }
+          } catch (e) { /* history stays empty */ }
+          try {
+            const [itemRows] = await db.query(
+              'SELECT order_id, product_name, price, quantity, variant_label FROM order_items WHERE order_id IN (' + ids.map(() => '?').join(',') + ') ORDER BY id', ids);
+            for (const it of itemRows || []) {
+              const k = Number(it.order_id);
+              if (!k) continue;
+              (itemsByOrder[k] = itemsByOrder[k] || []).push(it);
+            }
+          } catch (e) { /* items stay empty */ }
         }
       } catch (e) { /* attempts stay empty */ }
+      try {
+        const phones = [...new Set(phoneRows.map(o => String(o.phone || '')).filter(p => p))];
+        if (phones.length) {
+          const [pcRows] = await db.query(
+            'SELECT phone, COUNT(*) AS c FROM orders WHERE phone IN (' + phones.map(() => '?').join(',') + ') GROUP BY phone', phones);
+          for (const r of pcRows || []) phoneOrderCounts[String(r.phone)] = Number(r.c || 0);
+        }
+      } catch (e) { /* repeat counts stay empty */ }
+      try {
+        const [adminRows] = await db.query('SELECT email, display_name FROM admins');
+        for (const a of adminRows || []) {
+          if (a && a.email) adminNames[String(a.email)] = a.display_name || null;
+        }
+      } catch (e) { /* names stay empty */ }
       const now = new Date();
+      const myEmail = req.session ? String(req.session.adminEmail || '') : '';
+      const displayName = (email) => {
+        const e = String(email || '');
+        if (!e) return '';
+        return adminNames[e] || e;
+      };
       phoneRows = phoneRows.map(o => {
-        const a = attemptsByOrder[Number(o.id)] || { tries: 0, lastOutcome: null, nextCallbackAt: null };
+        const a = attemptsByOrder[Number(o.id)] || { tries: 0, answered: 0, lastOutcome: null, nextCallbackAt: null };
+        const d = attemptDetailsByOrder[Number(o.id)] || { attempts: [], triedBy: [] };
         const nextCallback = o.next_callback || a.nextCallbackAt || null;
+        const lastAttempt = (d.attempts && d.attempts[0]) || null;
+        const claimedBy = o.claimed_by ? String(o.claimed_by) : '';
         return Object.assign({}, o, {
           tries: a.tries,
+          answered: a.answered || 0,
           lastOutcome: a.lastOutcome,
           lastOutcomeLabel: a.lastOutcome ? (callLog.CALL_OUTCOME_LABELS[a.lastOutcome] || a.lastOutcome) : null,
+          lastAttemptBy: lastAttempt && lastAttempt.admin_email ? displayName(lastAttempt.admin_email) : '',
+          lastAgo: lastAttempt ? callLog.relativeTimeAgo(lastAttempt.created_at, now) : '',
+          lastNote: lastAttempt && lastAttempt.note ? String(lastAttempt.note) : '',
+          triedBy: (d.triedBy || []).map(t => ({ name: displayName(t.email), count: t.count })),
+          attempts: (d.attempts || []).map(r => ({
+            by: displayName(r.admin_email),
+            when: r.created_at,
+            outcomeLabel: callLog.CALL_OUTCOME_LABELS[r.outcome] || String(r.outcome || ''),
+            note: r.note ? String(r.note) : '',
+            callbackAt: r.callback_at || null,
+          })),
+          timeline: callLog.mergeTimeline(d.attempts || [], historyByOrder[Number(o.id)] || []).map(e => Object.assign({}, e, { by: e.by ? displayName(e.by) : '' })),
+          items: (itemsByOrder[Number(o.id)] || []).map(it => ({
+            name: String(it.product_name || ''),
+            quantity: Number(it.quantity || 0),
+            price: Number(it.price || 0),
+            variant: it.variant_label ? String(it.variant_label) : '',
+          })),
           nextCallbackAt: nextCallback,
           waiting: callLog.waitingLabel(o.created_at, now),
           waitingLong: callLog.isWaitingLong(o.created_at, now),
+          placedAgo: callLog.relativeTimeAgo(o.created_at, now),
+          isRepeat: (phoneOrderCounts[String(o.phone || '')] || 0) > 1,
+          isUnpaid: o.payment_status ? String(o.payment_status) !== 'Paid' : false,
+          claimedBy,
+          claimedByName: claimedBy ? displayName(claimedBy) : '',
+          claimedByYou: !!claimedBy && !!myEmail && claimedBy === myEmail,
           waLink: callLog.whatsappOrderLink(o.phone, o.id),
         });
       });
@@ -943,11 +1029,14 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
       const queueMsg = req.query.msg === 'call-logged' ? 'Call logged.' :
         req.query.msg === 'call-confirmed' ? 'Call logged and order marked as phone-confirmed.' :
         req.query.msg === 'queue-confirmed' ? 'Order marked as phone-confirmed.' :
+        req.query.msg === 'claim-set' ? 'Order claimed by you.' :
+        req.query.msg === 'claim-released' ? 'Claim released.' :
         req.query.msg === 'bulk-confirmed' ? (_qc > 0 ? _qc + (_qc === 1 ? ' order marked as phone-confirmed.' : ' orders marked as phone-confirmed.') : 'Selected orders marked as phone-confirmed.') : null;
       const queueErr = req.query.err === 'invalid-outcome' ? 'Choose a valid call outcome first.' :
         req.query.err === 'bad-callback' ? 'That callback time is not valid — use the date and time picker.' :
         req.query.err === 'not-found' ? 'That order was not found.' :
         req.query.err === 'call-not-saved' ? 'The call could not be saved — try again.' :
+        req.query.err === 'claim-failed' ? 'The claim could not be saved — try again.' :
         req.query.err === 'no-orders' ? 'Select at least one order first.' : null;
       return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: filteredTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q, sort, callStats, queueMsg, queueErr, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
     }
@@ -1035,6 +1124,32 @@ router.post('/activity/phone/confirm', requireAdmin, requirePermission('orders.m
   if (!order) return res.redirect(back + '&err=not-found');
   await confirmOrderByPhone(orderId, order, req.session.adminEmail);
   return res.redirect(back + '&msg=queue-confirmed');
+});
+
+// ---------- CLAIM / RELEASE FROM THE QUEUE ----------
+// Call queue cards (fix/call-queue-cards): an admin claims an order so
+// the next shift knows who is calling it — the card and the panel show
+// "Claimed by <name>" ("you" for the signed-in admin). Claiming sets
+// the claim to the signed-in admin; releasing clears it. Any admin may
+// claim or release any order (release, then claim, is how a handover
+// works — there is no separate "Hand over"). The columns are added on
+// boot in server.js, so no manual SQL for donal. Same guard +
+// queueBack redirect as the other queue POSTs.
+router.post('/activity/phone/claim', requireAdmin, requirePermission('orders.manage'), async (req, res) => {
+  const back = queueBack(req);
+  const orderId = parseInt(req.body.order_id, 10);
+  if (!orderId) return res.redirect(back + '&err=not-found');
+  const action = String(req.body.action || 'claim') === 'release' ? 'release' : 'claim';
+  const [[order]] = await db.query('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order) return res.redirect(back + '&err=not-found');
+  try {
+    if (action === 'release') {
+      await db.query('UPDATE orders SET claimed_by = NULL, claimed_at = NULL WHERE id = ?', [orderId]);
+    } else {
+      await db.query('UPDATE orders SET claimed_by = ?, claimed_at = NOW() WHERE id = ?', [req.session.adminEmail || null, orderId]);
+    }
+  } catch (e) { return res.redirect(back + '&err=claim-failed'); }
+  return res.redirect(back + '&msg=' + (action === 'release' ? 'claim-released' : 'claim-set'));
 });
 
 // ---------- BULK CONFIRM FROM THE QUEUE ----------
