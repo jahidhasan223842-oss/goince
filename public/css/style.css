@@ -3184,6 +3184,16 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    classes — so the generic admin link colour applies and no new
    link-colour rule is needed. */
 .queue-menu { position: absolute; top: 54px; right: 14px; z-index: 5; background: var(--admin-card); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--admin-elev); padding: 6px; display: flex; flex-direction: column; gap: 2px; min-width: 170px; }
+/* fix/call-queue-menu-hidden: a collapsed "…" menu MUST NOT paint.
+   The menu relies on the `hidden` attribute (markup + the inline
+   script toggling menu.hidden), but the rule above sets display: flex
+   — and an author display rule beats the UA stylesheet's
+   [hidden] display:none, so every collapsed menu stayed painted
+   on every card (live defect, PR #128). Same trap the mini-cart
+   comment documents. This [hidden] rule is what makes the toggle
+   take effect; when the script removes `hidden`, the flex rule above
+   applies again and the menu opens. No other display rule here. */
+.queue-menu[hidden] { display: none; }
 .queue-menu a { display: block; padding: 8px 10px; border-radius: 6px; text-decoration: none; }
 @media (hover: hover) {
   .queue-menu a:hover { background: var(--table-hover); text-decoration: none; }
@@ -3224,6 +3234,11 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .queue-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .queue-tab-btn.is-active { outline: 2px solid var(--admin-blue); outline-offset: 1px; }
 .queue-timeline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+/* fix/call-queue-menu-hidden: same [hidden]-vs-display trap as the
+   "…" menu above — the Calls list carries `hidden` until its tab is
+   picked, but this display: flex beat the UA [hidden] rule, so both
+   timeline lists painted inside an open panel. */
+.queue-timeline-list[hidden] { display: none; }
 .queue-timeline-list li { display: flex; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; color: var(--text); font-size: 14px; }
 .queue-timeline-list li:last-child { border-bottom: none; padding-bottom: 0; }
 .queue-timeline-icon { flex-shrink: 0; }
