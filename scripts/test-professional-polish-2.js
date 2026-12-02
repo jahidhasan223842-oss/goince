@@ -257,7 +257,7 @@ const banglaLetters = /[\u0985-\u09E5]/;
     tab: 'phone', page: 1, totalPages: 1, totalCount: 1, perPage: 20, phoneTotal: 1, activityTotal: 0,
     phoneRows: [{ id: 1, customer_name: 'Caller', phone: '01810000001', total_amount: 370, created_at: new Date() }], activityRows: [],
   }));
-  check('activity phone table has a named Actions column (no empty <th>)', activityWithRows.includes('<th>Actions</th>') && !activityWithRows.includes('<th></th>'));
+  check('activity phone card has a named actions area (no empty <th> — the table is gone, cards carry the actions)', activityWithRows.includes('class="queue-card-actions"') && activityWithRows.includes('>Outcome</button>') && !activityWithRows.includes('<th></th>'));
 
   console.log('WhatsApp float cannot cover the cart checkout button');
   // (fix/shop-menu-bar: the old bottom-band heuristic (innerHeight -

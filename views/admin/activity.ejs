@@ -13,7 +13,7 @@
 <% const _stats = (typeof callStats !== 'undefined' && callStats) ? callStats : null; %>
 <% const _smsNote = (typeof smsNotConfigured !== 'undefined' && smsNotConfigured) ? smsNotConfigured : 'SMS not configured — add provider keys in Settings → Messages'; %>
 <% const _qs = tab === 'phone' ? ((_q ? '&q=' + encodeURIComponent(_q) : '') + (_sort !== 'newest' ? '&sort=' + _sort : '')) : ''; %>
-<% const _outcomes = [['confirmed', 'Confirmed'], ['no_answer', 'No answer'], ['busy', 'Busy'], ['wrong_number', 'Wrong number'], ['callback', 'Callback requested'], ['cancelled_by_customer', 'Cancelled by customer'], ['other', 'Other']]; %>
+<% const _outcomes = [['confirmed', 'Confirmed'], ['no_answer', 'No answer'], ['busy', 'Busy'], ['wrong_number', 'Wrong number'], ['callback', 'Will pay later'], ['cancelled_by_customer', 'Cancelled by customer'], ['other', 'Other']]; %>
 <% const _canManage = _can('orders.manage'); %>
 
 <h1>📞 Calls &amp; Activity</h1>
@@ -52,7 +52,7 @@
     <button type="submit" class="btn-primary">Search</button>
     <% if (_q || _sort !== 'newest') { %><a href="/admin/activity?tab=phone" class="btn-secondary" style="text-decoration:none;">Clear</a><% } %>
   </form>
-  <p class="field-hint">Orders with a callback time show at the top with a “Call back at” badge. Rows waiting more than 48 hours are marked “Waiting long”.</p>
+  <p class="field-hint">Click a card to open its call detail on this page — the Outcome button opens the record form. Orders with a callback time show at the top with a “Call back at” badge. Cards waiting more than 48 hours are marked “Waiting long”.</p>
 
   <% if (!_rows.length) { %>
     <div class="empty-state">
@@ -70,72 +70,191 @@
     <span class="field-hint" style="margin:0;">Tick orders below, then confirm them all at once.</span>
   </form>
   <% } %>
-  <div class="table-responsive"><table class="admin-table"><thead><tr><% if (_canManage) { %><th><span class="sr-only">Select</span></th><% } %><th>Order</th><th>Customer</th><th>Phone</th><th>Total</th><th>Tries</th><th>Waiting</th><th>Date</th><% if (_canManage) { %><th>Log call</th><% } %><th>Actions</th></tr></thead><tbody>
+  <% /* Call queue cards (fix/call-queue-cards): the queue is a list of
+     cards, not a table — one card per order, in the reference layout:
+     name + order #, real badges, amount / method / placed, phone +
+     claim + waiting, last-call line, outcome pill; on the right the
+     Call / Claim / Outcome buttons, a "…" menu and the ">" expand
+     arrow. The card face IS the <summary> of a <details>, so clicking
+     anywhere on it (or the arrow) opens the inline detail panel below
+     it on the SAME page — no navigation, and it works with JS off.
+     Buttons and links inside the summary are interactive content, so
+     clicking them does NOT toggle the panel (native behaviour). The
+     Claim / Release buttons submit the hidden forms above the
+     <details> via form="…", so no <form> ever sits inside the
+     <summary>. The "…" menu lives outside the <details> so it opens
+     even while the card is closed. */ %>
+  <div class="queue-cards">
     <% _rows.forEach(o => { %>
-    <tr class="<%= o.waitingLong ? 'call-row-waiting-long' : '' %>">
-      <% if (_canManage) { %><td><input type="checkbox" name="order_ids" value="<%= o.id %>" form="bulk-confirm-form" aria-label="Select order #<%= o.id %>"></td><% } %>
-      <td><strong>#<%= o.id %></strong></td>
-      <td><%= o.customer_name %></td>
-      <td><a href="tel:<%= o.phone %>"><%= o.phone %></a> <a class="btn-call" href="tel:<%= o.phone %>">📞 Call</a></td>
-      <td>৳<%= money(o.total_amount) %></td>
-      <td><%= Number(o.tries || 0) %><% if (o.lastOutcomeLabel) { %><br><small>Last: <%= o.lastOutcomeLabel %></small><% } %></td>
-      <td><span class="call-waiting"><%= o.waiting || '' %></span><% if (o.nextCallbackAt) { %><br><span class="status-badge status-confirmed">↩ Call back at <%= fmtDate(o.nextCallbackAt) %></span><% } %><% if (o.waitingLong) { %><br><span class="status-badge status-pending">⏱ Waiting long</span><% } %></td>
-      <td><%= fmtDate(o.created_at) %></td>
+    <article class="queue-card<%= o.waitingLong ? ' queue-card-waiting-long' : '' %>">
       <% if (_canManage) { %>
-      <td>
-        <% /* Collapsible log-call form (fix/call-log-collapsible): the
-           always-visible form made the queue look cluttered, so each row
-           now shows one "Log call" button. <details>/<summary> is native
-           — one click opens the same form inline, one click closes it
-           again, and it works with JS off (the pattern already used for
-           the product FAQ and the admin profile 2FA section). With JS
-           on, the script before the footer closes any other open row
-           (accordion) and wires the Cancel button. The form itself is
-           unchanged: same fields, route, CSRF and validation. */ %>
-        <details class="call-log-details">
-          <summary class="btn-secondary call-log-toggle">📞 Log call</summary>
-          <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form"><%- include('../partials/csrf-field') %>
+      <form id="claim-form-<%= o.id %>" action="/admin/activity/phone/claim" method="POST" class="queue-claim-form"><%- include('../partials/csrf-field') %>
+        <input type="hidden" name="order_id" value="<%= o.id %>">
+        <input type="hidden" name="action" value="claim">
+        <input type="hidden" name="page" value="<%= page %>">
+        <input type="hidden" name="q" value="<%= _q %>">
+        <input type="hidden" name="sort" value="<%= _sort %>">
+      </form>
+      <form id="release-form-<%= o.id %>" action="/admin/activity/phone/claim" method="POST" class="queue-claim-form"><%- include('../partials/csrf-field') %>
+        <input type="hidden" name="order_id" value="<%= o.id %>">
+        <input type="hidden" name="action" value="release">
+        <input type="hidden" name="page" value="<%= page %>">
+        <input type="hidden" name="q" value="<%= _q %>">
+        <input type="hidden" name="sort" value="<%= _sort %>">
+      </form>
+      <% } %>
+      <details class="queue-card-details">
+        <summary class="queue-card-face">
+          <% if (_canManage) { %><input type="checkbox" name="order_ids" value="<%= o.id %>" form="bulk-confirm-form" aria-label="Select order #<%= o.id %>"><% } %>
+          <span class="queue-card-main">
+            <span class="queue-card-line1">
+              <span class="queue-card-name"><%= o.customer_name %></span>
+              <a class="queue-order-link" href="/admin/orders/<%= o.id %>"><strong>#<%= o.id %></strong></a>
+              <% if (o.status) { %><span class="status-badge status-<%= String(o.status).toLowerCase() %>"><%= o.status %></span><% } %>
+              <% if (o.isUnpaid) { %><span class="status-badge status-pending">Unpaid</span><% } %>
+              <% if (o.isRepeat) { %><span class="status-badge status-confirmed">repeat</span><% } %>
+              <% if (o.waitingLong) { %><span class="status-badge status-pending">⏱ Waiting long</span><% } %>
+              <% if (o.nextCallbackAt) { %><span class="status-badge status-confirmed">↩ Call back at <%= fmtDate(o.nextCallbackAt) %></span><% } %>
+            </span>
+            <span class="queue-card-line2">৳<%= money(o.total_amount) %><% if (o.payment_method) { %> · <%= o.payment_method %><% } %> · placed <%= o.placedAgo || fmtDate(o.created_at) %></span>
+            <span class="queue-card-line3"><a href="tel:<%= o.phone %>"><%= o.phone %></a><% if (o.claimedByName) { %> · Claimed by <%= o.claimedByName %><% if (o.claimedByYou) { %> (you)<% } %><% } %><% if (o.waiting) { %> · <span class="call-waiting"><%= o.waiting %></span> waiting<% } %></span>
+            <span class="queue-card-line4"><% if (Number(o.tries || 0) > 0) { %><%= Number(o.tries) %> <%= Number(o.tries) === 1 ? 'attempt' : 'attempts' %><% if (o.lastAttemptBy) { %> by <%= o.lastAttemptBy %><% } %> · Last: <%= o.lastOutcomeLabel || o.lastOutcome || '' %><% if (o.lastAgo) { %> · <%= o.lastAgo %><% } %><% } else { %>No calls yet<% } %></span>
+            <% if (Number(o.tries || 0) > 0 && o.lastOutcomeLabel) { %><span class="queue-status-pill"><%= o.lastOutcomeLabel %> · <%= Number(o.tries) %> <%= Number(o.tries) === 1 ? 'call' : 'calls' %></span><% } %>
+          </span>
+          <span class="queue-card-actions">
+            <a class="btn-call" href="tel:<%= o.phone %>">📞 Call</a>
+            <% if (_canManage) { %>
+              <% if (o.claimedBy) { %><button type="submit" class="btn-secondary queue-claim-btn" form="release-form-<%= o.id %>">Release</button><% } else { %><button type="submit" class="btn-secondary queue-claim-btn" form="claim-form-<%= o.id %>">Claim</button><% } %>
+              <button type="button" class="btn-primary queue-outcome-btn">Outcome</button>
+            <% } %>
+            <button type="button" class="btn-secondary queue-menu-btn" aria-expanded="false" aria-haspopup="true" aria-controls="queue-menu-<%= o.id %>" aria-label="More actions for order #<%= o.id %>">…</button>
+          </span>
+          <span class="queue-expand" aria-hidden="true">›</span>
+        </summary>
+        <div class="queue-panel">
+          <div class="queue-panel-head">
+            <h3><%= o.customer_name %> · <a href="/admin/orders/<%= o.id %>">#<%= o.id %></a></h3>
+            <button type="button" class="btn-secondary queue-panel-close" aria-label="Close details for order #<%= o.id %>">✕</button>
+          </div>
+          <dl class="queue-panel-facts">
+            <div><dt>Phone</dt><dd><a href="tel:<%= o.phone %>"><%= o.phone %></a></dd></div>
+            <% if (o.email) { %><div><dt>Email</dt><dd><%= o.email %></dd></div><% } %>
+            <div><dt>Amount</dt><dd>৳<%= money(o.total_amount) %></dd></div>
+            <% if (o.payment_method) { %><div><dt>Payment method</dt><dd><%= o.payment_method %></dd></div><% } %>
+            <% if (o.payment_status) { %><div><dt>Payment</dt><dd><%= o.payment_status %></dd></div><% } %>
+            <% if (o.status) { %><div><dt>Order status</dt><dd><%= o.status %></dd></div><% } %>
+            <div><dt>Placed</dt><dd><%= fmtDate(o.created_at) %></dd></div>
+            <% if (o.claimedByName) { %><div><dt>Claimed by</dt><dd><%= o.claimedByName %><% if (o.claimedByYou) { %> (you)<% } %></dd></div><% } %>
+          </dl>
+          <% if (o.items && o.items.length) { %>
+          <div class="queue-panel-items">
+            <h4>Items (<%= o.items.length %>)</h4>
+            <ul>
+              <% o.items.forEach(it => { %><li><%= it.quantity %> × <%= it.name %><% if (it.variant) { %> (<%= it.variant %>)<% } %> — ৳<%= money(it.price) %></li><% }) %>
+            </ul>
+          </div>
+          <% } %>
+          <div class="queue-before">
+            <h4>Before you call</h4>
+            <div class="queue-before-stats">
+              <div class="queue-before-stat"><div class="queue-before-value"><%= Number(o.tries || 0) %></div><div class="queue-before-label">Attempts</div></div>
+              <div class="queue-before-stat"><div class="queue-before-value"><%= Number(o.answered || 0) %></div><div class="queue-before-label">Answered</div></div>
+              <div class="queue-before-stat queue-before-last">
+                <div class="queue-before-label">Last attempt</div>
+                <% if (Number(o.tries || 0) > 0) { %><div><%= o.lastAttemptBy || '—' %><% if (o.lastAgo) { %> · <%= o.lastAgo %><% } %><br><strong><%= o.lastOutcomeLabel || o.lastOutcome || '' %></strong><% if (o.lastNote) { %> — <%= o.lastNote %><% } %></div><% } else { %><div>No calls yet — log the first call below.</div><% } %>
+              </div>
+            </div>
+          </div>
+          <% if (o.triedBy && o.triedBy.length) { %>
+          <div class="queue-tried">
+            <h4>Who has tried</h4>
+            <ul>
+              <% o.triedBy.forEach(t => { %><li><%= t.name %> · <%= t.count %> <%= t.count === 1 ? 'attempt' : 'attempts' %></li><% }) %>
+            </ul>
+          </div>
+          <% } %>
+          <div class="queue-panel-actions">
+            <a class="btn-call" href="tel:<%= o.phone %>">📞 Call <%= o.phone %></a>
+            <% if (o.waLink) { %><a class="btn-wa" href="<%= o.waLink %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
+            <% if (_canManage) { %>
+            <form action="/admin/activity/phone/confirm" method="POST" class="inline-form"><%- include('../partials/csrf-field') %>
+              <input type="hidden" name="order_id" value="<%= o.id %>">
+              <input type="hidden" name="page" value="<%= page %>">
+              <input type="hidden" name="q" value="<%= _q %>">
+              <input type="hidden" name="sort" value="<%= _sort %>">
+              <button type="submit" class="btn-primary">✓ Confirmed</button>
+            </form>
+            <% if (o.claimedBy) { %>
+              <% if (!o.claimedByYou) { %><button type="submit" class="btn-secondary queue-claim-btn" form="claim-form-<%= o.id %>">Claim</button><% } %>
+              <button type="submit" class="btn-secondary queue-claim-btn" form="release-form-<%= o.id %>">Release</button>
+            <% } else { %>
+              <button type="submit" class="btn-secondary queue-claim-btn" form="claim-form-<%= o.id %>">Claim</button>
+            <% } %>
+            <% } %>
+          </div>
+          <% if (_canManage) { %>
+          <form action="/admin/activity/phone/log-call" method="POST" class="call-log-form queue-record-form"><%- include('../partials/csrf-field') %>
             <input type="hidden" name="order_id" value="<%= o.id %>">
             <input type="hidden" name="page" value="<%= page %>">
             <input type="hidden" name="q" value="<%= _q %>">
             <input type="hidden" name="sort" value="<%= _sort %>">
-            <label class="sr-only" for="outcome-<%= o.id %>">Call outcome for order #<%= o.id %></label>
+            <h4>Record outcome</h4>
+            <label for="outcome-<%= o.id %>">Outcome</label>
             <select id="outcome-<%= o.id %>" name="outcome" required>
               <option value="">Outcome…</option>
               <% _outcomes.forEach(oc => { %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
             </select>
-            <label class="sr-only" for="note-<%= o.id %>">Call note for order #<%= o.id %></label>
+            <label for="note-<%= o.id %>">Note for whoever calls next (what they said, when to try again…)</label>
             <input type="text" id="note-<%= o.id %>" name="note" placeholder="Note (optional)" maxlength="255">
-            <label class="sr-only" for="callback-<%= o.id %>">Call back at for order #<%= o.id %></label>
+            <label for="callback-<%= o.id %>">Call back at (optional)</label>
             <input type="datetime-local" id="callback-<%= o.id %>" name="callback_at" title="Call back at (optional)">
             <div class="call-log-actions">
               <button type="submit" class="btn-secondary">Save call</button>
               <button type="button" class="btn-secondary call-log-cancel">Cancel</button>
             </div>
           </form>
-        </details>
-      </td>
-      <% } %>
-      <td>
-        <% if (o.waLink) { %><a class="btn-wa" href="<%= o.waLink %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
-        <% if (_canManage) { %>
-        <form action="/admin/activity/phone/confirm" method="POST" class="inline-form" style="margin-top:6px;"><%- include('../partials/csrf-field') %>
-          <input type="hidden" name="order_id" value="<%= o.id %>">
-          <input type="hidden" name="page" value="<%= page %>">
-          <input type="hidden" name="q" value="<%= _q %>">
-          <input type="hidden" name="sort" value="<%= _sort %>">
-          <button type="submit" class="btn-primary">✓ Confirmed</button>
-        </form>
-        <% } %>
-        <div style="margin-top:6px;">
-          <button type="button" class="btn-secondary" disabled title="<%= _smsNote %>">Send SMS</button>
-          <small style="display:block; color:var(--text-muted); font-size:12px; margin-top:4px;"><%= _smsNote %></small>
+          <div class="queue-sms">
+            <button type="button" class="btn-secondary" disabled title="<%= _smsNote %>">Send SMS</button>
+            <small style="display:block; color:var(--text-muted); font-size:12px; margin-top:4px;"><%= _smsNote %></small>
+          </div>
+          <form action="/admin/orders/<%= o.id %>/status" method="POST" class="inline-form queue-cancel-form"><%- include('../partials/csrf-field') %>
+            <input type="hidden" name="status" value="Cancelled">
+            <span class="queue-cancel-label">Order status — now <%= o.status || 'Pending' %>:</span>
+            <input type="text" name="cancel_reason" placeholder="Cancel reason (required)" required>
+            <button type="submit" class="btn-secondary" onclick="return confirm('Cancel order #<%= o.id %>? This cannot be undone.');">Cancel order</button>
+          </form>
+          <p class="field-hint">Other status changes (Confirmed, Shipped, Delivered) live on the order page — the queue only offers Cancel, the one action that maps to the existing status route.</p>
+          <% } else { %>
+          <div class="queue-sms">
+            <button type="button" class="btn-secondary" disabled title="<%= _smsNote %>">Send SMS</button>
+            <small style="display:block; color:var(--text-muted); font-size:12px; margin-top:4px;"><%= _smsNote %></small>
+          </div>
+          <% } %>
+          <div class="queue-timeline">
+            <div class="queue-tabs" role="tablist" aria-label="Timeline for order #<%= o.id %>">
+              <button type="button" class="btn-secondary queue-tab-btn is-active" data-queue-tab="all" role="tab" aria-selected="true">Everything (<%= (o.timeline || []).length %>)</button>
+              <button type="button" class="btn-secondary queue-tab-btn" data-queue-tab="calls" role="tab" aria-selected="false">Calls (<%= Number(o.tries || 0) %>)</button>
+            </div>
+            <ul class="queue-timeline-list" data-queue-list="all">
+              <% if (o.timeline && o.timeline.length) { %>
+                <% o.timeline.forEach(e => { %><li><span class="queue-timeline-icon"><%= e.kind === 'call' ? '📞' : '↻' %></span><div><strong><%= e.title %></strong><% if (e.detail) { %> — <%= e.detail %><% } %><br><small><%= fmtDate(e.when) %><% if (e.by) { %> · <%= e.by %><% } %></small></div></li><% }) %>
+              <% } else { %><li>No calls or status changes recorded yet.</li><% } %>
+            </ul>
+            <ul class="queue-timeline-list" data-queue-list="calls" hidden>
+              <% if (o.attempts && o.attempts.length) { %>
+                <% o.attempts.forEach(a => { %><li><span class="queue-timeline-icon">📞</span><div><strong><%= a.outcomeLabel %></strong><% if (a.note) { %> — <%= a.note %><% } %><% if (a.callbackAt) { %><br><small>Call back at <%= fmtDate(a.callbackAt) %></small><% } %><br><small><%= fmtDate(a.when) %><% if (a.by) { %> · <%= a.by %><% } %></small></div></li><% }) %>
+              <% } else { %><li>No calls logged for this order yet.</li><% } %>
+            </ul>
+          </div>
         </div>
+      </details>
+      <div class="queue-menu" id="queue-menu-<%= o.id %>" hidden>
         <a class="analytics-view-link" href="/admin/orders/<%= o.id %>">View order</a>
-      </td>
-    </tr>
+        <% if (o.waLink) { %><a href="<%= o.waLink %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
+      </div>
+    </article>
     <% }) %>
-  </tbody></table></div>
+  </div>
   <% } %>
 <% } else { %>
   <% if (!_rows.length) { %>
@@ -172,21 +291,75 @@
   <% if (page < totalPages) { %><a href="/admin/activity?tab=<%= tab %>&page=<%= page + 1 %><%= _qs %>" class="btn-primary" style="text-decoration:none;">Next &rarr;</a><% } else { %><span class="btn-secondary pagination-disabled" aria-disabled="true">Next &rarr;</span><% } %>
 </nav>
 
-<% /* Call queue: collapsible log-call form (fix/call-log-collapsible).
-   The <details> toggle is native and works with JS off; with JS on,
-   opening one row's form closes any other open one (accordion), and
-   the Cancel button closes its own form. No new dependency. */ %>
+<% /* Call queue cards (fix/call-queue-cards): the card face is the
+   <summary> of a native <details>, so expanding works with JS off;
+   with JS on, opening one card closes any other open one (accordion,
+   as before), the Outcome button opens its card and focuses the
+   record form, Cancel / ✕ close the card, the "…" button toggles its
+   menu (and closes the other menus), and the timeline tabs switch
+   between Everything and Calls. No new dependency. */ %>
 <script>
   (function () {
-    var boxes = document.querySelectorAll('.call-log-details');
-    if (!boxes.length) return;
-    boxes.forEach(function (box) {
+    var cards = document.querySelectorAll('.queue-card');
+    if (!cards.length) return;
+    cards.forEach(function (card) {
+      var box = card.querySelector('.queue-card-details');
+      if (!box) return;
+      var menu = card.querySelector('.queue-menu');
+      var menuBtn = card.querySelector('.queue-menu-btn');
+      function closeMenu() {
+        if (menu) menu.hidden = true;
+        if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+      }
       box.addEventListener('toggle', function () {
-        if (!box.open) return;
-        boxes.forEach(function (other) { if (other !== box && other.open) other.open = false; });
+        if (!box.open) { closeMenu(); return; }
+        cards.forEach(function (other) {
+          if (other === card) return;
+          var otherBox = other.querySelector('.queue-card-details');
+          if (otherBox && otherBox.open) otherBox.open = false;
+          var otherMenu = other.querySelector('.queue-menu');
+          if (otherMenu) otherMenu.hidden = true;
+          var otherBtn = other.querySelector('.queue-menu-btn');
+          if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
+        });
       });
-      var cancel = box.querySelector('.call-log-cancel');
+      var outcome = card.querySelector('.queue-outcome-btn');
+      if (outcome) outcome.addEventListener('click', function () {
+        box.open = true;
+        var sel = card.querySelector('.queue-panel select[name="outcome"]');
+        if (sel) sel.focus();
+      });
+      var cancel = card.querySelector('.call-log-cancel');
       if (cancel) cancel.addEventListener('click', function () { box.open = false; });
+      var closer = card.querySelector('.queue-panel-close');
+      if (closer) closer.addEventListener('click', function () { box.open = false; });
+      if (menuBtn) menuBtn.addEventListener('click', function () {
+        if (!menu) return;
+        var willOpen = menu.hidden;
+        cards.forEach(function (other) {
+          if (other === card) return;
+          var m = other.querySelector('.queue-menu');
+          if (m) m.hidden = true;
+          var b = other.querySelector('.queue-menu-btn');
+          if (b) b.setAttribute('aria-expanded', 'false');
+        });
+        menu.hidden = !willOpen;
+        menuBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+      var tabs = card.querySelectorAll('.queue-tab-btn');
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var target = tab.getAttribute('data-queue-tab');
+          tabs.forEach(function (t) {
+            var active = t === tab;
+            t.classList.toggle('is-active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          card.querySelectorAll('.queue-timeline-list').forEach(function (list) {
+            list.hidden = list.getAttribute('data-queue-list') !== target;
+          });
+        });
+      });
     });
   })();
 </script>

@@ -48,11 +48,14 @@
 //      contrast for the new green pill and the amber badge.
 //  10. Direct EJS renders: activity.ejs (phone tab, full + empty)
 //      and order-details.ejs (with and without call history).
-//  11. Collapsible log-call form (fix/call-log-collapsible): one
-//      "📞 Log call" button per row, the same form collapsed by default
-//      inside <details>, Cancel + accordion behaviour of the inline
-//      script (run against a fake DOM), "Waiting long" badge on one
-//      line, actions column unchanged, order-details page untouched.
+//  11. Card panel (fix/call-queue-cards, supersedes the PR #127
+//      per-row <details> form): the same log-call form now lives in
+//      each card's inline detail panel, collapsed by default, opened
+//      by the card face or its Outcome button; Cancel + accordion
+//      behaviour of the inline script (run against a fake DOM),
+//      "Waiting long" badge on one line, actions unchanged,
+//      order-details page untouched (except the synced "Will pay
+//      later" outcome label).
 //
 // Run:  node scripts/test-call-features.js
 // Exit code 0 = all checks passed.
@@ -399,22 +402,24 @@ function contrast(hexA, hexB) {
   check('activity.ejs has the queue search box + sort control', activityEjs.includes('name="q"') && activityEjs.includes('name="sort"') && activityEjs.includes('Oldest first') && activityEjs.includes('Newest first') && activityEjs.includes('Highest amount first'));
   check('activity.ejs has the per-row log-call form (outcome + note + callback + Save)',
     activityEjs.includes('action="/admin/activity/phone/log-call"') && activityEjs.includes('name="outcome"') && activityEjs.includes('name="note"') && activityEjs.includes('name="callback_at"') && activityEjs.includes('Save call'));
-  check('activity.ejs log-call form is wrapped in a collapsed <details> with a "Log call" summary button',
-    activityEjs.includes('<details class="call-log-details">') &&
-    activityEjs.includes('<summary class="btn-secondary call-log-toggle">📞 Log call</summary>') &&
-    !activityEjs.includes('<details class="call-log-details" open'));
-  check('activity.ejs log-call form has a Cancel button that closes it',
+  check('activity.ejs log-call form lives in the card panel (same form, opened by the Outcome button)',
+    activityEjs.includes('<details class="queue-card-details">') &&
+    activityEjs.includes('class="btn-primary queue-outcome-btn">Outcome</button>') &&
+    !activityEjs.includes('<details class="queue-card-details" open'));
+  check('activity.ejs log-call form has a Cancel button that closes the panel',
     activityEjs.includes('class="btn-secondary call-log-cancel">Cancel</button>'));
-  check('activity.ejs accordion script closes other open rows + wires Cancel (no new dependency)',
-    activityEjs.includes("querySelectorAll('.call-log-details')") &&
-    activityEjs.includes("if (other !== box && other.open) other.open = false;") &&
-    activityEjs.includes("cancel.addEventListener('click', function () { box.open = false; });"));
+  check('activity.ejs accordion script closes other open cards + wires Outcome / Cancel / close (no new dependency)',
+    activityEjs.includes("querySelectorAll('.queue-card')") &&
+    activityEjs.includes("if (otherBox && otherBox.open) otherBox.open = false;") &&
+    activityEjs.includes("cancel.addEventListener('click', function () { box.open = false; });") &&
+    activityEjs.includes("outcome.addEventListener('click', function () {"));
   check('activity.ejs log-call form lists all 7 outcomes (from the _outcomes array)',
     ['confirmed', 'no_answer', 'busy', 'wrong_number', 'callback', 'cancelled_by_customer', 'other'].every(o => activityEjs.includes(`'${o}'`)) &&
     activityEjs.includes('_outcomes.forEach'));
   check('activity.ejs has the per-row confirm button', activityEjs.includes('action="/admin/activity/phone/confirm"') && activityEjs.includes('✓ Confirmed'));
-  check('activity.ejs has Tries + Waiting columns', activityEjs.includes('<th>Tries</th>') && activityEjs.includes('<th>Waiting</th>'));
-  check('activity.ejs has the waiting-long badge', activityEjs.includes('Waiting long') && activityEjs.includes('call-row-waiting-long'));
+  check('activity.ejs has Tries + Waiting on the card (attempts line + waiting span)',
+    activityEjs.includes('attempts') && activityEjs.includes('class="call-waiting"') && activityEjs.includes('Last: '));
+  check('activity.ejs has the waiting-long badge', activityEjs.includes('Waiting long') && activityEjs.includes('queue-card-waiting-long'));
   check('activity.ejs has the callback badge', activityEjs.includes('Call back at'));
   check('activity.ejs has the WhatsApp button', activityEjs.includes('class="btn-wa"') && activityEjs.includes('💬 WhatsApp'));
   check('activity.ejs has the disabled SMS button + not-configured note',
@@ -439,9 +444,9 @@ function contrast(hexA, hexB) {
   check('CSS has the stats chips', css.includes('.call-stats') && css.includes('.call-stat-value'));
   check('CSS has the WhatsApp pill (.btn-wa, same green as .btn-call, class-only selectors)',
     css.includes('.btn-wa { background: var(--success)') && !css.includes('.admin-content a.btn-wa'));
-  check('CSS has the log-call form + waiting-long row styles', css.includes('.call-log-form') && css.includes('.call-row-waiting-long'));
-  check('CSS hides the native <summary> marker and styles the Log call button',
-    css.includes('.call-log-details > summary') && css.includes('::-webkit-details-marker') && css.includes('.call-log-details[open ] .call-log-form'));
+  check('CSS has the log-call form + waiting-long card styles', css.includes('.call-log-form') && css.includes('.queue-card-waiting-long'));
+  check('CSS hides the native <summary> marker on the card face',
+    css.includes('.queue-card-details > summary') && css.includes('::-webkit-details-marker') && css.includes('.queue-card-details[open] .queue-expand'));
   check('CSS keeps the "Waiting long" badge on one line (white-space: nowrap on .status-badge)',
     css.includes('.status-badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; color: #fff; white-space: nowrap; }'));
   check('CSS has the Save/Cancel button row inside the log-call form', css.includes('.call-log-actions'));
@@ -458,35 +463,60 @@ function contrast(hexA, hexB) {
   // activity.ejs against a tiny fake DOM (no jsdom in this repo) and
   // drive the toggle/click events the way a browser would.
   console.log('Inline accordion script (fake DOM)');
-  const _si = activityEjs.indexOf("querySelectorAll('.call-log-details')");
+  const _si = activityEjs.indexOf("querySelectorAll('.queue-card')");
   const _sOpen = activityEjs.lastIndexOf('<script>', _si);
   const _sClose = activityEjs.indexOf('</script>', _si);
   check('inline accordion script is present in activity.ejs', _si > 0 && _sOpen > 0 && _sClose > _sOpen);
   if (_si > 0 && _sOpen > 0 && _sClose > _sOpen) {
     const accordionJs = activityEjs.slice(_sOpen + '<script>'.length, _sClose);
-    function fakeDetails() {
-      const listeners = {};
-      const el = {
-        open: false,
-        addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
-        querySelector: (sel) => (sel === '.call-log-cancel' ? el._cancel : null),
-        _fire: (ev) => (listeners[ev] || []).forEach((fn) => fn()),
-      };
-      el._cancel = { addEventListener: (ev, fn) => { el._cancelFn = fn; } };
+    function fakeBtn() {
+      const el = { _listeners: {}, _attrs: {}, addEventListener: (ev, fn) => { el._listeners[ev] = fn; }, setAttribute: (k, v) => { el._attrs[k] = v; }, getAttribute: (k) => el._attrs[k], _click: () => { if (el._listeners.click) el._listeners.click(); } };
       return el;
     }
-    const boxes = [fakeDetails(), fakeDetails(), fakeDetails()];
-    const fakeDocument = { querySelectorAll: (sel) => (sel === '.call-log-details' ? boxes : []) };
+    function fakeCard() {
+      const listeners = {};
+      const box = {
+        open: false,
+        addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+        _fire: (ev) => (listeners[ev] || []).forEach((fn) => fn()),
+      };
+      const select = { _focused: false, focus() { select._focused = true; } };
+      const card = {
+        querySelector: (sel) => {
+          if (sel === '.queue-card-details') return box;
+          if (sel === '.queue-menu') return card._menu;
+          if (sel === '.queue-menu-btn') return card._menuBtn;
+          if (sel === '.queue-outcome-btn') return card._outcome;
+          if (sel === '.call-log-cancel') return card._cancel;
+          if (sel === '.queue-panel-close') return card._closer;
+          if (sel === '.queue-panel select[name="outcome"]') return select;
+          return null;
+        },
+        querySelectorAll: () => [],
+      };
+      card._menu = { hidden: true };
+      card._menuBtn = fakeBtn();
+      card._outcome = fakeBtn();
+      card._cancel = fakeBtn();
+      card._closer = fakeBtn();
+      return { card, box, select };
+    }
+    const fakes = [fakeCard(), fakeCard(), fakeCard()];
+    const fakeDocument = { querySelectorAll: (sel) => (sel === '.queue-card' ? fakes.map(f => f.card) : []) };
     new Function('document', accordionJs)(fakeDocument);
-    boxes[0].open = true; boxes[0]._fire('toggle');
-    check('accordion: opening one row leaves the other rows closed', boxes[1].open === false && boxes[2].open === false);
-    boxes[1].open = true; boxes[1]._fire('toggle');
-    check('accordion: opening a second row closes the first', boxes[0].open === false && boxes[1].open === true);
-    boxes[1]._cancelFn();
-    check('Cancel closes its own form', boxes[1].open === false);
-    boxes[2].open = true; boxes[2]._fire('toggle');
-    boxes[2].open = false; boxes[2]._fire('toggle');
-    check('closing a row again (summary clicked twice) leaves the rest alone', boxes[0].open === false && boxes[1].open === false && boxes[2].open === false);
+    fakes[0].box.open = true; fakes[0].box._fire('toggle');
+    check('accordion: opening one card leaves the other cards closed', fakes[1].box.open === false && fakes[2].box.open === false);
+    fakes[1].box.open = true; fakes[1].box._fire('toggle');
+    check('accordion: opening a second card closes the first', fakes[0].box.open === false && fakes[1].box.open === true);
+    fakes[1].card._cancel._click();
+    check('Cancel closes its own card', fakes[1].box.open === false);
+    fakes[2].card._outcome._click(); fakes[2].box._fire('toggle');
+    check('Outcome opens its card and focuses the record form', fakes[2].box.open === true && fakes[2].select._focused === true);
+    fakes[2].card._closer._click();
+    check('panel close button closes its own card', fakes[2].box.open === false);
+    fakes[2].box.open = true; fakes[2].box._fire('toggle');
+    fakes[2].box.open = false; fakes[2].box._fire('toggle');
+    check('closing a card again (face clicked twice) leaves the rest alone', fakes[0].box.open === false && fakes[1].box.open === false && fakes[2].box.open === false);
   }
 
   // (2–5) HTTP: queue page before any mutation.
@@ -511,7 +541,7 @@ function contrast(hexA, hexB) {
   check('stats: 67% confirmation rate (last 30 days)', has(q1.text, 'call-stat-value">67%</div><div class="call-stat-label">Confirmation rate (last 30 days)</div>'));
   check('stats: 4 no-answer attempts (last 30 days)', has(q1.text, 'call-stat-value">4</div><div class="call-stat-label">No-answer attempts (last 30 days)</div>'));
   check('queue shows Tries counts + last outcomes',
-    has(q1.text, 'Last: No answer') && has(q1.text, 'Last: Busy') && has(q1.text, 'Last: Callback requested'));
+    has(q1.text, 'Last: No answer') && has(q1.text, 'Last: Busy') && has(q1.text, 'Last: Will pay later'));
   check('queue shows Waiting labels ("3 days", "2 days", "5 hours", "less than 1 hour")',
     has(q1.text, '>3 days<') && has(q1.text, '>2 days<') && has(q1.text, '>5 hours<') && has(q1.text, '>less than 1 hour<'));
   check('"Waiting long" badge appears on exactly the two >48h rows', countOf(q1.text, '⏱ Waiting long') === 2);
@@ -520,23 +550,23 @@ function contrast(hexA, hexB) {
   check('callback badge "Call back at" is shown', has(q1.text, 'Call back at'));
   check('WhatsApp link for #1 uses wa.me/880... + the exact prefilled message',
     has(q1.text, 'wa.me/8801810000001?text=' + encodeURIComponent('Hi, this is Goince about your order #1.')));
-  check('exactly 5 WhatsApp buttons (the <10-digit phone gets none)', countOf(q1.text, 'wa.me/') === 5);
+  check('exactly 10 WhatsApp links (menu + panel per callable row; the <10-digit phone gets none)', countOf(q1.text, 'wa.me/') === 10);
   check('SMS button is disabled on every row with the not-configured note',
     countOf(q1.text, 'Send SMS') === 6 && has(q1.text, 'SMS not configured — add provider keys in Settings → Messages') &&
     has(q1.text, '<button type="button" class="btn-secondary" disabled'));
   check('bulk-confirm form + 6 row checkboxes are present',
     has(q1.text, 'Mark selected confirmed') && countOf(q1.text, 'name="order_ids"') === 6);
-  check('per-row log-call forms are present', countOf(q1.text, 'action="/admin/activity/phone/log-call"') === 6);
-  check('each row shows one compact "📞 Log call" button (6 summaries, 6 forms)',
-    countOf(q1.text, '📞 Log call</summary>') === 6 && countOf(q1.text, '<details class="call-log-details">') === 6);
-  check('every log-call form is collapsed by default (no open attribute on any <details>)',
-    !q1.text.includes('<details class="call-log-details" open'));
+  check('per-card log-call forms are present', countOf(q1.text, 'action="/admin/activity/phone/log-call"') === 6);
+  check('each card shows one "Outcome" button that opens its panel (6 buttons, 6 panels)',
+    countOf(q1.text, '>Outcome</button>') === 6 && countOf(q1.text, '<details class="queue-card-details">') === 6);
+  check('every panel is collapsed by default (no open attribute on any <details>)',
+    !q1.text.includes('<details class="queue-card-details" open'));
   check('every collapsed form still has the same fields (outcome + note + callback + Save + Cancel)',
-    countOf(q1.text, 'name="outcome"') === 6 && countOf(q1.text, 'name="note"') === 6 &&
+    countOf(q1.text, 'name="outcome" required') === 6 && countOf(q1.text, 'name="note"') === 6 &&
     countOf(q1.text, 'name="callback_at"') === 6 && countOf(q1.text, 'Save call') === 6 &&
     countOf(q1.text, 'call-log-cancel">Cancel</button>') === 6);
-  check('actions column unchanged: WhatsApp + Confirmed + SMS + View order on every row',
-    countOf(q1.text, '💬 WhatsApp') === 5 && countOf(q1.text, '✓ Confirmed') === 6 &&
+  check('actions on every card: WhatsApp (menu + panel) + Confirmed + SMS + View order',
+    countOf(q1.text, '💬 WhatsApp') === 10 && countOf(q1.text, '✓ Confirmed') === 6 &&
     countOf(q1.text, 'Send SMS') === 6 && countOf(q1.text, 'View order') === 6);
   check('"Waiting long" badge is a single text node (no <br> inside it)',
     has(q1.text, '<span class="status-badge status-pending">⏱ Waiting long</span>'));
@@ -684,7 +714,7 @@ function contrast(hexA, hexB) {
       tab: 'phone', page: 1, totalPages: 1, totalCount: 2, perPage: 20,
       phoneTotal: 2, activityTotal: 0,
       phoneRows: [
-        { id: 3, customer_name: 'Sakib Hasan', phone: '01810000003', total_amount: 300, created_at: new Date(NOW - 30 * 60000), tries: 1, lastOutcome: 'callback', lastOutcomeLabel: 'Callback requested', nextCallbackAt: new Date(NOW + 2 * HOUR), waiting: 'less than 1 hour', waitingLong: false, waLink: 'https://wa.me/8801810000003?text=x' },
+        { id: 3, customer_name: 'Sakib Hasan', phone: '01810000003', total_amount: 300, created_at: new Date(NOW - 30 * 60000), tries: 1, lastOutcome: 'callback', lastOutcomeLabel: 'Will pay later', nextCallbackAt: new Date(NOW + 2 * HOUR), waiting: 'less than 1 hour', waitingLong: false, waLink: 'https://wa.me/8801810000003?text=x' },
         { id: 1, customer_name: 'Rahim Uddin', phone: '01810000001', total_amount: 500, created_at: new Date(NOW - 3 * DAY), tries: 2, lastOutcome: 'no_answer', lastOutcomeLabel: 'No answer', nextCallbackAt: null, waiting: '3 days', waitingLong: true, waLink: 'https://wa.me/8801810000001?text=x' },
       ],
       activityRows: [], siteName: 'Goince', q: '', sort: 'oldest',
@@ -701,9 +731,9 @@ function contrast(hexA, hexB) {
   check('direct render: search + sort controls present', has(actHtml, 'name="q"') && has(actHtml, 'name="sort"'));
   check('direct render: log-call form + confirm + bulk controls present',
     has(actHtml, 'action="/admin/activity/phone/log-call"') && has(actHtml, '✓ Confirmed') && has(actHtml, 'Mark selected confirmed'));
-  check('direct render: log-call form is collapsed behind a "Log call" button, Cancel present',
-    has(actHtml, '<details class="call-log-details">') && has(actHtml, '📞 Log call</summary>') &&
-    !has(actHtml, '<details class="call-log-details" open') && has(actHtml, 'call-log-cancel">Cancel</button>'));
+  check('direct render: record form lives in the collapsed card panel, Outcome button + Cancel present',
+    has(actHtml, '<details class="queue-card-details">') && has(actHtml, '>Outcome</button>') &&
+    !has(actHtml, '<details class="queue-card-details" open') && has(actHtml, 'call-log-cancel">Cancel</button>'));
   check('direct render: disabled SMS button + note present',
     has(actHtml, 'Send SMS') && has(actHtml, 'SMS not configured'));
   const actEmpty = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'activity.ejs'),
