@@ -3239,6 +3239,13 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .queue-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .queue-panel-head h3 { margin: 0; font-size: 16px; color: var(--text-strong); }
 .queue-panel-close { padding: 4px 12px; }
+/* Prev/Next inside the panel (fix/call-panel-prev-next): the switcher
+   sits in the panel header next to the close button — the buttons
+   reuse .btn-secondary, and a disabled end is visibly dimmed with
+   opacity only (no new colour), never hidden. */
+.queue-panel-nav { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.queue-panel-prev, .queue-panel-next { padding: 4px 10px; }
+.queue-panel-prev:disabled, .queue-panel-next:disabled { opacity: .45; cursor: not-allowed; }
 .queue-panel-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 20px; margin: 14px 0 0; }
 .queue-panel-facts > div { display: flex; flex-direction: column; gap: 2px; }
 .queue-panel-facts dt { font-size: 12px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }

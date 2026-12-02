@@ -29,9 +29,11 @@
 //   3. Side popup panel (fix/call-queue-side-panel): with JS on, the
 //      ">" arrow / card face opens the detail as a fixed slide-over
 //      on the right with the shared backdrop dimming the list behind
-//      it; ✕ / backdrop click / Escape close it, opening another
-//      card swaps the content (one panel only), Outcome opens it with
-//      the record form focused. Panel contents are unchanged from
+//      it; ✕ / backdrop click / Escape close it, one panel is ever
+//      open (clicking another card while the backdrop covers the list
+//      closes the panel instead of swapping it — the swap path is the
+//      Prev/Next buttons in the panel header, see 10), Outcome opens
+//      it with the record form focused. Panel contents are unchanged from
 //      PR #128 (contact + order facts, Before-you-call stats, Who has
 //      tried, the same record-outcome form with the same route/CSRF,
 //      Call / WhatsApp / Confirmed / Claim-Release, Cancel order,
@@ -47,8 +49,12 @@
 //      anywhere (native <details>, no location change). Side panel:
 //      arrow opens it (backdrop shown, list still rendered behind),
 //      ✕ / backdrop click / Escape close it (focus back on the card
-//      face), opening a second card swaps the content, Outcome opens
-//      it with the record form focused, panels get dialog semantics.
+//      face), Outcome opens it with the record form focused, panels
+//      get dialog semantics. Prev/Next (fix/call-panel-prev-next):
+//      the header buttons swap to the adjacent card in DOM order,
+//      keep the panel open with the backdrop in place, disable at the
+//      ends, keep focus inside the new panel, and never mix up the
+//      per-card record forms.
 //   6. Search / sort / pagination / bulk-confirm still work on cards.
 //   7. Source + CSS: boot columns, palette-only colours (no reference
 //      black), (hover: hover) gating, reduced-motion guard, WCAG AA
@@ -69,6 +75,20 @@
 //      card). Same check for the Calls timeline list. Fake-DOM: menu
 //      hidden by default on every card, opens only its own, closes
 //      again, accordion still works after menu use.
+//  10. Prev/Next inside the panel (fix/call-panel-prev-next — live
+//      deviation found in the PR #130 deploy check: with a panel open
+//      the backdrop covers the queue list, so clicking another card's
+//      ">" closes the panel instead of swapping it): the panel header
+//      carries "‹ Prev" / "Next ›" next to the ✕; Next swaps to the
+//      next card in the rendered order, Prev back, the panel stays
+//      open with the backdrop in place, only one panel is ever open,
+//      Prev is disabled on the first card and Next on the last
+//      (visibly disabled, not hidden), focus stays inside the new
+//      panel, the newly shown card's record form is its own (order id
+//      never mixed up), backdrop / Escape / ✕ still close after a
+//      swap, and the rendered order — including a search or sort
+//      filter — is respected. A single-card render has both ends
+//      disabled.
 //
 // Run:  node scripts/test-call-queue-cards.js
 // Exit code 0 = all checks passed.
@@ -474,6 +494,23 @@ async function csrfToken() {
     activityEjs.includes("e.key !== 'Escape'") &&
     activityEjs.includes("backdrop.addEventListener('click'") &&
     activityEjs.includes("panel.setAttribute('role', 'dialog')"));
+  check('template (panel nav): each panel header has ‹ Prev / Next › next to the close button, with the ends disabled at render',
+    activityEjs.includes('class="btn-secondary queue-panel-prev"') &&
+    activityEjs.includes('class="btn-secondary queue-panel-next"') &&
+    activityEjs.includes('aria-label="Previous order in the queue"') &&
+    activityEjs.includes('aria-label="Next order in the queue"') &&
+    activityEjs.includes('‹ Prev</button>') && activityEjs.includes('Next ›</button>') &&
+    activityEjs.includes("_qi === 0 ? ' disabled' : ''") &&
+    activityEjs.includes("_qi === _rows.length - 1 ? ' disabled' : ''") &&
+    activityEjs.includes('<div class="queue-panel-nav">'));
+  check('template (panel nav): script wires the header buttons to the adjacent card in DOM order and syncs the disabled states',
+    activityEjs.includes("card.querySelector('.queue-panel-prev')") &&
+    activityEjs.includes("card.querySelector('.queue-panel-next')") &&
+    activityEjs.includes('function showCard(card, dir)') &&
+    activityEjs.includes('function syncNav()') &&
+    activityEjs.includes("if (i > 0) showCard(cards[i - 1], 'prev')") &&
+    activityEjs.includes("if (i < cards.length - 1) showCard(cards[i + 1], 'next')") &&
+    activityEjs.includes('box.open = true; // the toggle handler closes the others'));
   check('template: card has Call / Claim / Outcome / "…" menu / ">" expand',
     activityEjs.includes('class="btn-call"') && activityEjs.includes('queue-claim-btn') &&
     activityEjs.includes('queue-outcome-btn') && activityEjs.includes('queue-menu-btn') &&
@@ -507,6 +544,17 @@ async function csrfToken() {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
   // Just the new card block (it ends where the complete-website section starts).
   const queueCss = css.slice(css.indexOf('.queue-cards {'), css.indexOf('/* ===== fix/complete-website'));
+  // Prev/Next inside the panel (fix/call-panel-prev-next).
+  check('CSS (panel nav): the switcher is a flex row in the panel header next to the close button',
+    queueCss.includes('.queue-panel-nav { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }') &&
+    queueCss.includes('.queue-panel-prev, .queue-panel-next { padding: 4px 10px; }'));
+  check('CSS (panel nav): a disabled end is visibly dimmed, never hidden (opacity only, no new colour)',
+    queueCss.includes('.queue-panel-prev:disabled, .queue-panel-next:disabled { opacity: .45; cursor: not-allowed; }') &&
+    (() => {
+      const start = queueCss.indexOf('/* Prev/Next inside the panel');
+      const slice = queueCss.slice(start, queueCss.indexOf('.queue-panel-facts {'));
+      return start > -1 && !/#[0-9a-fA-F]{3,8}/.test(slice) && !/display:\s*none/.test(slice);
+    })());
   check('CSS: cards use the existing admin palette only (no reference near-black)',
     queueCss.includes('.queue-card { position: relative; background: var(--admin-card);') &&
     queueCss.includes('.queue-panel {') && queueCss.includes('background: var(--table-stripe);') &&
@@ -629,7 +677,7 @@ async function csrfToken() {
     check('script never navigates (no location / href assignment)',
       !cardJs.includes('location') && !cardJs.includes('href'));
     function fakeBtn() {
-      const el = { _listeners: {}, _attrs: {}, addEventListener(ev, fn) { this._listeners[ev] = fn; }, setAttribute(k, v) { this._attrs[k] = v; }, getAttribute(k) { return this._attrs[k]; }, _click() { if (this._listeners.click) this._listeners.click(); } };
+      const el = { _listeners: {}, _attrs: {}, disabled: false, _focused: false, focus() { this._focused = true; }, addEventListener(ev, fn) { this._listeners[ev] = fn; }, setAttribute(k, v) { this._attrs[k] = v; }, getAttribute(k) { return this._attrs[k]; }, _click() { if (this._listeners.click) this._listeners.click(); } };
       return el;
     }
     function fakeCard() {
@@ -656,7 +704,7 @@ async function csrfToken() {
       const menu = { hidden: true };
       const panel = { _attrs: {}, setAttribute(k, v) { this._attrs[k] = v; }, getAttribute(k) { return this._attrs[k]; } };
       const face = { _focused: false, focus() { this._focused = true; } };
-      const fns = { menuBtn: fakeBtn(), outcomeBtn: fakeBtn(), cancelBtn: fakeBtn(), closeBtn: fakeBtn() };
+      const fns = { menuBtn: fakeBtn(), outcomeBtn: fakeBtn(), cancelBtn: fakeBtn(), closeBtn: fakeBtn(), prevBtn: fakeBtn(), nextBtn: fakeBtn() };
       const tabAll = Object.assign(fakeBtn(), { _cls: { isActive: true }, classList: { toggle(cls, force) { if (cls === 'is-active') tabAll._cls.isActive = !!force; } } });
       const tabCalls = Object.assign(fakeBtn(), { _cls: { isActive: false }, classList: { toggle(cls, force) { if (cls === 'is-active') tabCalls._cls.isActive = !!force; } } });
       tabAll.getAttribute = () => 'all';
@@ -673,12 +721,14 @@ async function csrfToken() {
           if (sel === '.queue-outcome-btn') return fns.outcomeBtn;
           if (sel === '.call-log-cancel') return fns.cancelBtn;
           if (sel === '.queue-panel-close') return fns.closeBtn;
+          if (sel === '.queue-panel-prev') return fns.prevBtn;
+          if (sel === '.queue-panel-next') return fns.nextBtn;
           if (sel === '.queue-panel select[name="outcome"]') return select;
           return null;
         },
         querySelectorAll: (sel) => (sel === '.queue-tab-btn' ? [tabAll, tabCalls] : sel === '.queue-timeline-list' ? [listAll, listCalls] : []),
       };
-      return { card, box, menu, menuBtn: fns.menuBtn, outcomeBtn: fns.outcomeBtn, cancelBtn: fns.cancelBtn, closeBtn: fns.closeBtn, select, panel, face, tabAll, tabCalls, listAll, listCalls };
+      return { card, box, menu, menuBtn: fns.menuBtn, outcomeBtn: fns.outcomeBtn, cancelBtn: fns.cancelBtn, closeBtn: fns.closeBtn, prevBtn: fns.prevBtn, nextBtn: fns.nextBtn, select, panel, face, tabAll, tabCalls, listAll, listCalls };
     }
     const fakes = [fakeCard(), fakeCard(), fakeCard()];
     const backdropEl = {
@@ -776,6 +826,59 @@ async function csrfToken() {
     fakes[0].closeBtn._click();
     check('side panel (menu-hidden): closing the panel also closes its menu (PR #129 behaviour kept)',
       fakes[0].box.open === false && fakes[0].menu.hidden === true && backdropEl.hidden === true);
+    // Prev/Next inside the panel (fix/call-panel-prev-next). State on
+    // entry: all three cards closed, backdrop hidden.
+    check('panel nav: every card has a Prev and a Next button in its panel header',
+      fakes.every((f) => f.prevBtn && f.nextBtn));
+    check('panel nav: Prev is disabled on the first card, Next on the last, both enabled in the middle (set on load)',
+      fakes[0].prevBtn.disabled === true && fakes[0].nextBtn.disabled === false &&
+      fakes[1].prevBtn.disabled === false && fakes[1].nextBtn.disabled === false &&
+      fakes[2].prevBtn.disabled === false && fakes[2].nextBtn.disabled === true);
+    check('panel nav: each card keeps its own record form (the outcome select is a different object per card)',
+      fakes[0].card.querySelector('.queue-panel select[name="outcome"]') === fakes[0].select &&
+      fakes[1].card.querySelector('.queue-panel select[name="outcome"]') === fakes[1].select &&
+      fakes[1].card.querySelector('.queue-panel select[name="outcome"]') !== fakes[0].select);
+    fakes[0].box.open = true;
+    check('panel nav: opening the first card leaves Prev disabled and Next enabled',
+      fakes[0].prevBtn.disabled === true && fakes[0].nextBtn.disabled === false);
+    fakes[0].prevBtn._click();
+    check('panel nav: Prev on the first card does nothing (guarded by the index, as well as disabled)',
+      fakes[0].box.open === true && fakes[1].box.open === false && fakes[2].box.open === false && backdropEl.hidden === false);
+    fakes[0].nextBtn._click();
+    check('panel nav: Next swaps to the next card in rendered order — first closes, second opens, backdrop stays, one panel only',
+      fakes[0].box.open === false && fakes[1].box.open === true && fakes[2].box.open === false && backdropEl.hidden === false);
+    check('panel nav: after a Next swap, focus stays inside the new panel (its Next button, still enabled)',
+      fakes[1].nextBtn._focused === true);
+    check('panel nav: after a swap the newly shown card keeps its own record form (its select, not the previous card\'s)',
+      fakes[1].card.querySelector('.queue-panel select[name="outcome"]') === fakes[1].select);
+    fakes[1].nextBtn._click();
+    check('panel nav: Next again reaches the last card, backdrop still in place, one panel only',
+      fakes[1].box.open === false && fakes[2].box.open === true && backdropEl.hidden === false);
+    check('panel nav: on the last card Next is disabled and focus falls back to the Prev button',
+      fakes[2].nextBtn.disabled === true && fakes[2].prevBtn._focused === true);
+    fakes[2].nextBtn._click();
+    check('panel nav: Next on the last card does nothing',
+      fakes[2].box.open === true && fakes[0].box.open === false && fakes[1].box.open === false && backdropEl.hidden === false);
+    fakes[2].prevBtn._click();
+    check('panel nav: Prev swaps back to the middle card, focus on its Prev button',
+      fakes[2].box.open === false && fakes[1].box.open === true && backdropEl.hidden === false && fakes[1].prevBtn._focused === true);
+    fakes[1].prevBtn._click();
+    check('panel nav: Prev again reaches the first card, backdrop still in place',
+      fakes[1].box.open === false && fakes[0].box.open === true && backdropEl.hidden === false);
+    check('panel nav: back on the first card, Prev is disabled again and focus falls back to the Next button',
+      fakes[0].prevBtn.disabled === true && fakes[0].nextBtn._focused === true);
+    fakes[0].outcomeBtn._click();
+    check('panel nav: after swapping back, Outcome still focuses this card\'s own record form',
+      fakes[0].select._focused === true);
+    fakes[0].nextBtn._click();
+    backdropEl._click();
+    check('panel nav: backdrop click still closes the panel after a swap, hides the backdrop, returns focus to the card face',
+      fakes[1].box.open === false && backdropEl.hidden === true && fakes[1].face._focused === true);
+    fakes[0].box.open = true;
+    fakes[0].nextBtn._click();
+    fakeDocument._fireKey('Escape');
+    check('panel nav: Escape still closes the panel after a swap',
+      fakes[1].box.open === false && backdropEl.hidden === true && fakes[1].face._focused === true);
   }
 
   // ---------- HTTP ----------
@@ -795,6 +898,23 @@ async function csrfToken() {
   check('side panel: one shared backdrop (hidden) renders with the queue, list still 8 cards behind it',
     countOf(q1.text, '<div class="queue-backdrop" hidden') === 1 &&
     countOf(q1.text, '<details class="queue-card-details">') === 8);
+  check('panel nav: one Prev and one Next button per card (8 each), with English labels',
+    countOf(q1.text, 'queue-panel-prev"') === 8 && countOf(q1.text, 'queue-panel-next"') === 8 &&
+    countOf(q1.text, 'aria-label="Previous order in the queue"') === 8 &&
+    countOf(q1.text, 'aria-label="Next order in the queue"') === 8 &&
+    countOf(q1.text, '‹ Prev</button>') === 8 && countOf(q1.text, 'Next ›</button>') === 8);
+  check('panel nav: exactly one disabled Prev and one disabled Next in the full queue',
+    countOf(q1.text, 'queue-panel-prev" disabled') === 1 &&
+    countOf(q1.text, 'queue-panel-next" disabled') === 1);
+  check('panel nav: disabled Prev sits on the first rendered card (#3, callback first) and disabled Next on the last (#1, oldest)',
+    has(cardSection(q1.text, 3), 'queue-panel-prev" disabled') &&
+    !has(cardSection(q1.text, 3), 'queue-panel-next" disabled') &&
+    has(cardSection(q1.text, 1), 'queue-panel-next" disabled') &&
+    !has(cardSection(q1.text, 1), 'queue-panel-prev" disabled'));
+  check('panel nav: each panel\'s record form still carries its own order id (no mix-up between cards)',
+    has(cardSection(q1.text, 1), 'name="order_id" value="1"') &&
+    has(cardSection(q1.text, 2), 'name="order_id" value="2"') && !has(cardSection(q1.text, 2), 'name="order_id" value="1"') &&
+    has(cardSection(q1.text, 3), 'name="order_id" value="3"') && !has(cardSection(q1.text, 3), 'name="order_id" value="2"'));
   const idxCard = (id) => q1.text.indexOf('<strong>#' + id + '</strong>');
   check('callback-first kept: #3 (future callback) before the newest #7',
     idxCard(3) > -1 && idxCard(3) < idxCard(7));
@@ -984,6 +1104,16 @@ async function csrfToken() {
   check('sort=amount still works on cards (#3 callback first, then #2 at 2500 before #1 at 1500)',
     qa.text.indexOf('<strong>#3</strong>') < qa.text.indexOf('<strong>#2</strong>') &&
     qa.text.indexOf('<strong>#2</strong>') < qa.text.indexOf('<strong>#1</strong>'));
+  check('panel nav: search-filtered order respected — Sakib search has 2 cards, disabled Prev on #3 (first) and disabled Next on #8 (last)',
+    countOf(qs.text, 'queue-panel-prev" disabled') === 1 &&
+    countOf(qs.text, 'queue-panel-next" disabled') === 1 &&
+    has(cardSection(qs.text, 3), 'queue-panel-prev" disabled') &&
+    has(cardSection(qs.text, 8), 'queue-panel-next" disabled'));
+  check('panel nav: sort=amount order respected — disabled Prev on #3 (callback first) and disabled Next on #7 (last, lowest amount)',
+    countOf(qa.text, 'queue-panel-prev" disabled') === 1 &&
+    countOf(qa.text, 'queue-panel-next" disabled') === 1 &&
+    has(cardSection(qa.text, 3), 'queue-panel-prev" disabled') &&
+    has(cardSection(qa.text, 7), 'queue-panel-next" disabled'));
   const bulkNone = await postForm('/admin/activity/phone/bulk-confirm', { _csrf: csrf2 });
   check('bulk confirm with nothing selected still redirects with err=no-orders',
     bulkNone.status === 302 && String(bulkNone.headers.get('location') || '').includes('err=no-orders'));
@@ -1006,6 +1136,9 @@ async function csrfToken() {
   check('direct render: minimal row (missing optional fields) renders a card, "No calls yet", no crash',
     has(minimal, 'queue-card') && has(minimal, 'No calls yet') && has(minimal, '<strong>#25</strong>') &&
     !has(minimal, 'undefined') && !has(minimal, 'NaN'));
+  check('direct render: a single card has both Prev and Next disabled (first and last at once)',
+    has(minimal, 'queue-panel-prev" disabled') && has(minimal, 'queue-panel-next" disabled') &&
+    countOf(minimal, 'queue-panel-prev"') === 1 && countOf(minimal, 'queue-panel-next"') === 1);
   const fullRow = {
     id: 1, customer_name: 'Rahim Uddin', phone: '01810000001', email: 'rahim@example.com',
     total_amount: 1500, payment_method: 'Cash on Delivery', payment_status: 'Unpaid', status: 'Pending',
