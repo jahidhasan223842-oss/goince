@@ -1,24 +1,23 @@
-// Admin Settings tabs (fix/settings-save-simplify): the Settings page
-// is one <form> split into five tab panels — Shop, Payments,
-// Customers, Messages, System — with one panel visible at a time.
-// Checkout and Delivery are no longer tabs: they live inside
-// Payments (checkout controls, delivery charges, courier settings,
-// Product Page Delivery Info). No-JS fallback: panels are visible in
+// Admin Settings tabs (fix/settings-save-simplify + fix/settings-tabs-separate-again):
+// the Settings page is one <form> split into seven tab panels — Shop,
+// Payments, Checkout, Customers, Delivery, Messages, System — with
+// one panel visible at a time. (PR #137 merged Checkout and Delivery
+// into Payments; donal asked for them back as their own tabs, so they
+// are real tabs again — an old #tab=checkout or #tab=delivery simply
+// opens its own tab now.) No-JS fallback: panels are visible in
 // plain HTML/CSS by default and are hidden ONLY once this script adds
 // .settings-tabs--js to the container, so with JavaScript off every
 // panel shows and the single Save button still saves everything.
 // The active tab is remembered in the URL hash (#tab=payments) so
 // refresh and back-button keep the tab; localStorage is deliberately
-// NOT used (the hash is shareable). An old #tab=checkout or
-// #tab=delivery (bookmark, old link) lands on Payments, never on a
-// dead tab. Every tab switch also writes the tab into the hidden
-// #settings-tab-field, so a Save returns to the SAME tab: the POST
-// handler reads the field and re-renders that tab active server-side
-// (a POST response cannot carry the hash, which is why saving used
-// to land back on Shop). Without JavaScript the field keeps the
-// server-rendered tab, so the save still returns to the right tab.
-// Defensive IIFE in the repo's style: never throws, no-ops when the
-// markup is missing (e.g. a permission-trimmed page).
+// NOT used (the hash is shareable). Every tab switch also writes the
+// tab into the hidden #settings-tab-field, so a Save returns to the
+// SAME tab: the POST handler reads the field and re-renders that tab
+// active server-side (a POST response cannot carry the hash, which is
+// why saving used to land back on Shop). Without JavaScript the field
+// keeps the server-rendered tab, so the save still returns to the
+// right tab. Defensive IIFE in the repo's style: never throws,
+// no-ops when the markup is missing (e.g. a permission-trimmed page).
 (function () {
   'use strict';
   try {
@@ -30,8 +29,6 @@
     if (!tabs || !tabs.length || !panels || !panels.length) return;
 
     var DEFAULT_TAB = 'shop';
-    // Tabs that used to exist and now live inside Payments.
-    var LEGACY_TAB_MAP = { checkout: 'payments', delivery: 'payments' };
     var ids = [];
     var i;
     for (i = 0; i < tabs.length; i++) {
@@ -58,7 +55,6 @@
 
     function resolveTab(raw) {
       if (!raw) return null;
-      if (LEGACY_TAB_MAP[raw]) return LEGACY_TAB_MAP[raw];
       if (ids.indexOf(raw) !== -1) return raw;
       return null;
     }

@@ -1,7 +1,9 @@
 // Admin Settings clarity + professionalism (fix/settings-clear-professional
-// + fix/settings-save-simplify): the 5-tab split (PR #107, then Checkout
-// + Delivery merged into Payments) grouped the page, but the individual
-// settings were still terse, technical and unexplained. This PR is a COPY-ONLY pass
+// + fix/settings-save-simplify + fix/settings-tabs-separate-again):
+// the 7-tab split (PR #107, then Checkout + Delivery merged into
+// Payments by PR #137, then separated again at donal's request) grouped
+// the page, but the individual settings were still terse, technical
+// and unexplained. This PR is a COPY-ONLY pass
 // over views/admin/settings.ejs: every field gets a plain-English help line
 // under it, every section gets a 1–2 line description, advanced /
 // technical fields are marked "Advanced", the page gets a one-line intro,
@@ -17,7 +19,7 @@
 // the field and the next field); (c) every section heading has its
 // description line before the first field under it, and both link cards
 // keep theirs; (d) the page intro line renders and the old misleading
-// intro is gone; (e) all 5 tabs still render and the no-JS fallback still
+// intro is gone; (e) all 7 tabs still render and the no-JS fallback still
 // shows all panels (no inline display:none); (f) the Change Password form
 // is still NOT nested in the main form; plus: advanced fields are marked,
 // number fields state their unit and what 0 means where it matters, no
@@ -168,7 +170,7 @@ const ADVANCED_FIELDS = [
   'backup_retention_days',
 ];
 
-const TABS = ['shop', 'payments', 'customers', 'messages', 'system'];
+const TABS = ['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system'];
 
 const adminBaseLocals = {
   siteName: 'Goince', siteSettings: {}, theme: 'light', csrfToken: 'test-csrf',
@@ -379,7 +381,7 @@ function fieldHint(html, field, positions) {
       !html.includes('Changes made here appear on the homepage and footer right away'));
 
     // ---------- 7. Tabs + no-JS fallback ----------
-    check('tabs: all 5 tab buttons and panels still render',
+    check('tabs: all 7 tab buttons and panels still render',
       TABS.every((t) => html.includes(`data-settings-tab="${t}"`)
         && html.includes(`data-settings-panel="${t}"`)));
     check('tabs: Shop is still the default active tab in the static HTML',

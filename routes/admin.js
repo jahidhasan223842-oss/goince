@@ -3571,9 +3571,9 @@ router.get('/settings', requireAdmin, requirePermission('settings.manage'), asyn
     // backups to keep (older files are deleted automatically).
     backupRetentionDays: get('backup_retention_days', '14'),
     products,
-    // fix/settings-save-simplify: the tab to show. ?tab=payments (or an
-    // old ?tab=checkout / ?tab=delivery, which now means Payments)
-    // opens that tab; anything else opens Shop.
+    // fix/settings-save-simplify: the tab to show. ?tab=payments (or
+    // ?tab=checkout / ?tab=delivery — both real tabs again) opens that
+    // tab; anything else opens Shop.
     activeTab: saveSettings.settingsTabFrom(req.query.tab),
     message: null,
     error: null,
@@ -3906,8 +3906,7 @@ router.post('/settings/change-password', requireAdmin, async (req, res) => {
 
 router.post('/settings', requireAdmin, requirePermission('settings.manage'), upload.fields([{ name: 'logo_file', maxCount: 1 }, { name: 'favicon_file', maxCount: 1 }, { name: 'og_file', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
   // fix/settings-save-simplify: which tab this save came from — the
-  // hidden settings_tab field the tab JS keeps in sync (an old
-  // checkout / delivery value means Payments now). The re-render
+  // hidden settings_tab field the tab JS keeps in sync. The re-render
   // below marks this tab active server-side, so a save returns to
   // the SAME tab instead of landing back on Shop.
   const activeTab = saveSettings.settingsTabFrom(req.body.settings_tab);

@@ -1,4 +1,5 @@
-// Settings save, simplified (fix/settings-save-simplify):
+// Settings save, simplified (fix/settings-save-simplify +
+// fix/settings-tabs-separate-again):
 // donal's ask — "save change e jhamela royece" — turned out to be a
 // real bug, not just a hassle: pressing Save did NOTHING at all (no
 // reload, no error, no message). Reproduced in a browser engine on
@@ -11,20 +12,24 @@
 // on hidden-tab fields, logo link fields become type="text" (they
 // legitimately hold site-relative paths), the phone is validated
 // server-side with a visible error naming the field AND its tab, and
-// the save returns to the same tab. This PR also merges Checkout +
-// Delivery into Payments (5 tabs, field names unchanged), puts a
-// sticky Save at the top AND the panel Save at the bottom (exactly
-// two visible Save buttons), and fixes the same save hassles on
-// Add / Edit Product and Delivery Zones.
+// the save returns to the same tab. PR #137 also merged Checkout +
+// Delivery into Payments (5 tabs) and put a sticky Save at the top of
+// Settings — donal asked for BOTH reversed (fix/settings-tabs-
+// separate-again): Checkout + Delivery are their own tabs again (7
+// tabs, field names unchanged), the sticky bar is gone from Settings
+// only (Add / Edit Product keeps its bar, and the shared CSS stays),
+// and the save fix itself is untouched. The same-tab return and the
+// named messages now cover all 7 tabs.
 //
 // Checks: lib/settings-save.js unit behaviour (tab resolution incl.
-// legacy checkout/delivery -> Payments, tab-named message, phone
+// checkout/delivery as real tabs, tab-named message, phone
 // error); the POST /settings handler reads the tab field and
 // re-renders that tab active with a named message, and a blank phone
 // saves nothing with a visible named error on the Shop tab; NO silent
 // blocker is left in the form (no `required`, no type="url" on the
-// logo fields); the sticky save bar (Settings + Add/Edit Product) in
-// markup + CSS; exactly two visible Save buttons on Settings; Add/Edit Product
+// logo fields); Settings has NO sticky save bar any more while
+// Add/Edit Product keeps its bar (markup + CSS); exactly one visible
+// Save button per Settings panel; Add/Edit Product
 // saves stay on the product with a named message (variants flow
 // untouched); Delivery Zones saves stay on the edited row with a
 // named message (and invalid input errors instead of silently doing
@@ -86,21 +91,24 @@ const settingsLocals = {
   console.log('Settings save, simplified (fix/settings-save-simplify) checks:');
 
   // ---------- 1. lib/settings-save.js — tab resolution ----------
-  check('lib: the tab list is exactly the 5 tabs (shop, payments, customers, messages, system)',
-    JSON.stringify(saveLib.SETTINGS_TABS) === JSON.stringify(['shop', 'payments', 'customers', 'messages', 'system']));
-  check('lib: every one of the 5 tabs resolves to itself',
+  check('lib: the tab list is exactly the 7 tabs (shop, payments, checkout, customers, delivery, messages, system)',
+    JSON.stringify(saveLib.SETTINGS_TABS) === JSON.stringify(['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system']));
+  check('lib: every one of the 7 tabs resolves to itself',
     saveLib.SETTINGS_TABS.every((t) => saveLib.settingsTabFrom(t) === t));
-  check('lib: old checkout / delivery tabs resolve to Payments (never a dead tab)',
-    saveLib.settingsTabFrom('checkout') === 'payments' && saveLib.settingsTabFrom('delivery') === 'payments');
+  check('lib: checkout / delivery are real tabs again — they resolve to themselves, not Payments',
+    saveLib.settingsTabFrom('checkout') === 'checkout' && saveLib.settingsTabFrom('delivery') === 'delivery');
+  check('lib: no legacy tab map survives (the PR #137 merge mapping is gone)',
+    saveLib.LEGACY_TAB_MAP === undefined);
   check('lib: bogus / empty / missing tab resolves to Shop',
     saveLib.settingsTabFrom('bogus') === 'shop' && saveLib.settingsTabFrom('') === 'shop'
     && saveLib.settingsTabFrom() === 'shop' && saveLib.settingsTabFrom(null) === 'shop');
   check('lib: tab names are case- and space-tolerant',
-    saveLib.settingsTabFrom(' Payments ') === 'payments' && saveLib.settingsTabFrom('CHECKOUT') === 'payments');
+    saveLib.settingsTabFrom(' Payments ') === 'payments' && saveLib.settingsTabFrom('CHECKOUT') === 'checkout');
   check('lib: the saved message names the tab saved',
     saveLib.tabSavedMessage('payments') === 'Payments settings saved.'
     && saveLib.tabSavedMessage('shop') === 'Shop settings saved.'
-    && saveLib.tabSavedMessage('delivery') === 'Payments settings saved.');
+    && saveLib.tabSavedMessage('delivery') === 'Delivery settings saved.'
+    && saveLib.tabSavedMessage('checkout') === 'Checkout settings saved.');
 
   // ---------- 2. lib/settings-save.js — the blank phone fails VISIBLY ----------
   check('lib: a typed phone number passes (no error)',
@@ -116,7 +124,7 @@ const settingsLocals = {
   // ---------- 3. routes/admin.js — POST /settings returns to the same tab ----------
   check('route: POST /settings reads the hidden settings_tab field (lib/settings-save)',
     adminJs.includes("saveSettings.settingsTabFrom(req.body.settings_tab)"));
-  check('route: GET /settings honours ?tab= (incl. old checkout/delivery links)',
+  check('route: GET /settings honours ?tab= (checkout / delivery are real tabs again)',
     adminJs.includes('saveSettings.settingsTabFrom(req.query.tab)'));
   check('route: POST /settings re-renders with activeTab + a tab-named message',
     adminJs.includes('activeTab,') && adminJs.includes('saveSettings.tabSavedMessage(activeTab)'));
@@ -153,13 +161,13 @@ const settingsLocals = {
   check('ejs: the error renders visibly at the top of the page (error-msg, typeof-guarded for old renders)',
     settingsEjs.includes("typeof error !== 'undefined' && error")
     && settingsEjs.includes('<p class="error-msg"'));
-  check('ejs: the EJS active-tab guard only allows the 5 tabs (anything else falls back to Shop)',
-    settingsEjs.includes("['shop', 'payments', 'customers', 'messages', 'system'].includes(activeTab)"));
-  check('ejs: no checkout / delivery tab or panel survives in the source',
-    !settingsEjs.includes('settings-panel-checkout') && !settingsEjs.includes('settings-panel-delivery')
-    && !settingsEjs.includes('data-settings-tab="checkout"') && !settingsEjs.includes('data-settings-tab="delivery"'));
-  check('js: legacy #tab=checkout / #tab=delivery map to Payments, and every switch writes the hidden field',
-    tabsJs.includes("LEGACY_TAB_MAP = { checkout: 'payments', delivery: 'payments' }")
+  check('ejs: the EJS active-tab guard allows all 7 tabs (anything else falls back to Shop)',
+    settingsEjs.includes("['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system'].includes(activeTab)"));
+  check('ejs: checkout + delivery render as their own tabs and panels',
+    settingsEjs.includes('settings-panel-checkout') && settingsEjs.includes('settings-panel-delivery')
+    && settingsEjs.includes('data-settings-tab="checkout"') && settingsEjs.includes('data-settings-tab="delivery"'));
+  check('js: no legacy #tab mapping survives — checkout / delivery are real tabs, and every switch writes the hidden field',
+    !tabsJs.includes('LEGACY_TAB_MAP')
     && tabsJs.includes("document.getElementById('settings-tab-field')")
     && tabsJs.includes('tabField.value = id'));
   check('js: first paint prefers the hash, then the server-rendered tab, then Shop',
@@ -176,6 +184,22 @@ const settingsLocals = {
       && htmlPayments.includes('id="settings-tab-shop" role="tab" aria-selected="false"')
       && htmlPayments.includes('name="settings_tab" id="settings-tab-field" value="payments"'));
   } catch (e) { check('render: activeTab=payments renders Payments active', false, String(e && e.message)); }
+  try {
+    const htmlCheckout = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
+      Object.assign({}, adminBaseLocals, settingsLocals, { activeTab: 'checkout' }));
+    check('render: activeTab=checkout renders Checkout active (aria-selected + is-active) and the hidden field says checkout',
+      htmlCheckout.includes('id="settings-tab-checkout" role="tab" aria-selected="true"')
+      && htmlCheckout.includes('<section class="settings-panel is-active" id="settings-panel-checkout"')
+      && htmlCheckout.includes('name="settings_tab" id="settings-tab-field" value="checkout"'));
+  } catch (e) { check('render: activeTab=checkout renders Checkout active', false, String(e && e.message)); }
+  try {
+    const htmlDelivery = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
+      Object.assign({}, adminBaseLocals, settingsLocals, { activeTab: 'delivery' }));
+    check('render: activeTab=delivery renders Delivery active (aria-selected + is-active) and the hidden field says delivery',
+      htmlDelivery.includes('id="settings-tab-delivery" role="tab" aria-selected="true"')
+      && htmlDelivery.includes('<section class="settings-panel is-active" id="settings-panel-delivery"')
+      && htmlDelivery.includes('name="settings_tab" id="settings-tab-field" value="delivery"'));
+  } catch (e) { check('render: activeTab=delivery renders Delivery active', false, String(e && e.message)); }
   try {
     const htmlNoTab = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals));
@@ -212,15 +236,18 @@ const settingsLocals = {
       && emptyMain.includes('<input type="text" name="logo_url" value="/icons/icon-192.png"'));
   } catch (e) { check('render: with an empty phone the form has no silent blocker', false, String(e && e.message)); }
 
-  // ---------- 5. Sticky save bar — Settings + Add/Edit Product, markup + CSS ----------
-  check('sticky: Settings has the sticky save bar at the top of the form (before the tablist)',
-    settingsEjs.indexOf('sticky-save-bar') > settingsEjs.indexOf('<form action="/admin/settings')
-    && settingsEjs.indexOf('sticky-save-bar') < settingsEjs.indexOf('settings-tabs" id="settings-tabs'));
+  // ---------- 5. Sticky save bar — GONE from Settings, kept on Add/Edit Product, markup + CSS ----------
+  check('sticky: Settings has NO sticky save bar any more (donal asked for the top button to go)',
+    settingsEjs.indexOf('sticky-save-bar') === -1);
+  check('sticky: the Settings intro no longer promises a button at the top while scrolling',
+    !settingsEjs.includes('stays at the top while you scroll'));
+  check('sticky: Settings still has exactly one Save button per panel (7 panels, 7 buttons)',
+    (settingsEjs.match(/💾 Save Settings/g) || []).length === 7);
   check('sticky: Add/Edit Product has the same bar as the first child of the main form',
     addProductEjs.indexOf('sticky-save-bar') > addProductEjs.indexOf('id="product-main-form"')
     && addProductEjs.slice(addProductEjs.indexOf('id="product-main-form"'), addProductEjs.indexOf('sticky-save-bar')).indexOf('collapsible-section') === -1);
-  check('sticky: both bars use the existing Save wording (no new button copy)',
-    settingsEjs.includes('💾 Save Settings') && addProductEjs.includes("<%= product ? 'Update Product' : 'Add Product' %>"));
+  check('sticky: the Add/Edit Product bar uses the existing button wording (no new button copy)',
+    addProductEjs.includes("<%= product ? 'Update Product' : 'Add Product' %>"));
   const barCssStart = css.indexOf('.sticky-save-bar {');
   const barCss = barCssStart < 0 ? '' : css.slice(barCssStart, css.indexOf('\n\n', barCssStart));
   check('css: the bar sticks under the admin topbar (top 56px desktop, 52px on phones) with the existing surface/border/accent',
