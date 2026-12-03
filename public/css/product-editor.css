@@ -15,6 +15,49 @@
   background: var(--surface, #fff);
   color: var(--text, #16161a);
   font-size: 14px;
+  /* Anchor for the absolutely-positioned resize grip below. */
+  position: relative;
+}
+
+/* Status-bar credit: removed with Jodit's own hidePoweredByJodit
+   option in product-editor.js; this rule is a guard so the link
+   can never render, in either theme, even if the option is ever
+   missed. The MIT licence file stays vendored. */
+.jodit-container .jodit-status-bar-link { display: none !important; }
+
+/* Resize handle: Jodit appends a .jodit-editor__resize grip as the
+   last child of the container (mousedown + touchstart, so a phone
+   drag works). By default it is a 0px-tall strip with a 12px icon
+   overlapping the bottom-right corner — too small to see or grab
+   on a phone. It is made an absolute 44x28px corner grip instead:
+   absolute so it takes no flow space (a tall in-flow strip would
+   be clipped by the container's fixed height + overflow hidden),
+   big enough to grab, with a visible background in both themes
+   (reuses --bg-hover, which already tracks light/dark). It sits
+   over the status bar's empty right corner, clear of the sticky
+   toolbar, the counters and the collapsible sections.
+   touch-action: none stops the page scrolling instead of dragging
+   on touch screens. Jodit hides the grip itself in fullsize mode. */
+.jodit-container:not(.jodit_inline) .jodit-editor__resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  height: 28px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: var(--bg-hover, #eee);
+  border-top: 1px solid var(--border, #e2e2e6);
+  border-left: 1px solid var(--border, #e2e2e6);
+  border-top-left-radius: 8px;
+  z-index: 2;
+}
+.jodit-container:not(.jodit_inline) .jodit-editor__resize svg {
+  width: 16px;
+  height: 16px;
+  bottom: 6px;
+  right: 6px;
+  fill: var(--text-muted, #52525c);
 }
 
 /* Sticky toolbar: Jodit already sticks it (toolbarSticky), these

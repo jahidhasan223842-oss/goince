@@ -185,7 +185,20 @@
       spellcheck: true,
       enter: 'p',
       minHeight: 320,
+      // Fixed height (not 'auto'): Jodit's own resize plugin only
+      // adds the drag handle when height is not 'auto' (see the
+      // resizeHandler plugin in the vendored jodit.min.js). 320 keeps
+      // the starting size exactly as it was — the editing area is
+      // still ~260px, the box just stops growing with the content
+      // and scrolls inside instead; drag the handle to make it
+      // bigger or smaller (it cannot shrink below minHeight).
+      height: 320,
       allowResizeY: true,
+      // Jodit's own switch for the status-bar credit (the vendored
+      // poweredByJodit plugin only adds the link when this is off).
+      // The MIT licence file stays vendored; only the visible
+      // credit goes.
+      hidePoweredByJodit: true,
       placeholder: 'Write the product details — material, use cases, care instructions, or anything a customer should know.',
       // Paste from Word: keep the formatting, strip the Word junk.
       // Never ask first — donal pastes from Word often enough that
@@ -259,7 +272,14 @@
       spellcheck: true,
       enter: 'br',
       minHeight: 70,
-      allowResizeY: false,
+      // Same fixed-height reason as the Long Description: without
+      // it Jodit never creates the drag handle. 130 total is ~70px
+      // of editing area + ~38px toolbar + 20px status bar, so the
+      // starting size is the same as before.
+      height: 130,
+      allowResizeY: true,
+      // Same status-bar credit switch as the Long Description.
+      hidePoweredByJodit: true,
       placeholder: 'e.g. 100% cotton comfortable t-shirt, perfect for everyday wear.',
       askBeforePasteFromWord: false,
       processPasteFromWord: true,
