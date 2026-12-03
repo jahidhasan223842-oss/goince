@@ -51,7 +51,8 @@ function check(name, ok, detail) {
 // purpose — the village field no longer exists on the checkout page
 // since the address merge (PR #108), so its dead mode row was removed
 // from settings.ejs. The snapshot below is the pre-change list minus
-// that one name; every other name must still render.
+// that one name, PLUS the 10 product_delivery_* names added by
+// fix/product-delivery-controls; every other name must still render.
 const EXPECTED_NAMES = [
   'abandoned_cart_cooldown_hours',
   'abandoned_cart_email_enabled',
@@ -113,6 +114,19 @@ const EXPECTED_NAMES = [
   'pathao_username',
   'payment_mode',
   'price_drop_enabled',
+  // fix/product-delivery-controls: the 10 product-page delivery
+  // controls (Admin > Settings > Delivery, "Product Page Delivery
+  // Info") — days, cut-off hour and show/hide flags.
+  'product_delivery_cutoff_hour',
+  'product_delivery_inside_max',
+  'product_delivery_inside_min',
+  'product_delivery_outside_max',
+  'product_delivery_outside_min',
+  'product_delivery_show_box',
+  'product_delivery_show_charge',
+  'product_delivery_show_countdown',
+  'product_delivery_show_estimate',
+  'product_delivery_show_picker',
   'push_enabled',
   'referral_enabled',
   'referral_reward_points',
@@ -154,7 +168,7 @@ const PANEL_MARKERS = {
   payments: ['name="payment_mode"', 'name="gateway_store_id"', 'Mobile Banking Numbers', '/admin/payment-methods'],
   checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout — Fields, Sections'],
   customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Retention — Loyalty Points'],
-  delivery: ['name="courier_provider"', 'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API'],
+  delivery: ['name="courier_provider"', 'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info', 'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
   messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Business API'],
   system: ['name="backup_retention_days"', 'name="login_lockout_max_attempts"', 'Database Backups', 'Customer Login Lockout'],
 };
@@ -303,7 +317,7 @@ function runScenario(opts) {
   const sourceNames = namesInSource(settingsEjs);
   const missing = EXPECTED_NAMES.filter((n) => !sourceNames.includes(n));
   const extra = sourceNames.filter((n) => !EXPECTED_NAMES.includes(n));
-  check(`field names: all ${EXPECTED_NAMES.length} pre-change names still in settings.ejs (none lost)`,
+  check(`field names: all ${EXPECTED_NAMES.length} snapshot names still in settings.ejs (none lost)`,
     missing.length === 0, missing.length ? 'missing: ' + missing.join(', ') : '');
   check('field names: no name added or renamed in settings.ejs',
     extra.length === 0, extra.length ? 'extra: ' + extra.join(', ') : '');
@@ -315,6 +329,7 @@ function runScenario(opts) {
       Object.assign({}, adminBaseLocals, settingsLocals, {
         sms: { provider: 'generic', enabled: '1', apiKeySet: true, senderId: 'GOINCE', endpoint: 'https://sms.example.com/send', orderStatusEnabled: '1' },
         backupRetentionDays: '14',
+        productDelivery: { product_delivery_inside_min: '1', product_delivery_inside_max: '2', product_delivery_outside_min: '3', product_delivery_outside_max: '5', product_delivery_cutoff_hour: '17', product_delivery_show_box: '1', product_delivery_show_charge: '1', product_delivery_show_estimate: '1', product_delivery_show_countdown: '1', product_delivery_show_picker: '1' },
       }));
     check('render: settings page renders with full locals', true);
   } catch (e) { check('render: settings page renders with full locals', false, String(e && e.message)); }

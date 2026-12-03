@@ -11,6 +11,7 @@ const { getWhatsAppConfig, sendInvoiceDocument, NOT_CONFIGURED: WHATSAPP_NOT_CON
 const { isEmailConfigured, sendInvoiceEmail, sendMail } = require('../config/email');
 const ret = require('../lib/retention');
 const cs = require('../lib/checkout-settings');
+const pd = require('../lib/product-delivery-settings');
 const ops = require('../lib/admin-ops');
 const db = require('../config/db');
 const upload = require('../config/upload');
@@ -3444,7 +3445,7 @@ router.post('/delivery-zones/delete/:id', requireAdmin, requirePermission('deliv
 
 router.get('/settings', requireAdmin, requirePermission('settings.manage'), async (req, res) => {
   const [rows] = await db.query(
-    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'login_lockout_max_attempts', 'login_lockout_minutes', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled')"
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'login_lockout_max_attempts', 'login_lockout_minutes', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
   );
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   const get = (key, fallback) => {
@@ -3466,6 +3467,15 @@ router.get('/settings', requireAdmin, requirePermission('settings.manage'), asyn
   for (const k of cs.CHECKOUT_SETTING_KEYS) {
     const v = get(k, undefined);
     if (v !== undefined) checkout[k] = v;
+  }
+  // Product-page delivery settings (fix/product-delivery-controls):
+  // defaults from lib/product-delivery-settings.js when a key was
+  // never saved — the defaults are today's live product page
+  // (1–2 / 3–5 days, 5pm cut-off, all four lines shown).
+  const productDelivery = Object.assign({}, pd.PRODUCT_DELIVERY_DEFAULTS);
+  for (const k of pd.PRODUCT_DELIVERY_SETTING_KEYS) {
+    const v = get(k, undefined);
+    if (v !== undefined) productDelivery[k] = v;
   }
   res.render('admin/settings', {
     shopPhone: get('shop_phone', ''),
@@ -3505,6 +3515,7 @@ router.get('/settings', requireAdmin, requirePermission('settings.manage'), asyn
     ogImageUrl: get('og_image_url', '/icons/icon-512.png'),
     retention,
     checkout,
+    productDelivery,
     adminOps: { loginLockoutMaxAttempts: get('login_lockout_max_attempts', '5'), loginLockoutMinutes: get('login_lockout_minutes', '15') },
     // I2 (feat/payments-messaging): SMS provider settings — the
     // API key is never passed to the view, only whether one is set.
@@ -3932,6 +3943,11 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
     // and the minimum clamped in lib/checkout-settings.js; a key
     // for a must-stay-required field can never be saved.
     ...cs.sanitizeCheckoutSettingsForm(req.body),
+    // Product-page delivery (fix/product-delivery-controls):
+    // days, cut-off hour and show/hide flags for the product-page
+    // delivery box — numbers clamped, unticked boxes save as '0',
+    // in lib/product-delivery-settings.js.
+    ...pd.sanitizeProductDeliverySettingsForm(req.body),
     ['logo_url', logoUrl || '/icons/icon-192.png'],
     ['favicon_url', faviconUrl || '/icons/icon-192.png'],
     ['og_image_url', ogImageUrl || '/icons/icon-512.png']
@@ -3983,6 +3999,9 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
   // Checkout re-render values (feat/checkout-admin-controls):
   // re-read what was just saved, same as Retention above.
   const checkout = await cs.getCheckoutSettings(db);
+  // Product-page delivery re-render values
+  // (fix/product-delivery-controls): same re-read.
+  const productDelivery = await pd.getProductDeliverySettings(db);
   res.render('admin/settings', {
     shopPhone,
     deliveryChargeInside: safeInside,
@@ -4021,6 +4040,7 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
     ogImageUrl: ogImageUrl || '/icons/icon-512.png',
     retention,
     checkout,
+    productDelivery,
     adminOps: { loginLockoutMaxAttempts: String(Math.min(20, Math.max(1, parseInt(req.body.login_lockout_max_attempts, 10) || 5))), loginLockoutMinutes: String(Math.min(1440, Math.max(1, parseInt(req.body.login_lockout_minutes, 10) || 15))) },
     // I2/I12 (feat/payments-messaging): re-render the SMS +
     // backup values just saved (API key itself never echoed).

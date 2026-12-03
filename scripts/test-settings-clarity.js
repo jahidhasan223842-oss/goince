@@ -48,7 +48,8 @@ function check(name, ok, detail) {
 }
 
 // Expected field names AFTER this PR: the PR #107 snapshot (84 names)
-// minus checkout_village_mode (removed — dead since PR #108).
+// minus checkout_village_mode (removed — dead since PR #108), plus the
+// 10 product_delivery_* names (fix/product-delivery-controls).
 const EXPECTED_NAMES = [
   'abandoned_cart_cooldown_hours',
   'abandoned_cart_email_enabled',
@@ -110,6 +111,19 @@ const EXPECTED_NAMES = [
   'pathao_username',
   'payment_mode',
   'price_drop_enabled',
+  // fix/product-delivery-controls: the 10 product-page delivery
+  // controls (Admin > Settings > Delivery, "Product Page Delivery
+  // Info") — days, cut-off hour and show/hide flags.
+  'product_delivery_cutoff_hour',
+  'product_delivery_inside_max',
+  'product_delivery_inside_min',
+  'product_delivery_outside_max',
+  'product_delivery_outside_min',
+  'product_delivery_show_box',
+  'product_delivery_show_charge',
+  'product_delivery_show_countdown',
+  'product_delivery_show_estimate',
+  'product_delivery_show_picker',
   'push_enabled',
   'referral_enabled',
   'referral_reward_points',
@@ -247,6 +261,7 @@ function fieldHint(html, field, positions) {
       Object.assign({}, adminBaseLocals, settingsLocals, {
         sms: { provider: 'generic', enabled: '1', apiKeySet: true, senderId: 'GOINCE', endpoint: 'https://sms.example.com/send', orderStatusEnabled: '1' },
         backupRetentionDays: '14',
+        productDelivery: { product_delivery_inside_min: '1', product_delivery_inside_max: '2', product_delivery_outside_min: '3', product_delivery_outside_max: '5', product_delivery_cutoff_hour: '17', product_delivery_show_box: '1', product_delivery_show_charge: '1', product_delivery_show_estimate: '1', product_delivery_show_countdown: '1', product_delivery_show_picker: '1' },
       }));
     check('render: settings page renders with full locals', true);
   } catch (e) { check('render: settings page renders with full locals', false, String(e && e.message)); }
@@ -299,6 +314,19 @@ function fieldHint(html, field, positions) {
       /taka/.test(hintOf('loyalty_earn_per')) && /100 means 1 point for every/.test(hintOf('loyalty_earn_per')));
     check('help text: shop phone tells him the format (country code + example)',
       /country code/.test(hintOf('shop_phone')));
+    // (fix/product-delivery-controls): the new delivery fields each
+    // have a plain-English help line (the generic check above covers
+    // all 10); spot-check the wording that must not be vague.
+    check('help text: cut-off hour says 17 means 5pm and orders after it dispatch next day',
+      /17 means 5pm/.test(hintOf('product_delivery_cutoff_hour')) && /dispatch the next day/.test(hintOf('product_delivery_cutoff_hour')));
+    check('help text: show-box says the whole box disappears when unticked',
+      /whole delivery box/.test(hintOf('product_delivery_show_box')) && /disappears/.test(hintOf('product_delivery_show_box')));
+    check('help text: show-picker says hiding it shows the Inside Dhaka estimate for everyone',
+      /Inside Dhaka estimate/.test(hintOf('product_delivery_show_picker')));
+    check('help text: inside-days hints state the unit (days) and the 0 to 30 range',
+      /days/.test(hintOf('product_delivery_inside_min')) && /0 to 30/.test(hintOf('product_delivery_inside_min')));
+    check('help text: show-charge says the Free Delivery line hides with it',
+      /Free Delivery/.test(hintOf('product_delivery_show_charge')));
 
     // ---------- 4. Advanced fields are marked ----------
     const unmarked = ADVANCED_FIELDS.filter((n) => !/^Advanced/.test(hintOf(n) || ''));

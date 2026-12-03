@@ -216,7 +216,20 @@
       </form>
     <% } %>
 
+    <% /* Product-page delivery controls (fix/product-delivery-controls):
+          which lines show + how many days + the cut-off hour all come
+          from Admin > Settings > Delivery ("Product Page Delivery
+          Info"). productDelivery defaults to showing everything
+          (today's live page) when the route passes nothing. Hiding
+          the charge line also hides the green Free Delivery line in
+          that slot. The per-product delivery time (Add / Edit Product)
+          still wins for the estimated line when one is set. */ %>
+    <% const _pd = (typeof productDelivery !== 'undefined' && productDelivery) ? productDelivery : { showBox: true, showCharge: true, showEstimate: true, showCountdown: true, showPicker: true }; %>
+    <% const _pdLabels = (typeof deliveryWindowLabels !== 'undefined' && deliveryWindowLabels) ? deliveryWindowLabels : { inside_dhaka: 'Inside Dhaka (1–2 days)', outside_dhaka: 'Outside Dhaka (3–5 days)' }; %>
+    <% const _pdEstimate = (typeof estimatedDeliveryText !== 'undefined' && estimatedDeliveryText) ? estimatedDeliveryText : (product.delivery_time ? product.delivery_time : 'Inside Dhaka 1–2 days, Outside Dhaka 3–5 days'); %>
+    <% if (_pd.showBox) { %>
     <div class="delivery-info-box">
+      <% if (_pd.showCharge) { %>
       <% /* B4 per-product free delivery: Free Delivery hole charge-er
             line-er bodole sobuj "Free Delivery" line; na hole ager
             motoi zone charge. Sobuj-ta site-er --success. */ %>
@@ -225,23 +238,30 @@
       <% } else { %>
       <p>🚚 Delivery Charge: <strong>৳<%= deliveryCharge %></strong> (Inside Dhaka) / <strong>৳<%= deliveryChargeOutside %></strong> (Outside Dhaka)</p>
       <% } %>
-      <p>📦 Estimated Delivery: <%= product.delivery_time ? product.delivery_time : 'Inside Dhaka 1–2 days, Outside Dhaka 3–5 days' %></p>
+      <% } %>
+      <% if (_pd.showEstimate) { %>
+      <p>📦 Estimated Delivery: <%= _pdEstimate %></p>
+      <% } %>
       <% /* D7 delivery-date estimate (feat/product-page): "Order in
-            the next X hours, get it by <date>" — ashol zone window
-            (Dhaka 1–2 din / baire 3–5 din) + 5pm cut-off theke hisab
-            (lib/product-page.js). Zone bechhle session-e mone thake,
-            default Dhaka. */ %>
-      <% if (typeof deliveryEstimate !== 'undefined' && deliveryEstimate) { %>
+            the next X hours, get it by <date>" — the zone window +
+            cut-off hour come from the delivery settings
+            (lib/product-delivery-settings.js), default 1–2 days
+            inside Dhaka / 3–5 days outside, 5pm cut-off. Zone
+            bechhle session-e mone thake, default Dhaka. */ %>
+      <% if (_pd.showCountdown && typeof deliveryEstimate !== 'undefined' && deliveryEstimate) { %>
         <p class="delivery-estimate">⏰ Order in the next <strong><%= deliveryEstimate.hoursLeft %> hour<%= deliveryEstimate.hoursLeft != 1 ? 's' : '' %></strong> — get it by <strong><%= deliveryEstimate.getByLabel %></strong> (<%= deliveryEstimate.zoneLabel %>)</p>
       <% } %>
+      <% if (_pd.showPicker) { %>
       <form class="delivery-zone-form" method="GET" action="/product/<%= product.id %>">
         <label for="delivery-zone">Delivery area:</label>
         <select name="zone" id="delivery-zone" onchange="this.form.submit()">
-          <option value="inside_dhaka" <%= (typeof deliveryZone === 'undefined' || deliveryZone === 'inside_dhaka') ? 'selected' : '' %>>Inside Dhaka (1–2 days)</option>
-          <option value="outside_dhaka" <%= (typeof deliveryZone !== 'undefined' && deliveryZone === 'outside_dhaka') ? 'selected' : '' %>>Outside Dhaka (3–5 days)</option>
+          <option value="inside_dhaka" <%= (typeof deliveryZone === 'undefined' || deliveryZone === 'inside_dhaka') ? 'selected' : '' %>><%= _pdLabels.inside_dhaka %></option>
+          <option value="outside_dhaka" <%= (typeof deliveryZone !== 'undefined' && deliveryZone === 'outside_dhaka') ? 'selected' : '' %>><%= _pdLabels.outside_dhaka %></option>
         </select>
       </form>
+      <% } %>
     </div>
+    <% } %>
 
     <div class="share-box">
       <span>Share:</span>
@@ -348,11 +368,12 @@
   </div>
 <% } %>
 
-<% /* D9 product FAQ (feat/product-page): static accordion — uttor
-      gulo shop-er ashol niyom (return 24h, defective/wrong only;
-      delivery Dhaka 1–2 din / baire 3–5 din; COD + manual
-      bKash/Nagad/Rocket). Size-er proshno-ta shudhu Size thaka
-      product-e ase. Admin-editable kora hoy ni — PR body-te lekha. */ %>
+<% /* D9 product FAQ (feat/product-page): static accordion — the
+      answers are the shop's real rules (return 24h, defective/wrong
+      only; delivery Inside Dhaka 1–2 days / outside 3–5 days; COD +
+      manual bKash/Nagad/Rocket). The size question only appears on
+      products that have a Size. Not admin-editable — noted in the
+      PR body. */ %>
 <div class="faq-section">
   <h2>Frequently Asked Questions</h2>
   <details class="faq-item">
