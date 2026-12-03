@@ -1,0 +1,162 @@
+/* Rich-text editors on the Add/Edit Product form
+   (fix/product-rich-text-editor).
+   Jodit is vendored (public/css/vendor/jodit.min.css); this file only
+   adapts it to the Goince admin: theme colours in both modes, a
+   toolbar that wraps/scrolls on a phone instead of overflowing, and
+   the emoji / customer-view popups from public/js/product-editor.js.
+   No new colours: everything reuses the admin variables. */
+
+/* The editor box sits in the form like any other field. */
+.goince-editor-wrap { margin-bottom: 4px; }
+.jodit-container {
+  border: 1px solid var(--border-strong, #b9b9c2) !important;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface, #fff);
+  color: var(--text, #16161a);
+  font-size: 14px;
+}
+
+/* Sticky toolbar: Jodit already sticks it (toolbarSticky), these
+   rules keep it readable while it sticks and wrapping on phones. */
+.jodit-toolbar__box {
+  background: var(--surface, #fff);
+  border-bottom: 1px solid var(--border, #e2e2e6);
+}
+.jodit-toolbar-editor-collection {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .jodit-toolbar-editor-collection {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .jodit-toolbar-button { flex-shrink: 0; }
+}
+
+/* Editing area follows the admin theme. */
+.jodit-wysiwyg {
+  background: var(--surface, #fff);
+  color: var(--text, #16161a);
+  min-height: 320px;
+}
+.jodit-wysiwyg a { color: var(--info, #1976d2); }
+.jodit-wysiwyg table { border-collapse: collapse; width: 100%; }
+.jodit-wysiwyg table td,
+.jodit-wysiwyg table th { border: 1px solid var(--border-strong, #b9b9c2); padding: 6px 8px; }
+.jodit-wysiwyg img { max-width: 100%; height: auto; }
+
+/* Short Description editor: a small box, not a tall one. */
+#product-short-description + .jodit-container .jodit-wysiwyg,
+.jodit-container.goince-short-editor .jodit-wysiwyg { min-height: 70px; }
+
+/* Live character count under the Short Description. */
+.editor-count { font-size: 13px; color: var(--text-muted, #52525c); margin: 4px 0 12px; }
+.editor-count.over-limit { color: var(--danger, #d62839); font-weight: 700; }
+
+/* Dark mode: Jodit's own dark theme only re-colours the border and
+   the text, so the toolbar, popups and editing area are re-coloured
+   here from the admin variables. */
+[data-theme="dark"] .jodit-container {
+  --jd-color-background-default: #1e1e2c;
+  --jd-color-background-light-gray: #262636;
+  --jd-color-background-gray: #38384a;
+  --jd-color-background-gray-hover: #2c2c3e;
+  --jd-color-background-button-hover: #2c2c3e;
+  --jd-color-button-background-hover: #2c2c3e;
+  --jd-color-text: #f2f2f5;
+  --jd-color-label: #bcbcc9;
+  --jd-color-border: #38384a;
+  --jd-color-border-dark: #4d4d5f;
+  --jd-color-panel: #262636;
+  --jd-color-placeholder: #bcbcc9;
+  --jd-color-icon: #f2f2f5;
+  --jd-color-text-icons: rgba(242, 242, 245, .85);
+  --jd-color-separator: #38384a;
+  --jd-dark-background-color: #262636;
+  --jd-dark-toolbar-color: #262636;
+}
+[data-theme="dark"] .jodit-toolbar__box,
+[data-theme="dark"] .jodit-wysiwyg,
+[data-theme="dark"] .jodit-status-bar {
+  background: #1e1e2c;
+  color: #f2f2f5;
+}
+[data-theme="dark"] .jodit-toolbar-button__button { color: #f2f2f5; }
+[data-theme="dark"] .jodit-toolbar-button__button:hover { background: #2c2c3e; }
+[data-theme="dark"] .jodit-popup,
+[data-theme="dark"] .jodit-dialog__box {
+  background: #262636;
+  color: #f2f2f5;
+  border-color: #38384a;
+}
+[data-theme="dark"] .jodit-popup input,
+[data-theme="dark"] .jodit-popup select,
+[data-theme="dark"] .jodit-dialog input,
+[data-theme="dark"] .jodit-dialog select,
+[data-theme="dark"] .jodit-dialog textarea {
+  background: #14141f;
+  color: #f2f2f5;
+  border-color: #4d4d5f;
+}
+[data-theme="dark"] .jodit-wysiwyg a { color: #8bb4ff; }
+
+/* Emoji + customer-view popups (built by product-editor.js). */
+.goince-editor-popup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .45);
+  z-index: 200000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 16px 16px;
+  overflow-y: auto;
+}
+.goince-editor-popup {
+  background: var(--surface, #fff);
+  color: var(--text, #16161a);
+  border: 1px solid var(--border-strong, #b9b9c2);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .3);
+  width: min(680px, 100%);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.goince-editor-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border, #e2e2e6);
+  font-size: 15px;
+}
+.goince-editor-popup-close {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 16px;
+  color: var(--text-muted, #52525c);
+  padding: 4px 8px;
+}
+.goince-editor-popup-body { padding: 16px; overflow-y: auto; }
+.goince-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+}
+.goince-emoji-btn {
+  font-size: 22px;
+  line-height: 1;
+  padding: 8px 4px;
+  border: 1px solid var(--border, #e2e2e6);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  cursor: pointer;
+}
+.goince-emoji-btn:hover { background: var(--bg-hover, #eee); }
+.goince-preview-frame { border: 1px solid var(--border, #e2e2e6); border-radius: 8px; padding: 16px; }

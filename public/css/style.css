@@ -521,7 +521,34 @@ a { text-decoration: none; color: inherit; }
 
 .long-description-section { margin: 40px 0; max-width: 700px; }
 .long-description-section h2 { margin-bottom: 15px; }
-.long-description-section .description { color: var(--text-muted); white-space: pre-line; line-height: 1.6; }
+/* Rich-text descriptions (fix/product-rich-text-editor): the
+   description is now HTML (headings, lists, tables, images, YouTube
+   embeds) instead of plain text, so white-space: pre-line is gone —
+   it turned every newline in the editor HTML into a visible break
+   and broke lists/tables. Old Markdown descriptions render the same
+   marked HTML as before; block elements keep their own margins, so
+   their spacing is unchanged apart from the stray extra breaks
+   pre-line used to add between blocks. */
+.long-description-section .description { color: var(--text-muted); line-height: 1.6; }
+.long-description-section .description h1,
+.long-description-section .description h2,
+.long-description-section .description h3,
+.long-description-section .description h4 { color: var(--text-strong); margin: 18px 0 8px; line-height: 1.3; }
+.long-description-section .description p { margin: 0 0 12px; }
+.long-description-section .description ul,
+.long-description-section .description ol { margin: 0 0 12px 22px; }
+.long-description-section .description li { margin-bottom: 4px; }
+.long-description-section .description blockquote { margin: 0 0 12px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--bg); }
+.long-description-section .description pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow-x: auto; margin: 0 0 12px; }
+.long-description-section .description code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 13px; }
+.long-description-section .description pre code { background: none; border: none; padding: 0; }
+.long-description-section .description table { width: 100%; border-collapse: collapse; margin: 0 0 12px; background: var(--surface); }
+.long-description-section .description table th,
+.long-description-section .description table td { border: 1px solid var(--border-strong); padding: 8px 10px; text-align: left; font-size: 14px; }
+.long-description-section .description table th { background: var(--bg); font-weight: 700; }
+.long-description-section .description img { max-width: 100%; height: auto; border-radius: 6px; margin: 0 0 12px; }
+.long-description-section .description iframe { max-width: 100%; border: none; border-radius: 6px; margin: 0 0 12px; }
+.long-description-section .description hr { border: none; border-top: 1px solid var(--border-strong); margin: 18px 0; }
 .specs-section { margin: 40px 0; max-width: 600px; }
 .specs-section h2 { margin-bottom: 15px; }
 .specs-table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 8px; overflow: hidden; }

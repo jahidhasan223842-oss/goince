@@ -54,7 +54,7 @@
       </tr>
       <tr>
         <td><strong>Description</strong></td>
-        <% products.forEach(p => { %><td><%= p.short_description || (p.description ? String(p.description).slice(0, 120) : '—') %></td><% }) %>
+        <% products.forEach(p => { %><td><%= p.short_description_plain || '—' %></td><% }) %>
       </tr>
       <tr>
         <td></td>

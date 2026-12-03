@@ -28,7 +28,10 @@ CREATE TABLE IF NOT EXISTS products (
   target_audience VARCHAR(20) NOT NULL DEFAULT 'all',
   name VARCHAR(255) NOT NULL,
   description TEXT,
-  short_description VARCHAR(300) DEFAULT NULL,
+  short_description TEXT DEFAULT NULL, -- was VARCHAR(300); stores
+  -- formatted HTML from the rich-text editor (fix/product-rich-text-editor).
+  -- The 300-character limit still applies to VISIBLE text only and is
+  -- enforced in lib/rich-text.js, not by the column size.
   specifications TEXT DEFAULT NULL,
   price DECIMAL(10,2) NOT NULL,
   compare_at_price DECIMAL(10,2) DEFAULT NULL,
