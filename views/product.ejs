@@ -48,7 +48,7 @@
       </p>
     <% } %>
     <% if (product.short_description) { %>
-      <p class="short-description"><%= product.short_description %></p>
+      <p class="short-description"><%- typeof shortDescriptionHtml !== 'undefined' && shortDescriptionHtml ? shortDescriptionHtml : '' %></p>
     <% } %>
 
     <% if (avgRating) { %>

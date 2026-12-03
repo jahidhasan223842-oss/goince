@@ -1,4 +1,10 @@
 <%- include('../partials/admin-header') %>
+<% /* Rich-text editors (fix/product-rich-text-editor): Jodit 4.21.1
+     (MIT, vendored — no CDN, no licence key) + the init script.
+     If either file fails to load, the textareas below stay plain
+     and the form still saves. */ %>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/css/vendor/jodit.min.css') : '/css/vendor/jodit.min.css' %>">
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/css/product-editor.css') : '/css/product-editor.css' %>">
 
 <h1><%= product ? 'Edit Product' : 'Add New Product' %></h1>
 <p style="color:#666; background:#f0f7ff; border:1px solid #bcd8ff; padding:10px 14px; border-radius:6px;">✅ Only <strong>Name, Price and Stock</strong> are required. Everything else below — Cost Price, SKU, Weight, Brand, Tags, SEO, Video, Related Products, Barcode, Delivery Time — is <strong>optional</strong>. You can publish a product right now and fill in the rest later from Edit.</p>
@@ -115,12 +121,13 @@
   <small style="display:block; color:var(--text-muted); margin-top:-8px; margin-bottom:12px;">For seasonal products, select Men/Women/Kids. For Home Decor or general products, keep All / General.</small>
 
   <label>Short Description</label>
-  <small style="display:block; color:var(--text-muted); margin-top:-8px; margin-bottom:12px;">In one or two lines, say what this product is. It shows just below the title on the product page.</small>
-  <textarea name="short_description" rows="2" maxlength="300" placeholder="e.g. 100% cotton comfortable t-shirt, perfect for everyday wear."><%= product && product.short_description ? product.short_description : '' %></textarea>
+  <small style="display:block; color:var(--text-muted); margin-top:-8px; margin-bottom:12px;">In one or two lines, say what this product is. It shows just below the title on the product page. Use the formatting buttons for bold, italic, underline, strikethrough or a link — 300 characters of visible text at most (formatting does not count).</small>
+  <div class="goince-editor-wrap"><textarea name="short_description" id="product-short-description" rows="2" maxlength="300" placeholder="e.g. 100% cotton comfortable t-shirt, perfect for everyday wear."><%= product && product.short_description ? product.short_description : '' %></textarea></div>
+  <div class="editor-count" id="short-desc-count" aria-live="polite"></div>
 
   <label>Long Description</label>
-  <small style="display:block; color:var(--text-muted); margin-top:-8px; margin-bottom:12px;">A detailed description of the product. It shows in the "Product Details" section at the bottom of the page. Supports Markdown: # Heading, ## Subheading, **bold**, * list item.</small>
-  <textarea name="description" rows="6" placeholder="Write the product details — material, use cases, care instructions, or anything a customer should know."><%= product ? product.description : '' %></textarea>
+  <small style="display:block; color:var(--text-muted); margin-top:-8px; margin-bottom:12px;">A detailed description of the product. It shows in the "Product Details" section at the bottom of the page. Use the formatting toolbar — headings, lists, tables, images, video and more. Old descriptions typed in Markdown still work: they open in the editor as formatted text.</small>
+  <div class="goince-editor-wrap"><textarea name="description" id="product-description" rows="6" placeholder="Write the product details — material, use cases, care instructions, or anything a customer should know."><%= product ? product.description : '' %></textarea></div>
 
   <label>Specifications (one feature per line, e.g. Material: Cotton)</label>
   <textarea name="specifications" rows="4" placeholder="Material: Cotton&#10;Weight: 200g&#10;Origin: Bangladesh"><%= product && product.specifications ? product.specifications : '' %></textarea>
@@ -1704,6 +1711,9 @@
   });
 })();
 </script>
+
+<script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/vendor/jodit.min.js') : '/js/vendor/jodit.min.js' %>"></script>
+<script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/product-editor.js') : '/js/product-editor.js' %>"></script>
 
 <%- include('../partials/admin-footer') %>
 

@@ -13,7 +13,7 @@ const { DISTRICTS, AREAS } = require('../lib/bd-districts');
 const { composeAddress, parseStoredAddress, validateCheckoutFields } = require('../lib/checkout');
 const { handleVillagesApi } = require('../lib/villages');
 const cs = require('../lib/checkout-settings');
-const { marked } = require('marked');
+const richText = require('../lib/rich-text');
 const { sendOrderConfirmation, sendMail } = require('../config/email');
 const { notifyAdmins } = require('../config/push');
 const ret = require('../lib/retention');
@@ -805,16 +805,21 @@ router.get('/product/:id', async (req, res) => {
     // Related product gulor prothom gallery chobi.
     const secondImages = await firstGalleryImages(related.map(r => r.id).concat(alsoViewed.map(r => r.id)));
 
-    // Long Description-e Admin jodi Markdown (#, ##, *, ** ityadi) use kore
-    // thaken, eta ekhane real HTML-e convert kore dilam jate website-e
-    // shothikvabe Heading/Bold/List hisebe dekhay, raw # * chinho na dekhiye
-    const descriptionHtml = product.description ? marked.parse(product.description) : '';
+    // Long Description: stored HTML (sanitized, from the rich-text
+    // editor) renders as-is; an old Markdown description still goes
+    // through marked exactly as before (fix/product-rich-text-editor).
+    const descriptionHtml = richText.renderDescriptionHtml(product.description);
 
     res.render('product', {
       notify: req.query.notify || null,
       pageTitle: product.meta_title || `${product.name} - Goince`,
-      metaDescription: (product.meta_description || product.short_description || product.name).slice(0, 160),
+      metaDescription: richText.stripTags(product.meta_description || product.short_description || product.name).slice(0, 160),
       product,
+      // Short Description (fix/product-rich-text-editor): the product
+      // page shows the formatted version (inline bold/italic/links);
+      // the value was sanitized on save, so it is safe to render
+      // unescaped here. Card/list renderings use the plain version.
+      shortDescriptionHtml: richText.sanitizeShortDescription(product.short_description || ''),
       productVideo,
       bundleProducts,
       reviewPhotos,
@@ -1445,6 +1450,12 @@ router.get('/compare', async (req, res) => {
         ids);
       const byId = new Map(rows.map((r) => [Number(r.id), r]));
       products = ids.map((id) => byId.get(id)).filter(Boolean);
+      // Compare table (fix/product-rich-text-editor): the Description
+      // cell is plain text — inline formatting cannot be shown safely
+      // in the table, so tags are stripped here, never in the template.
+      for (const p of products) {
+        p.short_description_plain = richText.stripTags(p.short_description || p.description || '').slice(0, 120) || '—';
+      }
     } catch (e) { products = []; }
   }
   res.render('compare', { products, ids, maxCompare: ops.MAX_COMPARE, siteName: 'Goince' });
@@ -2220,7 +2231,7 @@ router.get('/product-feed.xml', async (req, res) => {
       // generic/stock chobi pochondo kore na, real product image chara approve hoy na.
       if (!p.image || p.image === 'no-image.png') return;
 
-      const rawDesc = p.short_description || (p.description || '').replace(/[#*_`>-]/g, '').slice(0, 500);
+      const rawDesc = richText.stripTags(p.short_description || p.description || '').slice(0, 500);
       xml += '  <item>\n';
       xml += `    <g:id>${p.id}</g:id>\n`;
       xml += `    <g:title>${esc(p.name)}</g:title>\n`;

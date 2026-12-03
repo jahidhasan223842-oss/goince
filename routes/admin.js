@@ -21,6 +21,28 @@ const { buildCategoryTree, flattenTree } = require('../lib/categories');
 const { validateProfileDetails, validateEmailChange, cropProfilePhoto } = require('../lib/admin-profile');
 const twofa = require('../lib/admin-two-factor');
 const callLog = require('../lib/call-log');
+const richText = require('../lib/rich-text');
+
+// Rich-text descriptions (fix/product-rich-text-editor): the long
+// Description and the Short Description are edited as HTML and the
+// product page renders the long description unescaped, so both fields
+// are sanitized here on every save. The Short Description limit is
+// 300 VISIBLE characters (HTML tags never count).
+function cleanProductDescriptions(req, res, backUrl) {
+  const description = richText.sanitizeHtml(req.body.description || '');
+  const shortCheck = richText.checkShortDescription(req.body.short_description || '');
+  if (shortCheck.over) {
+    res.status(400).send(`
+      <div style="font-family:sans-serif; max-width:600px; margin:60px auto; padding:20px;">
+        <h1>😕 Short Description Is Too Long</h1>
+        <p>The Short Description has <strong>${shortCheck.visibleLength} characters</strong> of visible text, but the limit is <strong>300 characters</strong>. Formatting (bold, italic, links) does not count — only the text customers see. Please shorten it and try again.</p>
+        <a href="${backUrl}" style="color:#f0a500; font-weight:bold;">&larr; Go Back</a>
+      </div>
+    `);
+    return null;
+  }
+  return { description, short_description: shortCheck.value || null };
+}
 
 function requireAdmin(req, res, next) {
   if (req.session.isAdmin) return next();
@@ -1472,7 +1494,14 @@ async function createSizeColorVariants(productId, sizes, colors) {
 
 router.post('/products/add', requireAdmin, requirePermission('products.manage'), upload.fields([{ name: 'image', maxCount: 1 }, { name: 'gallery', maxCount: 10 }, { name: 'video', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
   try {
-    const { name, description, short_description, specifications, price, compare_at_price, stock, category_id, source_link, target_audience, size_values, custom_sizes, color_values, custom_colors, weight_values, custom_weights } = req.body;
+    const { name, specifications, price, compare_at_price, stock, category_id, source_link, target_audience, size_values, custom_sizes, color_values, custom_colors, weight_values, custom_weights } = req.body;
+    // Rich-text descriptions (fix/product-rich-text-editor): sanitize
+    // both HTML fields before they are stored; the 300 visible
+    // character Short Description limit is enforced here too.
+    const cleaned = cleanProductDescriptions(req, res, '/admin/products/add');
+    if (!cleaned) return;
+    const description = cleaned.description;
+    const short_description = cleaned.short_description;
     const adv = parseProductAdvanced(req.body);
     adv.slug = await uniqueSlug(adv.slug || name);
     const allowedAudiences = ['men', 'women', 'kids', 'unisex'];
@@ -1553,6 +1582,28 @@ router.post('/products/add', requireAdmin, requirePermission('products.manage'),
   }
 });
 
+// ---------- EDITOR IMAGE UPLOAD (fix/product-rich-text-editor) ----------
+// The rich-text editor's image button uploads here. It reuses the
+// existing product-photo upload (multer + WebP conversion in
+// config/upload) and the same protections as every other admin POST:
+// requireAdmin + products.manage + the global CSRF check (the editor
+// sends the token in the x-csrf-token header, read from the
+// csrf-token meta tag on the page). No unauthenticated upload exists.
+// Jodit expects { success, data: { files, isImages } }; baseurl
+// defaults to "" on its side, so the stored /uploads/ path is used
+// as-is. Image-by-URL in the editor needs no endpoint (the URL is
+// pasted straight into the image dialog and sanitized on save).
+router.post('/products/editor-image', requireAdmin, requirePermission('products.manage'), (req, res) => {
+  upload.single('image')(req, res, (err) => {
+    if (err) return res.status(400).json({ success: false, data: { messages: [err.message || 'Image upload failed.'] } });
+    if (!req.file) return res.status(400).json({ success: false, data: { messages: ['No image file was uploaded.'] } });
+    upload.convertToWebP(req, res, (convErr) => {
+      if (convErr) return res.status(400).json({ success: false, data: { messages: ['The image could not be processed. Please try another image.'] } });
+      return res.json({ success: true, data: { files: ['/uploads/' + req.file.filename], isImages: [true] } });
+    });
+  });
+});
+
 // ---------- EDIT PRODUCT ----------
 router.get('/products/edit/:id', requireAdmin, requirePermission('products.manage'), async (req, res) => {
   const [rows] = await db.query('SELECT * FROM products WHERE id = ?', [req.params.id]);
@@ -1565,12 +1616,27 @@ router.get('/products/edit/:id', requireAdmin, requirePermission('products.manag
   const [videos] = await db.query('SELECT * FROM product_videos WHERE product_id = ?', [req.params.id]);
   const { roots } = buildCategoryTree(categories);
   const sizeTypes = await loadSizeTypes();
-  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: rows[0], galleryImages, options, relatedIds: relatedRows.map(r => r.related_id), allProducts, videos, sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, siteName: 'Goince' });
+  // Rich-text editor (fix/product-rich-text-editor): the editor opens
+  // HTML, so an old Markdown description is converted to HTML for
+  // editing (nothing is lost; it is stored as HTML on the next save).
+  // The Short Description is sanitized to inline formatting only.
+  const productForEditor = Object.assign({}, rows[0], {
+    description: richText.toEditorHtml(rows[0].description),
+    short_description: richText.sanitizeShortDescription(rows[0].short_description || ''),
+  });
+  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: productForEditor, galleryImages, options, relatedIds: relatedRows.map(r => r.related_id), allProducts, videos, sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, siteName: 'Goince' });
 });
 
 router.post('/products/edit/:id', requireAdmin, requirePermission('products.manage'), upload.fields([{ name: 'image', maxCount: 1 }, { name: 'gallery', maxCount: 10 }, { name: 'video', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
   try {
-    const { name, description, short_description, specifications, price, compare_at_price, stock, category_id, source_link, target_audience, size_management, size_values, custom_sizes } = req.body;
+    const { name, specifications, price, compare_at_price, stock, category_id, source_link, target_audience, size_management, size_values, custom_sizes } = req.body;
+    // Rich-text descriptions (fix/product-rich-text-editor): sanitize
+    // both HTML fields before they are stored; the 300 visible
+    // character Short Description limit is enforced here too.
+    const cleaned = cleanProductDescriptions(req, res, '/admin/products/edit/' + req.params.id);
+    if (!cleaned) return;
+    const description = cleaned.description;
+    const short_description = cleaned.short_description;
     const adv = parseProductAdvanced(req.body);
     adv.slug = await uniqueSlug(adv.slug || name, req.params.id);
     const allowedAudiences = ['men', 'women', 'kids', 'unisex'];
@@ -4924,7 +4990,7 @@ router.post('/products/:id/generate-video', requireAdmin, requirePermission('pro
       '--output', outputPath
     ];
     if (product.short_description) {
-      args.push('--short-desc', product.short_description.substring(0, 80));
+      args.push('--short-desc', richText.stripTags(product.short_description).substring(0, 80));
     }
 
     const py = spawn('python3', args, { timeout: 120000 });

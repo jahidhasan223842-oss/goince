@@ -108,6 +108,16 @@ const SITE_SETTING_DEFAULTS = {
     for (const [col, def] of productCols) {
       if (!pNames.has(col)) await db.query(`ALTER TABLE products ADD COLUMN ${col} ${def}`);
     }
+    // Rich-text editor (fix/product-rich-text-editor): the Short
+    // Description now stores inline HTML, so VARCHAR(300) can no
+    // longer hold it — widen to TEXT. Safe: TEXT holds every old
+    // 300-character value, no data is lost. The 300-character limit
+    // still applies to visible text only (lib/rich-text.js).
+    // description is already TEXT, so formatted HTML fits as-is.
+    const [sdCols] = await db.query("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND COLUMN_NAME = 'short_description'");
+    if (sdCols.length && String(sdCols[0].COLUMN_TYPE || '').toLowerCase().startsWith('varchar')) {
+      await db.query('ALTER TABLE products MODIFY short_description TEXT DEFAULT NULL');
+    }
     const [[{ slugIdx }]] = await db.query("SELECT COUNT(*) AS slugIdx FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND INDEX_NAME = 'idx_products_slug'");
     if (!slugIdx) { try { await db.query('CREATE UNIQUE INDEX idx_products_slug ON products (slug)'); } catch (e) { /* slug-e duplicate thakle index lagbe na */ } }
     await db.query(`CREATE TABLE IF NOT EXISTS related_products (
