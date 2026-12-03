@@ -1,13 +1,18 @@
-// Admin Settings tabs (fix/settings-organized-tabs): the Admin >
-// Settings page is ONE form split into seven tab panels — Shop,
-// Payments, Checkout, Customers, Delivery, Messages, System — one
-// panel visible at a time, a Save button at the bottom of every panel,
-// and the Change Password form still separate below it.
+// Admin Settings tabs (fix/settings-organized-tabs + fix/settings-save-simplify):
+// the Admin > Settings page is ONE form split into five tab panels —
+// Shop, Payments, Customers, Messages, System — one panel visible at
+// a time. Checkout and Delivery live INSIDE Payments now (checkout
+// controls, delivery charges, courier settings, Product Page Delivery
+// Info). A Save button sits at the bottom of every panel, a sticky
+// save bar stays at the top while scrolling, and saving returns to
+// the SAME tab (hidden settings_tab field + server-side active tab).
+// The Change Password form is still separate below it.
 //
 // Checks: EJS renders (full + old locals), the field-name snapshot
 // (every input/select/textarea name that existed before the change
-// still renders with the same name — none lost, none added, none
-// renamed), all 7 tabs + their one-line descriptions, each section's
+// still renders with the same name — none lost, none renamed, plus the
+// one new hidden settings_tab field), all 5 tabs + their one-line
+// descriptions, each section's
 // content inside its correct panel, ONE form, the no-JS fallback
 // (panels visible without JS; hiding is JS-only), the password form
 // NOT nested inside the main form, CSS (existing admin palette only,
@@ -52,7 +57,9 @@ function check(name, ok, detail) {
 // since the address merge (PR #108), so its dead mode row was removed
 // from settings.ejs. The snapshot below is the pre-change list minus
 // that one name, PLUS the 10 product_delivery_* names added by
-// fix/product-delivery-controls; every other name must still render.
+// fix/product-delivery-controls, PLUS the hidden settings_tab field
+// added by fix/settings-save-simplify (the tab a save returns to);
+// every other name must still render.
 const EXPECTED_NAMES = [
   'abandoned_cart_cooldown_hours',
   'abandoned_cart_email_enabled',
@@ -130,6 +137,7 @@ const EXPECTED_NAMES = [
   'push_enabled',
   'referral_enabled',
   'referral_reward_points',
+  'settings_tab',
   'shop_address',
   'shop_email',
   'shop_phone',
@@ -153,22 +161,24 @@ const EXPECTED_NAMES = [
 ];
 
 const TABS = [
-  { id: 'shop', label: '🏪 Shop', desc: 'Logo, shop details, homepage hero and delivery charges.' },
-  { id: 'payments', label: '💳 Payments', desc: 'Online payment gateway and the bKash / Nagad / Rocket numbers page.' },
-  { id: 'checkout', label: '🛒 Checkout', desc: 'What the checkout page shows, asks for and requires.' },
+  { id: 'shop', label: '🏪 Shop', desc: 'Logo, shop details and homepage hero.' },
+  { id: 'payments', label: '💳 Payments', desc: 'Payment methods, online payment gateway, checkout and delivery.' },
   { id: 'customers', label: '🎯 Customers', desc: 'Loyalty points, referrals, win-back offers and customer emails.' },
-  { id: 'delivery', label: '📦 Delivery', desc: 'Courier booking (Steadfast / Pathao) and delivery zones.' },
   { id: 'messages', label: '💬 Messages', desc: 'SMS notifications and WhatsApp Business messages.' },
   { id: 'system', label: '⚙️ System', desc: 'Database backups and customer login lockout.' },
 ];
 
 // Distinctive markers that must sit inside the named panel.
 const PANEL_MARKERS = {
-  shop: ['name="logo_file"', 'name="shop_phone"', 'name="hero_title"', 'name="delivery_charge_inside"', 'Shop Information'],
-  payments: ['name="payment_mode"', 'name="gateway_store_id"', 'Mobile Banking Numbers', '/admin/payment-methods'],
-  checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout — Fields, Sections'],
+  shop: ['name="logo_file"', 'name="shop_phone"', 'name="hero_title"', 'Shop Information'],
+  // Payments now holds the checkout controls, the delivery charges,
+  // the courier settings and the Product Page Delivery Info too.
+  payments: ['name="payment_mode"', 'name="gateway_store_id"', 'Mobile Banking Numbers', '/admin/payment-methods',
+    'name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout — Fields, Sections',
+    'name="delivery_charge_inside"', 'name="delivery_charge_outside"', 'name="courier_provider"',
+    'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info',
+    'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
   customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Retention — Loyalty Points'],
-  delivery: ['name="courier_provider"', 'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info', 'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
   messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Business API'],
   system: ['name="backup_retention_days"', 'name="login_lockout_max_attempts"', 'Database Backups', 'Customer Login Lockout'],
 };
@@ -253,19 +263,25 @@ function makeStubEl(name) {
 
 function runScenario(opts) {
   const o = opts || {};
+  // Server-rendered active tab (what a POST re-render marks after a
+  // save): the tab with aria-selected=true / panel is-active.
+  const serverActive = o.serverActive || 'shop';
   const container = makeStubEl('settings-tabs');
   const tabs = TABS.map((t) => {
     const el = makeStubEl('tab-' + t.id);
     el.setAttribute('data-settings-tab', t.id);
-    el.setAttribute('aria-selected', t.id === 'shop' ? 'true' : 'false');
+    el.setAttribute('aria-selected', t.id === serverActive ? 'true' : 'false');
     return el;
   });
   const panels = TABS.map((t) => {
     const el = makeStubEl('panel-' + t.id);
     el.setAttribute('data-settings-panel', t.id);
-    if (t.id === 'shop') el.classList.add('is-active');
+    if (t.id === serverActive) el.classList.add('is-active');
     return el;
   });
+  // The hidden settings_tab field the form posts (starts at the
+  // server-rendered tab; the JS rewrites it on every tab switch).
+  const tabField = { value: serverActive };
   container.querySelectorAll = (sel) => {
     if (String(sel).indexOf('data-settings-tab') >= 0) return tabs;
     if (String(sel).indexOf('data-settings-panel') >= 0) return panels;
@@ -276,7 +292,11 @@ function runScenario(opts) {
   const winHandlers = {};
   const sandbox = {
     document: {
-      getElementById(id) { return id === 'settings-tabs' ? container : null; },
+      getElementById(id) {
+        if (id === 'settings-tabs') return container;
+        if (id === 'settings-tab-field') return tabField;
+        return null;
+      },
     },
     window: {
       location,
@@ -292,7 +312,7 @@ function runScenario(opts) {
   const tabById = (id) => tabs.find((t) => t.getAttribute('data-settings-tab') === id);
   const panelById = (id) => panels.find((p) => p.getAttribute('data-settings-panel') === id);
   return {
-    container, tabs, panels, replaceCalls,
+    container, tabs, panels, replaceCalls, tabField,
     activeTab() { const t = tabs.find((el) => el.getAttribute('aria-selected') === 'true'); return t ? t.getAttribute('data-settings-tab') : null; },
     activePanel() { const p = panels.find((el) => el.classList.contains('is-active')); return p ? p.getAttribute('data-settings-panel') : null; },
     click(id) { tabById(id).fire('click', {}); },
@@ -355,11 +375,11 @@ function runScenario(opts) {
       && mainFormSlice(html).includes('enctype="multipart/form-data"'));
 
     // ---------- 3. Tabs render ----------
-    check('tabs: all 7 tab buttons render with role=tab, aria-selected and aria-controls',
+    check('tabs: all 5 tab buttons render with role=tab, aria-selected and aria-controls',
       TABS.every((t) => html.includes(`role="tab" aria-selected="`)
         && html.includes(`data-settings-tab="${t.id}"`)
         && html.includes(`aria-controls="settings-panel-${t.id}"`)));
-    check('tabs: all 7 tab labels render (emoji + plain English name)',
+    check('tabs: all 5 tab labels render (emoji + plain English name)',
       TABS.every((t) => html.includes(`>${t.label}</button>`)));
     check('tabs: the tablist has role=tablist and an accessible label',
       html.includes('<div class="settings-tablist" role="tablist" aria-label="Settings groups">'));
@@ -381,35 +401,51 @@ function runScenario(opts) {
       check(`panel ${t.id}: its sections sit inside it (${PANEL_MARKERS[t.id].slice(0, 2).join(', ')})`,
         slice.length > 0 && PANEL_MARKERS[t.id].every((m) => slice.includes(m)));
     }
-    check('panel shop: no payment / courier fields leak into Shop',
+    check('panel shop: no payment / checkout / courier fields leak into Shop (delivery charges moved to Payments)',
       !panelSlice(html, 'shop').includes('name="payment_mode"')
-      && !panelSlice(html, 'shop').includes('name="courier_provider"'));
-    check('panel payments: no shop / checkout fields leak into Payments',
+      && !panelSlice(html, 'shop').includes('name="courier_provider"')
+      && !panelSlice(html, 'shop').includes('name="checkout_email_mode"')
+      && !panelSlice(html, 'shop').includes('name="delivery_charge_inside"'));
+    check('panel payments: no shop fields leak into Payments (checkout + delivery live here now)',
       !panelSlice(html, 'payments').includes('name="logo_file"')
-      && !panelSlice(html, 'payments').includes('name="checkout_email_mode"'));
-    check('panel delivery: link card to the Delivery Zones page sits in Delivery (not only in Shop)',
-      panelSlice(html, 'delivery').includes('<a href="/admin/delivery-zones">Delivery Zones page</a>'));
+      && !panelSlice(html, 'payments').includes('name="hero_title"'));
+    check('panel payments: link card to the Delivery Zones page sits in Payments (charges moved with it)',
+      panelSlice(html, 'payments').includes('<a href="/admin/delivery-zones">Delivery Zones page</a>'));
     check('panel payments: Mobile Banking stays a link card to the Payment Methods page',
       panelSlice(html, 'payments').includes('class="settings-link-card"')
       && panelSlice(html, 'payments').includes('<a href="/admin/payment-methods">Payment Methods page</a>'));
+
+    // ---------- 5. Sticky save bar + hidden tab field + server active tab ----------
+    const mainFormHtml = mainFormSlice(html);
+    check('sticky: the sticky save bar sits at the top of the form (before the tablist) with a Save button',
+      mainFormHtml.indexOf('sticky-save-bar') > 0
+      && mainFormHtml.indexOf('sticky-save-bar') < mainFormHtml.indexOf('settings-tabs')
+      && mainFormHtml.slice(mainFormHtml.indexOf('sticky-save-bar'), mainFormHtml.indexOf('sticky-save-bar') + 300).includes('💾 Save Settings'));
+    check('sticky: the bar says saving keeps you on the tab you are on',
+      mainFormHtml.includes('Saves the section you are on — you stay on this tab.'));
+    check('sticky: the hidden settings_tab field renders first in the form (default shop)',
+      mainFormHtml.includes('<input type="hidden" name="settings_tab" id="settings-tab-field" value="shop">'));
+    check('sticky: no checkout / delivery tab or panel survives anywhere in the page',
+      !html.includes('settings-panel-checkout') && !html.includes('settings-panel-delivery')
+      && !html.includes('data-settings-tab="checkout"') && !html.includes('data-settings-tab="delivery"'));
 
     // ---------- 5. ONE form, Save button per panel ----------
     const mainForm = mainFormSlice(html);
     const mainClose = html.indexOf('</form>', html.indexOf('<form action="/admin/settings'));
     const pwOpen = html.indexOf('<form action="/admin/settings/change-password"');
-    check('one form: exactly one settings form, and all 7 panels sit inside it',
+    check('one form: exactly one settings form, and all 5 panels sit inside it',
       (html.match(/<form action="\/admin\/settings[?"]/g) || []).length === 1
       && TABS.every((t) => mainForm.includes(`data-settings-panel="${t.id}"`)));
-    check('one form: a Save button at the bottom of EVERY panel (7) plus the existing bottom one (8 total)',
-      (html.match(/💾 Save Settings/g) || []).length === 8
+    check('one form: a Save button at the bottom of EVERY panel (5) plus the sticky bar at the top (6 total — exactly two visible per tab)',
+      (html.match(/💾 Save Settings/g) || []).length === 6
       && TABS.every((t) => panelSlice(html, t.id).includes('type="submit"')
         && panelSlice(html, t.id).includes('💾 Save Settings')));
-    check('one form: the bottom Save button still sits after the last panel, inside the form',
-      html.lastIndexOf('💾 Save Settings') > html.lastIndexOf('</section>')
-      && html.lastIndexOf('💾 Save Settings') < mainClose
+    check('one form: NO duplicate Save button sits after the last panel (donal asked for 2 Save buttons: sticky top + panel bottom)',
+      html.lastIndexOf('💾 Save Settings') < html.lastIndexOf('</section>')
+      && html.lastIndexOf('💾 Save Settings') > html.lastIndexOf('settings-panel-system')
       && mainForm.includes('💾 Save Settings'));
     check('one form: tab buttons are type="button" (clicking a tab never submits)',
-      (html.match(/<button type="button" class="settings-tab"/g) || []).length === 7);
+      (html.match(/<button type="button" class="settings-tab"/g) || []).length === 5);
 
     // ---------- 6. No-JS fallback ----------
     check('no-JS: rendered HTML has no inline display:none anywhere',
@@ -437,7 +473,7 @@ function runScenario(opts) {
       html.indexOf('Change Admin Password') > mainClose);
 
     // ---------- 8. Nothing else changed (source guards) ----------
-    check('unchanged: POST /admin/settings handler in routes/admin.js still exists (this PR touches no route)',
+    check('routes: POST /admin/settings + change-password handlers still exist (this PR changes the settings handler on purpose — same-tab return)',
       adminJs.includes("router.post('/settings'") && adminJs.includes("router.post('/settings/change-password'"));
     check('unchanged: settings.ejs still has no Bangla letters (admin copy stays English; the ৳ sign is not Bangla text)',
       !/[\u0985-\u09E5]/.test(settingsEjs));
@@ -501,16 +537,37 @@ function runScenario(opts) {
   check('behaviour: ArrowLeft moves back to Shop',
     sc.activeTab() === 'shop' && sc.tabEl('shop')._focused);
   sc.fireHashchange('#tab=checkout');
-  check('behaviour: hashchange (back/forward button) switches to the hashed tab',
-    sc.activeTab() === 'checkout' && sc.activePanel() === 'checkout');
+  check('behaviour: hashchange to the OLD #tab=checkout lands on Payments (merged tab)',
+    sc.activeTab() === 'payments' && sc.activePanel() === 'payments');
 
   sc = runScenario({ hash: '#tab=payments' });
   check('behaviour: load with #tab=payments activates Payments',
     sc.activeTab() === 'payments' && sc.activePanel() === 'payments');
 
   sc = runScenario({ hash: '#tab=delivery' });
-  check('behaviour: load with #tab=delivery activates Delivery',
-    sc.activeTab() === 'delivery' && sc.activePanel() === 'delivery');
+  check('behaviour: load with the OLD #tab=delivery lands on Payments (merged tab)',
+    sc.activeTab() === 'payments' && sc.activePanel() === 'payments');
+
+  sc = runScenario({ hash: '#tab=checkout' });
+  check('behaviour: load with the OLD #tab=checkout lands on Payments (merged tab)',
+    sc.activeTab() === 'payments' && sc.activePanel() === 'payments');
+
+  sc = runScenario({ serverActive: 'payments' });
+  check('behaviour: no hash — the server-rendered tab (a save returning to Payments) stays active',
+    sc.activeTab() === 'payments' && sc.activePanel() === 'payments');
+  check('behaviour: the hidden settings_tab field starts at the server-rendered tab',
+    sc.tabField.value === 'payments');
+
+  sc = runScenario({ serverActive: 'payments', hash: '#tab=system' });
+  check('behaviour: a hash still wins over the server-rendered tab',
+    sc.activeTab() === 'system' && sc.activePanel() === 'system');
+
+  sc = runScenario();
+  check('behaviour: the hidden settings_tab field starts at Shop',
+    sc.tabField.value === 'shop');
+  sc.click('messages');
+  check('behaviour: clicking a tab rewrites the hidden settings_tab field (the save returns here)',
+    sc.tabField.value === 'messages' && sc.activeTab() === 'messages');
 
   sc = runScenario({ hash: '#tab=bogus' });
   check('behaviour: load with an unknown hash falls back to Shop',

@@ -1,24 +1,29 @@
 <%- include('../partials/admin-header') %>
 
 <h1>Settings</h1>
-<p class="field-hint">This page controls how your shop looks and works — the shop details, payments, checkout, customers, delivery, messages and system. Change a setting, then click a Save button at the bottom of that section — nothing changes until you do.</p>
+<p class="field-hint">This page controls how your shop looks and works — shop details, payments (including checkout and delivery), customers, messages and system. Change a setting, then click Save — the Save button stays at the top while you scroll, and nothing changes until you do.</p>
 
 <% if (message) { %><p class="success-msg" style="text-align:left;"><%= message %></p><% } %>
+<% if (typeof error !== 'undefined' && error) { %><p class="error-msg" style="text-align:left;"><%= error %></p><% } %>
 
 <form action="/admin/settings<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide" enctype="multipart/form-data"><%- include('../partials/csrf-field') %>
+  <% const _activeTab = (typeof activeTab === 'string' && ['shop', 'payments', 'customers', 'messages', 'system'].includes(activeTab)) ? activeTab : 'shop'; %>
+  <input type="hidden" name="settings_tab" id="settings-tab-field" value="<%= _activeTab %>">
+  <div class="sticky-save-bar">
+    <button type="submit" class="btn-primary">💾 Save Settings</button>
+    <span>Saves the section you are on — you stay on this tab.</span>
+  </div>
   <div class="settings-tabs" id="settings-tabs">
     <div class="settings-tablist" role="tablist" aria-label="Settings groups">
-      <button type="button" class="settings-tab" id="settings-tab-shop" role="tab" aria-selected="true" aria-controls="settings-panel-shop" data-settings-tab="shop">🏪 Shop</button>
-      <button type="button" class="settings-tab" id="settings-tab-payments" role="tab" aria-selected="false" aria-controls="settings-panel-payments" data-settings-tab="payments">💳 Payments</button>
-      <button type="button" class="settings-tab" id="settings-tab-checkout" role="tab" aria-selected="false" aria-controls="settings-panel-checkout" data-settings-tab="checkout">🛒 Checkout</button>
-      <button type="button" class="settings-tab" id="settings-tab-customers" role="tab" aria-selected="false" aria-controls="settings-panel-customers" data-settings-tab="customers">🎯 Customers</button>
-      <button type="button" class="settings-tab" id="settings-tab-delivery" role="tab" aria-selected="false" aria-controls="settings-panel-delivery" data-settings-tab="delivery">📦 Delivery</button>
-      <button type="button" class="settings-tab" id="settings-tab-messages" role="tab" aria-selected="false" aria-controls="settings-panel-messages" data-settings-tab="messages">💬 Messages</button>
-      <button type="button" class="settings-tab" id="settings-tab-system" role="tab" aria-selected="false" aria-controls="settings-panel-system" data-settings-tab="system">⚙️ System</button>
+      <button type="button" class="settings-tab" id="settings-tab-shop" role="tab" aria-selected="<%= _activeTab === 'shop' ? 'true' : 'false' %>" aria-controls="settings-panel-shop" data-settings-tab="shop">🏪 Shop</button>
+      <button type="button" class="settings-tab" id="settings-tab-payments" role="tab" aria-selected="<%= _activeTab === 'payments' ? 'true' : 'false' %>" aria-controls="settings-panel-payments" data-settings-tab="payments">💳 Payments</button>
+      <button type="button" class="settings-tab" id="settings-tab-customers" role="tab" aria-selected="<%= _activeTab === 'customers' ? 'true' : 'false' %>" aria-controls="settings-panel-customers" data-settings-tab="customers">🎯 Customers</button>
+      <button type="button" class="settings-tab" id="settings-tab-messages" role="tab" aria-selected="<%= _activeTab === 'messages' ? 'true' : 'false' %>" aria-controls="settings-panel-messages" data-settings-tab="messages">💬 Messages</button>
+      <button type="button" class="settings-tab" id="settings-tab-system" role="tab" aria-selected="<%= _activeTab === 'system' ? 'true' : 'false' %>" aria-controls="settings-panel-system" data-settings-tab="system">⚙️ System</button>
     </div>
-    <section class="settings-panel is-active" id="settings-panel-shop" role="tabpanel" aria-labelledby="settings-tab-shop" data-settings-panel="shop" tabindex="0">
+    <section class="settings-panel<%= _activeTab === 'shop' ? ' is-active' : '' %>" id="settings-panel-shop" role="tabpanel" aria-labelledby="settings-tab-shop" data-settings-panel="shop" tabindex="0">
       <h2 class="settings-panel-title">🏪 Shop</h2>
-      <p class="field-hint">Logo, shop details, homepage hero and delivery charges.</p>
+      <p class="field-hint">Logo, shop details and homepage hero.</p>
     <h3>🖼️ Logo — where each one appears, and what size to upload</h3>
     <p class="field-hint">Upload a file, or enter an image link (URL) — an uploaded file takes priority over a link. Saving updates the website and admin panel right away. The Main Logo is also shown as Goince's logo in Google search (Google decides this itself; it can take a few days to appear).</p>
     <div class="table-responsive">
@@ -35,19 +40,19 @@
     <input type="file" name="logo_file" accept="image/png,image/jpeg,image/webp">
     <p class="field-hint">Upload a square image — 512×512 PNG works best. A light-coloured logo looks best, because the header is dark navy.</p>
     <label>…or Main Logo link (URL)</label>
-    <input type="url" name="logo_url" value="<%= logoUrl %>" placeholder="https://example.com/logo.png">
+    <input type="text" name="logo_url" value="<%= logoUrl %>" placeholder="https://example.com/logo.png">
     <p class="field-hint">Or paste the web address (link) of a logo image instead. If you upload a file above, the file is used and this link is ignored.</p>
     <label>Favicon <% if (faviconUrl) { %>(current: <img src="<%= faviconUrl %>" alt="" style="width:28px; height:28px; vertical-align:middle; border-radius:6px;">)<% } else { %>(not set — using the default icon)<% } %></label>
     <input type="file" name="favicon_file" accept="image/png,image/jpeg,image/webp">
     <p class="field-hint">The small icon shown in the browser tab. Upload a square image — 192×192 PNG works best.</p>
     <label>…or Favicon link (URL)</label>
-    <input type="url" name="favicon_url" value="<%= faviconUrl %>" placeholder="https://example.com/favicon.png">
+    <input type="text" name="favicon_url" value="<%= faviconUrl %>" placeholder="https://example.com/favicon.png">
     <p class="field-hint">Or paste the web address (link) of the icon image instead. If you upload a file above, the file is used and this link is ignored.</p>
     <label>Social Share Image <% if (ogImageUrl) { %>(current: <img src="<%= ogImageUrl %>" alt="" style="width:56px; height:28px; vertical-align:middle; border-radius:6px; object-fit:cover;">)<% } else { %>(not set — using the default image)<% } %></label>
     <input type="file" name="og_file" accept="image/png,image/jpeg,image/webp">
     <p class="field-hint">The image shown when someone shares a shop link on Facebook or WhatsApp. Upload a wide image — 1200×630 works best.</p>
     <label>…or Social Image link (URL)</label>
-    <input type="url" name="og_image_url" value="<%= ogImageUrl %>" placeholder="https://example.com/og-image.jpg">
+    <input type="text" name="og_image_url" value="<%= ogImageUrl %>" placeholder="https://example.com/og-image.jpg">
     <p class="field-hint">Or paste the web address (link) of the share image instead. If you upload a file above, the file is used and this link is ignored.</p>
 
   
@@ -55,7 +60,7 @@
     <h3>🏪 Shop Information</h3>
     <p class="field-hint">Change these only when your shop phone number, address or social links change. They appear in the footer and on the WhatsApp / Call button.</p>
     <label>Shop Phone Number (customers will call this number from the WhatsApp / Call button)</label>
-    <input type="text" name="shop_phone" value="<%= shopPhone %>" placeholder="+8801XXXXXXXXX" required>
+    <input type="text" name="shop_phone" value="<%= shopPhone %>" placeholder="+8801XXXXXXXXX">
     <p class="field-hint">The number customers call or message from the WhatsApp / Call button. Type it with the country code, e.g. +8801XXXXXXXXX. This field must be filled in.</p>
 
     <label>Shop Address (shown in the footer — leave blank to hide it)</label>
@@ -110,24 +115,12 @@
     <p class="field-hint">The product photo shown in the homepage banner. Leave it on Best Seller (auto) to always show your top-selling product, or pick one product here.</p>
 
   
-  <hr style="margin:20px 0;">
-    <h3>🚚 Delivery Charge</h3>
-    <p class="field-hint">What customers pay for delivery. These are the standard charges — the exact charge for each area is set on the Delivery Zones page (link below).</p>
-    <label>Delivery Charge - Inside Dhaka (৳)</label>
-    <input type="number" step="0.01" min="0" name="delivery_charge_inside" value="<%= deliveryChargeInside %>" required>
-    <p class="field-hint">The delivery charge in taka (৳) for orders inside Dhaka. Type a number only, e.g. 60. A product marked "Free Delivery" skips this charge.</p>
-
-    <label>Delivery Charge - Outside Dhaka (৳)</label>
-    <input type="number" step="0.01" min="0" name="delivery_charge_outside" value="<%= deliveryChargeOutside %>" required>
-    <p class="field-hint">The delivery charge in taka (৳) for orders outside Dhaka. Type a number only, e.g. 120. A product marked "Free Delivery" skips this charge.</p>
-    <p class="field-hint">To add a new zone or change a zone's charge, go to the <a href="/admin/delivery-zones">Delivery Zones page</a> — customers choose their zone from there at checkout.</p>
-
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0">
+    <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0">
       <h2 class="settings-panel-title">💳 Payments</h2>
-      <p class="field-hint">Online payment gateway and the bKash / Nagad / Rocket numbers page.</p>
+      <p class="field-hint">Payment methods, online payment gateway, checkout and delivery.</p>
   <div class="settings-link-card">
     <h3>Mobile Banking Numbers</h3>
     <p class="field-hint">
@@ -170,12 +163,7 @@
     <p class="field-hint">Advanced — the secret password / key from your payment company account. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works without it.</p>
     <p class="field-hint">⚠️ To accept real payments, you need a merchant account with SSLCommerz and its Store ID + Store Password saved here. Only SSLCommerz has a live payment flow — ShurjoPay / bKash PGW show no payment option until their flow is built. When a customer pays, the order stays <strong>Unpaid</strong> until SSLCommerz itself confirms the payment (server-side validation) — a callback alone never marks an order paid. Use <strong>Sandbox (test)</strong> with SSLCommerz's test credentials to try the flow without real money; switch to <strong>Live</strong> only with your real merchant credentials.</p>
 
-  
-    <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
-    </section>
-    <section class="settings-panel" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0">
-      <h2 class="settings-panel-title">🛒 Checkout</h2>
-      <p class="field-hint">What the checkout page shows, asks for and requires.</p>
+  <hr style="margin:20px 0;">
     <h3>🛒 Checkout — Fields, Sections &amp; Rules</h3>
     <p class="field-hint">Control what the checkout page shows and asks for. Every change here appears on the checkout page right away. <strong>Full Name, Phone Number, District, Delivery Area, Payment Method and Transaction ID are always required</strong> — they have no setting here, because the phone confirms the order, the district and delivery area set the delivery charge, and the Transaction ID verifies a manual payment.</p>
     <% const _c = (typeof checkout !== 'undefined' && checkout) || {}; %>
@@ -205,7 +193,7 @@
     <p class="field-hint">Shows step 5, "Review Your Order", where the customer checks everything once more before placing the order.</p>
     <label><input type="checkbox" name="checkout_show_prefill_note" value="1" <%= _cv('checkout_show_prefill_note', '1') === '1' ? 'checked' : '' %>> Show the "Signed in as…" note for logged-in customers</label>
     <p class="field-hint">Shows the "Signed in as…" line for customers who are already logged in, so they know their saved details are being used.</p>
-    <label><input type="checkbox" name="checkout_loyalty_visible" value="1" <%= _cv('checkout_loyalty_visible', '1') === '1' ? 'checked' : '' %>> Show the Loyalty Points redeem box at checkout (logged-in customers with points; the points rules stay under Retention above)</label>
+    <label><input type="checkbox" name="checkout_loyalty_visible" value="1" <%= _cv('checkout_loyalty_visible', '1') === '1' ? 'checked' : '' %>> Show the Loyalty Points redeem box at checkout (logged-in customers with points; the points rules are under Customers)</label>
     <p class="field-hint">Shows the Loyalty Points box at checkout for logged-in customers who have points. The points rules themselves are set under the Customers tab.</p>
 
     <h4 style="margin-top:14px;">Checkout Rules</h4>
@@ -220,10 +208,107 @@
     <label><input type="checkbox" name="checkout_order_notes_enabled" value="1" <%= _cv('checkout_order_notes_enabled', '0') === '1' ? 'checked' : '' %>> Show an Order Notes field at checkout (optional for the customer; the note is stored with the order and shown on the admin order page)</label>
     <p class="field-hint">Tick to show an "Order Notes" box where the customer can leave a message with their order. The note is saved with the order and shown on the admin order page.</p>
 
+  <hr style="margin:20px 0;">
+  <hr style="margin:20px 0;">
+    <h3>🚚 Delivery Charge</h3>
+    <p class="field-hint">What customers pay for delivery. These are the standard charges — the exact charge for each area is set on the Delivery Zones page (link below).</p>
+    <label>Delivery Charge - Inside Dhaka (৳)</label>
+    <input type="number" step="0.01" min="0" name="delivery_charge_inside" value="<%= deliveryChargeInside %>">
+    <p class="field-hint">The delivery charge in taka (৳) for orders inside Dhaka. Type a number only, e.g. 60. A product marked "Free Delivery" skips this charge.</p>
+
+    <label>Delivery Charge - Outside Dhaka (৳)</label>
+    <input type="number" step="0.01" min="0" name="delivery_charge_outside" value="<%= deliveryChargeOutside %>">
+    <p class="field-hint">The delivery charge in taka (৳) for orders outside Dhaka. Type a number only, e.g. 120. A product marked "Free Delivery" skips this charge.</p>
+    <p class="field-hint">To add a new zone or change a zone's charge, go to the <a href="/admin/delivery-zones">Delivery Zones page</a> — customers choose their zone from there at checkout.</p>
+
+  <hr style="margin:20px 0;">
+    <h3>🚚 Courier API (Steadfast / Pathao)</h3>
+    <p class="field-hint">With a courier connected, you can book a parcel from an order page in one click — the tracking number is saved on the order automatically. Without keys, the manual courier/tracking fields on the order page keep working as now. <strong>Steadfast has no sandbox</strong> — a live Steadfast key books real parcels. Pathao has a sandbox mode for testing.</p>
+    <label>Courier Provider</label>
+    <select name="courier_provider" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
+      <option value="none" <%= courierProvider === 'none' ? 'selected' : '' %>>— No courier API —</option>
+      <option value="steadfast" <%= courierProvider === 'steadfast' ? 'selected' : '' %>>Steadfast</option>
+      <option value="pathao" <%= courierProvider === 'pathao' ? 'selected' : '' %>>Pathao</option>
+    </select>
+    <p class="field-hint">Advanced — which courier company to book parcels with. Leave it on "— No courier API —" until you have an account with one of them — the shop works fine without it, and the manual courier and tracking boxes on the order page keep working either way.</p>
+    <label><input type="checkbox" name="courier_enabled" value="1" <%= courierEnabled === '1' ? 'checked' : '' %>> Enable courier API</label>
+    <p class="field-hint">Tick to switch courier booking on. Untick and the one-click booking button is hidden — the manual courier and tracking boxes keep working.</p>
+    <label>Courier Mode</label>
+    <select name="courier_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
+      <option value="sandbox" <%= courierMode === 'sandbox' ? 'selected' : '' %>>Sandbox (test — Pathao only)</option>
+      <option value="live" <%= courierMode === 'live' ? 'selected' : '' %>>Live (real parcels)</option>
+    </select>
+    <p class="field-hint">Advanced — Test mode (Sandbox) books test parcels only, and only for Pathao — Steadfast has no test mode, so a live Steadfast key always books real parcels. Live mode books real parcels that a courier will collect. Only matters once a courier is connected — the shop works fine without it.</p>
+    <h4 style="margin-top:14px;">Steadfast — from the Steadfast merchant portal (API section)</h4>
+    <p class="field-hint">Advanced — only needed when you book with Steadfast. Copy these from the Steadfast merchant portal (API section). Leave empty until you have them — the shop works without them.</p>
+    <label>Steadfast API Key <%= courierSteadfastKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
+    <input type="password" name="steadfast_api_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the API Key from your Steadfast merchant portal. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
+    <label>Steadfast Secret Key <%= courierSteadfastKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
+    <input type="password" name="steadfast_secret_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the Secret Key from your Steadfast merchant portal. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
+    <h4 style="margin-top:14px;">Pathao — from the Pathao merchant panel (API credentials) + your store</h4>
+    <p class="field-hint">Advanced — only needed when you book with Pathao. Copy these from your Pathao merchant panel (API credentials). Leave empty until you have them — the shop works without them.</p>
+    <label>Pathao Client ID</label>
+    <input type="text" name="pathao_client_id" value="<%= pathaoClientId %>" placeholder="e.g. 7N1aMJQbWm">
+    <p class="field-hint">Advanced — the Client ID from your Pathao merchant panel. Paste it here; leave empty until you have it — the shop works fine without it.</p>
+    <label>Pathao Client Secret <%= courierPathaoSecretSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
+    <input type="password" name="pathao_client_secret" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the Client Secret from your Pathao merchant panel. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
+    <label>Pathao Username (your Pathao merchant login email)</label>
+    <input type="text" name="pathao_username" value="<%= pathaoUsername %>" placeholder="you@example.com">
+    <p class="field-hint">Advanced — the email you use to log in to your Pathao merchant account. Leave empty until you have it — the shop works fine without it.</p>
+    <label>Pathao Password <%= courierPathaoPasswordSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
+    <input type="password" name="pathao_password" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the password for your Pathao merchant account. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
+    <label>Pathao Store ID</label>
+    <input type="text" name="pathao_store_id" value="<%= pathaoStoreId %>" placeholder="e.g. 149043">
+    <p class="field-hint">Advanced — your store's ID number from Pathao, e.g. 149043. Paste it here; leave empty until you have it — the shop works fine without it.</p>
+
+    <h3>📦 Product Page Delivery Info</h3>
+    <p class="field-hint">What the delivery box on each product page says, and which lines it shows. Every change here appears on the product page right away. The delivery CHARGES themselves stay on the Delivery Zones page (link below) — this section only controls the days, the order cut-off time, and which lines show.</p>
+    <% const _pd = (typeof productDelivery !== 'undefined' && productDelivery) || {}; %>
+    <% const _pv = (k, fb) => (_pd[k] !== undefined && _pd[k] !== '' ? _pd[k] : fb); %>
+    <h4 style="margin-top:14px;">Delivery Days — how long delivery takes</h4>
+    <p class="field-hint">The number of days shown in the delivery box and used by the "Order in the next X hours" countdown. The first number is the fastest delivery, the second is the slowest — e.g. 1 and 2 means "1–2 days". A product with its own delivery time set (Add / Edit Product) still shows that time instead.</p>
+    <label>Inside Dhaka — fastest delivery (days)</label>
+    <input type="number" name="product_delivery_inside_min" min="0" max="30" value="<%= _pv('product_delivery_inside_min', '1') %>">
+    <p class="field-hint">The fastest delivery inside Dhaka, in days. Type a number from 0 to 30, e.g. 1. If it is higher than the slowest number below, it is pulled back to match it.</p>
+    <label>Inside Dhaka — slowest delivery (days)</label>
+    <input type="number" name="product_delivery_inside_max" min="0" max="30" value="<%= _pv('product_delivery_inside_max', '2') %>">
+    <p class="field-hint">The slowest delivery inside Dhaka, in days. Type a number from 0 to 30, e.g. 2. Together with the fastest number above, this is the "1–2 days" customers see.</p>
+    <label>Outside Dhaka — fastest delivery (days)</label>
+    <input type="number" name="product_delivery_outside_min" min="0" max="30" value="<%= _pv('product_delivery_outside_min', '3') %>">
+    <p class="field-hint">The fastest delivery outside Dhaka, in days. Type a number from 0 to 30, e.g. 3. If it is higher than the slowest number below, it is pulled back to match it.</p>
+    <label>Outside Dhaka — slowest delivery (days)</label>
+    <input type="number" name="product_delivery_outside_max" min="0" max="30" value="<%= _pv('product_delivery_outside_max', '5') %>">
+    <p class="field-hint">The slowest delivery outside Dhaka, in days. Type a number from 0 to 30, e.g. 5. Together with the fastest number above, this is the "3–5 days" customers see.</p>
+    <label>Order cut-off hour (24-hour clock, 0–23)</label>
+    <input type="number" name="product_delivery_cutoff_hour" min="0" max="23" value="<%= _pv('product_delivery_cutoff_hour', '17') %>">
+    <p class="field-hint">The hour of the day orders must be placed by to dispatch the same day, on a 24-hour clock — 17 means 5pm. Orders placed after this hour dispatch the next day, and the countdown counts down to this hour.</p>
+
+    <h4 style="margin-top:14px;">Delivery Box — Show / Hide</h4>
+    <p class="field-hint">Tick a box to show that line on the product page; untick it to hide it. Hiding a line never deletes any order information.</p>
+    <label><input type="checkbox" name="product_delivery_show_box" value="1" <%= _pv('product_delivery_show_box', '1') === '1' ? 'checked' : '' %>> Show the delivery box on the product page</label>
+    <p class="field-hint">Shows the whole delivery box (charge, estimated delivery, countdown and area picker). Untick and the box disappears from every product page.</p>
+    <label><input type="checkbox" name="product_delivery_show_charge" value="1" <%= _pv('product_delivery_show_charge', '1') === '1' ? 'checked' : '' %>> Show the Delivery Charge line (and the Free Delivery line for free-delivery products)</label>
+    <p class="field-hint">Shows the "Delivery Charge: ৳60 (Inside Dhaka) / ৳120 (Outside Dhaka)" line — or the green "Free Delivery" line for products marked Free Delivery. Untick and neither line shows.</p>
+    <label><input type="checkbox" name="product_delivery_show_estimate" value="1" <%= _pv('product_delivery_show_estimate', '1') === '1' ? 'checked' : '' %>> Show the Estimated Delivery line</label>
+    <p class="field-hint">Shows the "Estimated Delivery: Inside Dhaka 1–2 days, Outside Dhaka 3–5 days" line, using the day numbers above (or the product's own delivery time when one is set). Untick and the line is hidden.</p>
+    <label><input type="checkbox" name="product_delivery_show_countdown" value="1" <%= _pv('product_delivery_show_countdown', '1') === '1' ? 'checked' : '' %>> Show the "Order in the next X hours" countdown line</label>
+    <p class="field-hint">Shows the "Order in the next X hours — get it by [date]" line, counted down to the cut-off hour above. Untick and the line is hidden.</p>
+    <label><input type="checkbox" name="product_delivery_show_picker" value="1" <%= _pv('product_delivery_show_picker', '1') === '1' ? 'checked' : '' %>> Show the Delivery area picker (Inside / Outside Dhaka dropdown)</label>
+    <p class="field-hint">Shows the "Delivery area" dropdown where customers pick Inside or Outside Dhaka. Untick and the picker is hidden — every customer then sees the Inside Dhaka estimate.</p>
+
+  <hr style="margin:20px 0;">
+<div class="settings-link-card">
+    <p class="field-hint" style="margin-bottom:0;">Delivery zones and their charges live on the <a href="/admin/delivery-zones">Delivery Zones page</a> — customers choose their zone from there at checkout.</p>
+  </div>
+
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0">
+    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0">
       <h2 class="settings-panel-title">🎯 Customers</h2>
       <p class="field-hint">Loyalty points, referrals, win-back offers and customer emails.</p>
     <h3>🎯 Retention — Loyalty Points, Referrals, Win-Back &amp; Notifications</h3>
@@ -308,94 +393,7 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel" id="settings-panel-delivery" role="tabpanel" aria-labelledby="settings-tab-delivery" data-settings-panel="delivery" tabindex="0">
-      <h2 class="settings-panel-title">📦 Delivery</h2>
-      <p class="field-hint">Courier booking (Steadfast / Pathao) and delivery zones.</p>
-    <h3>🚚 Courier API (Steadfast / Pathao)</h3>
-    <p class="field-hint">With a courier connected, you can book a parcel from an order page in one click — the tracking number is saved on the order automatically. Without keys, the manual courier/tracking fields on the order page keep working as now. <strong>Steadfast has no sandbox</strong> — a live Steadfast key books real parcels. Pathao has a sandbox mode for testing.</p>
-    <label>Courier Provider</label>
-    <select name="courier_provider" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
-      <option value="none" <%= courierProvider === 'none' ? 'selected' : '' %>>— No courier API —</option>
-      <option value="steadfast" <%= courierProvider === 'steadfast' ? 'selected' : '' %>>Steadfast</option>
-      <option value="pathao" <%= courierProvider === 'pathao' ? 'selected' : '' %>>Pathao</option>
-    </select>
-    <p class="field-hint">Advanced — which courier company to book parcels with. Leave it on "— No courier API —" until you have an account with one of them — the shop works fine without it, and the manual courier and tracking boxes on the order page keep working either way.</p>
-    <label><input type="checkbox" name="courier_enabled" value="1" <%= courierEnabled === '1' ? 'checked' : '' %>> Enable courier API</label>
-    <p class="field-hint">Tick to switch courier booking on. Untick and the one-click booking button is hidden — the manual courier and tracking boxes keep working.</p>
-    <label>Courier Mode</label>
-    <select name="courier_mode" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
-      <option value="sandbox" <%= courierMode === 'sandbox' ? 'selected' : '' %>>Sandbox (test — Pathao only)</option>
-      <option value="live" <%= courierMode === 'live' ? 'selected' : '' %>>Live (real parcels)</option>
-    </select>
-    <p class="field-hint">Advanced — Test mode (Sandbox) books test parcels only, and only for Pathao — Steadfast has no test mode, so a live Steadfast key always books real parcels. Live mode books real parcels that a courier will collect. Only matters once a courier is connected — the shop works fine without it.</p>
-    <h4 style="margin-top:14px;">Steadfast — from the Steadfast merchant portal (API section)</h4>
-    <p class="field-hint">Advanced — only needed when you book with Steadfast. Copy these from the Steadfast merchant portal (API section). Leave empty until you have them — the shop works without them.</p>
-    <label>Steadfast API Key <%= courierSteadfastKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
-    <input type="password" name="steadfast_api_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
-    <p class="field-hint">Advanced — the API Key from your Steadfast merchant portal. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
-    <label>Steadfast Secret Key <%= courierSteadfastKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
-    <input type="password" name="steadfast_secret_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
-    <p class="field-hint">Advanced — the Secret Key from your Steadfast merchant portal. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
-    <h4 style="margin-top:14px;">Pathao — from the Pathao merchant panel (API credentials) + your store</h4>
-    <p class="field-hint">Advanced — only needed when you book with Pathao. Copy these from your Pathao merchant panel (API credentials). Leave empty until you have them — the shop works without them.</p>
-    <label>Pathao Client ID</label>
-    <input type="text" name="pathao_client_id" value="<%= pathaoClientId %>" placeholder="e.g. 7N1aMJQbWm">
-    <p class="field-hint">Advanced — the Client ID from your Pathao merchant panel. Paste it here; leave empty until you have it — the shop works fine without it.</p>
-    <label>Pathao Client Secret <%= courierPathaoSecretSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
-    <input type="password" name="pathao_client_secret" placeholder="leave blank to keep the current one" autocomplete="new-password">
-    <p class="field-hint">Advanced — the Client Secret from your Pathao merchant panel. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
-    <label>Pathao Username (your Pathao merchant login email)</label>
-    <input type="text" name="pathao_username" value="<%= pathaoUsername %>" placeholder="you@example.com">
-    <p class="field-hint">Advanced — the email you use to log in to your Pathao merchant account. Leave empty until you have it — the shop works fine without it.</p>
-    <label>Pathao Password <%= courierPathaoPasswordSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
-    <input type="password" name="pathao_password" placeholder="leave blank to keep the current one" autocomplete="new-password">
-    <p class="field-hint">Advanced — the password for your Pathao merchant account. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
-    <label>Pathao Store ID</label>
-    <input type="text" name="pathao_store_id" value="<%= pathaoStoreId %>" placeholder="e.g. 149043">
-    <p class="field-hint">Advanced — your store's ID number from Pathao, e.g. 149043. Paste it here; leave empty until you have it — the shop works fine without it.</p>
-
-    <h3>📦 Product Page Delivery Info</h3>
-    <p class="field-hint">What the delivery box on each product page says, and which lines it shows. Every change here appears on the product page right away. The delivery CHARGES themselves stay on the Delivery Zones page (link below) — this section only controls the days, the order cut-off time, and which lines show.</p>
-    <% const _pd = (typeof productDelivery !== 'undefined' && productDelivery) || {}; %>
-    <% const _pv = (k, fb) => (_pd[k] !== undefined && _pd[k] !== '' ? _pd[k] : fb); %>
-    <h4 style="margin-top:14px;">Delivery Days — how long delivery takes</h4>
-    <p class="field-hint">The number of days shown in the delivery box and used by the "Order in the next X hours" countdown. The first number is the fastest delivery, the second is the slowest — e.g. 1 and 2 means "1–2 days". A product with its own delivery time set (Add / Edit Product) still shows that time instead.</p>
-    <label>Inside Dhaka — fastest delivery (days)</label>
-    <input type="number" name="product_delivery_inside_min" min="0" max="30" value="<%= _pv('product_delivery_inside_min', '1') %>">
-    <p class="field-hint">The fastest delivery inside Dhaka, in days. Type a number from 0 to 30, e.g. 1. If it is higher than the slowest number below, it is pulled back to match it.</p>
-    <label>Inside Dhaka — slowest delivery (days)</label>
-    <input type="number" name="product_delivery_inside_max" min="0" max="30" value="<%= _pv('product_delivery_inside_max', '2') %>">
-    <p class="field-hint">The slowest delivery inside Dhaka, in days. Type a number from 0 to 30, e.g. 2. Together with the fastest number above, this is the "1–2 days" customers see.</p>
-    <label>Outside Dhaka — fastest delivery (days)</label>
-    <input type="number" name="product_delivery_outside_min" min="0" max="30" value="<%= _pv('product_delivery_outside_min', '3') %>">
-    <p class="field-hint">The fastest delivery outside Dhaka, in days. Type a number from 0 to 30, e.g. 3. If it is higher than the slowest number below, it is pulled back to match it.</p>
-    <label>Outside Dhaka — slowest delivery (days)</label>
-    <input type="number" name="product_delivery_outside_max" min="0" max="30" value="<%= _pv('product_delivery_outside_max', '5') %>">
-    <p class="field-hint">The slowest delivery outside Dhaka, in days. Type a number from 0 to 30, e.g. 5. Together with the fastest number above, this is the "3–5 days" customers see.</p>
-    <label>Order cut-off hour (24-hour clock, 0–23)</label>
-    <input type="number" name="product_delivery_cutoff_hour" min="0" max="23" value="<%= _pv('product_delivery_cutoff_hour', '17') %>">
-    <p class="field-hint">The hour of the day orders must be placed by to dispatch the same day, on a 24-hour clock — 17 means 5pm. Orders placed after this hour dispatch the next day, and the countdown counts down to this hour.</p>
-
-    <h4 style="margin-top:14px;">Delivery Box — Show / Hide</h4>
-    <p class="field-hint">Tick a box to show that line on the product page; untick it to hide it. Hiding a line never deletes any order information.</p>
-    <label><input type="checkbox" name="product_delivery_show_box" value="1" <%= _pv('product_delivery_show_box', '1') === '1' ? 'checked' : '' %>> Show the delivery box on the product page</label>
-    <p class="field-hint">Shows the whole delivery box (charge, estimated delivery, countdown and area picker). Untick and the box disappears from every product page.</p>
-    <label><input type="checkbox" name="product_delivery_show_charge" value="1" <%= _pv('product_delivery_show_charge', '1') === '1' ? 'checked' : '' %>> Show the Delivery Charge line (and the Free Delivery line for free-delivery products)</label>
-    <p class="field-hint">Shows the "Delivery Charge: ৳60 (Inside Dhaka) / ৳120 (Outside Dhaka)" line — or the green "Free Delivery" line for products marked Free Delivery. Untick and neither line shows.</p>
-    <label><input type="checkbox" name="product_delivery_show_estimate" value="1" <%= _pv('product_delivery_show_estimate', '1') === '1' ? 'checked' : '' %>> Show the Estimated Delivery line</label>
-    <p class="field-hint">Shows the "Estimated Delivery: Inside Dhaka 1–2 days, Outside Dhaka 3–5 days" line, using the day numbers above (or the product's own delivery time when one is set). Untick and the line is hidden.</p>
-    <label><input type="checkbox" name="product_delivery_show_countdown" value="1" <%= _pv('product_delivery_show_countdown', '1') === '1' ? 'checked' : '' %>> Show the "Order in the next X hours" countdown line</label>
-    <p class="field-hint">Shows the "Order in the next X hours — get it by [date]" line, counted down to the cut-off hour above. Untick and the line is hidden.</p>
-    <label><input type="checkbox" name="product_delivery_show_picker" value="1" <%= _pv('product_delivery_show_picker', '1') === '1' ? 'checked' : '' %>> Show the Delivery area picker (Inside / Outside Dhaka dropdown)</label>
-    <p class="field-hint">Shows the "Delivery area" dropdown where customers pick Inside or Outside Dhaka. Untick and the picker is hidden — every customer then sees the Inside Dhaka estimate.</p>
-
-  <hr style="margin:20px 0;">
-<div class="settings-link-card">
-    <p class="field-hint" style="margin-bottom:0;">Delivery zones and their charges live on the <a href="/admin/delivery-zones">Delivery Zones page</a> — customers choose their zone from there at checkout.</p>
-  </div>
-    <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
-    </section>
-    <section class="settings-panel" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0">
+    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0">
       <h2 class="settings-panel-title">💬 Messages</h2>
       <p class="field-hint">SMS notifications and WhatsApp Business messages.</p>
     <h3>📱 SMS Notifications</h3>
@@ -439,7 +437,7 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0">
+    <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0">
       <h2 class="settings-panel-title">⚙️ System</h2>
       <p class="field-hint">Database backups and customer login lockout.</p>
     <h3>💾 Database Backups</h3>
@@ -462,8 +460,6 @@
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
   </div>
-
-  <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
 </form>
 
 <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:20px; margin-top:28px;">

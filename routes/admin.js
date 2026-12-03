@@ -12,6 +12,7 @@ const { isEmailConfigured, sendInvoiceEmail, sendMail } = require('../config/ema
 const ret = require('../lib/retention');
 const cs = require('../lib/checkout-settings');
 const pd = require('../lib/product-delivery-settings');
+const saveSettings = require('../lib/settings-save');
 const ops = require('../lib/admin-ops');
 const db = require('../config/db');
 const upload = require('../config/upload');
@@ -1256,7 +1257,7 @@ router.get('/products/add', requireAdmin, requirePermission('products.manage'), 
   const [allProducts] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   const { roots } = buildCategoryTree(categories);
   const sizeTypes = await loadSizeTypes();
-  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: null, galleryImages: [], options: [], relatedIds: [], allProducts, videos: [], sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, siteName: 'Goince' });
+  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: null, galleryImages: [], options: [], relatedIds: [], allProducts, videos: [], sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, savedMessage: null, siteName: 'Goince' });
 });
 
 // Category dropdown-er jonno group kora list: prottek main category ekta
@@ -1570,7 +1571,11 @@ router.post('/products/add', requireAdmin, requirePermission('products.manage'),
       return res.redirect('/admin/products/' + result.insertId + '/variants?from=add');
     }
 
-    res.redirect('/admin/products');
+    // fix/settings-save-simplify: stay on the product just added
+    // (its Edit page) with a "saved" message, instead of dropping
+    // the admin on the product list with no feedback. The variants
+    // flow above is untouched — it still goes to Manage Variants.
+    res.redirect('/admin/products/edit/' + result.insertId + '?saved=added');
   } catch (err) {
     console.error(err);
     res.status(500).send(`
@@ -1625,7 +1630,12 @@ router.get('/products/edit/:id', requireAdmin, requirePermission('products.manag
     description: richText.toEditorHtml(rows[0].description),
     short_description: richText.sanitizeShortDescription(rows[0].short_description || ''),
   });
-  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: productForEditor, galleryImages, options, relatedIds: relatedRows.map(r => r.related_id), allProducts, videos, sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, siteName: 'Goince' });
+  // fix/settings-save-simplify: after an Add / Edit save the admin
+  // lands back HERE (not the product list) with a message naming the
+  // product that was saved.
+  const savedMessage = req.query.saved === 'added' ? `"${rows[0].name}" was added and saved — you are still on this product.` :
+    req.query.saved === 'updated' ? `"${rows[0].name}" was updated and saved.` : null;
+  res.render('admin/add-product', { categories, categoryGroups: buildCategoryGroups(categories), categoryFlat: flattenTree(roots), product: productForEditor, galleryImages, options, relatedIds: relatedRows.map(r => r.related_id), allProducts, videos, sizeTypeOptions: sizeTypes.options, sizeTypePresets: sizeTypes.presets, savedMessage, siteName: 'Goince' });
 });
 
 router.post('/products/edit/:id', requireAdmin, requirePermission('products.manage'), upload.fields([{ name: 'image', maxCount: 1 }, { name: 'gallery', maxCount: 10 }, { name: 'video', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
@@ -1718,7 +1728,10 @@ router.post('/products/edit/:id', requireAdmin, requirePermission('products.mana
       }
     }
 
-    res.redirect('/admin/products');
+    // fix/settings-save-simplify: stay on the product just edited
+    // with a "saved" message, instead of dropping the admin on the
+    // product list with no feedback.
+    res.redirect('/admin/products/edit/' + id + '?saved=updated');
   } catch (err) {
     console.error(err);
     res.status(500).send(`
@@ -3379,7 +3392,19 @@ router.get('/delivery-zones', requireAdmin, requirePermission('delivery-zones.ma
   // I8 (feat/admin-ops): weight bands live on this page too.
   let bands = [];
   try { [bands] = await db.query('SELECT * FROM weight_delivery_bands ORDER BY max_weight_kg ASC, id ASC'); } catch (e) { bands = []; }
-  res.render('admin/delivery-zones', { zones, bands, siteName: 'Goince' });
+  // fix/settings-save-simplify: a short message naming what the last
+  // save / toggle / delete did (or why nothing was saved) — the page
+  // used to reload with no feedback at all.
+  const zoneMsg = req.query.saved === 'zone-added' && req.query.name ? `Zone "${req.query.name}" was added.` :
+    req.query.saved === 'zone-saved' && req.query.name ? `Zone "${req.query.name}" was saved.` :
+    req.query.saved === 'zone-deleted' && req.query.name ? `Zone "${req.query.name}" was deleted.` :
+    req.query.saved === 'zone-toggled' && req.query.name ? `Zone "${req.query.name}" is now ${req.query.state === 'inactive' ? 'Inactive' : 'Active'}.` :
+    req.query.saved === 'band-added' ? 'Weight band added.' :
+    req.query.saved === 'band-toggled' ? 'Weight band updated.' :
+    req.query.saved === 'band-deleted' ? 'Weight band deleted.' : null;
+  const zoneErr = req.query.err === 'zone-invalid' ? 'Zone name and charge are both needed — nothing was saved.' :
+    req.query.err === 'band-invalid' ? 'Weight band needs a weight and a charge — nothing was added.' : null;
+  res.render('admin/delivery-zones', { zones, bands, zoneMsg, zoneErr, siteName: 'Goince' });
 });
 
 // ---------- WEIGHT-BASED DELIVERY BANDS (I8) ----------
@@ -3394,19 +3419,20 @@ router.post('/delivery-zones/weight-bands/add', requireAdmin, requirePermission(
         'INSERT INTO weight_delivery_bands (zone_slug, max_weight_kg, charge) VALUES (?, ?, ?)',
         [parsed.band.zone_slug, parsed.band.max_weight_kg, parsed.band.charge]);
       await audit(req, 'delivery.weight-band-add', 'weight_band', result.insertId, parsed.band);
+      return res.redirect('/admin/delivery-zones?saved=band-added');
     } catch (e) { console.error(e); }
   }
-  res.redirect('/admin/delivery-zones');
+  res.redirect('/admin/delivery-zones?err=band-invalid');
 });
 router.post('/delivery-zones/weight-bands/delete/:id', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
   await db.query('DELETE FROM weight_delivery_bands WHERE id = ?', [req.params.id]);
   await audit(req, 'delivery.weight-band-delete', 'weight_band', req.params.id, {});
-  res.redirect('/admin/delivery-zones');
+  res.redirect('/admin/delivery-zones?saved=band-deleted');
 });
 router.post('/delivery-zones/weight-bands/toggle/:id', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
   await db.query('UPDATE weight_delivery_bands SET is_active = NOT is_active WHERE id = ?', [req.params.id]);
   await audit(req, 'delivery.weight-band-toggle', 'weight_band', req.params.id, {});
-  res.redirect('/admin/delivery-zones');
+  res.redirect('/admin/delivery-zones?saved=band-toggled');
 });
 router.post('/delivery-zones/add', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
   const name = (req.body.name || '').trim();
@@ -3418,8 +3444,11 @@ router.post('/delivery-zones/add', requireAdmin, requirePermission('delivery-zon
     const [zres] = await db.query('INSERT INTO delivery_zones (name, slug, charge, delivery_time, sort_order) VALUES (?, ?, ?, ?, ?)',
       [name, slug, charge, deliveryTime, maxOrder.m + 1]);
     await audit(req, 'delivery.zone-add', 'delivery_zone', zres.insertId, { name, charge });
+    // fix/settings-save-simplify: land on the new row with a message
+    // naming it, instead of reloading silently at the top.
+    return res.redirect('/admin/delivery-zones?saved=zone-added&name=' + encodeURIComponent(name) + '#zone-' + zres.insertId);
   }
-  res.redirect('/admin/delivery-zones');
+  res.redirect('/admin/delivery-zones?err=zone-invalid');
 });
 router.post('/delivery-zones/edit/:id', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
   const name = (req.body.name || '').trim();
@@ -3428,16 +3457,27 @@ router.post('/delivery-zones/edit/:id', requireAdmin, requirePermission('deliver
   if (name && !isNaN(charge)) {
     await db.query('UPDATE delivery_zones SET name = ?, charge = ?, delivery_time = ? WHERE id = ?', [name, charge, deliveryTime, req.params.id]);
     await audit(req, 'delivery.zone-edit', 'delivery_zone', req.params.id, { name, charge });
+    // fix/settings-save-simplify: stay on the edited row with a
+    // message naming it.
+    return res.redirect('/admin/delivery-zones?saved=zone-saved&name=' + encodeURIComponent(name) + '#zone-' + req.params.id);
+  }
+  res.redirect('/admin/delivery-zones?err=zone-invalid#zone-' + req.params.id);
+});
+router.post('/delivery-zones/toggle/:id', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
+  const [[zone]] = await db.query('SELECT name, is_active FROM delivery_zones WHERE id = ?', [req.params.id]);
+  await db.query('UPDATE delivery_zones SET is_active = NOT is_active WHERE id = ?', [req.params.id]);
+  if (zone) {
+    return res.redirect('/admin/delivery-zones?saved=zone-toggled&name=' + encodeURIComponent(zone.name) + '&state=' + (zone.is_active ? 'inactive' : 'active') + '#zone-' + req.params.id);
   }
   res.redirect('/admin/delivery-zones');
 });
-router.post('/delivery-zones/toggle/:id', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
-  await db.query('UPDATE delivery_zones SET is_active = NOT is_active WHERE id = ?', [req.params.id]);
-  res.redirect('/admin/delivery-zones');
-});
 router.post('/delivery-zones/delete/:id', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
+  const [[zone]] = await db.query('SELECT name FROM delivery_zones WHERE id = ?', [req.params.id]);
   await db.query('DELETE FROM delivery_zones WHERE id = ?', [req.params.id]);
   await audit(req, 'delivery.zone-delete', 'delivery_zone', req.params.id, {});
+  if (zone) {
+    return res.redirect('/admin/delivery-zones?saved=zone-deleted&name=' + encodeURIComponent(zone.name));
+  }
   res.redirect('/admin/delivery-zones');
 });
 
@@ -3531,7 +3571,12 @@ router.get('/settings', requireAdmin, requirePermission('settings.manage'), asyn
     // backups to keep (older files are deleted automatically).
     backupRetentionDays: get('backup_retention_days', '14'),
     products,
+    // fix/settings-save-simplify: the tab to show. ?tab=payments (or an
+    // old ?tab=checkout / ?tab=delivery, which now means Payments)
+    // opens that tab; anything else opens Shop.
+    activeTab: saveSettings.settingsTabFrom(req.query.tab),
     message: null,
+    error: null,
     pwMessage: req.query.pw === 'ok' ? 'Password changed successfully!' :
       req.query.pw === 'wrong' ? 'Current password is wrong — password was not changed.' :
       req.query.pw === 'mismatch' ? 'New passwords do not match — password was not changed.' :
@@ -3860,7 +3905,20 @@ router.post('/settings/change-password', requireAdmin, async (req, res) => {
 });
 
 router.post('/settings', requireAdmin, requirePermission('settings.manage'), upload.fields([{ name: 'logo_file', maxCount: 1 }, { name: 'favicon_file', maxCount: 1 }, { name: 'og_file', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
+  // fix/settings-save-simplify: which tab this save came from — the
+  // hidden settings_tab field the tab JS keeps in sync (an old
+  // checkout / delivery value means Payments now). The re-render
+  // below marks this tab active server-side, so a save returns to
+  // the SAME tab instead of landing back on Shop.
+  const activeTab = saveSettings.settingsTabFrom(req.body.settings_tab);
   const shopPhone = (req.body.shop_phone || '').trim();
+  // fix/settings-save-simplify: the phone is the one field that must
+  // be filled in (footer + WhatsApp button). The browser `required`
+  // on it used to block every save silently from a hidden tab, so the
+  // check lives HERE instead: a blank phone saves NOTHING and the
+  // page comes back on the Shop tab with a visible error naming the
+  // field and its tab.
+  const phoneError = saveSettings.shopPhoneError(req.body.shop_phone);
   // Logo upload: an uploaded file wins; otherwise the URL field value is used; if both are blank, the previous logo stays
   const logoFromFile = (req.files && req.files.logo_file && req.files.logo_file[0]) ? ('/uploads/' + req.files.logo_file[0].filename) : '';
   const faviconFromFile = (req.files && req.files.favicon_file && req.files.favicon_file[0]) ? ('/uploads/' + req.files.favicon_file[0].filename) : '';
@@ -3871,7 +3929,7 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
   const deliveryChargeInside = parseFloat(req.body.delivery_charge_inside);
   const deliveryChargeOutside = parseFloat(req.body.delivery_charge_outside);
 
-  // The delivery charge must be a number, otherwise the previous value is kept
+  // The delivery charge must be a number, otherwise the standard charge is used
   const safeInside = isNaN(deliveryChargeInside) ? 60 : deliveryChargeInside;
   const safeOutside = isNaN(deliveryChargeOutside) ? 120 : deliveryChargeOutside;
 
@@ -3970,13 +4028,18 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
   // SMS API key: blank keeps the saved one (never shown in the form)
   if ((req.body.sms_api_key || '').trim()) settingsToSave.push(['sms_api_key', (req.body.sms_api_key || '').trim()]);
 
-  for (const [key, value] of settingsToSave) {
-    await db.query(
-      "INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?",
-      [key, value, value]
-    );
+  // A blank phone saves nothing at all (the visible error below
+  // explains why) — no half-saved settings, no audit line for a
+  // save that never happened.
+  if (!phoneError) {
+    for (const [key, value] of settingsToSave) {
+      await db.query(
+        "INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+        [key, value, value]
+      );
+    }
+    await audit(req, 'settings.save', 'settings', null, { keys: settingsToSave.length });
   }
-  await audit(req, 'settings.save', 'settings', null, { keys: settingsToSave.length });
 
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   const [[gwRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'gateway_store_password'");
@@ -4054,7 +4117,12 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
     },
     backupRetentionDays: String(Math.min(90, Math.max(1, parseInt(req.body.backup_retention_days, 10) || 14))),
     products,
-    message: 'Settings updated! They will appear on the homepage and footer right away.',
+    // fix/settings-save-simplify: a blank phone comes back on the
+    // Shop tab (where the field lives) with the visible error, not
+    // the tab the save came from; a good save names the tab saved.
+    activeTab: phoneError ? 'shop' : activeTab,
+    message: phoneError ? null : saveSettings.tabSavedMessage(activeTab),
+    error: phoneError,
     siteName: 'Goince'
   });
 });

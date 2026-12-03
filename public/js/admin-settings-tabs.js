@@ -1,12 +1,22 @@
-// Admin Settings tabs (fix/settings-organized-tabs): the Settings page
-// is one <form> split into seven tab panels — Shop, Payments, Checkout,
-// Customers, Delivery, Messages, System — with one panel visible at a
-// time. No-JS fallback: panels are visible in plain HTML/CSS by default
-// and are hidden ONLY once this script adds .settings-tabs--js to the
-// container, so with JavaScript off every panel shows and the single
-// Save button still saves everything. The active tab is remembered in
-// the URL hash (#tab=payments) so refresh and back-button keep the tab;
-// localStorage is deliberately NOT used (the hash is shareable).
+// Admin Settings tabs (fix/settings-save-simplify): the Settings page
+// is one <form> split into five tab panels — Shop, Payments,
+// Customers, Messages, System — with one panel visible at a time.
+// Checkout and Delivery are no longer tabs: they live inside
+// Payments (checkout controls, delivery charges, courier settings,
+// Product Page Delivery Info). No-JS fallback: panels are visible in
+// plain HTML/CSS by default and are hidden ONLY once this script adds
+// .settings-tabs--js to the container, so with JavaScript off every
+// panel shows and the single Save button still saves everything.
+// The active tab is remembered in the URL hash (#tab=payments) so
+// refresh and back-button keep the tab; localStorage is deliberately
+// NOT used (the hash is shareable). An old #tab=checkout or
+// #tab=delivery (bookmark, old link) lands on Payments, never on a
+// dead tab. Every tab switch also writes the tab into the hidden
+// #settings-tab-field, so a Save returns to the SAME tab: the POST
+// handler reads the field and re-renders that tab active server-side
+// (a POST response cannot carry the hash, which is why saving used
+// to land back on Shop). Without JavaScript the field keeps the
+// server-rendered tab, so the save still returns to the right tab.
 // Defensive IIFE in the repo's style: never throws, no-ops when the
 // markup is missing (e.g. a permission-trimmed page).
 (function () {
@@ -20,6 +30,8 @@
     if (!tabs || !tabs.length || !panels || !panels.length) return;
 
     var DEFAULT_TAB = 'shop';
+    // Tabs that used to exist and now live inside Payments.
+    var LEGACY_TAB_MAP = { checkout: 'payments', delivery: 'payments' };
     var ids = [];
     var i;
     for (i = 0; i < tabs.length; i++) {
@@ -30,14 +42,47 @@
 
     var current = DEFAULT_TAB;
 
+    // The hidden field the Settings form posts (id="settings-tab-field"):
+    // the server reads it and re-renders the same tab active after a
+    // save. Missing markup (old cached page) is fine — the field is a
+    // nicety, never required for the tabs themselves.
+    var tabField = null;
+    try {
+      tabField = document.getElementById('settings-tab-field');
+    } catch (e) { tabField = null; }
+
+    function syncTabField(id) {
+      if (!tabField) return;
+      try { tabField.value = id; } catch (e) { /* a failed write must not break the tab */ }
+    }
+
+    function resolveTab(raw) {
+      if (!raw) return null;
+      if (LEGACY_TAB_MAP[raw]) return LEGACY_TAB_MAP[raw];
+      if (ids.indexOf(raw) !== -1) return raw;
+      return null;
+    }
+
     function tabFromHash() {
       var hash = '';
       try {
         hash = window.location && window.location.hash ? window.location.hash : '';
       } catch (e) { hash = ''; }
       var m = hash.match(/#tab=([A-Za-z0-9_-]+)/);
-      if (m && ids.indexOf(m[1]) !== -1) return m[1];
-      return DEFAULT_TAB;
+      if (!m) return null;
+      return resolveTab(m[1]);
+    }
+
+    // The tab the server rendered active (aria-selected="true") — the
+    // tab a save just returned to. Used only when there is no hash,
+    // so a POST re-render keeps its tab and a hash still wins.
+    function serverActiveTab() {
+      for (var k = 0; k < tabs.length; k++) {
+        if (tabs[k].getAttribute('aria-selected') === 'true') {
+          return resolveTab(tabs[k].getAttribute('data-settings-tab'));
+        }
+      }
+      return null;
     }
 
     function tabEl(id) {
@@ -60,6 +105,7 @@
       for (j = 0; j < panels.length; j++) {
         panels[j].classList.toggle('is-active', panels[j].getAttribute('data-settings-panel') === id);
       }
+      syncTabField(id);
       if (updateHash) {
         try {
           if (window.history && typeof window.history.replaceState === 'function') {
@@ -92,11 +138,13 @@
 
     // Back/forward buttons change the hash — follow it.
     if (typeof window.addEventListener === 'function') {
-      window.addEventListener('hashchange', function () { activate(tabFromHash(), false); });
+      window.addEventListener('hashchange', function () { activate(tabFromHash() || DEFAULT_TAB, false); });
     }
 
     container.classList.add('settings-tabs--js');
-    activate(tabFromHash(), false);
+    // First paint: the hash wins; otherwise the tab the server
+    // rendered active (a save returning to its tab); else Shop.
+    activate(tabFromHash() || serverActiveTab() || DEFAULT_TAB, false);
   } catch (e) {
     /* Tabs are progressive enhancement — a failure here must never
        break the Settings form. Without the JS class every panel

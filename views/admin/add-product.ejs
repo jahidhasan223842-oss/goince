@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/css/product-editor.css') : '/css/product-editor.css' %>">
 
 <h1><%= product ? 'Edit Product' : 'Add New Product' %></h1>
+<% if (typeof savedMessage !== 'undefined' && savedMessage) { %><p class="success-msg" style="text-align:left;"><%= savedMessage %></p><% } %>
 <p style="color:#666; background:#f0f7ff; border:1px solid #bcd8ff; padding:10px 14px; border-radius:6px;">✅ Only <strong>Name, Price and Stock</strong> are required. Everything else below — Cost Price, SKU, Weight, Brand, Tags, SEO, Video, Related Products, Barcode, Delivery Time — is <strong>optional</strong>. You can publish a product right now and fill in the rest later from Edit.</p>
 
 <style>
@@ -58,6 +59,10 @@
   <span style="align-self:center; font-size:13px; color:var(--text-muted);">⠿ Drag sections to reorder them — your order is saved.</span>
 </div>
 <form action="<%= product ? '/admin/products/edit/' + product.id : '/admin/products/add' %><%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" enctype="multipart/form-data" class="admin-form" id="product-main-form"><%- include('../partials/csrf-field') %>
+  <div class="sticky-save-bar">
+    <button type="submit" class="btn-primary"><%= product ? 'Update Product' : 'Add Product' %></button>
+    <span>Saves this product — you stay on this page.</span>
+  </div>
 <% // Custom Size Types (feat/size-type-manager): ONE shared source
    // for the Size Type dropdowns on Add + Edit — the four built-ins
    // + donal's own custom types, merged on the server
@@ -966,7 +971,13 @@
         var saved;
         try { saved = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]'); } catch (e) { saved = []; }
         if (!saved || !saved.length) return;
-        var anchor = form.querySelector('button[type="submit"]');
+        // Anchor for reordered sections: the BOTTOM save button (the
+        // last submit in the main form). The sticky save bar at the top
+        // is also a submit button, so the first one is no longer the
+        // right anchor — sections must stay between the bar and the
+        // bottom button, never above the bar.
+        var submits = form.querySelectorAll('button[type="submit"]');
+        var anchor = submits.length ? submits[submits.length - 1] : null;
         var byId = {};
         sections().forEach(function (sec) { byId[sec.getAttribute('data-section')] = sec; });
         saved.forEach(function (id) {
