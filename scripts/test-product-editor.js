@@ -185,6 +185,49 @@ const richText = require('../lib/rich-text');
   check('editor follows the admin light/dark toggle (data-theme)', editorJs.includes("getAttribute('data-theme')") && editorJs.includes('jodit_theme_dark'));
   check('mobile toolbar wraps/scrolls instead of overflowing', editorJs.includes('buttonsXS') && editorJs.includes('buttonsSM') && read('public/css/product-editor.css').includes('overflow-x: auto'));
 
+  // ---- fix/editor-branding-resize: credit gone, resize on both ----
+  console.log('editor config — branding + resize (fix/editor-branding-resize)');
+  const brandingCss = read('public/css/product-editor.css');
+  // The credit is Jodit's own status-bar link. The vendored plugin
+  // only appends it when the hidePoweredByJodit option is off, so
+  // the option is the proper removal and the CSS rule is a guard.
+  check('vendored Jodit has a hidePoweredByJodit option (native switch for the credit)',
+    joditJs.includes('hidePoweredByJodit'));
+  check('vendored Jodit renders the credit only when the option is off',
+    joditJs.includes('!t.hidePoweredByJodit'));
+  const hideCount = (editorJs.match(/hidePoweredByJodit:\s*true/g) || []).length;
+  check('both editors set hidePoweredByJodit: true (long + short)', hideCount === 2, 'found ' + hideCount);
+  check('editor init never contains the "Powered by Jodit" text', !editorJs.includes('Powered by Jodit'));
+  check('editor CSS hides the status-bar credit link as a guard (both themes)',
+    brandingCss.includes('.jodit-status-bar-link') && brandingCss.includes('display: none'));
+  check('MIT licence file still vendored (only the visible credit goes)', fs.existsSync(joditLicensePath));
+  // Resize: Jodit's resize plugin only creates the drag handle when
+  // height/width is not "auto" (resizeHandler in jodit.min.js), so
+  // each editor needs an explicit height as well as allowResizeY.
+  // The handle listens for touchstart too, so a phone drag works.
+  check('vendored Jodit resize plugin adds the handle only when height is not "auto"',
+    joditJs.includes('resize-handle') && joditJs.includes('jodit-editor__resize'));
+  check('vendored Jodit resize handle listens for touch drag (phone)',
+    joditJs.includes('mousedown touchstart'));
+  const resizeCount = (editorJs.match(/allowResizeY:\s*true/g) || []).length;
+  check('both editors enable vertical resize (allowResizeY: true on long + short)', resizeCount === 2, 'found ' + resizeCount);
+  check('no editor disables resize anymore', !/allowResizeY:\s*false/.test(editorJs));
+  const longBlock = editorJs.slice(0, editorJs.indexOf('shortEditor = new window.Jodit'));
+  const shortCfgBlock = editorJs.slice(editorJs.indexOf('shortEditor = new window.Jodit'));
+  check('Long Description has an explicit height (320px) so the handle is created (min-height unchanged)',
+    /height:\s*320/.test(longBlock) && /minHeight:\s*320/.test(longBlock));
+  check('Short Description has an explicit height (130px total, ~70px editing area) so the handle is created (min-height unchanged)',
+    /height:\s*130/.test(shortCfgBlock) && /minHeight:\s*70/.test(shortCfgBlock));
+  const gripRule = (brandingCss.match(/\.jodit-container:not\(\.jodit_inline\) \.jodit-editor__resize\s*\{([\s\S]*?)\}/) || [])[1] || '';
+  const gripSvgRule = (brandingCss.match(/\.jodit-container:not\(\.jodit_inline\) \.jodit-editor__resize svg\s*\{([\s\S]*?)\}/) || [])[1] || '';
+  check('resize grip is an absolute 44x28px corner grip (grab cursor, no touch-scroll)',
+    gripRule.includes('position: absolute') && gripRule.includes('width: 44px') && gripRule.includes('height: 28px')
+    && gripRule.includes('nwse-resize') && gripRule.includes('touch-action: none'));
+  check('resize grip is absolutely positioned, so it takes no flow space and cannot be clipped by the fixed-height container',
+    gripRule.includes('position: absolute') && gripRule.includes('right: 0') && gripRule.includes('bottom: 0'));
+  check('resize grip uses theme variables (visible in light and dark mode)',
+    gripRule.includes('background: var(--bg-hover') && gripSvgRule.includes('fill: var(--text-muted'));
+
   const shortButtons = editorJs.match(/buttons:\s*\['bold', 'italic', 'underline', 'strikethrough', '\|', 'link', 'unlink'\]/);
   check('Short Description toolbar is inline-only: bold/italic/underline/strikethrough/link', !!shortButtons);
   const shortBlock = editorJs.slice(editorJs.indexOf('shortEditor = new window.Jodit'));
