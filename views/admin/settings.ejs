@@ -1,23 +1,21 @@
 <%- include('../partials/admin-header') %>
 
 <h1>Settings</h1>
-<p class="field-hint">This page controls how your shop looks and works — shop details, payments (including checkout and delivery), customers, messages and system. Change a setting, then click Save — the Save button stays at the top while you scroll, and nothing changes until you do.</p>
+<p class="field-hint">This page controls how your shop looks and works — the shop details, payments, checkout, customers, delivery, messages and system. Change a setting, then click a Save button at the bottom of that section — nothing changes until you do.</p>
 
 <% if (message) { %><p class="success-msg" style="text-align:left;"><%= message %></p><% } %>
 <% if (typeof error !== 'undefined' && error) { %><p class="error-msg" style="text-align:left;"><%= error %></p><% } %>
 
 <form action="/admin/settings<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide" enctype="multipart/form-data"><%- include('../partials/csrf-field') %>
-  <% const _activeTab = (typeof activeTab === 'string' && ['shop', 'payments', 'customers', 'messages', 'system'].includes(activeTab)) ? activeTab : 'shop'; %>
+  <% const _activeTab = (typeof activeTab === 'string' && ['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system'].includes(activeTab)) ? activeTab : 'shop'; %>
   <input type="hidden" name="settings_tab" id="settings-tab-field" value="<%= _activeTab %>">
-  <div class="sticky-save-bar">
-    <button type="submit" class="btn-primary">💾 Save Settings</button>
-    <span>Saves the section you are on — you stay on this tab.</span>
-  </div>
   <div class="settings-tabs" id="settings-tabs">
     <div class="settings-tablist" role="tablist" aria-label="Settings groups">
       <button type="button" class="settings-tab" id="settings-tab-shop" role="tab" aria-selected="<%= _activeTab === 'shop' ? 'true' : 'false' %>" aria-controls="settings-panel-shop" data-settings-tab="shop">🏪 Shop</button>
       <button type="button" class="settings-tab" id="settings-tab-payments" role="tab" aria-selected="<%= _activeTab === 'payments' ? 'true' : 'false' %>" aria-controls="settings-panel-payments" data-settings-tab="payments">💳 Payments</button>
+      <button type="button" class="settings-tab" id="settings-tab-checkout" role="tab" aria-selected="<%= _activeTab === 'checkout' ? 'true' : 'false' %>" aria-controls="settings-panel-checkout" data-settings-tab="checkout">🛒 Checkout</button>
       <button type="button" class="settings-tab" id="settings-tab-customers" role="tab" aria-selected="<%= _activeTab === 'customers' ? 'true' : 'false' %>" aria-controls="settings-panel-customers" data-settings-tab="customers">🎯 Customers</button>
+      <button type="button" class="settings-tab" id="settings-tab-delivery" role="tab" aria-selected="<%= _activeTab === 'delivery' ? 'true' : 'false' %>" aria-controls="settings-panel-delivery" data-settings-tab="delivery">📦 Delivery</button>
       <button type="button" class="settings-tab" id="settings-tab-messages" role="tab" aria-selected="<%= _activeTab === 'messages' ? 'true' : 'false' %>" aria-controls="settings-panel-messages" data-settings-tab="messages">💬 Messages</button>
       <button type="button" class="settings-tab" id="settings-tab-system" role="tab" aria-selected="<%= _activeTab === 'system' ? 'true' : 'false' %>" aria-controls="settings-panel-system" data-settings-tab="system">⚙️ System</button>
     </div>
@@ -120,7 +118,7 @@
     </section>
     <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0">
       <h2 class="settings-panel-title">💳 Payments</h2>
-      <p class="field-hint">Payment methods, online payment gateway, checkout and delivery.</p>
+      <p class="field-hint">Payment methods and online payment gateway.</p>
   <div class="settings-link-card">
     <h3>Mobile Banking Numbers</h3>
     <p class="field-hint">
@@ -163,7 +161,12 @@
     <p class="field-hint">Advanced — the secret password / key from your payment company account. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works without it.</p>
     <p class="field-hint">⚠️ To accept real payments, you need a merchant account with SSLCommerz and its Store ID + Store Password saved here. Only SSLCommerz has a live payment flow — ShurjoPay / bKash PGW show no payment option until their flow is built. When a customer pays, the order stays <strong>Unpaid</strong> until SSLCommerz itself confirms the payment (server-side validation) — a callback alone never marks an order paid. Use <strong>Sandbox (test)</strong> with SSLCommerz's test credentials to try the flow without real money; switch to <strong>Live</strong> only with your real merchant credentials.</p>
 
-  <hr style="margin:20px 0;">
+  
+    <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
+    </section>
+    <section class="settings-panel<%= _activeTab === 'checkout' ? ' is-active' : '' %>" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0">
+      <h2 class="settings-panel-title">🛒 Checkout</h2>
+      <p class="field-hint">What the checkout page shows, asks for and requires.</p>
     <h3>🛒 Checkout — Fields, Sections &amp; Rules</h3>
     <p class="field-hint">Control what the checkout page shows and asks for. Every change here appears on the checkout page right away. <strong>Full Name, Phone Number, District, Delivery Area, Payment Method and Transaction ID are always required</strong> — they have no setting here, because the phone confirms the order, the district and delivery area set the delivery charge, and the Transaction ID verifies a manual payment.</p>
     <% const _c = (typeof checkout !== 'undefined' && checkout) || {}; %>
@@ -208,8 +211,97 @@
     <label><input type="checkbox" name="checkout_order_notes_enabled" value="1" <%= _cv('checkout_order_notes_enabled', '0') === '1' ? 'checked' : '' %>> Show an Order Notes field at checkout (optional for the customer; the note is stored with the order and shown on the admin order page)</label>
     <p class="field-hint">Tick to show an "Order Notes" box where the customer can leave a message with their order. The note is saved with the order and shown on the admin order page.</p>
 
-  <hr style="margin:20px 0;">
-  <hr style="margin:20px 0;">
+  
+    <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
+    </section>
+    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0">
+      <h2 class="settings-panel-title">🎯 Customers</h2>
+      <p class="field-hint">Loyalty points, referrals, win-back offers and customer emails.</p>
+    <h3>🎯 Retention — Loyalty Points, Referrals, Win-Back &amp; Notifications</h3>
+    <p class="field-hint">All the repeat-customer features live here. Every email below is sent through the shop's email system — <strong>emails only actually send once the shop's email login is set up on the server</strong> (a Gmail App Password saved in the server's settings file — not a setting on this page). Until then, everything is recorded and shown, but no email leaves the shop, and nothing breaks. Points are only ever earned on real delivered orders — never made up.</p>
+    <% const _r = (typeof retention !== 'undefined' && retention) || {}; %>
+    <% const _rv = (k, fb) => (_r[k] !== undefined && _r[k] !== '' ? _r[k] : fb); %>
+    <h4 style="margin-top:14px;">Loyalty Points</h4>
+    <p class="field-hint">Reward repeat customers with points they earn on delivered orders and spend at checkout. Points are only ever earned on real delivered orders.</p>
+    <label><input type="checkbox" name="loyalty_enabled" value="1" <%= _rv('loyalty_enabled', '1') === '1' ? 'checked' : '' %>> Enable loyalty points</label>
+    <p class="field-hint">Tick to switch loyalty points on. Untick and customers stop earning and spending points — existing balances stay saved.</p>
+    <label>Points earned — spend this much (৳) to earn 1 point (default 100)</label>
+    <input type="number" name="loyalty_earn_per" min="1" value="<%= _rv('loyalty_earn_per', '100') %>">
+    <p class="field-hint">How much a customer must spend in taka (৳) to earn 1 point. Type a number only — 100 means 1 point for every ৳100 spent.</p>
+    <label>Points redeemed — this many points (default 100) = this much off (৳)</label>
+    <div style="display:flex; gap:8px;">
+      <input type="number" name="loyalty_redeem_points" min="1" value="<%= _rv('loyalty_redeem_points', '100') %>" placeholder="Points">
+      <input type="number" name="loyalty_redeem_taka" min="1" value="<%= _rv('loyalty_redeem_taka', '10') %>" placeholder="Taka off">
+    </div>
+    <p class="field-hint">How points turn into a discount. The first box is the points, the second is the taka (৳) off. 100 points = ৳10 off means a customer with 100 points gets ৳10 off their order.</p>
+    <label>Max points discount per order (৳, default 500)</label>
+    <input type="number" name="loyalty_max_redeem_taka" min="0" value="<%= _rv('loyalty_max_redeem_taka', '500') %>">
+    <p class="field-hint">The most a customer can save with points on one order, in taka (৳). 500 means points can take at most ৳500 off an order. 0 means points give no discount at all.</p>
+    <p class="field-hint">Points are earned when an order is marked Delivered, and can be redeemed at checkout. The balance shows on the customer's profile and at checkout.</p>
+
+    <h4 style="margin-top:14px;">Referral Program</h4>
+    <p class="field-hint">Customers share their own link; when a friend's first order is delivered, the customer who shared it earns points.</p>
+    <label><input type="checkbox" name="referral_enabled" value="1" <%= _rv('referral_enabled', '1') === '1' ? 'checked' : '' %>> Enable referrals</label>
+    <p class="field-hint">Tick to switch referrals on. Every customer then gets a referral link on their profile page (goince.com/signup?ref=CODE).</p>
+    <label>Points the referrer earns when a referred friend's first order is delivered (default 200)</label>
+    <input type="number" name="referral_reward_points" min="0" value="<%= _rv('referral_reward_points', '200') %>">
+    <p class="field-hint">The points the referrer earns when a referred friend's first order is delivered. Type a number only — 200 means 200 points. The reward is points only; no coupon is created.</p>
+    <p class="field-hint">Each customer gets a referral link on their profile page (goince.com/signup?ref=CODE). The reward is loyalty points — no coupon is created.</p>
+
+    <h4 style="margin-top:14px;">Win-Back Offers</h4>
+    <p class="field-hint">Win back customers who have not ordered for a while with a one-time discount coupon and an email. Run it from Admin &gt; Customers ("Run win-back check").</p>
+    <label><input type="checkbox" name="winback_enabled" value="1" <%= _rv('winback_enabled', '1') === '1' ? 'checked' : '' %>> Enable win-back offers</label>
+    <p class="field-hint">Tick to switch win-back offers on. Each customer gets at most one coupon per period.</p>
+    <label>Customer has not ordered in this many days (default 60)</label>
+    <input type="number" name="winback_days" min="1" value="<%= _rv('winback_days', '60') %>">
+    <p class="field-hint">How many days without an order before a customer counts as "gone away". Type a number only — 60 means 60 days.</p>
+    <label>Win-back coupon discount (%) (default 10)</label>
+    <input type="number" name="winback_discount_percent" min="1" max="100" value="<%= _rv('winback_discount_percent', '10') %>">
+    <p class="field-hint">The discount on the win-back coupon, in percent (%). Type a number only — 10 means 10% off. The coupon code starts with WINBACK- and lasts 30 days.</p>
+    <p class="field-hint">Run it from Admin &gt; Customers ("Run win-back check"). Each customer gets one real coupon (WINBACK-…, 30-day expiry, in Admin &gt; Coupons) plus an email — at most once per period.</p>
+
+    <h4 style="margin-top:14px;">Notification Emails</h4>
+    <p class="field-hint">Automatic emails to customers when something changes. Emails only actually send once the shop's email login is set up on the server — until then they are recorded but not sent.</p>
+    <label><input type="checkbox" name="order_status_email_enabled" value="1" <%= _rv('order_status_email_enabled', '1') === '1' ? 'checked' : '' %>> Email the customer when an order's status changes</label>
+    <p class="field-hint">Emails the customer when their order's status changes, e.g. from Pending to Delivered.</p>
+    <label><input type="checkbox" name="back_in_stock_enabled" value="1" <%= _rv('back_in_stock_enabled', '1') === '1' ? 'checked' : '' %>> Email Notify Me subscribers when a product is back in stock (once per restock)</label>
+    <p class="field-hint">Emails customers who asked to be told ("Notify Me") when a product is back in stock. Sent once per restock.</p>
+    <label><input type="checkbox" name="price_drop_enabled" value="1" <%= _rv('price_drop_enabled', '1') === '1' ? 'checked' : '' %>> Email wishlist customers when a product's price drops (once per price drop)</label>
+    <p class="field-hint">Emails customers who saved a product in their wishlist when its price drops. Sent once per price drop.</p>
+    <label><input type="checkbox" name="abandoned_cart_email_enabled" value="1" <%= _rv('abandoned_cart_email_enabled', '1') === '1' ? 'checked' : '' %>> Send abandoned-cart recovery emails (one email per cart, ever)</label>
+    <p class="field-hint">Sends a reminder email to a customer who added items to their cart but never checked out. One email per cart, ever.</p>
+    <label>Abandoned-cart email — only send when the cart is at least this old (hours, default 24)</label>
+    <input type="number" name="abandoned_cart_cooldown_hours" min="0" value="<%= _rv('abandoned_cart_cooldown_hours', '24') %>">
+    <p class="field-hint">How old a cart must be — in hours — before the reminder email is sent. 24 means a cart left for a full day. 0 means a cart counts as abandoned right away.</p>
+    <p class="field-hint">Abandoned carts are listed under Admin &gt; Sales &gt; Abandoned Carts, where you can also send the recovery email by hand.</p>
+
+    <h4 style="margin-top:14px;">Email Campaigns / Newsletter</h4>
+    <p class="field-hint">Send one email to many customers at once, e.g. for an offer. Compose campaigns under Admin &gt; Communication &gt; Campaigns.</p>
+    <label><input type="checkbox" name="campaigns_enabled" value="1" <%= _rv('campaigns_enabled', '0') === '1' ? 'checked' : '' %>> Enable email campaigns (bulk send — keep OFF until you are ready to send)</label>
+    <p class="field-hint">Tick to switch email campaigns on. Keep this OFF until you are ready to send — a campaign goes to real customers.</p>
+    <label>Max recipients per campaign send (default 200, never above 500)</label>
+    <input type="number" name="campaign_max_recipients" min="1" max="500" value="<%= _rv('campaign_max_recipients', '200') %>">
+    <p class="field-hint">The most customers one campaign email can go to. Type a number only — 200 means at most 200 people per send. It can never be above 500.</p>
+    <p class="field-hint">Campaigns are composed under Admin &gt; Communication &gt; Campaigns. The footer signup form adds customers to the newsletter list.</p>
+
+    <h4 style="margin-top:14px;">Customer Web Push Notifications</h4>
+    <p class="field-hint">Small pop-up messages in the customer's browser (e.g. when an order ships). Customers must agree to receive them first.</p>
+    <label><input type="checkbox" name="push_enabled" value="1" <%= _rv('push_enabled', '0') === '1' ? 'checked' : '' %>> Enable customer web push notifications</label>
+    <p class="field-hint">Tick to switch customer web push notifications on. Until the keys below are saved, customers never see a subscribe prompt and nothing breaks.</p>
+    <label>VAPID Public Key (customers subscribe with this — safe to show)</label>
+    <input type="text" name="vapid_public_key" value="<%= _rv('vapid_public_key', '') %>" placeholder="e.g. BNDx…">
+    <p class="field-hint">Advanced — the public key of the pair used for push messages. This one is safe to show. Leave empty until you have a key pair — the shop works without it.</p>
+    <label>VAPID Private Key <%= _r.vapidPrivateKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
+    <input type="password" name="vapid_private_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
+    <p class="field-hint">Advanced — the private (secret) key of the pair. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
+    <p class="field-hint">A key pair is made once by a developer (a "VAPID key pair") — paste the public key above and the private key here. Until BOTH keys are saved and push is enabled, the customer subscribe prompt stays off and never errors. (The admin order alerts use a separate server key — this pair is only for customers.)</p>
+
+  
+    <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
+    </section>
+    <section class="settings-panel<%= _activeTab === 'delivery' ? ' is-active' : '' %>" id="settings-panel-delivery" role="tabpanel" aria-labelledby="settings-tab-delivery" data-settings-panel="delivery" tabindex="0">
+      <h2 class="settings-panel-title">📦 Delivery</h2>
+      <p class="field-hint">Delivery charges, courier booking and the product page delivery box.</p>
     <h3>🚚 Delivery Charge</h3>
     <p class="field-hint">What customers pay for delivery. These are the standard charges — the exact charge for each area is set on the Delivery Zones page (link below).</p>
     <label>Delivery Charge - Inside Dhaka (৳)</label>
@@ -304,91 +396,6 @@
 <div class="settings-link-card">
     <p class="field-hint" style="margin-bottom:0;">Delivery zones and their charges live on the <a href="/admin/delivery-zones">Delivery Zones page</a> — customers choose their zone from there at checkout.</p>
   </div>
-
-  
-    <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
-    </section>
-    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0">
-      <h2 class="settings-panel-title">🎯 Customers</h2>
-      <p class="field-hint">Loyalty points, referrals, win-back offers and customer emails.</p>
-    <h3>🎯 Retention — Loyalty Points, Referrals, Win-Back &amp; Notifications</h3>
-    <p class="field-hint">All the repeat-customer features live here. Every email below is sent through the shop's email system — <strong>emails only actually send once the shop's email login is set up on the server</strong> (a Gmail App Password saved in the server's settings file — not a setting on this page). Until then, everything is recorded and shown, but no email leaves the shop, and nothing breaks. Points are only ever earned on real delivered orders — never made up.</p>
-    <% const _r = (typeof retention !== 'undefined' && retention) || {}; %>
-    <% const _rv = (k, fb) => (_r[k] !== undefined && _r[k] !== '' ? _r[k] : fb); %>
-    <h4 style="margin-top:14px;">Loyalty Points</h4>
-    <p class="field-hint">Reward repeat customers with points they earn on delivered orders and spend at checkout. Points are only ever earned on real delivered orders.</p>
-    <label><input type="checkbox" name="loyalty_enabled" value="1" <%= _rv('loyalty_enabled', '1') === '1' ? 'checked' : '' %>> Enable loyalty points</label>
-    <p class="field-hint">Tick to switch loyalty points on. Untick and customers stop earning and spending points — existing balances stay saved.</p>
-    <label>Points earned — spend this much (৳) to earn 1 point (default 100)</label>
-    <input type="number" name="loyalty_earn_per" min="1" value="<%= _rv('loyalty_earn_per', '100') %>">
-    <p class="field-hint">How much a customer must spend in taka (৳) to earn 1 point. Type a number only — 100 means 1 point for every ৳100 spent.</p>
-    <label>Points redeemed — this many points (default 100) = this much off (৳)</label>
-    <div style="display:flex; gap:8px;">
-      <input type="number" name="loyalty_redeem_points" min="1" value="<%= _rv('loyalty_redeem_points', '100') %>" placeholder="Points">
-      <input type="number" name="loyalty_redeem_taka" min="1" value="<%= _rv('loyalty_redeem_taka', '10') %>" placeholder="Taka off">
-    </div>
-    <p class="field-hint">How points turn into a discount. The first box is the points, the second is the taka (৳) off. 100 points = ৳10 off means a customer with 100 points gets ৳10 off their order.</p>
-    <label>Max points discount per order (৳, default 500)</label>
-    <input type="number" name="loyalty_max_redeem_taka" min="0" value="<%= _rv('loyalty_max_redeem_taka', '500') %>">
-    <p class="field-hint">The most a customer can save with points on one order, in taka (৳). 500 means points can take at most ৳500 off an order. 0 means points give no discount at all.</p>
-    <p class="field-hint">Points are earned when an order is marked Delivered, and can be redeemed at checkout. The balance shows on the customer's profile and at checkout.</p>
-
-    <h4 style="margin-top:14px;">Referral Program</h4>
-    <p class="field-hint">Customers share their own link; when a friend's first order is delivered, the customer who shared it earns points.</p>
-    <label><input type="checkbox" name="referral_enabled" value="1" <%= _rv('referral_enabled', '1') === '1' ? 'checked' : '' %>> Enable referrals</label>
-    <p class="field-hint">Tick to switch referrals on. Every customer then gets a referral link on their profile page (goince.com/signup?ref=CODE).</p>
-    <label>Points the referrer earns when a referred friend's first order is delivered (default 200)</label>
-    <input type="number" name="referral_reward_points" min="0" value="<%= _rv('referral_reward_points', '200') %>">
-    <p class="field-hint">The points the referrer earns when a referred friend's first order is delivered. Type a number only — 200 means 200 points. The reward is points only; no coupon is created.</p>
-    <p class="field-hint">Each customer gets a referral link on their profile page (goince.com/signup?ref=CODE). The reward is loyalty points — no coupon is created.</p>
-
-    <h4 style="margin-top:14px;">Win-Back Offers</h4>
-    <p class="field-hint">Win back customers who have not ordered for a while with a one-time discount coupon and an email. Run it from Admin &gt; Customers ("Run win-back check").</p>
-    <label><input type="checkbox" name="winback_enabled" value="1" <%= _rv('winback_enabled', '1') === '1' ? 'checked' : '' %>> Enable win-back offers</label>
-    <p class="field-hint">Tick to switch win-back offers on. Each customer gets at most one coupon per period.</p>
-    <label>Customer has not ordered in this many days (default 60)</label>
-    <input type="number" name="winback_days" min="1" value="<%= _rv('winback_days', '60') %>">
-    <p class="field-hint">How many days without an order before a customer counts as "gone away". Type a number only — 60 means 60 days.</p>
-    <label>Win-back coupon discount (%) (default 10)</label>
-    <input type="number" name="winback_discount_percent" min="1" max="100" value="<%= _rv('winback_discount_percent', '10') %>">
-    <p class="field-hint">The discount on the win-back coupon, in percent (%). Type a number only — 10 means 10% off. The coupon code starts with WINBACK- and lasts 30 days.</p>
-    <p class="field-hint">Run it from Admin &gt; Customers ("Run win-back check"). Each customer gets one real coupon (WINBACK-…, 30-day expiry, in Admin &gt; Coupons) plus an email — at most once per period.</p>
-
-    <h4 style="margin-top:14px;">Notification Emails</h4>
-    <p class="field-hint">Automatic emails to customers when something changes. Emails only actually send once the shop's email login is set up on the server — until then they are recorded but not sent.</p>
-    <label><input type="checkbox" name="order_status_email_enabled" value="1" <%= _rv('order_status_email_enabled', '1') === '1' ? 'checked' : '' %>> Email the customer when an order's status changes</label>
-    <p class="field-hint">Emails the customer when their order's status changes, e.g. from Pending to Delivered.</p>
-    <label><input type="checkbox" name="back_in_stock_enabled" value="1" <%= _rv('back_in_stock_enabled', '1') === '1' ? 'checked' : '' %>> Email Notify Me subscribers when a product is back in stock (once per restock)</label>
-    <p class="field-hint">Emails customers who asked to be told ("Notify Me") when a product is back in stock. Sent once per restock.</p>
-    <label><input type="checkbox" name="price_drop_enabled" value="1" <%= _rv('price_drop_enabled', '1') === '1' ? 'checked' : '' %>> Email wishlist customers when a product's price drops (once per price drop)</label>
-    <p class="field-hint">Emails customers who saved a product in their wishlist when its price drops. Sent once per price drop.</p>
-    <label><input type="checkbox" name="abandoned_cart_email_enabled" value="1" <%= _rv('abandoned_cart_email_enabled', '1') === '1' ? 'checked' : '' %>> Send abandoned-cart recovery emails (one email per cart, ever)</label>
-    <p class="field-hint">Sends a reminder email to a customer who added items to their cart but never checked out. One email per cart, ever.</p>
-    <label>Abandoned-cart email — only send when the cart is at least this old (hours, default 24)</label>
-    <input type="number" name="abandoned_cart_cooldown_hours" min="0" value="<%= _rv('abandoned_cart_cooldown_hours', '24') %>">
-    <p class="field-hint">How old a cart must be — in hours — before the reminder email is sent. 24 means a cart left for a full day. 0 means a cart counts as abandoned right away.</p>
-    <p class="field-hint">Abandoned carts are listed under Admin &gt; Sales &gt; Abandoned Carts, where you can also send the recovery email by hand.</p>
-
-    <h4 style="margin-top:14px;">Email Campaigns / Newsletter</h4>
-    <p class="field-hint">Send one email to many customers at once, e.g. for an offer. Compose campaigns under Admin &gt; Communication &gt; Campaigns.</p>
-    <label><input type="checkbox" name="campaigns_enabled" value="1" <%= _rv('campaigns_enabled', '0') === '1' ? 'checked' : '' %>> Enable email campaigns (bulk send — keep OFF until you are ready to send)</label>
-    <p class="field-hint">Tick to switch email campaigns on. Keep this OFF until you are ready to send — a campaign goes to real customers.</p>
-    <label>Max recipients per campaign send (default 200, never above 500)</label>
-    <input type="number" name="campaign_max_recipients" min="1" max="500" value="<%= _rv('campaign_max_recipients', '200') %>">
-    <p class="field-hint">The most customers one campaign email can go to. Type a number only — 200 means at most 200 people per send. It can never be above 500.</p>
-    <p class="field-hint">Campaigns are composed under Admin &gt; Communication &gt; Campaigns. The footer signup form adds customers to the newsletter list.</p>
-
-    <h4 style="margin-top:14px;">Customer Web Push Notifications</h4>
-    <p class="field-hint">Small pop-up messages in the customer's browser (e.g. when an order ships). Customers must agree to receive them first.</p>
-    <label><input type="checkbox" name="push_enabled" value="1" <%= _rv('push_enabled', '0') === '1' ? 'checked' : '' %>> Enable customer web push notifications</label>
-    <p class="field-hint">Tick to switch customer web push notifications on. Until the keys below are saved, customers never see a subscribe prompt and nothing breaks.</p>
-    <label>VAPID Public Key (customers subscribe with this — safe to show)</label>
-    <input type="text" name="vapid_public_key" value="<%= _rv('vapid_public_key', '') %>" placeholder="e.g. BNDx…">
-    <p class="field-hint">Advanced — the public key of the pair used for push messages. This one is safe to show. Leave empty until you have a key pair — the shop works without it.</p>
-    <label>VAPID Private Key <%= _r.vapidPrivateKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
-    <input type="password" name="vapid_private_key" placeholder="leave blank to keep the current one" autocomplete="new-password">
-    <p class="field-hint">Advanced — the private (secret) key of the pair. Paste it once; it is never shown again. Leave blank to keep the one already saved, or empty until you have it — the shop works fine without it.</p>
-    <p class="field-hint">A key pair is made once by a developer (a "VAPID key pair") — paste the public key above and the private key here. Until BOTH keys are saved and push is enabled, the customer subscribe prompt stays off and never errors. (The admin order alerts use a separate server key — this pair is only for customers.)</p>
 
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
