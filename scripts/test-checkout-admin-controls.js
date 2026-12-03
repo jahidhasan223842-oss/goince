@@ -379,10 +379,14 @@ async function renderCheckout(overrides, settingsOverride) {
       .every((k) => adminSettingsEjs.includes(`name="${k}"`)));
   check('admin ejs: the always-required fields are named in the hint (no toggle is offered for them)',
     adminSettingsEjs.includes('Full Name, Phone Number, District, Delivery Area, Payment Method and Transaction ID are always required'));
+  // (fix/product-delivery-controls): the 13 checkout keys are still
+  // read as one contiguous run — now followed by the 10
+  // product_delivery_* keys in the same IN list — and the render
+  // passes checkout, then productDelivery, then adminOps.
   check('admin routes: GET /settings reads all 13 checkout keys and passes a checkout object to the view',
     adminRoutes.includes("'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled'")
     && adminRoutes.includes('for (const k of cs.CHECKOUT_SETTING_KEYS)')
-    && /checkout,\n    adminOps/.test(adminRoutes));
+    && /checkout,\n    productDelivery,\n    adminOps/.test(adminRoutes));
   check('admin routes: POST /settings saves the checkout keys through sanitizeCheckoutSettingsForm and re-reads them for the re-render',
     adminRoutes.includes('...cs.sanitizeCheckoutSettingsForm(req.body)')
     && adminRoutes.includes('const checkout = await cs.getCheckoutSettings(db);'));

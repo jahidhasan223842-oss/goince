@@ -44,6 +44,7 @@ const http = require('http');
 const express = require('express');
 
 const pp = require('../lib/product-page');
+const pd = require('../lib/product-delivery-settings');
 const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
 const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const shopRoutes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'shop.js'), 'utf8');
@@ -109,6 +110,80 @@ const dress = { id: 7, name: 'A.T.Z Two-Piece Tops', price: 310, image: 'dress.j
     estOut.dispatchToday === true && estOut.getBy.getDate() === 3 && estOut.windowLabel === '3–5 days');
   check('D7 lib: unknown zone falls back to the Dhaka window (never crashes, never promises faster)',
     pp.deliveryEstimate('nowhere', beforeCutoff).zoneSlug === 'inside_dhaka');
+  // D7 (fix/product-delivery-controls): the countdown honours a
+  // settings config — custom days + custom cut-off — and a call
+  // with NO config reproduces exactly today's live values.
+  const customCfg = { insideMin: 2, insideMax: 4, outsideMin: 5, outsideMax: 7, cutoffHour: 12 };
+  const estCustom = pp.deliveryEstimate('inside_dhaka', beforeCutoff, customCfg);
+  check('D7 lib: custom config (2–4 days, 12pm cut-off) → 10am order dispatches today, get it by today+4 days, 2 hours left',
+    estCustom.dispatchToday === true && estCustom.getBy.getDate() === 2 && estCustom.hoursLeft === 2
+    && estCustom.windowLabel === '2–4 days' && estCustom.zoneLabel === 'Inside Dhaka (2–4 days)'
+    && estCustom.getByLabel.includes('2 Dec'));
+  const estCustomLate = pp.deliveryEstimate('inside_dhaka', new Date(2026, 10, 28, 13, 0, 0), customCfg);
+  check('D7 lib: custom cut-off 12pm → a 1pm order dispatches tomorrow (cut-off honoured, not the old 5pm)',
+    estCustomLate.dispatchToday === false && estCustomLate.getBy.getDate() === 3);
+  const estCustomOut = pp.deliveryEstimate('outside_dhaka', beforeCutoff, customCfg);
+  check('D7 lib: custom config outside Dhaka → 5–7 day window, get it by today+7 days',
+    estCustomOut.windowLabel === '5–7 days' && estCustomOut.getBy.getDate() === 5
+    && estCustomOut.zoneLabel === 'Outside Dhaka (5–7 days)');
+  check('D7 lib: partial config (only cut-off) → windows stay at the defaults, cut-off moves',
+    pp.deliveryEstimate('inside_dhaka', beforeCutoff, { cutoffHour: 9 }).windowLabel === '1–2 days'
+    && pp.deliveryEstimate('inside_dhaka', beforeCutoff, { cutoffHour: 9 }).dispatchToday === false);
+  check('D7 lib: no config at all → defaults reproduce today exactly (1–2 / 3–5 days, 5pm cut-off)',
+    pp.deliveryEstimate('inside_dhaka', beforeCutoff).windowLabel === '1–2 days'
+    && pp.deliveryEstimate('outside_dhaka', beforeCutoff).windowLabel === '3–5 days'
+    && pp.deliveryEstimate('inside_dhaka', beforeCutoff).hoursLeft === 7);
+  check('D7 lib: a min above its max is pulled back to the max (no "5–2 days" window)',
+    pp.resolveDeliveryConfig({ insideMin: 5, insideMax: 2 }).inside_dhaka.max === 5
+    && pp.resolveDeliveryConfig({ insideMin: 5, insideMax: 2 }).inside_dhaka.label === 'Inside Dhaka (5–5 days)');
+  // lib/product-delivery-settings.js: defaults, clamping, labels,
+  // per-product override, form sanitizing.
+  check('delivery settings: defaults are exactly today (1–2 / 3–5 days, 5pm, all lines shown)',
+    JSON.stringify(pd.PRODUCT_DELIVERY_DEFAULTS) === JSON.stringify({
+      product_delivery_inside_min: '1', product_delivery_inside_max: '2',
+      product_delivery_outside_min: '3', product_delivery_outside_max: '5',
+      product_delivery_cutoff_hour: '17', product_delivery_show_box: '1',
+      product_delivery_show_charge: '1', product_delivery_show_estimate: '1',
+      product_delivery_show_countdown: '1', product_delivery_show_picker: '1',
+    }));
+  check('delivery settings: normalize clamps days to 0–30, cut-off to 0–23, min never above max',
+    (() => {
+      const n = pd.normalizeProductDeliverySettings({
+        product_delivery_inside_min: '99', product_delivery_inside_max: '2',
+        product_delivery_outside_min: '7', product_delivery_outside_max: '4',
+        product_delivery_cutoff_hour: '25',
+      });
+      return n.product_delivery_inside_min === '30' && n.product_delivery_inside_max === '30'
+        && n.product_delivery_outside_min === '7' && n.product_delivery_outside_max === '7'
+        && n.product_delivery_cutoff_hour === '23';
+    })());
+  check('delivery settings: toggles become 0/1 only (anything not "1" is off)',
+    pd.normalizeProductDeliverySettings({ product_delivery_show_box: 'yes', product_delivery_show_charge: '1' }).product_delivery_show_box === '0'
+    && pd.normalizeProductDeliverySettings({ product_delivery_show_box: 'yes' }).product_delivery_show_charge === '1');
+  check('delivery settings: picker + estimate labels follow the day settings (never the old hardcoded text)',
+    pd.deliveryWindowLabels({ product_delivery_inside_min: '2', product_delivery_inside_max: '4', product_delivery_outside_min: '5', product_delivery_outside_max: '7' }).inside_dhaka === 'Inside Dhaka (2–4 days)'
+    && pd.deliveryWindowLabels({ product_delivery_inside_min: '2', product_delivery_inside_max: '4', product_delivery_outside_min: '5', product_delivery_outside_max: '7' }).outside_dhaka === 'Outside Dhaka (5–7 days)'
+    && pd.deliveryDaysText({ product_delivery_inside_min: '2', product_delivery_inside_max: '4', product_delivery_outside_min: '5', product_delivery_outside_max: '7' }) === 'Inside Dhaka 2–4 days, Outside Dhaka 5–7 days');
+  check('delivery settings: the product’s own delivery time wins over the settings text (per-product override kept)',
+    pd.estimatedDeliveryText({}, 'Delivered in 24 hours') === 'Delivered in 24 hours'
+    && pd.estimatedDeliveryText({}, '') === 'Inside Dhaka 1–2 days, Outside Dhaka 3–5 days'
+    && pd.estimatedDeliveryText({ product_delivery_inside_min: '2', product_delivery_inside_max: '4' }, null).startsWith('Inside Dhaka 2–4 days'));
+  check('delivery settings: sanitize form clamps numbers and saves an unticked box as 0 (all 10 keys, in order)',
+    (() => {
+      const pairs = pd.sanitizeProductDeliverySettingsForm({
+        product_delivery_inside_min: '2', product_delivery_inside_max: '4',
+        product_delivery_outside_min: '5', product_delivery_outside_max: '7',
+        product_delivery_cutoff_hour: '12', product_delivery_show_box: '1',
+        // show_charge / show_estimate / show_countdown / show_picker
+        // unticked → the form posts nothing for them → '0'.
+      });
+      const got = Object.fromEntries(pairs);
+      return pairs.length === 10 && pairs.map(([k]) => k).join(',') === pd.PRODUCT_DELIVERY_SETTING_KEYS.join(',')
+        && got.product_delivery_inside_min === '2' && got.product_delivery_cutoff_hour === '12'
+        && got.product_delivery_show_box === '1' && got.product_delivery_show_charge === '0'
+        && got.product_delivery_show_estimate === '0' && got.product_delivery_show_countdown === '0'
+        && got.product_delivery_show_picker === '0';
+    })());
   check('D8 lib: sold 2 + 3 left → 40% bar, threshold 5 respected',
     JSON.stringify(pp.lowStockBar(2, 3, 5)) === JSON.stringify({ sold: 2, remaining: 3, total: 5, percent: 40 }));
   check('D8 lib: stock 16 (plentiful) → no bar at all',
@@ -188,6 +263,43 @@ const dress = { id: 7, name: 'A.T.Z Two-Piece Tops', price: 310, image: 'dress.j
     && /res\.json\(\{ ok: true, helpful: voted, count:/.test(shopRoutes));
   check('route: delivery zone comes from ?zone= or the session, default inside_dhaka (D7)',
     /if \(zoneParam === 'inside_dhaka' \|\| zoneParam === 'outside_dhaka'\) req\.session\.deliveryZone = zoneParam/.test(shopRoutes));
+  // (fix/product-delivery-controls): the product route reads the
+  // delivery settings, drives the countdown from them, passes the
+  // box locals to the view, and forces the Dhaka zone when the
+  // picker is hidden. Admin GET/POST save all 10 keys.
+  check('route: product route reads the delivery settings and drives the countdown from them (not the hardcoded 5pm / 1–2 / 3–5)',
+    /const productDeliverySettings = await pd\.getProductDeliverySettings\(db\)/.test(shopRoutes)
+    && /pp\.deliveryEstimate\(deliveryZone, new Date\(\), pd\.deliveryConfig\(productDeliverySettings\)\)/.test(shopRoutes)
+    && /require\('\.\.\/lib\/product-delivery-settings'\)/.test(shopRoutes));
+  check('route: picker hidden → the inside-Dhaka zone is forced (a hidden zone can never be picked)',
+    /if \(!productDelivery\.showPicker\) deliveryZone = 'inside_dhaka'/.test(shopRoutes));
+  check('route: product render passes productDelivery + estimatedDeliveryText + deliveryWindowLabels to the view',
+    /productDelivery,/.test(shopRoutes)
+    && /estimatedDeliveryText: pd\.estimatedDeliveryText\(productDeliverySettings, product\.delivery_time\)/.test(shopRoutes)
+    && /deliveryWindowLabels: pd\.deliveryWindowLabels\(productDeliverySettings\)/.test(shopRoutes));
+  check('admin: GET /settings reads all 10 product-delivery keys and passes productDelivery to the view',
+    /product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker'/.test(adminJs)
+    && /const productDelivery = Object\.assign\(\{\}, pd\.PRODUCT_DELIVERY_DEFAULTS\)/.test(adminJs)
+    && /productDelivery,/.test(adminJs));
+  check('admin: POST /settings saves the delivery settings via sanitizeProductDeliverySettingsForm (same spread pattern as checkout)',
+    /\.\.\.pd\.sanitizeProductDeliverySettingsForm\(req\.body\)/.test(adminJs)
+    && /const productDelivery = await pd\.getProductDeliverySettings\(db\)/.test(adminJs));
+  check('view: delivery box is gated by the master toggle + one gate per line (charge / estimate / countdown / picker)',
+    /if \(_pd\.showBox\)/.test(productEjs) && /if \(_pd\.showCharge\)/.test(productEjs)
+    && /if \(_pd\.showEstimate\)/.test(productEjs) && /if \(_pd\.showCountdown/.test(productEjs)
+    && /if \(_pd\.showPicker\)/.test(productEjs));
+  check('view: estimated line renders the settings text (per-product delivery_time wins when set) — no hardcoded fallback days',
+    /<p>📦 Estimated Delivery: <%= _pdEstimate %><\/p>/.test(productEjs)
+    && !/Estimated Delivery: <%= product\.delivery_time \? product\.delivery_time : 'Inside Dhaka/.test(productEjs));
+  check('view: picker options render the settings labels (never hardcoded "1–2 days" / "3–5 days")',
+    /<option value="inside_dhaka"[\s\S]*?><%= _pdLabels\.inside_dhaka %><\/option>/.test(productEjs)
+    && /<option value="outside_dhaka"[\s\S]*?><%= _pdLabels\.outside_dhaka %><\/option>/.test(productEjs));
+  check('view: the Banglish "din" fallback is gone from product.ejs (no "1–2 din" anywhere, comments included)',
+    !/\bdin\b/.test(productEjs));
+  check('view: the delivery box still uses the same .delivery-info-box wrapper + charge/free-delivery lines when shown',
+    productEjs.includes('<div class="delivery-info-box">')
+    && productEjs.includes('class="delivery-free-line"')
+    && productEjs.includes('Delivery Charge: <strong>৳<%= deliveryCharge %></strong>'));
   check('admin: Reviews page also loads product_questions (pending first) for moderation (D4)',
     /SELECT q\.\*, p\.name AS product_name FROM product_questions q/.test(adminJs)
     && /ORDER BY CASE WHEN q\.status = 'pending' THEN 0 ELSE 1 END/.test(adminJs));
@@ -379,6 +491,115 @@ const dress = { id: 7, name: 'A.T.Z Two-Piece Tops', price: 310, image: 'dress.j
       && reviewPage.includes('Can I pay Cash on Delivery?'));
     check('D7 render: delivery estimate line renders with hours + get-by date',
       reviewPage.includes('Order in the next <strong>3 hours</strong> — get it by <strong>Sat, 29 Nov</strong>'));
+  }
+  // (fix/product-delivery-controls): the delivery box renders from
+  // productDelivery — defaults reproduce today's live page exactly,
+  // each hide toggle removes its line, custom settings change the
+  // labels, and the master toggle removes the whole box.
+  const pdDefaults = pd.viewModel();
+  const pdCustom = {
+    insideMin: 2, insideMax: 4, outsideMin: 5, outsideMax: 7, cutoffHour: 12,
+    showBox: true, showCharge: true, showEstimate: true, showCountdown: true, showPicker: true,
+  };
+  if (noVideoPage) {
+    check('delivery render (defaults): the page still shows all 4 lines with today’s values (charge ৳60/৳120, 1–2 / 3–5 days, countdown, picker)',
+      noVideoPage.includes('Delivery Charge: <strong>৳60</strong> (Inside Dhaka) / <strong>৳120</strong> (Outside Dhaka)')
+      && noVideoPage.includes('Estimated Delivery: Inside Dhaka 1–2 days, Outside Dhaka 3–5 days')
+      && noVideoPage.includes('Order in the next <strong>3 hours</strong>')
+      && noVideoPage.includes('>Inside Dhaka (1–2 days)</option>')
+      && noVideoPage.includes('>Outside Dhaka (3–5 days)</option>')
+      && noVideoPage.includes('delivery-info-box'));
+  }
+  async function renderDelivery(extra, product) {
+    return renderProduct(Object.assign({
+      productDelivery: pdDefaults,
+      estimatedDeliveryText: pd.estimatedDeliveryText(undefined, (product || watch).delivery_time),
+      deliveryWindowLabels: pd.deliveryWindowLabels(undefined),
+    }, extra), product || watch);
+  }
+  let pdDefaultPage = '';
+  try { pdDefaultPage = await renderDelivery({}, watch); } catch (e) { check('render: delivery box with defaults renders', false, String(e && e.message)); }
+  if (pdDefaultPage) {
+    check('delivery render (defaults, explicit locals): same 4 lines, same values — nothing changes until donal changes a setting',
+      pdDefaultPage.includes('Delivery Charge: <strong>৳60</strong>')
+      && pdDefaultPage.includes('Estimated Delivery: Inside Dhaka 1–2 days, Outside Dhaka 3–5 days')
+      && pdDefaultPage.includes('Order in the next')
+      && pdDefaultPage.includes('>Inside Dhaka (1–2 days)</option>'));
+  }
+  let pdHiddenCharge = '';
+  try { pdHiddenCharge = await renderDelivery({ productDelivery: Object.assign({}, pdDefaults, { showCharge: false }) }, watch); } catch (e) { check('render: hidden charge line renders', false, String(e && e.message)); }
+  if (pdHiddenCharge) {
+    check('delivery render: hiding the charge line hides "Delivery Charge" (other lines stay)',
+      !pdHiddenCharge.includes('Delivery Charge:') && pdHiddenCharge.includes('Estimated Delivery:')
+      && pdHiddenCharge.includes('Order in the next') && pdHiddenCharge.includes('delivery-zone'));
+  }
+  let pdHiddenChargeFree = '';
+  const freeShip = Object.assign({}, watch, { free_shipping: 1 });
+  try { pdHiddenChargeFree = await renderDelivery({ productDelivery: Object.assign({}, pdDefaults, { showCharge: false }) }, freeShip); } catch (e) { check('render: hidden charge line on a free-delivery product renders', false, String(e && e.message)); }
+  if (pdHiddenChargeFree) {
+    check('delivery render: hiding the charge line ALSO hides the green Free Delivery line in that slot',
+      !pdHiddenChargeFree.includes('Free Delivery') && pdHiddenChargeFree.includes('delivery-info-box'));
+  }
+  let pdHiddenFreeShown = '';
+  try { pdHiddenFreeShown = await renderDelivery({}, freeShip); } catch (e) { check('render: free-delivery product with charge shown renders', false, String(e && e.message)); }
+  if (pdHiddenFreeShown) {
+    check('delivery render: charge shown + free-delivery product → green Free Delivery line, no charge line',
+      pdHiddenFreeShown.includes('Free Delivery') && !pdHiddenFreeShown.includes('Delivery Charge:'));
+  }
+  let pdHiddenEstimate = '';
+  try { pdHiddenEstimate = await renderDelivery({ productDelivery: Object.assign({}, pdDefaults, { showEstimate: false }) }, watch); } catch (e) { check('render: hidden estimate line renders', false, String(e && e.message)); }
+  if (pdHiddenEstimate) {
+    check('delivery render: hiding the estimate line hides "Estimated Delivery" (other lines stay)',
+      !pdHiddenEstimate.includes('Estimated Delivery:') && pdHiddenEstimate.includes('Delivery Charge:')
+      && pdHiddenEstimate.includes('Order in the next'));
+  }
+  let pdHiddenCountdown = '';
+  try { pdHiddenCountdown = await renderDelivery({ productDelivery: Object.assign({}, pdDefaults, { showCountdown: false }) }, watch); } catch (e) { check('render: hidden countdown line renders', false, String(e && e.message)); }
+  if (pdHiddenCountdown) {
+    check('delivery render: hiding the countdown line hides "Order in the next" (other lines stay)',
+      !pdHiddenCountdown.includes('Order in the next') && pdHiddenCountdown.includes('Estimated Delivery:')
+      && pdHiddenCountdown.includes('Delivery Charge:'));
+  }
+  let pdHiddenPicker = '';
+  try { pdHiddenPicker = await renderDelivery({ productDelivery: Object.assign({}, pdDefaults, { showPicker: false }) }, watch); } catch (e) { check('render: hidden picker renders', false, String(e && e.message)); }
+  if (pdHiddenPicker) {
+    check('delivery render: hiding the picker hides the Delivery area dropdown (other lines stay)',
+      !pdHiddenPicker.includes('Delivery area:') && !pdHiddenPicker.includes('id="delivery-zone"')
+      && pdHiddenPicker.includes('Estimated Delivery:'));
+  }
+  let pdHiddenBox = '';
+  try { pdHiddenBox = await renderDelivery({ productDelivery: Object.assign({}, pdDefaults, { showBox: false }) }, watch); } catch (e) { check('render: hidden delivery box renders', false, String(e && e.message)); }
+  if (pdHiddenBox) {
+    check('delivery render: master toggle OFF hides the WHOLE box (no charge, estimate, countdown or picker)',
+      !pdHiddenBox.includes('delivery-info-box') && !pdHiddenBox.includes('Delivery Charge:')
+      && !pdHiddenBox.includes('Estimated Delivery:') && !pdHiddenBox.includes('Order in the next')
+      && !pdHiddenBox.includes('Delivery area:'));
+  }
+  let pdCustomPage = '';
+  try {
+    pdCustomPage = await renderDelivery({
+      productDelivery: pdCustom,
+      estimatedDeliveryText: pd.estimatedDeliveryText({ product_delivery_inside_min: '2', product_delivery_inside_max: '4', product_delivery_outside_min: '5', product_delivery_outside_max: '7' }, undefined),
+      deliveryWindowLabels: pd.deliveryWindowLabels({ product_delivery_inside_min: '2', product_delivery_inside_max: '4', product_delivery_outside_min: '5', product_delivery_outside_max: '7' }),
+    }, watch);
+  } catch (e) { check('render: custom delivery settings page renders', false, String(e && e.message)); }
+  if (pdCustomPage) {
+    check('delivery render: custom days change the estimate line AND the picker labels (2–4 / 5–7, never the old 1–2 / 3–5)',
+      pdCustomPage.includes('Estimated Delivery: Inside Dhaka 2–4 days, Outside Dhaka 5–7 days')
+      && pdCustomPage.includes('>Inside Dhaka (2–4 days)</option>')
+      && pdCustomPage.includes('>Outside Dhaka (5–7 days)</option>')
+      && !pdCustomPage.includes('Estimated Delivery: Inside Dhaka 1–2 days')
+      && !pdCustomPage.includes('>Inside Dhaka (1–2 days)</option>'));
+  }
+  let pdOverridePage = '';
+  try {
+    pdOverridePage = await renderDelivery({
+      estimatedDeliveryText: pd.estimatedDeliveryText(undefined, 'Delivered in 24 hours'),
+    }, Object.assign({}, watch, { delivery_time: 'Delivered in 24 hours' }));
+  } catch (e) { check('render: per-product delivery_time page renders', false, String(e && e.message)); }
+  if (pdOverridePage) {
+    check('delivery render: the product’s own delivery time wins on the page (override kept)',
+      pdOverridePage.includes('Estimated Delivery: Delivered in 24 hours'));
   }
   if (noVideoPage) {
     check('G2 render: no recent orders → NO popup at all',
@@ -651,6 +872,12 @@ const dress = { id: 7, name: 'A.T.Z Two-Piece Tops', price: 310, image: 'dress.j
       && !page3.body.includes('Battery koto din jabe?'));
     check('e2e product page: delivery estimate renders for the default Dhaka zone',
       page3.body.includes('Order in the next') && page3.body.includes('Inside Dhaka (1–2 days)'));
+    check('e2e product page (delivery controls): with no settings saved, the box shows all 4 lines with today’s values (charge ৳60/৳120, 1–2 / 3–5 days, countdown, picker)',
+      page3.body.includes('delivery-info-box')
+      && page3.body.includes('Delivery Charge: <strong>৳60</strong> (Inside Dhaka) / <strong>৳120</strong> (Outside Dhaka)')
+      && page3.body.includes('Estimated Delivery: Inside Dhaka 1–2 days, Outside Dhaka 3–5 days')
+      && page3.body.includes('Order in the next') && page3.body.includes('Inside Dhaka (1–2 days)')
+      && page3.body.includes('>Outside Dhaka (3–5 days)</option>'));
     check('e2e product page: trust badges + real phone 01814697896 render',
       page3.body.includes('Cash on Delivery available') && page3.body.includes('01814697896'));
     check('e2e product page: FAQ renders with the 24h return policy',

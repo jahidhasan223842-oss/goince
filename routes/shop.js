@@ -13,6 +13,7 @@ const { DISTRICTS, AREAS } = require('../lib/bd-districts');
 const { composeAddress, parseStoredAddress, validateCheckoutFields } = require('../lib/checkout');
 const { handleVillagesApi } = require('../lib/villages');
 const cs = require('../lib/checkout-settings');
+const pd = require('../lib/product-delivery-settings');
 const richText = require('../lib/rich-text');
 const { sendOrderConfirmation, sendMail } = require('../config/email');
 const { notifyAdmins } = require('../config/push');
@@ -724,12 +725,22 @@ router.get('/product/:id', async (req, res) => {
 
     // D7 — delivery-date estimate: customer-er bechha zone
     // (?zone=inside_dhaka/outside_dhaka, session-e mone rakha),
-    // na bechhle Dhaka (inside) default. Cut-off 5pm, window
-    // 1–2 din (Dhaka) / 3–5 din (baire) — lib/product-page.js.
+    // na bechhle Dhaka (inside) default.
+    // (fix/product-delivery-controls): the day windows + cut-off
+    // hour + which delivery-box lines show come from Admin >
+    // Settings > Delivery ("Product Page Delivery Info"),
+    // lib/product-delivery-settings.js — the defaults are today's
+    // live values (1–2 / 3–5 days, 5pm cut-off, all lines shown),
+    // so nothing changes until donal changes a setting. Picker
+    // hidden → the inside-Dhaka zone is forced, so ?zone= or a
+    // saved session zone can never pick a zone whose line is hidden.
     const zoneParam = String(req.query.zone || '');
     if (zoneParam === 'inside_dhaka' || zoneParam === 'outside_dhaka') req.session.deliveryZone = zoneParam;
-    const deliveryZone = req.session.deliveryZone === 'outside_dhaka' ? 'outside_dhaka' : 'inside_dhaka';
-    const deliveryEstimate = pp.deliveryEstimate(deliveryZone, new Date());
+    let deliveryZone = req.session.deliveryZone === 'outside_dhaka' ? 'outside_dhaka' : 'inside_dhaka';
+    const productDeliverySettings = await pd.getProductDeliverySettings(db);
+    const productDelivery = pd.viewModel(productDeliverySettings);
+    if (!productDelivery.showPicker) deliveryZone = 'inside_dhaka';
+    const deliveryEstimate = pp.deliveryEstimate(deliveryZone, new Date(), pd.deliveryConfig(productDeliverySettings));
 
     // G1 — REAL live viewers: ei page load-e session-ta record
     // kora hoy (product_views), tarpor goto 5 minute-e kotogulo
@@ -832,6 +843,14 @@ router.get('/product/:id', async (req, res) => {
       viewerLine,
       deliveryZone,
       deliveryEstimate,
+      // (fix/product-delivery-controls): the delivery box the view
+      // renders from — show/hide flags, the settings-driven
+      // estimated-delivery line (the product's own delivery_time
+      // still wins when the admin set one on Add / Edit Product)
+      // and the picker labels, which always match the day settings.
+      productDelivery,
+      estimatedDeliveryText: pd.estimatedDeliveryText(productDeliverySettings, product.delivery_time),
+      deliveryWindowLabels: pd.deliveryWindowLabels(productDeliverySettings),
       stockBar,
       soldLine,
       showSizeGuide,
