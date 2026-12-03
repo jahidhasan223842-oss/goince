@@ -1,6 +1,7 @@
-// Admin Settings clarity + professionalism (fix/settings-clear-professional):
-// the 7-tab split (PR #107) grouped the page, but the individual settings
-// were still terse, technical and unexplained. This PR is a COPY-ONLY pass
+// Admin Settings clarity + professionalism (fix/settings-clear-professional
+// + fix/settings-save-simplify): the 5-tab split (PR #107, then Checkout
+// + Delivery merged into Payments) grouped the page, but the individual
+// settings were still terse, technical and unexplained. This PR is a COPY-ONLY pass
 // over views/admin/settings.ejs: every field gets a plain-English help line
 // under it, every section gets a 1–2 line description, advanced /
 // technical fields are marked "Advanced", the page gets a one-line intro,
@@ -16,7 +17,7 @@
 // the field and the next field); (c) every section heading has its
 // description line before the first field under it, and both link cards
 // keep theirs; (d) the page intro line renders and the old misleading
-// intro is gone; (e) all 7 tabs still render and the no-JS fallback still
+// intro is gone; (e) all 5 tabs still render and the no-JS fallback still
 // shows all panels (no inline display:none); (f) the Change Password form
 // is still NOT nested in the main form; plus: advanced fields are marked,
 // number fields state their unit and what 0 means where it matters, no
@@ -49,7 +50,9 @@ function check(name, ok, detail) {
 
 // Expected field names AFTER this PR: the PR #107 snapshot (84 names)
 // minus checkout_village_mode (removed — dead since PR #108), plus the
-// 10 product_delivery_* names (fix/product-delivery-controls).
+// 10 product_delivery_* names (fix/product-delivery-controls), plus the
+// hidden settings_tab field (fix/settings-save-simplify — the tab a
+// save returns to; a hidden field, so it has no help line of its own).
 const EXPECTED_NAMES = [
   'abandoned_cart_cooldown_hours',
   'abandoned_cart_email_enabled',
@@ -127,6 +130,7 @@ const EXPECTED_NAMES = [
   'push_enabled',
   'referral_enabled',
   'referral_reward_points',
+  'settings_tab',
   'shop_address',
   'shop_email',
   'shop_phone',
@@ -164,7 +168,7 @@ const ADVANCED_FIELDS = [
   'backup_retention_days',
 ];
 
-const TABS = ['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system'];
+const TABS = ['shop', 'payments', 'customers', 'messages', 'system'];
 
 const adminBaseLocals = {
   siteName: 'Goince', siteSettings: {}, theme: 'light', csrfToken: 'test-csrf',
@@ -286,6 +290,7 @@ function fieldHint(html, field, positions) {
     check('render: every remaining field name renders in the page',
       missingRendered.length === 0, missingRendered.length ? 'missing: ' + missingRendered.join(', ') : '');
     const noHint = EXPECTED_NAMES.filter((n) => {
+      if (n === 'settings_tab') return false; // hidden field — no help line
       const h = fieldHint(html, n, positions);
       return h === null || h.length < 10;
     });
@@ -374,7 +379,7 @@ function fieldHint(html, field, positions) {
       !html.includes('Changes made here appear on the homepage and footer right away'));
 
     // ---------- 7. Tabs + no-JS fallback ----------
-    check('tabs: all 7 tab buttons and panels still render',
+    check('tabs: all 5 tab buttons and panels still render',
       TABS.every((t) => html.includes(`data-settings-tab="${t}"`)
         && html.includes(`data-settings-panel="${t}"`)));
     check('tabs: Shop is still the default active tab in the static HTML',
@@ -408,12 +413,17 @@ function fieldHint(html, field, positions) {
     const classRe = /class="([^"]+)"/g;
     const usedClasses = new Set();
     let cm;
-    while ((cm = classRe.exec(settingsEjs)) !== null) {
+    // Strip EJS tags first: the panel class is now server-driven
+    // (class="settings-panel<%= _activeTab === 'shop' ? ' is-active' : '' %>"),
+    // and the raw EJS code is not a class name.
+    const ejsFree = settingsEjs.replace(/<%[\s\S]*?%>/g, '');
+    while ((cm = classRe.exec(ejsFree)) !== null) {
       cm[1].split(/\s+/).forEach((c) => { if (c) usedClasses.add(c); });
     }
     const allowedClasses = new Set(['field-hint', 'success-msg', 'admin-form', 'admin-form--wide',
       'settings-tabs', 'settings-tablist', 'settings-tab', 'settings-panel', 'is-active',
-      'settings-panel-title', 'table-responsive', 'admin-table', 'btn-primary', 'settings-link-card']);
+      'settings-panel-title', 'table-responsive', 'admin-table', 'btn-primary', 'settings-link-card',
+      'sticky-save-bar', 'error-msg']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: no new CSS class was invented (existing admin classes only)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');

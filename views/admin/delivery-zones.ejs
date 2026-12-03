@@ -2,6 +2,8 @@
 
 <h1>Delivery Zones</h1>
 <p class="field-hint">At checkout, customers choose one of these zones — each zone has its own delivery charge. You can add a new zone here (e.g. Chittagong, Sylhet, or any other area). Zones that are turned off will not appear at checkout.</p>
+<% if (typeof zoneMsg !== 'undefined' && zoneMsg) { %><p class="success-msg" style="text-align:left;"><%= zoneMsg %></p><% } %>
+<% if (typeof zoneErr !== 'undefined' && zoneErr) { %><p class="error-msg" style="text-align:left;"><%= zoneErr %></p><% } %>
 
 <form action="/admin/delivery-zones/add" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
   <label>Zone Name</label>
@@ -19,7 +21,7 @@
   <thead><tr><th>Zone</th><th>Charge</th><th>Delivery Time</th><th>Status</th><th>Actions</th></tr></thead>
   <tbody>
     <% zones.forEach(z => { %>
-      <tr>
+      <tr id="zone-<%= z.id %>">
         <td>
           <form id="zone-form-<%= z.id %>" action="/admin/delivery-zones/edit/<%= z.id %>" method="POST"><%- include('../partials/csrf-field') %></form>
           <input type="text" name="name" value="<%= z.name %>" form="zone-form-<%= z.id %>" style="width:130px; padding:6px; border:1px solid #ccc; border-radius:4px;">

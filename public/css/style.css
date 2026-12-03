@@ -4842,7 +4842,9 @@ img, video { max-width: 100%; }
 .admin-form--wide { max-width: none; }
 
 /* Settings tabs (fix/settings-organized-tabs): the Admin > Settings form
-   is split into seven groups, one panel visible at a time. The tab look
+   is split into five groups, one panel visible at a time — Payments
+   holds the checkout controls, delivery charges, courier settings and
+   Product Page Delivery Info too. The tab look
    reuses the report-tab shape + active state (accent background, navy
    text) and the admin palette only — no new colours or fonts. No-JS
    fallback: panels are visible by default; ONLY under .settings-tabs--js
@@ -4867,6 +4869,20 @@ img, video { max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-tab, .settings-panel { transition: none; animation: none; }
+}
+
+/* Sticky save bar (fix/settings-save-simplify): one Save button that is
+   always reachable — it sticks just under the sticky admin topbar
+   (56px desktop, 52px on phones) while the admin scrolls a long
+   Settings panel or the Add / Edit Product form, so saving never needs
+   a scroll to the bottom. Same treatment in both themes: the existing
+   admin surface, border and accent only — no new colours or fonts. */
+.sticky-save-bar { position: sticky; top: 56px; z-index: 30; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 2px 10px var(--shadow-sm); padding: 10px 14px; margin-bottom: 16px; }
+.sticky-save-bar .btn-primary { padding: 10px 22px; }
+.sticky-save-bar span { color: var(--text-muted); font-size: 13px; }
+@media (max-width: 768px) {
+  .sticky-save-bar { top: 52px; }
+  .sticky-save-bar .btn-primary { flex: 1; min-height: 44px; }
 }
 
 /* Empty states: icon + heading + text + action inside a card, never
