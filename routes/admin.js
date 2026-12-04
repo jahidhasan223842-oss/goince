@@ -275,10 +275,10 @@ async function saveRelatedProducts(productId, relatedIds) {
   }
 }
 
-// ---------- ADMIN LOGIN (5 bar bhul dile 10 minute er jonno lock) ----------
+// ---------- ADMIN LOGIN (3 wrong attempts lock this IP for 5 minutes; repeats) ----------
 const loginAttempts = {}; // { ip: { count, lockUntil } } — in-memory, resets when the server restarts
-const MAX_LOGIN_ATTEMPTS = 5;
-const LOCKOUT_DURATION_MS = 10 * 60 * 1000; // 10 minute
+const MAX_LOGIN_ATTEMPTS = 3;
+const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
 // Shared finish for BOTH login paths (password-only, and password +
 // 2FA code): session identity, role/permissions, Remember Me, landing
@@ -410,7 +410,7 @@ router.post('/login', async (req, res) => {
 
   const attemptsLeft = MAX_LOGIN_ATTEMPTS - (loginAttempts[ip].count || 0);
   const warning = attemptsLeft > 0 && attemptsLeft <= 2
-    ? ` (${attemptsLeft} more incorrect attempt(s) will lock this account for 10 minutes.)`
+    ? ` (${attemptsLeft} more incorrect attempt(s) will lock this account for 5 minutes.)`
     : '';
   res.render('admin/login', { error: `Incorrect email or password!${warning}`, siteName: 'Goince' });
 });
