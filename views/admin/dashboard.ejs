@@ -13,6 +13,16 @@
   <a class="analytics-report-link" href="/admin/reports">Open full reports <span aria-hidden="true">→</span></a>
 </div>
 
+<!-- Visitor mini-strip (fix/visitor-analytics-live, PR #141): locals are
+     typeof-guarded so a direct EJS render without them still works. -->
+<% const _visitorsToday = (typeof visitorsToday !== 'undefined') ? Number(visitorsToday) : 0; %>
+<% const _onlineNow = (typeof onlineNow !== 'undefined') ? Number(onlineNow) : 0; %>
+<section class="analytics-panel analytics-visitor-strip" aria-label="Visitors">
+  <div class="analytics-visitor-stat"><span class="analytics-visitor-label">Visitors today</span><strong class="analytics-visitor-value"><%= _visitorsToday.toLocaleString() %></strong></div>
+  <div class="analytics-visitor-stat"><span class="analytics-visitor-label">Online now</span><strong class="analytics-visitor-value"><span class="analytics-live-dot" aria-hidden="true"></span><%= _onlineNow.toLocaleString() %></strong><span class="analytics-visitor-note">Active in the last 5 minutes</span></div>
+  <a class="analytics-report-link" href="/admin/analytics">Open Analytics <span aria-hidden="true">→</span></a>
+</section>
+
 <!-- WHMCS-style order (fix/whmcs-style-admin): quick actions + "what needs
      attention" come FIRST, then the KPI tiles, then the rest. Nothing was
      removed — the quick links and the attention panel just moved up. -->
