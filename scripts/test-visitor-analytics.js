@@ -373,9 +373,14 @@ function dashboardLocals(overrides) {
     check('routes: funnel, top searches, top products and orders-per-day queries are still in the analytics handler',
       adminJs.includes('ops.computeFunnel({') && adminJs.includes('ops.getTopSearchTerms(db, 10, days)') &&
       adminJs.includes('ORDER BY revenue DESC LIMIT 5') && adminJs.includes('GROUP BY DATE(created_at) ORDER BY day ASC'));
-    check('scope: no GeoIP / country / city in this PR (that is the separate follow-up after #141)',
-      !adminJs.includes('geoip') && !adminJs.includes('maxmind') &&
-      !read(path.join(__dirname, '..', 'lib', 'visitor-analytics.js')).includes('maxmind'));
+    // PR #142 landed the follow-up this guard was waiting for: GeoIP
+    // country/city is now implemented, via lib/visitor-geoip.js only —
+    // the route and the analytics lib must not inline their own
+    // MaxMind lookups.
+    check('scope: GeoIP (PR #142 follow-up) lives in lib/visitor-geoip.js only — no inline MaxMind lookup in the route or analytics lib',
+      !adminJs.includes("require('maxmind')") && !adminJs.includes('require("maxmind")') &&
+      !read(path.join(__dirname, '..', 'lib', 'visitor-analytics.js')).includes("require('maxmind')") &&
+      read(path.join(__dirname, '..', 'lib', 'visitor-analytics.js')).includes("require('./visitor-geoip')"));
     const header = read(path.join(__dirname, '..', 'views', 'partials', 'admin-header.ejs'));
     check('nav: the Analytics menu link already exists exactly once in the Sales dropdown (no duplicate added)',
       (header.match(/\/admin\/analytics/g) || []).length === 2, // crumb def + nav link

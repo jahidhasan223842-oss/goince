@@ -772,6 +772,11 @@ const SITE_SETTING_DEFAULTS = {
     // day, device, browser and referrer HOST only (never full URLs or
     // query strings). Both are created here so a fresh deploy works;
     // the guarded column add below covers a DB from before this PR.
+    // Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): the
+    // details row also carries country_code, country_name and city,
+    // looked up once per session per day from the local MaxMind
+    // GeoLite2-City database. Only the derived country/city is stored
+    // — raw IP addresses are never stored.
     await db.query(`CREATE TABLE IF NOT EXISTS site_visit_details (
       id INT AUTO_INCREMENT PRIMARY KEY,
       session_key VARCHAR(100) NOT NULL,
@@ -780,6 +785,9 @@ const SITE_SETTING_DEFAULTS = {
       device VARCHAR(20) NOT NULL DEFAULT 'Desktop',
       browser VARCHAR(20) NOT NULL DEFAULT 'Other',
       referrer_host VARCHAR(255) DEFAULT NULL,
+      country_code VARCHAR(2) DEFAULT NULL,
+      country_name VARCHAR(100) DEFAULT NULL,
+      city VARCHAR(100) DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uq_visit_details_session_day (session_key, visit_date),
       INDEX idx_visit_details_date (visit_date)
@@ -815,6 +823,14 @@ const SITE_SETTING_DEFAULTS = {
     // on the pre-existing table — add-if-missing, same guarded pattern.
     await addCols('site_visits', [
       ['last_seen_at', 'DATETIME DEFAULT NULL'],
+    ]);
+    // Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): country
+    // + city on the details table — add-if-missing, same pattern, so a
+    // DB from before this PR gets the columns on the next boot.
+    await addCols('site_visit_details', [
+      ['country_code', 'VARCHAR(2) DEFAULT NULL'],
+      ['country_name', 'VARCHAR(100) DEFAULT NULL'],
+      ['city', 'VARCHAR(100) DEFAULT NULL'],
     ]);
   } catch (err) {
     console.error('Admin Ops tables skip holo:', err.message);

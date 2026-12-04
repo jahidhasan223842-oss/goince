@@ -98,7 +98,14 @@ CREATE TABLE IF NOT EXISTS site_visits (
 -- drives "Online now" (active in the last 5 minutes); site_visit_details
 -- stores one row per session per day — first page of that day, device,
 -- browser, referrer HOST only (never full URLs or query strings).
+-- Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): the same row
+-- also carries country_code, country_name and city, looked up once per
+-- session per day from the local MaxMind GeoLite2-City database. Only
+-- the derived country/city is stored — raw IP addresses are never stored.
 ALTER TABLE site_visits ADD COLUMN last_seen_at DATETIME DEFAULT NULL;
+ALTER TABLE site_visit_details ADD COLUMN country_code VARCHAR(2) DEFAULT NULL;
+ALTER TABLE site_visit_details ADD COLUMN country_name VARCHAR(100) DEFAULT NULL;
+ALTER TABLE site_visit_details ADD COLUMN city VARCHAR(100) DEFAULT NULL;
 CREATE TABLE IF NOT EXISTS site_visit_details (
   id INT AUTO_INCREMENT PRIMARY KEY,
   session_key VARCHAR(100) NOT NULL,
@@ -107,6 +114,9 @@ CREATE TABLE IF NOT EXISTS site_visit_details (
   device VARCHAR(20) NOT NULL DEFAULT 'Desktop',
   browser VARCHAR(20) NOT NULL DEFAULT 'Other',
   referrer_host VARCHAR(255) DEFAULT NULL,
+  country_code VARCHAR(2) DEFAULT NULL,
+  country_name VARCHAR(100) DEFAULT NULL,
+  city VARCHAR(100) DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_visit_details_session_day (session_key, visit_date),
   INDEX idx_visit_details_date (visit_date)
