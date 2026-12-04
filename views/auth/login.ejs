@@ -4,25 +4,64 @@
   <h1>Login</h1>
   <% if (error) { %><p class="error-msg"><%= error %></p><% } %>
   <% if (typeof message !== 'undefined' && message) { %><p class="success-msg"><%= message %></p><% } %>
+  <% /* Progressive lockout ladder (fix/customer-login-progressive-lockout):
+       while locked the server passes lockoutSeconds (from locked_until,
+       never the client clock) + the pre-formatted lockoutCountdown.
+       The form stays disabled until the countdown hits zero; the small
+       ticker below only counts down the server-given seconds. JS off:
+       the static remaining time still shows and the form stays
+       disabled — the server rejects a locked attempt either way. */ %>
+  <% const _locked = (typeof lockoutSeconds !== 'undefined' && lockoutSeconds) ? true : false; %>
+  <% if (_locked) { %>
+    <p class="lockout-countdown" data-lockout-seconds="<%= lockoutSeconds %>">Try again in <span id="lockout-countdown"><%= (typeof lockoutCountdown !== 'undefined' && lockoutCountdown) ? lockoutCountdown : '' %></span></p>
+  <% } %>
   <form action="/login" method="POST" class="auth-form"><%- include('../partials/csrf-field') %>
     <label>Email</label>
-    <input type="email" name="email" required>
+    <input type="email" name="email" required <%= _locked ? 'disabled' : '' %>>
 
     <label>Password</label>
     <div class="password-wrapper">
-      <input type="password" name="password" id="customer-password" required>
-      <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility(this, 'customer-password')">Show</button>
+      <input type="password" name="password" id="customer-password" required <%= _locked ? 'disabled' : '' %>>
+      <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility(this, 'customer-password')" <%= _locked ? 'disabled' : '' %>>Show</button>
     </div>
 
     <label class="remember-me-row">
-      <input type="checkbox" name="remember_me" value="1">
+      <input type="checkbox" name="remember_me" value="1" <%= _locked ? 'disabled' : '' %>>
       Remember Me
     </label>
 
-    <button type="submit" class="btn-primary">Login</button>
+    <button type="submit" class="btn-primary" <%= _locked ? 'disabled' : '' %>>Login</button>
   </form>
   <p class="switch-link"><a href="/forgot-password">Forgot Password?</a></p>
   <p class="auth-switch">New here? <a href="/signup">Create an account</a></p>
 </div>
+
+<% if (_locked) { %>
+<script>
+(function () {
+  var box = document.querySelector('.lockout-countdown');
+  var el = document.getElementById('lockout-countdown');
+  if (!box || !el) return;
+  var left = parseInt(box.getAttribute('data-lockout-seconds'), 10);
+  if (!left || left <= 0) return;
+  function fmt(s) {
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return h > 0 ? h + ':' + p(m) + ':' + p(sec) : m + ':' + p(sec);
+  }
+  var timer = setInterval(function () {
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(timer);
+      box.textContent = 'You can try again now.';
+      var form = document.querySelector('.auth-form');
+      if (form) form.querySelectorAll('input, button').forEach(function (c) { c.disabled = false; });
+      return;
+    }
+    el.textContent = fmt(left);
+  }, 1000);
+})();
+</script>
+<% } %>
 
 <%- include('../partials/footer') %>

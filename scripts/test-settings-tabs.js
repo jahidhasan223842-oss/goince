@@ -103,8 +103,6 @@ const EXPECTED_NAMES = [
   'hero_subtitle',
   'hero_title',
   'instagram_url',
-  'login_lockout_max_attempts',
-  'login_lockout_minutes',
   'logo_file',
   'logo_url',
   'loyalty_earn_per',
@@ -169,7 +167,7 @@ const TABS = [
   { id: 'customers', label: '🎯 Customers', desc: 'Loyalty points, referrals, win-back offers and customer emails.' },
   { id: 'delivery', label: '📦 Delivery', desc: 'Delivery charges, courier booking and the product page delivery box.' },
   { id: 'messages', label: '💬 Messages', desc: 'SMS notifications and WhatsApp Business messages.' },
-  { id: 'system', label: '⚙️ System', desc: 'Database backups and customer login lockout.' },
+  { id: 'system', label: '⚙️ System', desc: 'Database backups.' },
 ];
 
 // Distinctive markers that must sit inside the named panel.
@@ -185,7 +183,7 @@ const PANEL_MARKERS = {
     'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info',
     'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
   messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Business API'],
-  system: ['name="backup_retention_days"', 'name="login_lockout_max_attempts"', 'Database Backups', 'Customer Login Lockout'],
+  system: ['name="backup_retention_days"', 'Database Backups'],
 };
 
 const adminBaseLocals = {
@@ -206,7 +204,6 @@ const settingsLocals = {
   whatsappPhoneNumberId: '', whatsappTokenSet: false, whatsappTemplateName: 'invoice_pdf',
   logoUrl: '/icons/icon-192.png', faviconUrl: '/icons/icon-192.png', ogImageUrl: '/icons/icon-512.png',
   retention: { loyalty_enabled: '1', loyalty_earn_per: '100', loyalty_redeem_points: '100', loyalty_redeem_taka: '10', loyalty_max_redeem_taka: '500', referral_enabled: '1', referral_reward_points: '200', winback_enabled: '1', winback_days: '60', winback_discount_percent: '10', order_status_email_enabled: '1', back_in_stock_enabled: '1', price_drop_enabled: '1', abandoned_cart_email_enabled: '1', abandoned_cart_cooldown_hours: '24', campaigns_enabled: '0', campaign_max_recipients: '200', push_enabled: '0', vapid_public_key: '', vapidPrivateKeySet: false },
-  adminOps: { loginLockoutMaxAttempts: '5', loginLockoutMinutes: '15' },
   products: [], message: null, pwMessage: null,
 };
 

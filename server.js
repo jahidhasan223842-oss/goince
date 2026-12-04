@@ -36,7 +36,7 @@ const { createStaticMiddleware } = require('./lib/static');
 
 // Site settings (Admin > Settings theke bodlano jay): hero, announcement,
 // address, Facebook link — kono code change chara-i homepage/footer bodle jabe.
-const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'login_lockout_max_attempts', 'login_lockout_minutes'];
+const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key'];
 const SITE_SETTING_DEFAULTS = {
   hero_title: 'Best Products, Cash on Delivery',
   hero_subtitle: 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka. Every order is confirmed by phone before dispatch.',
@@ -691,7 +691,8 @@ const SITE_SETTING_DEFAULTS = {
 // columns, I7 admin_audit_log, I8 weight_delivery_bands, I9
 // chat_conversations.unread_admin, I10 search_logs + site_visits,
 // I11 flash_offers, I3 order_returns.request_type/admin_note, I15
-// users.failed_login_attempts/locked_until. Same pattern as the
+// users.failed_login_attempts/locked_until/lockout_level (progressive
+// login lockout ladder, lib/customer-lockout.js). Same pattern as the
 // retention tables above: CREATE TABLE IF NOT EXISTS on every start,
 // guarded column adds — the documented source is sql/admin_ops.sql.
 (async () => {
@@ -789,6 +790,7 @@ const SITE_SETTING_DEFAULTS = {
     await addCols('users', [
       ['failed_login_attempts', 'INT NOT NULL DEFAULT 0'],
       ['locked_until', 'DATETIME DEFAULT NULL'],
+      ['lockout_level', 'INT NOT NULL DEFAULT 0'],
     ]);
   } catch (err) {
     console.error('Admin Ops tables skip holo:', err.message);

@@ -446,7 +446,7 @@
     </section>
     <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0">
       <h2 class="settings-panel-title">⚙️ System</h2>
-      <p class="field-hint">Database backups and customer login lockout.</p>
+      <p class="field-hint">Database backups.</p>
     <h3>💾 Database Backups</h3>
     <p class="field-hint">A full database backup runs automatically once a day. Backups are listed and downloaded under Admin &gt; System &gt; Backups — they are never public.</p>
     <label>Keep backups for (days — older backup files are deleted automatically)</label>
@@ -455,15 +455,11 @@
 
   
   <hr style="margin:20px 0;">
-    <h3>🔐 Admin Ops — Customer Login Lockout</h3>
-    <p class="field-hint">After this many failed login attempts, a customer account locks for this long. A successful login resets the counter. This never locks admins out — customer login only.</p>
-    <% const _ao = (typeof adminOps !== 'undefined' && adminOps) || {}; %>
-    <label>Failed login attempts before lockout (default 5)</label>
-    <input type="number" name="login_lockout_max_attempts" min="1" max="20" value="<%= _ao.loginLockoutMaxAttempts || '5' %>">
-    <p class="field-hint">How many wrong password tries a customer gets before their account locks, in attempts. 5 means the account locks after 5 wrong tries. A correct login resets the count. This never locks admins out — customer login only.</p>
-    <label>Lockout time (minutes, default 15)</label>
-    <input type="number" name="login_lockout_minutes" min="1" max="1440" value="<%= _ao.loginLockoutMinutes || '15' %>">
-    <p class="field-hint">How long a locked customer account stays locked, in minutes. 15 means 15 minutes. After that the customer can try again.</p>
+    <% /* Customer login lockout used to be configured here (fixed
+         attempts + minutes, Admin Ops I15) — REMOVED
+         (fix/customer-login-progressive-lockout): donal's ladder is
+         fixed (3 wrong passwords → 2 min, then 5 min, 1 hour,
+         24 hours; see lib/customer-lockout.js), not a setting. */ %>
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
   </div>

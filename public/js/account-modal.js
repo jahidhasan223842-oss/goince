@@ -18,8 +18,11 @@
 // user jekhane chhilo sekhanei thake); vul hole error modal-er
 // vitorei lal lekha dekhay, kothao navigate hoy na. "Forgot
 // password?" asol page-ei jay — oi flow page-i thake. Remember Me
-// ar lockout (PR #90: 5 bar / 15 min) server-e ager motoi kaj
-// kore — modal shudhu eki POST pathay.
+// ar lockout server-e ager motoi kaj kore — progressive ladder
+// (lib/customer-lockout.js: 3 vul → 2 min, tarpor 5 min, 1 ghonta,
+// 24 ghonta): 423-e JSON-e lockoutSeconds ashe, modal tokhon
+// ticking countdown dekhay ar form bondho rakhe, shunno hole abar
+// khule dey. Modal shudhu eki POST pathay.
 //
 // Bondho: ✕ button, Esc, backdrop-e click, Tab kore baire gele
 // noy — focus modal-er vitorei thake na, kintu Esc/backdrop/✕-i
@@ -61,6 +64,8 @@
   var signupForm = document.getElementById('account-modal-signup-form');
   var loginError = document.getElementById('account-modal-login-error');
   var signupError = document.getElementById('account-modal-signup-error');
+  var loginCountdown = document.getElementById('account-modal-login-countdown');
+  var loginLockoutTimer = null;
   var loginTab = document.getElementById('account-modal-tab-login');
   var signupTab = document.getElementById('account-modal-tab-signup');
   var loginPane = document.getElementById('account-modal-pane-login');
@@ -111,6 +116,8 @@
   }
 
   function close(returnFocus) {
+    clearLoginLockout();
+    if (loginForm) loginForm.querySelectorAll('input, button').forEach(function (c) { c.disabled = false; });
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
     if (document.body && document.body.classList) document.body.classList.remove('account-modal-open');
@@ -150,6 +157,41 @@
     if (!el) return;
     el.textContent = '';
     el.hidden = true;
+  }
+
+  // Progressive lockout countdown (lib/customer-lockout.js): the
+  // server sends the remaining seconds (from locked_until, never the
+  // client clock) in the 423 JSON; the modal ticks it down each
+  // second and keeps the login form disabled until zero. The server
+  // still rejects a locked attempt even if the form is submitted.
+  function fmtCountdown(s) {
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return h > 0 ? h + ':' + p(m) + ':' + p(sec) : m + ':' + p(sec);
+  }
+  function clearLoginLockout() {
+    if (loginLockoutTimer) { clearInterval(loginLockoutTimer); loginLockoutTimer = null; }
+    if (loginCountdown) loginCountdown.hidden = true;
+  }
+  function startLoginLockout(seconds) {
+    clearLoginLockout();
+    if (!loginCountdown || !seconds || seconds <= 0) return;
+    hideError(loginError);
+    var left = seconds;
+    loginCountdown.textContent = 'Try again in ' + fmtCountdown(left);
+    loginCountdown.hidden = false;
+    if (loginForm) loginForm.querySelectorAll('input, button').forEach(function (c) { c.disabled = true; });
+    loginLockoutTimer = setInterval(function () {
+      left -= 1;
+      if (left <= 0) {
+        clearLoginLockout();
+        loginCountdown.textContent = 'You can try again now.';
+        loginCountdown.hidden = false;
+        if (loginForm) loginForm.querySelectorAll('input, button').forEach(function (c) { c.disabled = false; });
+        return;
+      }
+      loginCountdown.textContent = 'Try again in ' + fmtCountdown(left);
+    }, 1000);
   }
 
   function buildBody(form) {
@@ -214,6 +256,7 @@
       if (!window.fetch) return;
       if (e && e.preventDefault) e.preventDefault();
       hideError(errorEl);
+      if (kind === 'login') clearLoginLockout();
       var btn = form.querySelector ? form.querySelector('button[type="submit"]') : null;
       if (btn) btn.disabled = true;
       window.fetch(form.getAttribute('action') || '', {
@@ -241,6 +284,13 @@
           // noy). showSuccess-er vitorei reload hoy (timer ba
           // fallback).
           showSuccess(kind);
+          return;
+        }
+        if (kind === 'login' && r.data && r.data.lockoutSeconds) {
+          // Progressive lockout (423): ticking countdown + form
+          // disabled until zero, instead of the static error text
+          // (the countdown line carries the same message).
+          startLoginLockout(r.data.lockoutSeconds);
           return;
         }
         showError(errorEl, (r.data && r.data.error) || 'Something went wrong, please try again.');

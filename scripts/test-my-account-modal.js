@@ -149,6 +149,8 @@ function runScenario(opts) {
   const signupForm = makeStubEl('signupForm');
   const loginError = makeStubEl('loginError');
   const signupError = makeStubEl('signupError');
+  const loginCountdown = makeStubEl('loginCountdown');
+  loginCountdown.hidden = true;
   const loginTab = makeStubEl('loginTab');
   const signupTab = makeStubEl('signupTab');
   const loginPane = makeStubEl('loginPane');
@@ -193,6 +195,14 @@ function runScenario(opts) {
     const submitBtn = makeStubEl(form._name + '-submit');
     form.querySelector = (sel) => (String(sel).includes('submit') ? submitBtn : null);
     form._submitBtn = submitBtn;
+    // querySelectorAll('input, button') — the lockout countdown
+    // disables / re-enables every control; the stubs carry disabled.
+    form._controls = (fields || []).map((f, i) => {
+      const c = makeStubEl(form._name + '-control-' + i);
+      c.disabled = false;
+      return c;
+    });
+    form.querySelectorAll = () => [...form._controls, submitBtn];
     return form;
   }
   makeFormEl(loginForm, '/login', [
@@ -220,9 +230,14 @@ function runScenario(opts) {
   // chalalei reload hoy. Eta diyei "animation-er pore reload,
   // instant noy" proman hoy.
   const timers = [];
+  const intervals = [];
   const sandboxTimers = {
     setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
     clearTimeout() {},
+    // Fake intervals for the lockout countdown: tickIntervals(n)
+    // fires every live interval fn n times (1 tick = 1 second).
+    setInterval(fn, ms) { const t = { fn, ms, id: intervals.length + 1 }; intervals.push(t); return t.id; },
+    clearInterval(id) { const i = intervals.findIndex((t) => t.id === id); if (i >= 0) intervals.splice(i, 1); },
   };
   // FormData stub: reads the stub form's _fields (unchecked
   // checkboxes are left out, like a real FormData).
@@ -242,6 +257,7 @@ function runScenario(opts) {
           'account-modal-close': closeBtn,
           'account-modal-login-form': loginForm, 'account-modal-signup-form': signupForm,
           'account-modal-login-error': loginError, 'account-modal-signup-error': signupError,
+          'account-modal-login-countdown': loginCountdown,
           'account-modal-tab-login': loginTab, 'account-modal-tab-signup': signupTab,
           'account-modal-pane-login': loginPane, 'account-modal-pane-signup': signupPane,
           'account-modal-login-email': loginEmail, 'account-modal-signup-name': signupName,
@@ -269,6 +285,8 @@ function runScenario(opts) {
     URLSearchParams,
     setTimeout: sandboxTimers.setTimeout,
     clearTimeout: sandboxTimers.clearTimeout,
+    setInterval: sandboxTimers.setInterval,
+    clearInterval: sandboxTimers.clearInterval,
   };
   if (o.withFetch !== false) {
     sandbox.window.fetch = function (url, init) {
@@ -280,7 +298,7 @@ function runScenario(opts) {
   vm.runInNewContext(modalJs, sandbox);
   const fireDoc = (type, e) => { (docHandlers[type] || []).forEach((fn) => fn(e || {})); };
   return {
-    modal, panel, closeBtn, loginForm, signupForm, loginError, signupError,
+    modal, panel, closeBtn, loginForm, signupForm, loginError, signupError, loginCountdown,
     loginTab, signupTab, loginPane, signupPane, loginEmail, signupName,
     loginSuccess, signupSuccess, signupNameSpan, confettiEl,
     drawer, drawerClose, bodyEl, desktopBtn, drawerLogin, drawerSignup, bottomNav,
@@ -288,6 +306,7 @@ function runScenario(opts) {
     reloadCount: () => reloadCount,
     timers: () => timers,
     runTimers() { const q = timers.splice(0, timers.length); q.forEach((t) => t.fn()); },
+    tickIntervals(n) { for (let i = 0; i < (n || 1); i++) [...intervals].forEach((t) => t.fn()); },
     locationHref: () => locationHref,
     isOpen: () => modal.classList.contains('open'),
     ariaHidden: () => modal.getAttribute('aria-hidden'),
@@ -446,7 +465,8 @@ function jsonRes(status, data) {
     signupPost.includes('fail(400,') && signupPost.includes('fail(409,'));
   check('auth.js: POST /signup normal form-POST behaviour intact (render + redirect /)',
     signupPost.includes("res.render('auth/signup'") && signupPost.includes("res.redirect('/')"));
-  check('auth.js: lockout + Remember Me logic untouched in POST /login',
+  check('auth.js: POST /login uses the progressive lockout ladder + Remember Me logic intact',
+    authJs.includes("require('../lib/customer-lockout')") &&
     loginPost.includes('isAccountLocked') && loginPost.includes('nextFailedLoginState')
     && loginPost.includes('req.body.remember_me'));
 
@@ -594,6 +614,24 @@ function jsonRes(status, data) {
     && sc.fetchCalls[0].init.body.includes('_csrf=tok123')
     && sc.fetchCalls[0].init.body.includes('email=rohim%40example.com')
     && sc.fetchCalls[0].init.body.includes('remember_me=1'));
+
+  // ---------- Lockout countdown (progressive ladder) ----------
+  sc = runScenario();
+  sc.clickTrigger(sc.desktopBtn);
+  sc.setFetchImpl((url) => jsonRes(423, { ok: false, error: 'Too many wrong password attempts. Try again in 0:05.', lockoutSeconds: 5 }));
+  await sc.submit(sc.loginForm);
+  check('lockout: 423 with lockoutSeconds shows the ticking countdown instead of the static error',
+    sc.loginCountdown.hidden === false && sc.loginCountdown.textContent === 'Try again in 0:05' &&
+    sc.loginError.hidden === true);
+  check('lockout: countdown disables the whole login form until zero',
+    sc.loginForm._controls.every((c) => c.disabled) && sc.loginForm._submitBtn.disabled === true);
+  sc.tickIntervals(4);
+  check('lockout: countdown ticks down each second (0:05 → 0:01)',
+    sc.loginCountdown.textContent === 'Try again in 0:01');
+  sc.tickIntervals(1);
+  check('lockout: at zero it says you can try again now and re-enables the form',
+    sc.loginCountdown.textContent === 'You can try again now.' &&
+    sc.loginForm._controls.every((c) => !c.disabled) && sc.loginForm._submitBtn.disabled === false);
 
   sc = runScenario();
   sc.clickTrigger(sc.desktopBtn);

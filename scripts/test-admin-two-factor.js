@@ -363,8 +363,9 @@ async function enableRow(db, row, now) {
   // ================= 7 — Customer login untouched =================
   check('customer auth routes contain no 2FA code at all',
     !authJs.includes('twoFactor') && !authJs.includes('two_factor') && !authJs.includes('two-factor'));
-  check('customer login lockout helpers in lib/admin-ops.js are untouched',
-    read(path.join(__dirname, '..', 'lib', 'admin-ops.js')).includes('nextFailedLoginState'));
+  check('customer login lockout lives in lib/customer-lockout.js (progressive ladder), not in admin-ops.js',
+    read(path.join(__dirname, '..', 'lib', 'customer-lockout.js')).includes('nextFailedLoginState') &&
+    !read(path.join(__dirname, '..', 'lib', 'admin-ops.js')).includes('function nextFailedLoginState'));
 
   // ================= 8 — Routes: profile setup endpoints =================
   for (const route of [

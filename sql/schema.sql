@@ -79,6 +79,9 @@ CREATE TABLE IF NOT EXISTS users (
   reset_token VARCHAR(255) DEFAULT NULL,
   reset_expires DATETIME DEFAULT NULL,
   is_blocked TINYINT(1) DEFAULT 0,
+  failed_login_attempts INT NOT NULL DEFAULT 0,
+  locked_until DATETIME DEFAULT NULL,
+  lockout_level INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
