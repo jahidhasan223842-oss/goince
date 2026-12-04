@@ -1,5 +1,11 @@
 node_modules/
 .env
+# GeoLite2 database (fix/visitor-geoip-country-city, PR #142): the live
+# .mmdb must NEVER be committed — the GeoLite licence forbids
+# redistributing it. Place it at data/GeoLite2-City.mmdb by hand (or
+# with scripts/download-geolite2.js); data/villages/ stays tracked.
+data/*.mmdb
+*.mmdb
 public/uploads/*
 !public/uploads/no-image.png
 *.log

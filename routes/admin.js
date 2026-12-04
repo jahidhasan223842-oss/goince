@@ -4875,6 +4875,10 @@ router.get('/audit-log', requireAdmin, requirePermission('audit.view'), async (r
 // and top pages/devices/browsers/referrers from site_visit_details
 // (first page of each visit day, host only — never full URLs). Period
 // dates are Asia/Dhaka dates, matching the visit_date rows.
+// Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): the same
+// page also shows top countries and top cities from the same table
+// (country/city looked up once per visit day from the local MaxMind
+// GeoLite2-City database — raw IPs are never stored).
 router.get('/analytics', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   const to = va.dhakaDate();
@@ -4917,10 +4921,14 @@ router.get('/analytics', requireAdmin, requirePermission('analytics.view'), asyn
   const topDevices = await va.getTopBreakdown(db, 'device', from, to, 5);
   const topBrowsers = await va.getTopBreakdown(db, 'browser', from, to, 5);
   const topReferrers = await va.getTopBreakdown(db, 'referrer_host', from, to, 10);
+  // Visitor GeoIP (PR #142) — same period, same guarded helpers.
+  const topCountries = await va.getTopCountries(db, from, to, 10);
+  const topCities = await va.getTopCities(db, from, to, 10);
   res.render('admin/analytics', {
     days, from, to, funnel, topSearches, topProducts, daily,
     periodCounts, liveCount, dailyVisitors, newVsReturning,
     topPages, topDevices, topBrowsers, topReferrers,
+    topCountries, topCities,
     // The honest "counting from" date is the earliest real visit row
     // (PR #90 deploy); with no rows yet it falls back to today.
     countingFrom: (await va.getCountingFrom(db)) || to,

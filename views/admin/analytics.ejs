@@ -12,6 +12,8 @@
 <% const _topDevices = (typeof topDevices !== 'undefined' && Array.isArray(topDevices)) ? topDevices : []; %>
 <% const _topBrowsers = (typeof topBrowsers !== 'undefined' && Array.isArray(topBrowsers)) ? topBrowsers : []; %>
 <% const _topReferrers = (typeof topReferrers !== 'undefined' && Array.isArray(topReferrers)) ? topReferrers : []; %>
+<% const _topCountries = (typeof topCountries !== 'undefined' && Array.isArray(topCountries)) ? topCountries : []; %>
+<% const _topCities = (typeof topCities !== 'undefined' && Array.isArray(topCities)) ? topCities : []; %>
 <% const _fmtDay = (iso) => { const d = new Date(String(iso || '') + 'T00:00:00'); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }; %>
 <% const _share = (n, total) => total > 0 ? Math.round((Number(n) / total) * 1000) / 10 : 0; %>
 
@@ -164,6 +166,39 @@
     </tbody></table></div>
   <% } %>
 </section>
+
+<%# Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): top
+    countries + top cities for the selected period, from the same
+    site_visit_details rows. Only the country/city is stored — raw IP
+    addresses are never stored. City is approximate: mobile IPs often
+    resolve to the carrier's hub city, and VPNs resolve to the VPN's
+    country. GeoLite2 attribution is required by the MaxMind EULA. %>
+<section class="analytics-lower-grid">
+  <article class="analytics-panel">
+    <div class="analytics-panel-heading"><div><h2>Top countries</h2><p>In the selected period</p></div></div>
+    <% if (!_topCountries.length) { %>
+      <div class="analytics-small-empty">No country data in this period yet — countries are recorded from the first visit after this feature went live.</div>
+    <% } else { %>
+      <% const _ctTotal = _topCountries.reduce((s, c) => s + Number(c.visits || 0), 0); %>
+      <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>Country</th><th>Visit-days</th><th>Share</th></tr></thead><tbody>
+      <% _topCountries.forEach(c => { %><tr><td><strong><%= c.name ? c.name : 'Unknown' %><%= c.code ? ' (' + c.code + ')' : '' %></strong></td><td><%= Number(c.visits).toLocaleString() %></td><td><%= _share(c.visits, _ctTotal) %>%</td></tr><% }) %>
+      </tbody></table></div>
+    <% } %>
+  </article>
+  <article class="analytics-panel">
+    <div class="analytics-panel-heading"><div><h2>Top cities</h2><p>In the selected period</p></div></div>
+    <% if (!_topCities.length) { %>
+      <div class="analytics-small-empty">No city data in this period yet — cities are recorded from the first visit after this feature went live.</div>
+    <% } else { %>
+      <% const _ciTotal = _topCities.reduce((s, c) => s + Number(c.visits || 0), 0); %>
+      <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>City</th><th>Visit-days</th><th>Share</th></tr></thead><tbody>
+      <% _topCities.forEach(c => { %><tr><td><strong><%= c.name ? c.name : 'Unknown' %><%= (c.name && c.country) ? ', ' + c.country : '' %></strong></td><td><%= Number(c.visits).toLocaleString() %></td><td><%= _share(c.visits, _ciTotal) %>%</td></tr><% }) %>
+      </tbody></table></div>
+    <% } %>
+  </article>
+</section>
+<p class="field-hint">City is approximate — mobile IPs often resolve to the carrier's hub city, and VPNs resolve to the VPN's country. Only the country and city are stored; visitor IP addresses are never stored.</p>
+<p class="field-hint">This product includes GeoLite2 data created by MaxMind, available from <a href="https://www.maxmind.com">https://www.maxmind.com</a>.</p>
 
 <h2 style="margin-top:28px;">Conversion funnel</h2>
 <div class="table-responsive">
