@@ -14,6 +14,7 @@ const cs = require('../lib/checkout-settings');
 const pd = require('../lib/product-delivery-settings');
 const saveSettings = require('../lib/settings-save');
 const ops = require('../lib/admin-ops');
+const va = require('../lib/visitor-analytics');
 const db = require('../config/db');
 const upload = require('../config/upload');
 const { isConfigured: isPushConfigured } = require('../config/push');
@@ -797,11 +798,17 @@ router.get('/dashboard', requireAdmin, requirePermission('dashboard.view'), asyn
     try { const [[uc]] = await db.query('SELECT COALESCE(SUM(unread_admin), 0) AS c FROM chat_conversations'); unreadChats = Number((uc && uc.c) || 0); } catch (e) { /* stays 0 */ }
     try { const [[pr]] = await db.query("SELECT COUNT(*) AS c FROM order_returns WHERE status = 'Pending'"); pendingReturns = Number((pr && pr.c) || 0); } catch (e) { /* stays 0 */ }
 
+    // Visitor mini-strip (fix/visitor-analytics-live, PR #141): two
+    // cheap queries, both guarded inside the helpers — a missing
+    // site_visits table/column shows 0, never a 500.
+    const visitorStrip = await va.getDashboardStrip(db, dhakaToday);
+
     res.render('admin/dashboard', {
       totalProducts, totalRevenue, totalCustomers, pendingOrders, todaysPendingCount,
       lowStockProducts, lowStockCount, outOfStockCount,
       pendingDue, pendingDueOrders, pendingReviews, unreadMessages, phoneQueueCount, todaysSummary, periodProfit,
       dashboardCategorySales, topCustomers, shippedOrders, shippedTotal, unreadChats, pendingReturns,
+      visitorsToday: visitorStrip.visitorsToday, onlineNow: visitorStrip.onlineNow,
       dashboard: {
         range, from, to, prevFrom, prevTo, currentSummary, previousSummary,
         newCustomers: Number(newCustomers || 0), salesTrend, topProducts,
@@ -4861,10 +4868,17 @@ router.get('/audit-log', requireAdmin, requirePermission('audit.view'), async (r
 // (recorded on checkout reach) + orders placed in the period;
 // orders = non-cancelled orders. Top search terms come from the
 // search_logs table (also starting now); top products by real revenue.
+// Visitor analytics (fix/visitor-analytics-live, PR #141): the same
+// page now also shows live visitors (last_seen_at, last 5 minutes —
+// an estimate, labelled as such), Today/Yesterday/Week/Month/Year/
+// All-time visitor cards, a 30-day visitors chart, new vs returning,
+// and top pages/devices/browsers/referrers from site_visit_details
+// (first page of each visit day, host only — never full URLs). Period
+// dates are Asia/Dhaka dates, matching the visit_date rows.
 router.get('/analytics', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
-  const from = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
-  const to = new Date().toISOString().slice(0, 10);
+  const to = va.dhakaDate();
+  const from = va.shiftDate(to, -(days - 1));
   const q = async (sql, params) => {
     try { const [rows] = await db.query(sql, params || []); return rows; } catch (e) { return []; }
   };
@@ -4893,13 +4907,50 @@ router.get('/analytics', requireAdmin, requirePermission('analytics.view'), asyn
     `SELECT DATE(created_at) AS day, COUNT(*) AS orders, COALESCE(SUM(total_amount), 0) AS revenue
      FROM orders WHERE DATE(created_at) BETWEEN ? AND ? AND status != 'Cancelled'
      GROUP BY DATE(created_at) ORDER BY day ASC`, [from, to]);
+  // Visitor analytics (PR #141) — every helper below is guarded and
+  // returns 0 / [] when its table or column does not exist yet.
+  const periodCounts = await va.getPeriodCounts(db, to);
+  const liveCount = await va.getLiveCount(db);
+  const dailyVisitors = await va.getDailyVisitors(db, 30, to);
+  const newVsReturning = await va.getNewVsReturning(db, from, to);
+  const topPages = await va.getTopPages(db, from, to, 10);
+  const topDevices = await va.getTopBreakdown(db, 'device', from, to, 5);
+  const topBrowsers = await va.getTopBreakdown(db, 'browser', from, to, 5);
+  const topReferrers = await va.getTopBreakdown(db, 'referrer_host', from, to, 10);
   res.render('admin/analytics', {
     days, from, to, funnel, topSearches, topProducts, daily,
-    // The first visit/search row is written by this deploy, so the
-    // honest "counting from" date is today — never a made-up history.
-    countingFrom: to,
+    periodCounts, liveCount, dailyVisitors, newVsReturning,
+    topPages, topDevices, topBrowsers, topReferrers,
+    // The honest "counting from" date is the earliest real visit row
+    // (PR #90 deploy); with no rows yet it falls back to today.
+    countingFrom: (await va.getCountingFrom(db)) || to,
     siteName: 'Goince',
   });
+});
+
+// ---------- Visitor analytics (PR #141): live JSON + CSV export ----------
+// "Online now" for the analytics page's 30-second auto-refresh: same
+// permission as the page, same-origin fetch, no new dependency.
+router.get('/analytics/live', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
+  const onlineNow = await va.getLiveCount(db);
+  const visitorsToday = await va.getVisitorsToday(db, va.dhakaDate());
+  res.json({ onlineNow, visitorsToday, at: new Date().toISOString() });
+});
+// Daily visitors for the selected period as a CSV download — the same
+// rows the 30-day chart is built from, escaped with lib/admin-ops.js
+// toCsv (quotes, commas, newlines and formula-injection guards).
+router.get('/analytics/export', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const to = va.dhakaDate();
+  const from = va.shiftDate(to, -(days - 1));
+  const rows = await va.getDailyVisitors(db, days, to);
+  const csv = ops.toCsv([
+    { key: 'day', label: 'Date' },
+    { key: 'visitors', label: 'Visitors' },
+  ], rows);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="goince-daily-visitors-${from}-to-${to}.csv"`);
+  res.send(csv);
 });
 
 // ---------- I11: FLASH OFFERS ----------

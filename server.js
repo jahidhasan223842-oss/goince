@@ -12,6 +12,7 @@ const { csrfProtection } = require('./lib/csrf');
 const { buildMenuTree, buildMenuById } = require('./lib/categories');
 const { fixHeroCopy, fixProductName, fixFooterAbout, fixDeliveryTimeText, fixProductDescriptions } = require('./lib/startup-content-fixes');
 const { SYSTEM_ROLE_PERMISSIONS } = require('./lib/permissions');
+const va = require('./lib/visitor-analytics');
 
 const shopRoutes = require('./routes/shop');
 const adminRoutes = require('./routes/admin');
@@ -765,6 +766,24 @@ const SITE_SETTING_DEFAULTS = {
       UNIQUE KEY uq_visit_session_day (session_key, visit_date),
       INDEX idx_visit_date (visit_date)
     )`);
+    // Visitor analytics (fix/visitor-analytics-live, PR #141): last_seen_at
+    // drives "Online now" (active in the last 5 minutes); the details
+    // table stores ONE row per session per day — the first page of that
+    // day, device, browser and referrer HOST only (never full URLs or
+    // query strings). Both are created here so a fresh deploy works;
+    // the guarded column add below covers a DB from before this PR.
+    await db.query(`CREATE TABLE IF NOT EXISTS site_visit_details (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      session_key VARCHAR(100) NOT NULL,
+      visit_date DATE NOT NULL,
+      first_path VARCHAR(255) NOT NULL DEFAULT '/',
+      device VARCHAR(20) NOT NULL DEFAULT 'Desktop',
+      browser VARCHAR(20) NOT NULL DEFAULT 'Other',
+      referrer_host VARCHAR(255) DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_visit_details_session_day (session_key, visit_date),
+      INDEX idx_visit_details_date (visit_date)
+    )`);
     const colsOf = async (table) => {
       const [cols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?", [table]);
       return new Set((cols || []).map(c => c.COLUMN_NAME));
@@ -791,6 +810,11 @@ const SITE_SETTING_DEFAULTS = {
       ['failed_login_attempts', 'INT NOT NULL DEFAULT 0'],
       ['locked_until', 'DATETIME DEFAULT NULL'],
       ['lockout_level', 'INT NOT NULL DEFAULT 0'],
+    ]);
+    // Visitor analytics (fix/visitor-analytics-live, PR #141): last_seen_at
+    // on the pre-existing table — add-if-missing, same guarded pattern.
+    await addCols('site_visits', [
+      ['last_seen_at', 'DATETIME DEFAULT NULL'],
     ]);
   } catch (err) {
     console.error('Admin Ops tables skip holo:', err.message);
@@ -1058,16 +1082,26 @@ app.use(async (req, res, next) => {
   // I10 (feat/admin-ops): one real visit row per session per day
   // (Asia/Dhaka date), for the Analytics funnel. Once per session
   // per day only — the flag rides in the (now persistent) session,
-  // so this costs one INSERT IGNORE a day per visitor, never per
-  // page. Admin pages and API calls are not counted as shop visits.
+  // so this costs one INSERT a day per visitor, never per page.
+  // Admin pages and API calls are not counted as shop visits.
+  // Visitor analytics (fix/visitor-analytics-live, PR #141): the
+  // daily INSERT also stamps last_seen_at (so a brand-new visitor is
+  // "online now" from their very first page view), the first page of
+  // the day is recorded once (page/device/browser/referrer host only,
+  // bots skipped), and last_seen_at is refreshed throttled — at most
+  // once every 2 minutes per session — on every shop GET. All of it
+  // is fire-and-forget inside try/catch: visit logging can never
+  // break or slow a shop page.
   try {
     if (req.session && req.sessionID && req.method === 'GET' && !req.path.startsWith('/admin') && !req.path.startsWith('/api/')) {
       const dhakaDay = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       if (req.session.visitLoggedDay !== dhakaDay) {
         req.session.visitLoggedDay = dhakaDay;
         const dbVisit = require('./config/db');
-        dbVisit.query('INSERT IGNORE INTO site_visits (session_key, visit_date) VALUES (?, ?)', [String(req.sessionID), dhakaDay]).catch(() => {});
+        dbVisit.query('INSERT INTO site_visits (session_key, visit_date, last_seen_at) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE last_seen_at = NOW()', [String(req.sessionID), dhakaDay]).catch(() => {});
+        va.logFirstPageOfDay(dbVisit, req, dhakaDay);
       }
+      va.touchLastSeen(require('./config/db'), req);
     }
   } catch (e) { /* visit logging never breaks a page */ }
   // Mini-cart drawer (fix/mini-cart-drawer-hover): the shop footer

@@ -1,7 +1,80 @@
 <%- include('../partials/admin-header') %>
 
+<% /* Visitor analytics (fix/visitor-analytics-live, PR #141): every new
+     local is typeof-guarded with a zero/empty default, so a direct EJS
+     render with only the old locals (funnel, top lists, daily) still
+     works — the page just shows 0s until the route passes real data. */ %>
+<% const _periods = (typeof periodCounts !== 'undefined' && periodCounts) || { today: 0, yesterday: 0, week: 0, month: 0, year: 0, allTime: 0 }; %>
+<% const _live = (typeof liveCount !== 'undefined') ? Number(liveCount) : 0; %>
+<% const _dailyVisitors = (typeof dailyVisitors !== 'undefined' && Array.isArray(dailyVisitors)) ? dailyVisitors : []; %>
+<% const _nvr = (typeof newVsReturning !== 'undefined' && newVsReturning) || { newCount: 0, returningCount: 0, total: 0 }; %>
+<% const _topPages = (typeof topPages !== 'undefined' && Array.isArray(topPages)) ? topPages : []; %>
+<% const _topDevices = (typeof topDevices !== 'undefined' && Array.isArray(topDevices)) ? topDevices : []; %>
+<% const _topBrowsers = (typeof topBrowsers !== 'undefined' && Array.isArray(topBrowsers)) ? topBrowsers : []; %>
+<% const _topReferrers = (typeof topReferrers !== 'undefined' && Array.isArray(topReferrers)) ? topReferrers : []; %>
+<% const _fmtDay = (iso) => { const d = new Date(String(iso || '') + 'T00:00:00'); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }; %>
+<% const _share = (n, total) => total > 0 ? Math.round((Number(n) / total) * 1000) / 10 : 0; %>
+
 <h1>📈 Analytics</h1>
-<p class="field-hint">Real numbers only — nothing here is estimated or made up. Visitors and top search terms are counted from <strong><%= countingFrom %></strong> (the day this feature went live); a period before that honestly shows 0 for those two rows.</p>
+<p class="field-hint">Real numbers only — nothing here is estimated or made up, except "Online now", which is labelled as an estimate. Visitors are counted from <strong><%= countingFrom %></strong> (the day visit counting started); a period before that honestly shows 0 for the visitor rows. Orders, searches and revenue are counted from their own tables, as before.</p>
+
+<div class="analytics-panel analytics-live-panel">
+  <span><span class="analytics-live-dot" aria-hidden="true"></span><strong>Online now: <span id="live-now"><%= _live %></span></strong></span>
+  <span class="field-hint" style="margin:0;">Visitors active in the last 5 minutes — an estimate, refreshed every 30 seconds while this tab is open.</span>
+  <span>Visitors today: <strong id="live-today"><%= Number(_periods.today || 0).toLocaleString() %></strong></span>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('live-now');
+  var todayEl = document.getElementById('live-today');
+  if (!el) return;
+  function tick() {
+    if (document.visibilityState !== 'visible') return;
+    fetch('/admin/analytics/live', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        el.textContent = d.onlineNow;
+        if (todayEl) todayEl.textContent = d.visitorsToday;
+      })
+      .catch(function () { /* a failed poll never breaks the page — the next tick retries */ });
+  }
+  setInterval(tick, 30000);
+})();
+</script>
+
+<h2>Visitors</h2>
+<section class="analytics-kpi-grid" aria-label="Visitor counts">
+  <article class="analytics-kpi">
+    <div class="analytics-kpi-top"><span class="analytics-kpi-label">Today</span><span class="analytics-kpi-icon">👀</span></div>
+    <strong class="analytics-kpi-value"><%= Number(_periods.today || 0).toLocaleString() %></strong>
+    <span class="analytics-kpi-foot">So far today (Asia/Dhaka)</span>
+  </article>
+  <article class="analytics-kpi">
+    <div class="analytics-kpi-top"><span class="analytics-kpi-label">Yesterday</span><span class="analytics-kpi-icon">📅</span></div>
+    <strong class="analytics-kpi-value"><%= Number(_periods.yesterday || 0).toLocaleString() %></strong>
+    <span class="analytics-kpi-foot"><%= _fmtDay((typeof periodCounts !== 'undefined' && periodCounts && periodCounts.ranges && periodCounts.ranges.yesterday) ? periodCounts.ranges.yesterday.from : to) %></span>
+  </article>
+  <article class="analytics-kpi">
+    <div class="analytics-kpi-top"><span class="analytics-kpi-label">This week</span><span class="analytics-kpi-icon">🗓️</span></div>
+    <strong class="analytics-kpi-value"><%= Number(_periods.week || 0).toLocaleString() %></strong>
+    <span class="analytics-kpi-foot">Monday to today</span>
+  </article>
+  <article class="analytics-kpi">
+    <div class="analytics-kpi-top"><span class="analytics-kpi-label">This month</span><span class="analytics-kpi-icon">📆</span></div>
+    <strong class="analytics-kpi-value"><%= Number(_periods.month || 0).toLocaleString() %></strong>
+    <span class="analytics-kpi-foot">Calendar month to date</span>
+  </article>
+  <article class="analytics-kpi">
+    <div class="analytics-kpi-top"><span class="analytics-kpi-label">This year</span><span class="analytics-kpi-icon">🎉</span></div>
+    <strong class="analytics-kpi-value"><%= Number(_periods.year || 0).toLocaleString() %></strong>
+    <span class="analytics-kpi-foot">Calendar year to date</span>
+  </article>
+  <article class="analytics-kpi">
+    <div class="analytics-kpi-top"><span class="analytics-kpi-label">All time</span><span class="analytics-kpi-icon">♾️</span></div>
+    <strong class="analytics-kpi-value"><%= Number(_periods.allTime || 0).toLocaleString() %></strong>
+    <span class="analytics-kpi-foot">Since <%= countingFrom %></span>
+  </article>
+</section>
 
 <div style="margin:16px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
   <span style="font-weight:600; color:var(--text-muted); font-size:13px;">Period:</span>
@@ -9,9 +82,90 @@
     <a href="/admin/analytics?days=<%= d %>" class="btn-sm <%= days === d ? 'btn-sm--primary' : '' %>" style="text-decoration:none;"><%= label %></a>
   <% }) %>
   <span class="field-hint" style="margin:0;"><%= from %> → <%= to %></span>
+  <a href="/admin/analytics/export?days=<%= days %>" class="btn-sm" style="text-decoration:none; margin-left:auto;">⬇ Download daily visitors (CSV)</a>
 </div>
 
-<h2>Conversion funnel</h2>
+<h2>Daily visitors — last 30 days</h2>
+<% const _maxVisitors = Math.max(1, ..._dailyVisitors.map(v => Number(v.visitors || 0))); %>
+<% if (_dailyVisitors.length === 0 || _dailyVisitors.every(v => Number(v.visitors || 0) === 0)) { %>
+  <p class="field-hint">No visitors recorded in the last 30 days yet — the first shop visit after this feature went live starts the chart.</p>
+<% } else { %>
+<div class="analytics-panel">
+  <div class="analytics-chart" role="img" aria-label="Daily visitors bar chart, last 30 days">
+    <% _dailyVisitors.forEach((point, index) => { %>
+      <div class="analytics-chart-column" title="<%= point.day %>: <%= Number(point.visitors || 0).toLocaleString() %> visitors">
+        <span class="analytics-bar-value"><%= Number(point.visitors) > 0 ? Number(point.visitors).toLocaleString() : '' %></span>
+        <div class="analytics-bar-track"><div class="analytics-bar" style="height:<%= Math.max(Number(point.visitors) > 0 ? 4 : 0, (Number(point.visitors) / _maxVisitors) * 100) %>%"></div></div>
+        <% if (index === 0 || index === _dailyVisitors.length - 1 || index % 5 === 0) { %><span class="analytics-chart-label"><%= point.day.slice(5) %></span><% } else { %><span class="analytics-chart-label analytics-chart-label-hidden">.</span><% } %>
+      </div>
+    <% }) %>
+  </div>
+  <div class="analytics-chart-legend"><span class="analytics-legend-dot"></span> Distinct visitors per day <span class="analytics-legend-note">One row per session per day</span></div>
+</div>
+<% } %>
+
+<section class="analytics-lower-grid">
+  <article class="analytics-panel">
+    <div class="analytics-panel-heading"><div><h2>New vs returning</h2><p>In the selected period (<%= from %> → <%= to %>)</p></div></div>
+    <% if (Number(_nvr.total || 0) === 0) { %>
+      <div class="analytics-small-empty">No visitors in this period yet.</div>
+    <% } else { %>
+      <% const _newShare = _share(_nvr.newCount, _nvr.total); %>
+      <p style="margin:0 0 12px;"><strong><%= Number(_nvr.newCount).toLocaleString() %></strong> new (<%= _newShare %>%) · <strong><%= Number(_nvr.returningCount).toLocaleString() %></strong> returning (<%= _share(_nvr.returningCount, _nvr.total) %>%)</p>
+      <div class="analytics-share-track" role="img" aria-label="New <%= _newShare %>% — returning <%= _share(_nvr.returningCount, _nvr.total) %>%"><div class="analytics-share-new" style="width:<%= _newShare %>%"></div><div class="analytics-share-returning" style="width:<%= 100 - _newShare %>%"></div></div>
+      <p class="field-hint" style="margin:12px 0 0;">New = first visit ever in this period. Returning = visited on an earlier date too.</p>
+    <% } %>
+  </article>
+  <article class="analytics-panel">
+    <div class="analytics-panel-heading"><div><h2>Top pages</h2><p>First page of each visit day, in the selected period</p></div></div>
+    <% if (!_topPages.length) { %>
+      <div class="analytics-small-empty">No page data in this period yet — pages are recorded from the first visit after this feature went live.</div>
+    <% } else { %>
+      <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>Page</th><th>Visit-days</th></tr></thead><tbody>
+      <% _topPages.forEach(p => { %><tr><td><strong><%= p.path %></strong></td><td><%= Number(p.visits).toLocaleString() %></td></tr><% }) %>
+      </tbody></table></div>
+      <p class="field-hint" style="margin:12px 0 0;">One row per session per day, so this counts visit-days, not raw page views.</p>
+    <% } %>
+  </article>
+</section>
+
+<section class="analytics-lower-grid">
+  <article class="analytics-panel">
+    <div class="analytics-panel-heading"><div><h2>Devices</h2><p>In the selected period</p></div></div>
+    <% if (!_topDevices.length) { %>
+      <div class="analytics-small-empty">No device data in this period yet.</div>
+    <% } else { %>
+      <% const _devTotal = _topDevices.reduce((s, d) => s + Number(d.visits || 0), 0); %>
+      <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>Device</th><th>Visit-days</th><th>Share</th></tr></thead><tbody>
+      <% _topDevices.forEach(d => { %><tr><td><strong><%= d.name %></strong></td><td><%= Number(d.visits).toLocaleString() %></td><td><%= _share(d.visits, _devTotal) %>%</td></tr><% }) %>
+      </tbody></table></div>
+    <% } %>
+  </article>
+  <article class="analytics-panel">
+    <div class="analytics-panel-heading"><div><h2>Browsers</h2><p>In the selected period</p></div></div>
+    <% if (!_topBrowsers.length) { %>
+      <div class="analytics-small-empty">No browser data in this period yet.</div>
+    <% } else { %>
+      <% const _brTotal = _topBrowsers.reduce((s, b) => s + Number(b.visits || 0), 0); %>
+      <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>Browser</th><th>Visit-days</th><th>Share</th></tr></thead><tbody>
+      <% _topBrowsers.forEach(b => { %><tr><td><strong><%= b.name %></strong></td><td><%= Number(b.visits).toLocaleString() %></td><td><%= _share(b.visits, _brTotal) %>%</td></tr><% }) %>
+      </tbody></table></div>
+    <% } %>
+  </article>
+</section>
+
+<section class="analytics-panel">
+  <div class="analytics-panel-heading"><div><h2>Top referrers</h2><p>Where visitors came from, in the selected period — host only, never full URLs</p></div></div>
+  <% if (!_topReferrers.length) { %>
+    <div class="analytics-small-empty">No referrer data in this period yet — referrers are recorded from the first visit after this feature went live.</div>
+  <% } else { %>
+    <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>Referrer</th><th>Visit-days</th></tr></thead><tbody>
+    <% _topReferrers.forEach(r => { %><tr><td><strong><%= r.name ? r.name : 'Direct — no referrer' %></strong></td><td><%= Number(r.visits).toLocaleString() %></td></tr><% }) %>
+    </tbody></table></div>
+  <% } %>
+</section>
+
+<h2 style="margin-top:28px;">Conversion funnel</h2>
 <div class="table-responsive">
 <table class="admin-table">
   <thead><tr><th>Step</th><th>Count</th><th>Conversion from previous step</th><th>Where it comes from</th></tr></thead>

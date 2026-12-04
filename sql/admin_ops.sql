@@ -94,6 +94,24 @@ CREATE TABLE IF NOT EXISTS site_visits (
   INDEX idx_visit_date (visit_date)
 );
 
+-- Visitor analytics (fix/visitor-analytics-live, PR #141): last_seen_at
+-- drives "Online now" (active in the last 5 minutes); site_visit_details
+-- stores one row per session per day — first page of that day, device,
+-- browser, referrer HOST only (never full URLs or query strings).
+ALTER TABLE site_visits ADD COLUMN last_seen_at DATETIME DEFAULT NULL;
+CREATE TABLE IF NOT EXISTS site_visit_details (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  session_key VARCHAR(100) NOT NULL,
+  visit_date DATE NOT NULL,
+  first_path VARCHAR(255) NOT NULL DEFAULT '/',
+  device VARCHAR(20) NOT NULL DEFAULT 'Desktop',
+  browser VARCHAR(20) NOT NULL DEFAULT 'Other',
+  referrer_host VARCHAR(255) DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_visit_details_session_day (session_key, visit_date),
+  INDEX idx_visit_details_date (visit_date)
+);
+
 -- I3: return / cancel requests — order_returns already exists; the
 -- new columns record the request type and the admin's note.
 ALTER TABLE order_returns ADD COLUMN request_type VARCHAR(20) NOT NULL DEFAULT 'return';
