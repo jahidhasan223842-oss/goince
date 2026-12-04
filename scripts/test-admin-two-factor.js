@@ -292,7 +292,7 @@ async function enableRow(db, row, now) {
   const row5 = await makeAdminRow();
   const db5 = new FakeDb(row5);
   await enableRow(db5, row5, NOW);
-  check('lockout constants mirror the admin password lockout (5 attempts, 10 minutes)',
+  check('lockout constants: 2FA code lockout is 5 wrong codes / 10 minutes (separate from the admin password lockout: 3 attempts / 5 minutes)',
     twofa.TWO_FACTOR_MAX_ATTEMPTS === 5 && twofa.TWO_FACTOR_LOCKOUT_MS === 10 * 60 * 1000);
   let last = null;
   for (let i = 1; i <= 5; i += 1) {
