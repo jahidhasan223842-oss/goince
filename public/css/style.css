@@ -963,6 +963,9 @@ a { text-decoration: none; color: inherit; }
 .auth-box input { padding: 10px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
 .auth-box .error-msg { color: var(--danger); text-align: center; margin-bottom: 10px; }
 .auth-box .success-msg { color: var(--success); text-align: center; margin-bottom: 10px; }
+/* Progressive lockout countdown (fix/customer-login-progressive-lockout):
+   the ticking "Try again in M:SS" while the login form stays disabled. */
+.auth-box .lockout-countdown { color: var(--danger); text-align: center; font-weight: 600; margin-bottom: 10px; }
 .auth-box .switch-link, .auth-switch { text-align: center; margin-top: 15px; }
 .password-wrapper { position: relative; display: flex; }
 .password-wrapper input { flex: 1; padding-right: 55px !important; }
@@ -4071,6 +4074,10 @@ html:not([data-theme="dark"]) .admin-content .queue-page a:not(.btn-primary):not
 .account-modal-form .password-wrapper input { padding-right: 55px; }
 .account-modal-form .btn-primary:disabled { opacity: .6; cursor: wait; }
 .account-modal-error { margin: 0; }
+/* Progressive lockout countdown in the modal (same treatment as the
+   login page — kept with the modal rules so the base .account-modal
+   rule stays the first match for that selector). */
+.account-modal-countdown { color: var(--danger); text-align: center; font-weight: 600; margin: 0; }
 .account-modal .switch-link { text-align: center; margin-top: 15px; }
 body.account-modal-open { overflow: hidden; }
 @media (max-width: 480px) {

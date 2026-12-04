@@ -11,7 +11,11 @@
 //   I10 in-admin analytics (real data only)
 //   I11 flash sales / timed offers with countdown
 //   I14 CSP security headers
-//   I15 customer login lockout (configurable, customer only)
+//   I15 customer login lockout — REPLACED by the progressive ladder
+//   in lib/customer-lockout.js (fix/customer-login-progressive-lockout):
+//   3 wrong passwords → 2 min, then 5 min, 1 hour, 24 hours. The old
+//   fixed 5-attempt / 15-minute settings are gone (see
+//   scripts/test-customer-login-lockout.js for the ladder suite).
 //
 // No live MySQL needed: pure-function checks + the REAL
 // lib/admin-ops.js helpers on stubbed DBs (fake query() recording
@@ -242,26 +246,25 @@ const adminBaseLocals = {
       one && one.product_id === 5 && (await ops.getFlashOfferForProduct(db, 99, now)) === null);
   }
 
-  // ================= I15 — login lockout =================
-  check('I15: defaults are 5 attempts / 15 minutes',
-    ops.lockoutSettings({}).maxAttempts === 5 && ops.lockoutSettings({}).lockMinutes === 15 &&
-    ops.lockoutSettings({ login_lockout_max_attempts: '3', login_lockout_minutes: '30' }).maxAttempts === 3);
-  check('I15: unlocked account (no locked_until) is not locked',
-    !ops.isAccountLocked({ failed_login_attempts: 4, locked_until: null }, now).locked);
-  check('I15: locked account reports minutes left; an expired lock is not locked',
-    ops.isAccountLocked({ locked_until: new Date(now.getTime() + 9 * 60000) }, now).locked &&
-    ops.isAccountLocked({ locked_until: new Date(now.getTime() + 9 * 60000) }, now).minutesLeft === 9 &&
-    !ops.isAccountLocked({ locked_until: new Date(now.getTime() - 1000) }, now).locked);
-  check('I15: 5th failed attempt locks the account (15 min); 4th does not',
+  // ================= I15 — login lockout (REPLACED by the ladder) =================
+  // The fixed 5-attempt / 15-minute scheme is gone: no settings, no
+  // helpers in lib/admin-ops.js. The progressive ladder lives in
+  // lib/customer-lockout.js — its own suite is
+  // scripts/test-customer-login-lockout.js. These checks pin the
+  // removal so the dead scheme can never silently come back.
+  check('I15: fixed lockout scheme is gone from lib/admin-ops.js (no helpers, no settings keys)',
+    !('lockoutSettings' in ops) && !('isAccountLocked' in ops) &&
+    !('nextFailedLoginState' in ops) && !('ADMIN_OPS_SETTING_KEYS' in ops) &&
+    !('ADMIN_OPS_DEFAULTS' in ops));
+  check('I15: the two old lockout settings are gone from the Settings view + server keys',
+    !read(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs')).includes('login_lockout') &&
+    !read(path.join(__dirname, '..', 'server.js')).includes('login_lockout'));
+  check('I15: the ladder lives in lib/customer-lockout.js (3 attempts, 2m/5m/1h/24h)',
     (() => {
-      const fifth = ops.nextFailedLoginState({ failed_login_attempts: 4 }, {}, now);
-      const fourth = ops.nextFailedLoginState({ failed_login_attempts: 3 }, {}, now);
-      return fifth.attempts === 5 && fifth.lockedUntil && (fifth.lockedUntil.getTime() - now.getTime()) === 15 * 60000 &&
-        fourth.attempts === 4 && fourth.lockedUntil === null;
+      const lo = require('../lib/customer-lockout');
+      return lo.LOCKOUT_MAX_ATTEMPTS === 3 &&
+        lo.LOCKOUT_LADDER_MS.join(',') === [2 * 60000, 5 * 60000, 60 * 60000, 24 * 60 * 60000].join(',');
     })());
-  check('I15: lockout settings are admin settings keys (not hardcoded-only)',
-    ops.ADMIN_OPS_SETTING_KEYS.includes('login_lockout_max_attempts') && ops.ADMIN_OPS_SETTING_KEYS.includes('login_lockout_minutes') &&
-    read(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs')).includes('name="login_lockout_max_attempts"'));
 
   // ================= I7 — audit log =================
   check('I7: audit details strip password / token / secret keys, keep the rest',
@@ -350,7 +353,8 @@ const adminBaseLocals = {
       shopJs.includes('getFlashOfferForProduct') && shopJs.includes('validateCouponUse') &&
       shopJs.includes('weightDeliveryCharge') && shopJs.includes('logSearchTerm'));
     const authJs = read(path.join(__dirname, '..', 'routes', 'auth.js'));
-    check('Routes: auth has customer lockout (isAccountLocked/nextFailedLoginState) + return/cancel request',
+    check('Routes: auth has the progressive customer lockout ladder (lib/customer-lockout.js) + return/cancel request',
+      authJs.includes("require('../lib/customer-lockout')") &&
       authJs.includes('isAccountLocked') && authJs.includes('nextFailedLoginState') &&
       authJs.includes("router.post('/account/orders/:id/return'"));
     const chatJs = read(path.join(__dirname, '..', 'routes', 'chat.js'));
@@ -437,11 +441,10 @@ const adminBaseLocals = {
         whatsappPhoneNumberId: '', whatsappTokenSet: false, whatsappTemplateName: 'invoice_pdf',
         logoUrl: '/icons/icon-192.png', faviconUrl: '/icons/icon-192.png', ogImageUrl: '/icons/icon-512.png',
         retention: { loyalty_enabled: '1', loyalty_earn_per: '100', loyalty_redeem_points: '100', loyalty_redeem_taka: '10', loyalty_max_redeem_taka: '500', referral_enabled: '1', referral_reward_points: '200', winback_enabled: '1', winback_days: '60', winback_discount_percent: '10', order_status_email_enabled: '1', back_in_stock_enabled: '1', price_drop_enabled: '1', abandoned_cart_email_enabled: '1', abandoned_cart_cooldown_hours: '24', campaigns_enabled: '0', campaign_max_recipients: '200', push_enabled: '0', vapid_public_key: '', vapidPrivateKeySet: false },
-        adminOps: { loginLockoutMaxAttempts: '5', loginLockoutMinutes: '15' },
         products: [], message: null, pwMessage: null,
       }));
-    check('render: Settings shows the Admin Ops lockout section (5 attempts, 15 minutes)',
-      html.includes('Customer Login Lockout') && html.includes('name="login_lockout_minutes"') && html.includes('value="15"'));
+    check('render: Settings System panel still shows Database Backups and has NO lockout section',
+      html.includes('Database Backups') && !html.includes('Customer Login Lockout') && !html.includes('login_lockout'));
   } catch (e) { check('render: Settings lockout section', false, e.message); }
   try {
     const html = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'invoices.ejs'),
@@ -483,7 +486,7 @@ const adminBaseLocals = {
   check('Boot: server.js auto-creates audit log, coupon_uses, weight bands, flash offers, search logs, site visits + lockout/return/chat columns',
     (() => {
       const s = read(path.join(__dirname, '..', 'server.js'));
-      return ['admin_audit_log', 'coupon_uses', 'weight_delivery_bands', 'flash_offers', 'search_logs', 'site_visits', 'failed_login_attempts', 'locked_until', 'unread_admin', 'request_type'].every((t) => s.includes(t));
+      return ['admin_audit_log', 'coupon_uses', 'weight_delivery_bands', 'flash_offers', 'search_logs', 'site_visits', 'failed_login_attempts', 'locked_until', 'lockout_level', 'unread_admin', 'request_type'].every((t) => s.includes(t));
     })());
   check('I3: return policy wording untouched (24 hours of delivery)',
     read(path.join(__dirname, '..', 'views', 'return-policy.ejs')).includes('24 hours'));

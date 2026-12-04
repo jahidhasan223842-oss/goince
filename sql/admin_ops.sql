@@ -104,8 +104,18 @@ ALTER TABLE order_returns ADD COLUMN admin_note VARCHAR(500) DEFAULT NULL;
 ALTER TABLE chat_conversations ADD COLUMN unread_admin INT NOT NULL DEFAULT 0;
 
 -- I15: customer login lockout counters (admins are NOT locked by
--- this mechanism — customer login only).
+-- this mechanism — customer login only). Progressive ladder
+-- (fix/customer-login-progressive-lockout, lib/customer-lockout.js):
+-- 3 consecutive wrong passwords lock the account — 2 minutes, then
+-- 5 minutes, then 1 hour, then 24 hours; after the 24-hour lockout
+-- expires the ladder starts over at 2 minutes. lockout_level is
+-- how many lockouts this cycle has served: 0–3 is the rung the NEXT
+-- lockout uses, 4 means the 24-hour lockout already ran (next round
+-- restarts at 2 minutes); a successful login resets
+-- failed_login_attempts AND lockout_level to 0. The old fixed
+-- settings (login_lockout_max_attempts / login_lockout_minutes) were
+-- removed from Admin > Settings > System — the ladder is fixed,
+-- not configurable.
 ALTER TABLE users ADD COLUMN failed_login_attempts INT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN locked_until DATETIME DEFAULT NULL;
--- Settings keys (Admin > Settings, "Admin Ops" section):
---   login_lockout_max_attempts (default 5), login_lockout_minutes (default 15)
+ALTER TABLE users ADD COLUMN lockout_level INT NOT NULL DEFAULT 0;

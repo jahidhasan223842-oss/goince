@@ -8,7 +8,7 @@ const { cropProfilePhoto, validateProfileDetails, validateEmailChange } = requir
 const { customerDisplayName, formatMemberSince } = require('../lib/customer-profile');
 const { isEmailConfigured } = require('../config/email');
 const ret = require('../lib/retention');
-const ops = require('../lib/admin-ops');
+const lockout = require('../lib/customer-lockout');
 const fs = require('fs');
 const path = require('path');
 
@@ -112,7 +112,7 @@ router.post('/signup', async (req, res) => {
 
 // ---------- LOGIN ----------
 router.get('/login', (req, res) => {
-  res.render('auth/login', { error: null, siteName: 'Goince' });
+  res.render('auth/login', { error: null, lockoutSeconds: null, lockoutCountdown: null, siteName: 'Goince' });
 });
 
 router.post('/login', async (req, res) => {
@@ -122,11 +122,22 @@ router.post('/login', async (req, res) => {
   // { ok: true } ba { ok: false, error } ashe. JS na cholle ager
   // motoi render/redirect hoy. Status: 400 validation, 401 vul
   // email/password, 403 blocked account, 423 lockout, 500 server.
+  // Lockout hole JSON-e lockoutSeconds-o thake (modal-e ticking
+  // countdown dekhay), ar render-e lockoutSeconds/lockoutCountdown
+  // jay (login page-e ticking countdown + disabled form).
   const isAjax = req.xhr || req.get('X-Requested-With') === 'XMLHttpRequest';
-  const ajaxError = (status, message) => res.status(status).json({ ok: false, error: message });
-  const fail = (status, message) => {
-    if (isAjax) return ajaxError(status, message);
-    return res.render('auth/login', { error: message, siteName: 'Goince' });
+  const ajaxError = (status, message, lockoutSeconds) => {
+    if (lockoutSeconds) return res.status(status).json({ ok: false, error: message, lockoutSeconds });
+    return res.status(status).json({ ok: false, error: message });
+  };
+  const fail = (status, message, lockoutSeconds) => {
+    if (isAjax) return ajaxError(status, message, lockoutSeconds);
+    return res.render('auth/login', {
+      error: message,
+      siteName: 'Goince',
+      lockoutSeconds: lockoutSeconds || null,
+      lockoutCountdown: lockoutSeconds ? lockout.formatLockoutCountdown(lockoutSeconds) : null,
+    });
   };
   try {
     let { email, password } = req.body;
@@ -145,38 +156,38 @@ router.post('/login', async (req, res) => {
     }
 
     const user = rows[0];
-    // I15 (feat/admin-ops): customer login lockout — after N failed
-    // attempts (Admin > Settings, default 5) the account locks for a
-    // configurable time (default 15 minutes). Admins are NOT locked
-    // by this mechanism (customer login only). The lockout columns
-    // may not exist on an old DB yet — every write is guarded.
-    let lockCfg = ops.ADMIN_OPS_DEFAULTS;
-    try {
-      const [srows] = await db.query(
-        "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('login_lockout_max_attempts', 'login_lockout_minutes')");
-      const settings = {};
-      (srows || []).forEach((r) => { settings[r.setting_key] = r.setting_value; });
-      lockCfg = settings;
-    } catch (e) { /* defaults stand */ }
-    const lockState = ops.isAccountLocked(user, new Date());
+    // Progressive lockout ladder (lib/customer-lockout.js, donal's
+    // rule): 3 consecutive wrong passwords lock the account — 2
+    // minutes, then 5 minutes, then 1 hour, then 24 hours; after
+    // the 24-hour lockout expires the ladder starts over at 2
+    // minutes. Customer login only — admins are NOT locked by this
+    // mechanism. Enforcement is server-side: while locked, even the
+    // correct password fails, until locked_until passes. The
+    // lockout_level column may not exist on an old DB yet — every
+    // write is guarded, and the helpers treat a missing level as 0.
+    const lockState = lockout.isAccountLocked(user, new Date());
     if (lockState.locked) {
-      return fail(423, `Too many failed login attempts — your account is locked for ${lockState.minutesLeft} more minute(s). Please try again later.`);
+      return fail(423, lockout.lockoutMessage(lockState.secondsLeft), lockState.secondsLeft);
     }
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
       try {
-        const next = ops.nextFailedLoginState(user, lockCfg, new Date());
-        await db.query('UPDATE users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?',
-          [next.attempts, next.lockedUntil, user.id]);
-        if (next.lockedUntil) {
-          const mins = ops.lockoutSettings(lockCfg).lockMinutes;
-          return fail(423, `Too many failed login attempts — your account is locked for ${mins} minutes. Please try again later.`);
+        const next = lockout.nextFailedLoginState(user, new Date());
+        await db.query('UPDATE users SET failed_login_attempts = ?, locked_until = ?, lockout_level = ? WHERE id = ?',
+          [next.attempts, next.lockedUntil, next.lockoutLevel, user.id]);
+        if (next.lockedNow) {
+          return fail(423, lockout.lockoutMessage(next.lockSeconds), next.lockSeconds);
         }
       } catch (e) { /* lockout bookkeeping never blocks the login page */ }
       return fail(401, 'Incorrect email or password.');
     }
-    // Successful login resets the failure counter + lock.
-    try { await db.query('UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?', [user.id]); } catch (e) { /* ignore */ }
+    // Successful login resets the failure counter AND the ladder
+    // level to 0, and clears any lock.
+    try {
+      const reset = lockout.resetLockoutState();
+      await db.query('UPDATE users SET failed_login_attempts = ?, locked_until = ?, lockout_level = ? WHERE id = ?',
+        [reset.attempts, reset.lockedUntil, reset.lockoutLevel, user.id]);
+    } catch (e) { /* ignore */ }
 
     // Admin je customer ke block kore rekheche, take login korte deya jabe na
     if (user.is_blocked) {
