@@ -9,44 +9,68 @@
 <% const _photo = (typeof photoUrl !== 'undefined' && photoUrl) ? String(photoUrl) : null; %>
 <% const _phone = (typeof phone !== 'undefined' && phone) ? String(phone) : ''; %>
 <% const _emailOk = (typeof emailConfigured !== 'undefined' && emailConfigured); %>
+<% const _2faOn = (typeof twoFactorEnabled !== 'undefined' && twoFactorEnabled); %>
+<% const _2faLeft = (typeof twoFactorBackupCount !== 'undefined' && twoFactorBackupCount !== null) ? twoFactorBackupCount : 0; %>
+<% /* One honest password-reset line, used by both the 2FA recovery help
+     and the Forgot Password card (fix/admin-profile-modern-2fa): the two
+     sections used to tell opposite stories — the 2FA note said email
+     reset "does NOT exist" while Forgot Password offered a reset link.
+     The truth depends only on emailConfigured, so both sections share
+     this exact sentence. */ %>
+<% const _resetLine = _emailOk
+  ? 'A reset link will be emailed to the address you enter on the next page.'
+  : 'Email is not set up on the server yet, so the reset link will be shown on screen after you submit the form instead of being emailed.'; %>
 
 <h1>My Profile</h1>
 <p class="field-hint">Your admin account — photo, sign-in details, password and recovery.</p>
 
-<% if (typeof pwMessage !== 'undefined' && pwMessage) { %><p class="<%= (typeof pwOk !== 'undefined' && pwOk) ? 'success-msg' : 'error-msg' %>" style="text-align:left;"><%= pwMessage %></p><% } %>
-<% if (typeof profileMessage !== 'undefined' && profileMessage) { %><p class="<%= (typeof profileOk !== 'undefined' && profileOk) ? 'success-msg' : 'error-msg' %>" style="text-align:left;"><%= profileMessage %></p><% } %>
+<% if (typeof pwMessage !== 'undefined' && pwMessage) { %><p class="<%= (typeof pwOk !== 'undefined' && pwOk) ? 'success-msg' : 'error-msg' %> admin-profile-flash"><%= pwMessage %></p><% } %>
+<% if (typeof profileMessage !== 'undefined' && profileMessage) { %><p class="<%= (typeof profileOk !== 'undefined' && profileOk) ? 'success-msg' : 'error-msg' %> admin-profile-flash"><%= profileMessage %></p><% } %>
 
 <div class="admin-profile-page">
-<div class="admin-profile-card">
+<nav class="admin-profile-nav" aria-label="Profile sections">
+  <a href="#profile-overview">Overview</a>
+  <a href="#profile-photo">Photo</a>
+  <a href="#profile-details">Details</a>
+  <a href="#change-email">Email</a>
+  <a href="#change-password">Password</a>
+  <a href="#two-factor">Two-Factor</a>
+  <a href="#forgot-password">Forgot Password</a>
+</nav>
+
+<div class="admin-profile-card admin-profile-hero" id="profile-overview">
   <div class="admin-profile-overview">
     <% if (_photo) { %><span class="admin-user-avatar admin-profile-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar admin-profile-avatar" aria-hidden="true"><%= _initial %></span><% } %>
     <div class="admin-profile-details">
       <h2 class="admin-profile-name"><%= _name %></h2>
+      <div class="admin-profile-pills">
+        <span class="admin-profile-role-badge"><%= _role %></span>
+        <% if (_2faOn) { %><span class="admin-profile-2fa-pill admin-profile-2fa-pill--on">2FA On</span><% } else { %><span class="admin-profile-2fa-pill admin-profile-2fa-pill--off">2FA Off</span><% } %>
+      </div>
       <div class="admin-profile-field"><span class="admin-profile-label">Email</span><span><%= _email %></span></div>
       <% if (_phone) { %><div class="admin-profile-field"><span class="admin-profile-label">Phone</span><span><%= _phone %></span></div><% } %>
-      <div class="admin-profile-field"><span class="admin-profile-label">Role</span><span class="admin-profile-role-badge"><%= _role %></span></div>
       <% if (_since) { %><div class="admin-profile-field"><span class="admin-profile-label">Member since</span><span><%= _since %></span></div><% } %>
     </div>
   </div>
-  <p class="field-hint" style="margin-bottom:0;">Your email is the address you sign in with — change it in the Change Email section below.</p>
+  <p class="field-hint admin-profile-hero-note">Your email is the address you sign in with — change it in the Change Email section below.</p>
 </div>
 
 <div class="admin-profile-card" id="profile-photo">
-  <h2>📷 Profile Photo</h2>
+  <h2>Profile Photo</h2>
   <p class="field-hint">Recommended: square photo, at least 256 × 256 px. The photo is saved as a 256 × 256 square and shown next to your name in the top bar.</p>
   <div class="admin-photo-current">
     <% if (_photo) { %><img src="<%= _photo %>" alt="Current profile photo" class="admin-photo-current-img"><% } else { %><span class="admin-user-avatar admin-profile-avatar" aria-hidden="true"><%= _initial %></span><% } %>
     <div>
-      <p class="field-hint" style="margin:0 0 8px;"><%= _photo ? 'Your current photo.' : 'No photo yet — your initial is shown instead.' %></p>
+      <p class="field-hint admin-photo-current-note"><%= _photo ? 'Your current photo.' : 'No photo yet — your initial is shown instead.' %></p>
       <% if (_photo) { %>
-      <form action="/admin/profile/photo/remove" method="POST" style="display:inline;"><%- include('../partials/csrf-field') %><button type="submit" class="btn-secondary">Remove photo</button></form>
+      <form action="/admin/profile/photo/remove" method="POST" class="admin-profile-inline-form"><%- include('../partials/csrf-field') %><button type="submit" class="btn-danger">Remove photo</button></form>
       <% } %>
     </div>
   </div>
   <form action="/admin/profile/photo<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" enctype="multipart/form-data" class="admin-form admin-form--wide" id="admin-photo-form"><%- include('../partials/csrf-field') %>
     <input type="file" id="admin-photo-file" name="photo" accept="image/jpeg,image/png,image/webp" required>
     <label class="admin-photo-choose" for="admin-photo-file">Choose photo</label>
-    <p class="error-msg" id="admin-photo-error" hidden style="text-align:left;"></p>
+    <p class="error-msg" id="admin-photo-error" hidden></p>
     <div id="admin-photo-crop-wrap" hidden>
       <p class="field-hint">Drag the square to choose which part of the photo to keep — use the slider to zoom in. The circle shows how it will look.</p>
       <div class="admin-photo-crop-row">
@@ -69,7 +93,7 @@
 </div>
 
 <div class="admin-profile-card" id="profile-details">
-  <h2>👤 Profile Details</h2>
+  <h2>Profile Details</h2>
   <p class="field-hint">The name shown in the top bar and your contact number. Leave the name blank to show your email name instead, and the phone blank if you do not want to share it.</p>
   <form action="/admin/profile/details" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <label>Display Name</label>
@@ -85,7 +109,7 @@
 </div>
 
 <div class="admin-profile-card" id="change-email">
-  <h2>✉️ Change Email</h2>
+  <h2>Change Email</h2>
   <p class="field-hint">Change the email address you sign in with. Your current password is required, and the new address must not belong to another admin.</p>
   <form action="/admin/profile/email" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <label>New Email</label>
@@ -99,7 +123,7 @@
 </div>
 
 <div class="admin-profile-card" id="change-password">
-  <h2>🔑 Change Password</h2>
+  <h2>Change Password</h2>
   <p class="field-hint">Change the password you use to sign in to the admin panel.</p>
   <form action="/admin/settings/change-password" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <input type="hidden" name="return_to" value="/admin/profile">
@@ -114,38 +138,42 @@
 </div>
 
 <div class="admin-profile-card" id="two-factor">
-  <h2>🔐 Two-Factor Authentication (2FA)</h2>
-  <% const _2faOn = (typeof twoFactorEnabled !== 'undefined' && twoFactorEnabled); %>
+  <h2>Two-Factor Authentication (2FA)</h2>
   <% const _2faSetup = (typeof twoFactorSetup !== 'undefined' && twoFactorSetup) ? twoFactorSetup : null; %>
   <% const _2faNewCodes = (typeof twoFactorNewBackupCodes !== 'undefined' && twoFactorNewBackupCodes) ? twoFactorNewBackupCodes : null; %>
-  <% const _2faLeft = (typeof twoFactorBackupCount !== 'undefined' && twoFactorBackupCount !== null) ? twoFactorBackupCount : 0; %>
   <% if (_2faNewCodes && _2faNewCodes.length) { %>
-  <div style="background:var(--bg-hover);border:1px solid var(--border-strong);border-radius:8px;padding:12px 16px;margin-bottom:16px;">
-    <p><strong>⚠️ Save these backup codes now — they are shown only once.</strong></p>
+  <div class="two-factor-codes-box">
+    <p><strong>Save these backup codes now — they are shown only once.</strong></p>
     <p class="field-hint">If you lose your phone or your authenticator app, a backup code is the only way back in (each code works once). Keep them somewhere safe — not on this computer alone.</p>
-    <ul id="two-factor-code-list" style="columns:2;list-style:none;margin:8px 0 12px;padding:0;">
-      <% _2faNewCodes.forEach(function (c) { %><li style="padding:3px 0;"><code style="font-size:15px;letter-spacing:1px;"><%= c %></code></li><% }); %>
+    <ul id="two-factor-code-list" class="two-factor-code-list">
+      <% _2faNewCodes.forEach(function (c) { %><li><code><%= c %></code></li><% }); %>
     </ul>
-    <button type="button" class="btn-secondary" id="two-factor-copy-codes">Copy all codes</button>
-    <button type="button" class="btn-secondary" onclick="window.print()">Print</button>
+    <div class="two-factor-codes-actions">
+      <button type="button" class="btn-secondary" id="two-factor-copy-codes">Copy all codes</button>
+      <a class="btn-secondary" href="data:text/plain;charset=utf-8,<%= encodeURIComponent(_2faNewCodes.join('\n')) %>" download="goince-backup-codes.txt">Download (.txt)</a>
+      <button type="button" class="btn-secondary" id="two-factor-print-codes">Print codes</button>
+    </div>
+    <!-- Print-only block (fix/admin-profile-modern-2fa): the Print button
+         above calls window.print(), but the print stylesheet hides
+         everything except this block — printing never prints the whole
+         admin page. Hidden on screen, shown only in print. -->
+    <div id="two-factor-print-codes-block" class="two-factor-print-codes" aria-hidden="true">
+      <p><strong>Goince — backup codes (<%= _email %>)</strong></p>
+      <p>Each code works once. Keep them somewhere safe — not on this computer alone.</p>
+      <ul class="two-factor-code-list">
+        <% _2faNewCodes.forEach(function (c) { %><li><code><%= c %></code></li><% }); %>
+      </ul>
+    </div>
   </div>
-  <script>
-    (function () {
-      var btn = document.getElementById('two-factor-copy-codes');
-      if (!btn) return;
-      btn.addEventListener('click', function () {
-        var list = document.getElementById('two-factor-code-list');
-        var text = Array.prototype.map.call(list.querySelectorAll('code'), function (el) { return el.textContent; }).join('\n');
-        function done() { btn.textContent = 'Copied!'; }
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { btn.textContent = 'Copy failed — select the codes above.'; });
-        else btn.textContent = 'Select the codes above to copy them.';
-      });
-    })();
-  </script>
   <% } %>
   <% if (_2faOn) { %>
-  <p class="field-hint"><strong>✅ 2FA is ON for your account.</strong> After your password, sign-in asks for the 6-digit code from your authenticator app. You have <strong><%= _2faLeft %> backup code(s)</strong> left.</p>
-  <h3 style="margin-top:16px;">Get new backup codes</h3>
+  <p class="field-hint"><strong>2FA is ON for your account.</strong> After your password, sign-in asks for the 6-digit code from your authenticator app. You have <strong><%= _2faLeft %> backup code(s)</strong> left.</p>
+  <% if (_2faLeft <= 0) { %>
+  <p class="two-factor-warning two-factor-warning--strong">You have no backup codes left. If you lose your phone, you will not be able to sign in — get new backup codes below before that happens.</p>
+  <% } else if (_2faLeft <= 2) { %>
+  <p class="two-factor-warning">Only <%= _2faLeft %> backup code(s) left — get new backup codes below while you still can.</p>
+  <% } %>
+  <h3 class="two-factor-subhead">Get new backup codes</h3>
   <p class="field-hint">Makes 10 brand-new backup codes. Your old backup codes stop working immediately — save the new ones when they appear above.</p>
   <form action="/admin/profile/two-factor/backup-codes/regenerate<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <label>Current Password</label>
@@ -154,62 +182,63 @@
     <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>
     <button type="submit" class="btn-primary">Get New Backup Codes</button>
   </form>
-  <h3 style="margin-top:16px;">Turn off 2FA</h3>
+  <h3 class="two-factor-subhead">Turn off 2FA</h3>
   <p class="field-hint">Needs your current password and a code from your authenticator app (or one backup code). After this, sign-in goes back to email + password only.</p>
-  <form action="/admin/profile/two-factor/disable<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide" onsubmit="return confirm('Turn off two-factor authentication for your account?');"><%- include('../partials/csrf-field') %>
+  <form action="/admin/profile/two-factor/disable<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <label>Current Password</label>
     <input type="password" name="current_password" required autocomplete="current-password">
     <label>6-Digit Code or Backup Code</label>
     <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456" required>
-    <button type="submit" class="btn-secondary">Turn Off 2FA</button>
+    <label class="two-factor-disable-confirm">
+      <input type="checkbox" name="confirm_disable" value="1" required>
+      <span>Yes, turn off two-factor authentication for my account</span>
+    </label>
+    <button type="submit" class="btn-danger">Turn Off 2FA</button>
   </form>
   <% } else if (_2faSetup) { %>
-  <p class="field-hint"><strong>Step 2 of 2 — connect your authenticator app.</strong> Scan the QR code with Google Authenticator or Microsoft Authenticator, then enter the 6-digit code it shows. 2FA turns on only after the code is correct.</p>
-  <img src="<%= _2faSetup.qrDataUrl %>" alt="QR code to set up two-factor authentication" style="display:block;width:220px;height:220px;margin:12px 0;background:#fff;border:1px solid var(--border);border-radius:8px;">
+  <p class="field-hint"><strong>Step 2 — Scan the QR code.</strong> Scan it with your authenticator app, then enter the 6-digit code it shows in Step 3. 2FA turns on only after the code is correct.</p>
+  <img src="<%= _2faSetup.qrDataUrl %>" alt="QR code to set up two-factor authentication" class="two-factor-qr">
   <p class="field-hint">Cannot scan? In the app, choose "Enter a setup key" and type this key (account: Goince, key type: Time-based):</p>
-  <p><code style="font-size:16px;letter-spacing:1px;word-break:break-all;"><%= _2faSetup.secret %></code></p>
+  <p class="two-factor-secret-row"><code class="two-factor-secret" id="two-factor-secret"><%= _2faSetup.secret %></code> <button type="button" class="btn-secondary" id="two-factor-copy-secret">Copy setup key</button></p>
+  <p class="field-hint"><strong>Step 3 — Enter the code from the app.</strong></p>
   <form action="/admin/profile/two-factor/confirm<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <label>6-Digit Code (from your authenticator app)</label>
     <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required autofocus>
     <button type="submit" class="btn-primary">Confirm &amp; Turn On 2FA</button>
   </form>
-  <form action="/admin/profile/two-factor/cancel<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" style="margin-top:8px;"><%- include('../partials/csrf-field') %>
+  <form action="/admin/profile/two-factor/cancel<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-profile-cancel-form"><%- include('../partials/csrf-field') %>
     <button type="submit" class="btn-secondary">Cancel setup</button>
   </form>
   <% } else { %>
-  <p class="field-hint">Adds a second step to admin sign-in: after your password, you enter a 6-digit code from an authenticator app on your phone (Google Authenticator or Microsoft Authenticator — both free). Even if someone learns your password, they cannot sign in without your phone. Each admin turns it on for their own account — it never affects other admins.</p>
+  <p class="field-hint"><strong>Step 1 — Get an authenticator app.</strong> Install Google Authenticator or Microsoft Authenticator on your phone (both free). 2FA adds a second step to admin sign-in: after your password, you enter a 6-digit code from the app. Even if someone learns your password, they cannot sign in without your phone. Each admin turns it on for their own account — it never affects other admins.</p>
   <form action="/admin/profile/two-factor/start<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST"><%- include('../partials/csrf-field') %>
     <button type="submit" class="btn-primary">Enable Two-Factor Authentication</button>
   </form>
   <% } %>
-  <details style="margin-top:16px;">
+  <details class="admin-profile-recovery">
     <summary><strong>Locked out? How to get back in</strong></summary>
     <p class="field-hint">There are two ways back in — no other way exists:</p>
     <ol>
       <li><strong>Backup codes.</strong> Use one of the 10 backup codes shown when you set up 2FA (each works once). On the sign-in page, click "Use a backup code instead". After signing in with a backup code, come here and get new backup codes or turn 2FA off.</li>
-      <li><strong>phpMyAdmin (owner only).</strong> In cPanel, open phpMyAdmin, pick the shop database, open the <code>admins</code> table, and run this SQL (change the email to the locked-out admin's email):</li>
+      <li><strong>phpMyAdmin (owner only).</strong> In cPanel, open phpMyAdmin, pick the shop database, open the <code>admins</code> table, and run this SQL — it is already filled in with this account's email (<%= _email %>):</li>
     </ol>
-    <pre style="background:var(--bg-hover);border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:12px;overflow-x:auto;white-space:pre;">UPDATE admins
+    <pre class="admin-profile-recovery-sql">UPDATE admins
 SET two_factor_enabled = 0,
     two_factor_secret = NULL,
     two_factor_backup_codes = NULL,
     two_factor_failed_attempts = 0,
     two_factor_locked_until = NULL
-WHERE email = 'admin@goince.com';</pre>
+WHERE email = '<%= _email.replace(/'/g, "''") %>';</pre>
     <p class="field-hint">After that SQL runs, sign in with email + password as normal — no code is asked for. Then turn 2FA back on here if you want it.</p>
-    <p class="field-hint"><strong>Email reset is NOT available:</strong> the shop cannot send email yet (no Gmail App Password is set), so there is no "email me a reset link" for 2FA. Backup codes + the phpMyAdmin step above are the two recovery ways — save your backup codes.</p>
+    <p class="field-hint">There is no email reset for 2FA itself — if you lose your phone and your backup codes, only the phpMyAdmin step above can switch 2FA off. Password reset is separate: <%= _resetLine %></p>
   </details>
 </div>
 
 <div class="admin-profile-card" id="forgot-password">
-  <h2>✉️ Forgot Password</h2>
+  <h2>Forgot Password</h2>
   <p class="field-hint">Forgot your password? Request a reset link for your admin email — it is valid for 1 hour.</p>
-  <% if (_emailOk) { %>
-    <p>A reset link will be emailed to the address you enter on the next page.</p>
-  <% } else { %>
-    <p>Email is not set up on the server yet, so the reset link will be shown on screen after you submit the form instead of being emailed.</p>
-  <% } %>
-  <a href="/admin/forgot-password" class="btn-secondary" style="text-decoration:none;">Request a reset link</a>
+  <p><%= _resetLine %></p>
+  <a href="/admin/forgot-password" class="btn-secondary">Request a reset link</a>
 </div>
 </div>
 
@@ -358,6 +387,37 @@ WHERE email = 'admin@goince.com';</pre>
       if (moved) { e.preventDefault(); layout(); }
     });
     window.addEventListener('resize', layout);
+  })();
+
+  // 2FA copy / print buttons (fix/admin-profile-modern-2fa): the copy
+  // handlers used to live in an inline <script> in the middle of the
+  // template, next to the backup-codes box. They live here now, at the
+  // bottom of the page with the cropper. The Print button calls
+  // window.print(), but the print stylesheet hides everything except
+  // the print-only codes block — it never prints the whole page.
+  (function () {
+    function wireCopy(btnId, getText) {
+      var btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        var text = getText();
+        if (!text) return;
+        function done() { btn.textContent = 'Copied!'; }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { btn.textContent = 'Copy failed — select the text above.'; });
+        else btn.textContent = 'Select the text above to copy it.';
+      });
+    }
+    wireCopy('two-factor-copy-codes', function () {
+      var list = document.getElementById('two-factor-code-list');
+      if (!list) return '';
+      return Array.prototype.map.call(list.querySelectorAll('code'), function (el) { return el.textContent; }).join('\n');
+    });
+    wireCopy('two-factor-copy-secret', function () {
+      var el = document.getElementById('two-factor-secret');
+      return el ? el.textContent.trim() : '';
+    });
+    var printBtn = document.getElementById('two-factor-print-codes');
+    if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
   })();
 </script>
 

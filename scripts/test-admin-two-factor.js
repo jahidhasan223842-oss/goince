@@ -19,8 +19,11 @@
 //   6. Recovery: the phpMyAdmin flag (two_factor_enabled = 0 +
 //      secret NULL) switches 2FA off for that account only; the boot
 //      block auto-creates all 5 columns; the profile help text prints
-//      the exact SQL and says honestly that email reset is NOT
-//      available.
+//      the recovery SQL filled in with the SIGNED-IN admin's email
+//      (recoverySqlFor), never a hardcoded address; the page says
+//      honestly that 2FA itself has no email reset while password
+//      reset follows the same emailConfigured story as the Forgot
+//      Password card.
 //   7. Customer login untouched: routes/auth.js has no 2FA code.
 //
 // No live MySQL needed: pure lib functions + a fake in-memory DB +
@@ -346,19 +349,47 @@ async function enableRow(db, row, now) {
     && twofa.RECOVERY_SQL.includes('two_factor_enabled = 0')
     && twofa.RECOVERY_SQL.includes('two_factor_secret = NULL')
     && twofa.RECOVERY_SQL.includes("WHERE email = 'admin@goince.com'"));
+  check('recoverySqlFor builds the same statement for any admin email',
+    twofa.recoverySqlFor('staff@goince.com')
+      === "UPDATE admins SET two_factor_enabled = 0, two_factor_secret = NULL, two_factor_backup_codes = NULL, two_factor_failed_attempts = 0, two_factor_locked_until = NULL WHERE email = 'staff@goince.com';"
+    && twofa.recoverySqlFor('admin@goince.com') === twofa.RECOVERY_SQL);
+  check('recoverySqlFor doubles single quotes in the email (SQL escaping)',
+    twofa.recoverySqlFor("o'brien@goince.com").includes("WHERE email = 'o''brien@goince.com';"));
   check('server.js boot block auto-creates all 5 two-factor columns',
     ['two_factor_secret', 'two_factor_enabled', 'two_factor_backup_codes',
      'two_factor_failed_attempts', 'two_factor_locked_until']
       .every((c) => serverJs.includes(c) && serverJs.includes(`ADD COLUMN ${c}`)),
     'a column is missing from the boot block');
-  check('profile help text prints the exact recovery SQL',
-    profileEjs.includes('UPDATE admins') && profileEjs.includes('two_factor_enabled = 0')
-    && profileEjs.includes('two_factor_secret = NULL'));
+  // The rendered recovery block must carry the CURRENT admin's email
+  // and no hardcoded address — render as a different admin to prove it.
+  const htmlStaff = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'profile.ejs'), {
+    siteName: 'Goince', siteSettings: {}, theme: 'light', csrfToken: 'test-csrf',
+    adminEmail: 'staff@goince.com', adminRole: 'Owner', adminPermissions: null,
+    adminNotifications: { pendingOrders: 0, phoneQueue: 0, unreadMessages: 0, pendingReviews: 0, openOrders: 0, total: 0 },
+    adminCurrentPath: '/admin/profile', searchQuery: '',
+    adminName: 'staff', adminRoleLabel: 'Owner', memberSince: '19 Sep 2026',
+    pwOk: false, pwMessage: null, emailConfigured: false,
+    profileOk: false, profileMessage: null,
+    twoFactorEnabled: false, twoFactorBackupCount: 0, twoFactorSetup: null, twoFactorNewBackupCodes: null,
+  });
+  const recoveryStart = htmlStaff.indexOf('Locked out? How to get back in');
+  const recoveryBlock = recoveryStart > -1 ? htmlStaff.slice(recoveryStart, htmlStaff.indexOf('</details>', recoveryStart)) : '';
+  check('profile recovery SQL contains the current admin email',
+    recoveryBlock.includes("WHERE email = 'staff@goince.com';"),
+    'recovery block did not use the signed-in admin email');
+  check('profile recovery SQL has no hardcoded admin@goince.com',
+    !recoveryBlock.includes('admin@goince.com'),
+    'hardcoded admin@goince.com still in the recovery block');
+  check('profile recovery SQL matches the lib helper output for the same email',
+    recoveryBlock.replace(/\s+/g, ' ').includes(twofa.recoverySqlFor('staff@goince.com').replace(/\s+/g, ' ')));
   check('profile help text says backup codes are a recovery way',
     profileEjs.includes('Backup codes') && profileEjs.includes('Use a backup code instead'));
-  check('profile help text is honest that email reset is NOT available',
-    profileEjs.includes('Email reset is NOT available')
-    && profileEjs.includes('no Gmail App Password'));
+  check('profile no longer claims email reset "does NOT exist" anywhere',
+    !profileEjs.includes('Email reset is NOT available')
+    && !profileEjs.includes('no Gmail App Password'));
+  check('profile 2FA note is honest: no email reset for 2FA itself, password reset is separate',
+    profileEjs.includes('no email reset for 2FA itself')
+    && profileEjs.includes('Password reset is separate'));
 
   // ================= 7 — Customer login untouched =================
   check('customer auth routes contain no 2FA code at all',
@@ -417,9 +448,10 @@ async function enableRow(db, row, now) {
   check('profile renders the 2FA card when 2FA is OFF, with an Enable button',
     htmlOff.includes('Two-Factor Authentication') && htmlOff.includes('Enable Two-Factor Authentication')
     && htmlOff.includes('/admin/profile/two-factor/start'));
-  check('profile OFF render shows the recovery help (SQL + backup codes + no email reset)',
+  check('profile OFF render shows the recovery help (SQL + backup codes + honest 2FA note)',
     htmlOff.includes('Locked out? How to get back in') && htmlOff.includes('UPDATE admins')
-    && htmlOff.includes('Email reset is NOT available'));
+    && htmlOff.includes('no email reset for 2FA itself')
+    && !htmlOff.includes('Email reset is NOT available'));
   check('profile OFF render does NOT show the QR code or disable form',
     !htmlOff.includes('two-factor-qr') && !htmlOff.includes('/admin/profile/two-factor/disable'));
   const htmlSetup = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'profile.ejs'), {
@@ -442,9 +474,16 @@ async function enableRow(db, row, now) {
     htmlOn.includes('2FA is ON') && htmlOn.includes('7 backup code(s)')
     && htmlOn.includes('/admin/profile/two-factor/disable')
     && htmlOn.includes('/admin/profile/two-factor/backup-codes/regenerate'));
-  check('profile ON render shows the one-time backup codes with copy + print',
+  check('profile ON render shows the one-time backup codes with copy + download + codes-only print',
     htmlOn.includes('1111-2222') && htmlOn.includes('3333-4444')
-    && htmlOn.includes('Copy all codes') && htmlOn.includes('window.print()'));
+    && htmlOn.includes('Copy all codes')
+    && htmlOn.includes('download="goince-backup-codes.txt"')
+    && htmlOn.includes('data:text/plain')
+    && htmlOn.includes('two-factor-print-codes-block')
+    && htmlOn.includes('Print codes'));
+  check('profile ON render never prints the whole page (no bare window.print button)',
+    !profileEjs.includes('onclick="window.print()"')
+    && !htmlOn.includes('onclick="window.print()"'));
   check('profile ON render warns the codes are shown only once',
     htmlOn.includes('shown only once'));
 
@@ -463,6 +502,92 @@ async function enableRow(db, row, now) {
     && login2faHtml.includes('admin@goince.com'));
   check('login 2FA step keeps the login page intact (logo, forgot-password link)',
     login2faHtml.includes('Forgot Password?') && login2faHtml.includes('Goince Admin'));
+  // ================= 10 — Modern profile + 2FA rebuild (fix/admin-profile-modern-2fa) =================
+  const css = read(path.join(__dirname, '..', 'public', 'css', 'style.css'));
+  check('profile OFF render shows the hero 2FA pill OFF',
+    htmlOff.includes('admin-profile-2fa-pill--off') && htmlOff.includes('2FA Off'));
+  check('profile ON render shows the hero 2FA pill ON',
+    htmlOn.includes('admin-profile-2fa-pill--on') && htmlOn.includes('2FA On'));
+  check('stepped setup: OFF state is Step 1 (get an authenticator app)',
+    htmlOff.includes('Step 1') && htmlOff.includes('Get an authenticator app'));
+  check('stepped setup: SETUP state shows Step 2 (QR) and Step 3 (confirm code)',
+    htmlSetup.includes('Step 2') && htmlSetup.includes('Scan the QR code')
+    && htmlSetup.includes('Step 3') && htmlSetup.includes('Enter the code from the app'));
+  check('stepped setup: the setup secret has a one-tap copy button',
+    htmlSetup.includes('id="two-factor-copy-secret"') && htmlSetup.includes('Copy setup key')
+    && htmlSetup.includes('id="two-factor-secret"'));
+  check('codes-only print: print stylesheet scopes printing to the codes block',
+    css.includes('@media print') && css.includes('.two-factor-print-codes')
+    && css.includes('.admin-wrapper:has(.two-factor-print-codes)')
+    && /\.two-factor-print-codes\s*\{\s*display:\s*none;/.test(css));
+  check('backup-codes download link is present (data URI + .txt filename)',
+    profileEjs.includes('download="goince-backup-codes.txt"')
+    && profileEjs.includes('data:text/plain'));
+  const renderOnWithCount = async (n) => renderFile(path.join(__dirname, '..', 'views', 'admin', 'profile.ejs'), {
+    ...baseLocals, twoFactorEnabled: true, twoFactorBackupCount: n, twoFactorNewBackupCodes: null,
+  });
+  check('low-code warning shows at 2 codes left',
+    (await renderOnWithCount(2)).includes('Only 2 backup code(s) left'));
+  check('low-code warning shows at 1 code left',
+    (await renderOnWithCount(1)).includes('Only 1 backup code(s) left'));
+  check('zero-code warning is strong at 0 codes left',
+    (await renderOnWithCount(0)).includes('no backup codes left'));
+  check('no low-code warning at 7 codes left',
+    !(await renderOnWithCount(7)).includes('backup code(s) left — get new backup codes'));
+  check('turn-off 2FA has NO native confirm() popup',
+    !profileEjs.includes('confirm('));
+  check('turn-off 2FA uses a styled in-page confirmation (required checkbox)',
+    profileEjs.includes('name="confirm_disable"') && profileEjs.includes('required')
+    && profileEjs.includes('two-factor-disable-confirm'));
+  check('danger actions carry the danger class (Remove photo + Turn Off 2FA)',
+    profileEjs.includes('class="btn-danger">Remove photo')
+    && profileEjs.includes('class="btn-danger">Turn Off 2FA'));
+  check('the danger button class reuses the existing --danger palette',
+    /\.btn-danger\s*\{[^}]*background:\s*var\(--danger-solid\)/.test(css));
+  // One honest password-reset story in both emailConfigured states:
+  // the same sentence must appear in BOTH the 2FA recovery help and
+  // the Forgot Password card (twice), and the other state's sentence
+  // must appear nowhere.
+  const notConfiguredLine = 'Email is not set up on the server yet, so the reset link will be shown on screen after you submit the form instead of being emailed.';
+  const configuredLine = 'A reset link will be emailed to the address you enter on the next page.';
+  check('email not configured: the same reset line appears in the 2FA note AND the Forgot card',
+    count(htmlOff, notConfiguredLine) === 2 && !htmlOff.includes(configuredLine),
+    `not-configured line appears ${count(htmlOff, notConfiguredLine)} times`);
+  const htmlConfigured2fa = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'profile.ejs'),
+    { ...baseLocals, emailConfigured: true, twoFactorEnabled: true, twoFactorBackupCount: 7 });
+  check('email configured: the same reset line appears in the 2FA note AND the Forgot card',
+    count(htmlConfigured2fa, configuredLine) === 2 && !htmlConfigured2fa.includes(notConfiguredLine),
+    `configured line appears ${count(htmlConfigured2fa, configuredLine)} times`);
+  check('emoji section headings are gone from the profile page',
+    !/[\u{1F4F7}\u{1F464}\u{2709}\u{1F511}\u{1F510}\u{26A0}\u{2705}]/u.test(profileEjs),
+    'an emoji heading or status icon is still in profile.ejs');
+  check('all profile anchor ids are preserved',
+    ['id="profile-overview"', 'id="profile-photo"', 'id="profile-details"',
+     'id="change-email"', 'id="change-password"', 'id="two-factor"', 'id="forgot-password"']
+      .every((id) => profileEjs.includes(id)));
+  check('section nav links to every anchor',
+    ['href="#profile-overview"', 'href="#profile-photo"', 'href="#profile-details"',
+     'href="#change-email"', 'href="#change-password"', 'href="#two-factor"', 'href="#forgot-password"']
+      .every((href) => profileEjs.includes(href)));
+  check('no inline style="..." attributes remain in the profile template',
+    !profileEjs.includes('style="'));
+  check('all 2FA form actions and field names are unchanged',
+    ['action="/admin/profile/two-factor/start', 'action="/admin/profile/two-factor/confirm',
+     'action="/admin/profile/two-factor/cancel', 'action="/admin/profile/two-factor/disable',
+     'action="/admin/profile/two-factor/backup-codes/regenerate',
+     'name="current_password"', 'name="code"', 'name="display_name"', 'name="phone"',
+     'name="new_email"', 'name="confirm_new_email"', 'name="new_password"',
+     'name="confirm_password"', 'name="return_to" value="/admin/profile"']
+      .every((s) => profileEjs.includes(s)));
+  check('login 2FA step has the polished code input + the lockout rule stated',
+    login2faHtml.includes('admin-login-2fa-code')
+    && login2faHtml.includes('After 5 wrong codes, sign-in is locked for 10 minutes.'));
+  check('login 2FA step adds NO ticking countdown (static message only, per PR #140)',
+    !loginEjs.includes('countdown') || !loginEjs.includes('two-factor-countdown'));
+  check('login 2FA step keeps the same form action and field names',
+    loginEjs.includes('action="/admin/login/two-factor') && loginEjs.includes('name="code"')
+    && loginEjs.includes('name="backup_code"'));
+
   const headerBanner = await renderFile(path.join(__dirname, '..', 'views', 'partials', 'admin-header.ejs'), {
     ...baseLocals, twoFactorBackupNotice: true, adminCurrentPath: '/admin/dashboard',
   });
