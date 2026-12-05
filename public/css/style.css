@@ -2494,15 +2494,25 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   .admin-profile-menu .admin-profile-menu-logout:hover { background: var(--dropdown-hover); color: var(--danger) !important; }
 }
 
-/* My Profile page (fix/admin-profile-section): account overview card,
-   Change Password card and Forgot Password card — stacked cards, full
-   width; the buttons are already 44px tap targets on phones.
-   Compact sizing (fix/profile-photo-upload): the cards are capped at the
-   admin's standard 760px form width instead of stretching full-width,
-   card titles are the standard 17px panel-heading size, and the crop
-   stage/preview are smaller — the page looked oversized before. */
-.admin-profile-page { max-width: 760px; }
-.admin-profile-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-top: 16px; }
+/* My Profile page (fix/admin-profile-menu-works): the page used to be
+   one narrow stacked column (max-width 760px) with a pill row on top —
+   donal's "everything is on one side, the menu does nothing". Desktop
+   is now a real two-column layout: a sticky menu on the left, the
+   sections on the right (max-width 1020px so the sidebar + a 760px
+   content column both fit). ≤768px the menu becomes a horizontal
+   scrollable pill row above the content. The cards keep the admin
+   floating treatment (surface + border + radius) from PR #123/#124.
+   scroll-margin-top (72px = 56px sticky top bar + 16px gap) keeps an
+   anchor jump from hiding a section title under the top bar — that is
+   also what makes the no-JavaScript fallback land correctly.
+   [hidden] is explicit because the menu script hides sections with
+   the hidden attribute; without JavaScript the attribute is never
+   set and every section stays visible. */
+.admin-profile-page { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; max-width: 1020px; align-items: start; }
+.admin-profile-content { min-width: 0; }
+.admin-profile-content > .admin-profile-card:first-child { margin-top: 0; }
+.admin-profile-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-top: 16px; scroll-margin-top: 72px; }
+.admin-profile-card[hidden] { display: none; }
 .admin-profile-card h2 { margin-top: 0; font-size: 17px; }
 .admin-profile-card .admin-form { padding: 0; }
 /* Profile buttons are normal-sized (fix/admin-theme-hover-profile):
@@ -2523,15 +2533,32 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .admin-profile-cancel-form { margin-top: 8px; }
 #admin-photo-error { text-align: left; }
 
-/* Profile section nav (fix/admin-profile-modern-2fa): the page used to
-   be one long stacked column with no way to jump to a section. Anchor
-   links now sit above the cards; every section keeps its anchor id
-   (#profile-overview, #profile-photo, #profile-details, #change-email,
-   #change-password, #two-factor, #forgot-password). */
-.admin-profile-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-.admin-profile-nav a { padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600; }
+/* Profile section menu (fix/admin-profile-menu-works): PR #145 added a
+   row of pill anchor links — clicking one only scrolled, every section
+   stayed visible, and the sticky top bar (56px) hid the section title
+   (no scroll-margin-top anywhere). The nav is now a real menu: a
+   sticky vertical list on the left (desktop), a horizontal scrollable
+   pill row above the content on phones (see the 768px block below).
+   Clicking a menu item switches sections — see the script at the
+   bottom of views/admin/profile.ejs. The active item carries a gold
+   left bar + .is-active (gold var(--accent) from the admin palette,
+   same gold as the category-bar active pill); menu items are real
+   links, so they are keyboard-focusable, with a visible gold
+   focus ring. With JavaScript off the script never runs, all
+   sections stay visible and the anchor jumps land on the cards'
+   scroll-margin-top. */
+.admin-profile-nav { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 4px; margin-top: 0; }
+.admin-profile-nav a { display: block; padding: 10px 14px; border: 1px solid transparent; border-left: 3px solid transparent; border-radius: 8px; background: transparent; color: var(--text); text-decoration: none; font-size: 14px; font-weight: 600; }
 @media (hover: hover) {
-  .admin-profile-nav a:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+  .admin-profile-nav a:hover { background: var(--bg-hover); border-color: var(--border); border-left-color: var(--border-strong); }
+}
+.admin-profile-nav a.is-active { background: var(--bg-hover); border-color: var(--border); border-left-color: var(--accent); color: var(--text-strong); }
+.admin-profile-nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 768px) {
+  .admin-profile-page { grid-template-columns: 1fr; gap: 16px; }
+  .admin-profile-nav { position: static; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .admin-profile-nav a { flex: 0 0 auto; padding: 8px 14px; border: 1px solid var(--border); border-left-width: 1px; border-radius: 999px; background: var(--surface); }
+  .admin-profile-nav a.is-active { background: var(--accent); border-color: var(--accent); color: var(--navy); }
 }
 
 /* Profile hero (fix/admin-profile-modern-2fa): the old overview was a
