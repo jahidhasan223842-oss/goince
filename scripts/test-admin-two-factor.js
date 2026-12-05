@@ -500,8 +500,8 @@ async function enableRow(db, row, now) {
   check('login 2FA step shows the backup-code link + field and the account email',
     login2faHtml.includes('Use a backup code instead') && login2faHtml.includes('name="backup_code"')
     && login2faHtml.includes('admin@goince.com'));
-  check('login 2FA step keeps the login page intact (logo, forgot-password link)',
-    login2faHtml.includes('Forgot Password?') && login2faHtml.includes('Goince Admin'));
+  check('login 2FA step keeps the login page intact (logo, heading) — and has NO forgot-password link (fix/admin-login-2fa-professional: the password was already accepted)',
+    !login2faHtml.includes('Forgot Password?') && login2faHtml.includes('Goince Admin'));
   // ================= 10 — Modern profile + 2FA rebuild (fix/admin-profile-modern-2fa) =================
   const css = read(path.join(__dirname, '..', 'public', 'css', 'style.css'));
   check('profile OFF render shows the hero 2FA pill OFF',

@@ -281,6 +281,19 @@ const loginAttempts = {}; // { ip: { count, lockUntil } } — in-memory, resets 
 const MAX_LOGIN_ATTEMPTS = 3;
 const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
+// Ticking lockout countdown (fix/admin-login-2fa-professional): the
+// login page shows a live M:SS countdown instead of a static "try
+// again in N minute(s)" line. Same M:SS shape as the customer login
+// (lib/customer-lockout.js formatLockoutCountdown). The durations and
+// thresholds are UNCHANGED: password lockout stays 3 wrong = 5 min
+// per IP, 2FA code lockout stays 5 wrong codes = 10 min.
+function formatLockoutCountdown(totalSeconds) {
+  const s = Math.max(0, Math.ceil(Number(totalSeconds) || 0));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 // Shared finish for BOTH login paths (password-only, and password +
 // 2FA code): session identity, role/permissions, Remember Me, landing
 // page. The 2FA step calls this ONLY after the code verifies — the
@@ -335,10 +348,14 @@ router.post('/login', async (req, res) => {
 
   // Check whether this IP is still locked
   if (record && record.lockUntil && now < record.lockUntil) {
-    const minutesLeft = Math.ceil((record.lockUntil - now) / 60000);
+    // Pass the remaining SECONDS (not whole minutes) so the login page
+    // can show a ticking M:SS countdown instead of a static line.
+    const lockoutSeconds = Math.ceil((record.lockUntil - now) / 1000);
     return res.render('admin/login', {
-      error: `Too many incorrect password attempts. Please try again in ${minutesLeft} minute(s).`,
-      siteName: 'Goince'
+      error: 'Too many incorrect password attempts. Sign-in is locked for this connection.',
+      siteName: 'Goince',
+      lockoutSeconds,
+      lockoutCountdown: formatLockoutCountdown(lockoutSeconds),
     });
   }
 
@@ -425,8 +442,13 @@ router.post('/login', async (req, res) => {
 // on the admin row: 5 wrong codes = 10-minute lockout (lib/admin-two-factor.js).
 router.post('/login/two-factor', async (req, res) => {
   const pending = req.session ? req.session.twoFactorPendingLogin : null;
-  const renderStep = (error) => res.render('admin/login', {
+  // lockoutSeconds (when given) makes the page show a ticking M:SS
+  // countdown instead of a static "try again in N minute(s)" line —
+  // same pattern as the password lockout above. Durations unchanged.
+  const renderStep = (error, lockoutSeconds) => res.render('admin/login', {
     error, siteName: 'Goince', twoFactor: true, twoFactorEmail: pending ? (pending.adminEmail || '') : '',
+    lockoutSeconds: lockoutSeconds || null,
+    lockoutCountdown: lockoutSeconds ? formatLockoutCountdown(lockoutSeconds) : null,
   });
   if (!pending || !pending.adminId) {
     return res.render('admin/login', { error: 'Your sign-in expired — please sign in again with your email and password.', siteName: 'Goince' });
@@ -448,11 +470,23 @@ router.post('/login/two-factor', async (req, res) => {
     const result = await twofa.verifyLoginCode(db, adminRow, input, new Date());
     if (!result.ok) {
       if (result.error === 'locked') {
-        return renderStep(`Too many wrong codes — try again in ${result.minutesLeft} minute(s).`);
+        // Remaining seconds come from the row's lock-until timestamp,
+        // not the ceiling minutes, so the page ticks down from the
+        // true value (e.g. 9:41, not a rounded 10:00).
+        const until = adminRow.two_factor_locked_until
+          ? new Date(adminRow.two_factor_locked_until).getTime() : NaN;
+        const lockoutSeconds = Number.isFinite(until)
+          ? Math.max(1, Math.ceil((until - Date.now()) / 1000))
+          : (result.minutesLeft || 10) * 60;
+        return renderStep('Too many wrong codes — sign-in is locked.', lockoutSeconds);
       }
-      const suffix = result.locked
-        ? ' Too many wrong codes — try again in 10 minutes.'
-        : (result.attemptsLeft > 0 ? ` (${result.attemptsLeft} attempt(s) left before a 10-minute lockout.)` : '');
+      // This attempt just triggered the lock: a fresh 10 minutes.
+      if (result.locked) {
+        return renderStep('Incorrect code. Too many wrong codes — sign-in is locked.',
+          twofa.TWO_FACTOR_LOCKOUT_MS / 1000);
+      }
+      const suffix = result.attemptsLeft > 0
+        ? ` (${result.attemptsLeft} attempt(s) left before a 10-minute lockout.)` : '';
       return renderStep(`Incorrect code.${suffix}`);
     }
     delete req.session.twoFactorPendingLogin;

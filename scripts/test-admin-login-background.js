@@ -102,10 +102,10 @@ const NAVY_GRADIENT = 'linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%)';
     && (cssNoComments.match(/\[data-theme="dark"\] \.admin-login-body \{/g) || []).length === 1);
 
   // ---------- 3. The login form itself is UNTOUCHED ----------
-  check('login form: the login box rule is unchanged (theme surface card, same border + shadow — background only, the box is not restyled)',
-    /\.admin-login-box \{ background: var\(--surface\); padding: 40px; border-radius: 8px; width: 320px; border: 1px solid #dde3ea; box-shadow: 0 8px 24px rgba\(0,0,0,\.08\); \}/.test(cssNoComments));
+  check('login form: the login box rule is the PR #147 restyle (392px, gold top edge, 12px radius — still a theme surface card with the same padding, border and shadow)',
+    /\.admin-login-box \{ background: var\(--surface\); padding: 40px; border-radius: 12px; width: 392px; max-width: calc\(100vw - 32px\); border: 1px solid #dde3ea; border-top: 3px solid var\(--accent\); box-shadow: 0 8px 24px rgba\(0,0,0,\.08\); position: relative; \}/.test(cssNoComments));
   check('login form: layout rules untouched (full-viewport flex centring, logo, form column, inputs, links)',
-    /display: flex; align-items: center; justify-content: center; height: 100vh;/.test(lightCss)
+    /display: flex; align-items: center; justify-content: center; min-height: 100vh;/.test(lightCss)
     && /\.admin-login-box form \{ display: flex; flex-direction: column; gap: 10px; \}/.test(cssNoComments)
     && /\.admin-login-box input \{ padding: 10px; border: 1px solid var\(--border-strong\);/.test(cssNoComments));
 
