@@ -101,8 +101,17 @@ CREATE TABLE IF NOT EXISTS site_visits (
 -- Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): the same row
 -- also carries country_code, country_name and city, looked up once per
 -- session per day from the local MaxMind GeoLite2-City database. Only
--- the derived country/city is stored — raw IP addresses are never stored.
+-- the derived country/city is stored on that row — raw IP addresses
+-- are never stored there.
+-- Live visitors detail (fix/live-visitors-detail, PR #143): the
+-- site_visits row now also carries the IP address + last page seen,
+-- written on the throttled touch (at most once per session per
+-- 2 minutes) so the admin Analytics page can list who is online now.
+-- Visible only to admins (analytics.view) — never on customer-facing
+-- pages, never in the CSV export, never written to any log file.
 ALTER TABLE site_visits ADD COLUMN last_seen_at DATETIME DEFAULT NULL;
+ALTER TABLE site_visits ADD COLUMN ip_address VARCHAR(45) DEFAULT NULL;
+ALTER TABLE site_visits ADD COLUMN last_page VARCHAR(255) DEFAULT NULL;
 ALTER TABLE site_visit_details ADD COLUMN country_code VARCHAR(2) DEFAULT NULL;
 ALTER TABLE site_visit_details ADD COLUMN country_name VARCHAR(100) DEFAULT NULL;
 ALTER TABLE site_visit_details ADD COLUMN city VARCHAR(100) DEFAULT NULL;

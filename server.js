@@ -776,7 +776,12 @@ const SITE_SETTING_DEFAULTS = {
     // details row also carries country_code, country_name and city,
     // looked up once per session per day from the local MaxMind
     // GeoLite2-City database. Only the derived country/city is stored
-    // — raw IP addresses are never stored.
+    // on that row — the raw IP address is never stored there.
+    // Live visitors detail (fix/live-visitors-detail, PR #143): the
+    // site_visits row also carries ip_address + last_page, written by
+    // the throttled touch — visible only to admins on /admin/analytics,
+    // never on customer-facing pages, never in the CSV export, and
+    // never written to any log file.
     await db.query(`CREATE TABLE IF NOT EXISTS site_visit_details (
       id INT AUTO_INCREMENT PRIMARY KEY,
       session_key VARCHAR(100) NOT NULL,
@@ -821,8 +826,13 @@ const SITE_SETTING_DEFAULTS = {
     ]);
     // Visitor analytics (fix/visitor-analytics-live, PR #141): last_seen_at
     // on the pre-existing table — add-if-missing, same guarded pattern.
+    // Live visitors detail (fix/live-visitors-detail, PR #143): the IP
+    // address + last page seen, written on the throttled touch (at most
+    // once per session per 2 minutes) for the admin live-visitors list.
     await addCols('site_visits', [
       ['last_seen_at', 'DATETIME DEFAULT NULL'],
+      ['ip_address', 'VARCHAR(45) DEFAULT NULL'],
+      ['last_page', 'VARCHAR(255) DEFAULT NULL'],
     ]);
     // Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): country
     // + city on the details table — add-if-missing, same pattern, so a
