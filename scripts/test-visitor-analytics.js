@@ -62,6 +62,7 @@ function fakeReq(opts) {
   const o = opts || {};
   return {
     sessionID: o.sessionID || 'sess1',
+    ip: o.ip,
     path: o.path || '/',
     hostname: o.host || 'goince.com',
     get(name) {
@@ -316,10 +317,12 @@ function dashboardLocals(overrides) {
     check('logging: an over-long path is capped at 255 chars',
       dbLong.calls.length === 1 && String(dbLong.calls[0].params[2]).length === 255);
     const dbTouch = fakeDbLog();
-    va.touchLastSeen(dbTouch, fakeReq({ sessionID: 'sess-touch-live-1' }));
-    check('logging: first touch writes a throttled last_seen_at UPDATE for today',
+    va.touchLastSeen(dbTouch, fakeReq({ sessionID: 'sess-touch-live-1', ip: '203.0.113.7', path: '/product/3' }));
+    check('logging: first touch writes a throttled last_seen_at UPDATE for today (PR #143: also the IP + last page)',
       dbTouch.calls.length === 1 && dbTouch.calls[0].sql.includes('UPDATE site_visits SET last_seen_at') &&
-      dbTouch.calls[0].params[0] === 'sess-touch-live-1',
+      dbTouch.calls[0].sql.includes('ip_address = ?, last_page = ?') &&
+      dbTouch.calls[0].params[0] === '203.0.113.7' && dbTouch.calls[0].params[1] === '/product/3' &&
+      dbTouch.calls[0].params[2] === 'sess-touch-live-1',
       JSON.stringify(dbTouch.calls[0] && dbTouch.calls[0].params));
     va.touchLastSeen(dbTouch, fakeReq({ sessionID: 'sess-touch-live-1' }));
     check('logging: an immediate second touch for the same session writes nothing',

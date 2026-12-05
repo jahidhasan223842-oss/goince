@@ -4878,7 +4878,13 @@ router.get('/audit-log', requireAdmin, requirePermission('audit.view'), async (r
 // Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): the same
 // page also shows top countries and top cities from the same table
 // (country/city looked up once per visit day from the local MaxMind
-// GeoLite2-City database — raw IPs are never stored).
+// GeoLite2-City database — the raw IP is never stored on that table).
+// Live visitors detail (fix/live-visitors-detail, PR #143): the same
+// page also lists who is online now (IP, browser, device, current
+// page, country/city, last seen) from site_visits.ip_address /
+// last_page, refreshed by the 30-second live endpoint. The IP is
+// visible only here (analytics.view) — never on customer-facing pages
+// and never in the CSV export.
 router.get('/analytics', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   const to = va.dhakaDate();
@@ -4924,9 +4930,11 @@ router.get('/analytics', requireAdmin, requirePermission('analytics.view'), asyn
   // Visitor GeoIP (PR #142) — same period, same guarded helpers.
   const topCountries = await va.getTopCountries(db, from, to, 10);
   const topCities = await va.getTopCities(db, from, to, 10);
+  // Live visitors detail (PR #143) — who is online now, guarded ([]).
+  const liveVisitors = await va.getLiveVisitors(db);
   res.render('admin/analytics', {
     days, from, to, funnel, topSearches, topProducts, daily,
-    periodCounts, liveCount, dailyVisitors, newVsReturning,
+    periodCounts, liveCount, liveVisitors, dailyVisitors, newVsReturning,
     topPages, topDevices, topBrowsers, topReferrers,
     topCountries, topCities,
     // The honest "counting from" date is the earliest real visit row
@@ -4942,7 +4950,10 @@ router.get('/analytics', requireAdmin, requirePermission('analytics.view'), asyn
 router.get('/analytics/live', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
   const onlineNow = await va.getLiveCount(db);
   const visitorsToday = await va.getVisitorsToday(db, va.dhakaDate());
-  res.json({ onlineNow, visitorsToday, at: new Date().toISOString() });
+  // Live visitors detail (PR #143): the same 30-second poll refreshes
+  // the "Who is online now" list — one row per live session.
+  const visitors = await va.getLiveVisitors(db);
+  res.json({ onlineNow, visitorsToday, visitors, at: new Date().toISOString() });
 });
 // Daily visitors for the selected period as a CSV download — the same
 // rows the 30-day chart is built from, escaped with lib/admin-ops.js

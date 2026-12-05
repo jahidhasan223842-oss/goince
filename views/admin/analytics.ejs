@@ -14,6 +14,8 @@
 <% const _topReferrers = (typeof topReferrers !== 'undefined' && Array.isArray(topReferrers)) ? topReferrers : []; %>
 <% const _topCountries = (typeof topCountries !== 'undefined' && Array.isArray(topCountries)) ? topCountries : []; %>
 <% const _topCities = (typeof topCities !== 'undefined' && Array.isArray(topCities)) ? topCities : []; %>
+<% const _liveVisitors = (typeof liveVisitors !== 'undefined' && Array.isArray(liveVisitors)) ? liveVisitors : []; %>
+<% const _liveLocation = (v) => { const parts = [v.city, v.countryName].filter(Boolean); return parts.length ? parts.join(', ') : 'Unknown'; }; %>
 <% const _fmtDay = (iso) => { const d = new Date(String(iso || '') + 'T00:00:00'); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }; %>
 <% const _share = (n, total) => total > 0 ? Math.round((Number(n) / total) * 1000) / 10 : 0; %>
 
@@ -29,7 +31,38 @@
 (function () {
   var el = document.getElementById('live-now');
   var todayEl = document.getElementById('live-today');
+  var visitorsBody = document.getElementById('live-visitors-body');
   if (!el) return;
+  function cell(text, strong) {
+    var td = document.createElement('td');
+    if (strong) { var b = document.createElement('strong'); b.textContent = text; td.appendChild(b); }
+    else td.textContent = text;
+    return td;
+  }
+  function renderVisitors(visitors) {
+    if (!visitorsBody) return;
+    visitorsBody.textContent = '';
+    if (!visitors.length) {
+      var er = document.createElement('tr');
+      var ec = document.createElement('td');
+      ec.colSpan = 6;
+      ec.textContent = 'No visitors online right now.';
+      er.appendChild(ec);
+      visitorsBody.appendChild(er);
+      return;
+    }
+    visitors.forEach(function (v) {
+      var tr = document.createElement('tr');
+      tr.appendChild(cell(v.ip || 'Unknown', true));
+      tr.appendChild(cell(v.browser || 'Other', false));
+      tr.appendChild(cell(v.device || 'Desktop', false));
+      tr.appendChild(cell(v.page || '/', true));
+      var place = [v.city, v.countryName].filter(Boolean).join(', ') || 'Unknown';
+      tr.appendChild(cell(place, false));
+      tr.appendChild(cell(v.lastSeen || 'Unknown', false));
+      visitorsBody.appendChild(tr);
+    });
+  }
   function tick() {
     if (document.visibilityState !== 'visible') return;
     fetch('/admin/analytics/live', { credentials: 'same-origin' })
@@ -37,12 +70,31 @@
       .then(function (d) {
         el.textContent = d.onlineNow;
         if (todayEl) todayEl.textContent = d.visitorsToday;
+        if (Array.isArray(d.visitors)) renderVisitors(d.visitors);
       })
       .catch(function () { /* a failed poll never breaks the page — the next tick retries */ });
   }
   setInterval(tick, 30000);
 })();
 </script>
+
+<%# Live visitors detail (fix/live-visitors-detail, PR #143): one row
+    per live session (last_seen_at within 5 minutes, bots excluded),
+    most-recently-seen first, refreshed by the same 30-second poll
+    above. Page titles are not looked up (that would need a
+    route/product lookup per path) — the path itself is shown. %>
+<section class="analytics-panel" aria-label="Who is online now">
+  <div class="analytics-panel-heading"><div><h2>Who is online now</h2><p>One row per live visitor — most recently seen first</p></div></div>
+  <p class="field-hint" style="margin:0 0 12px;">IP addresses are recorded for live monitoring and visible only to admins. The current page is the last page seen, updated about every 2 minutes — not second-by-second tracking.</p>
+  <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>IP address</th><th>Browser</th><th>Device</th><th>Current page</th><th>Location</th><th>Last seen</th></tr></thead>
+  <tbody id="live-visitors-body">
+    <% if (!_liveVisitors.length) { %>
+      <tr><td colspan="6">No visitors online right now.</td></tr>
+    <% } else { %>
+      <% _liveVisitors.forEach(v => { %><tr><td><strong><%= v.ip || 'Unknown' %></strong></td><td><%= v.browser || 'Other' %></td><td><%= v.device || 'Desktop' %></td><td><strong><%= v.page || '/' %></strong></td><td><%= _liveLocation(v) %></td><td><%= v.lastSeen || 'Unknown' %></td></tr><% }) %>
+    <% } %>
+  </tbody></table></div>
+</section>
 
 <h2>Visitors</h2>
 <section class="analytics-kpi-grid" aria-label="Visitor counts">
@@ -169,10 +221,12 @@
 
 <%# Visitor GeoIP (fix/visitor-geoip-country-city, PR #142): top
     countries + top cities for the selected period, from the same
-    site_visit_details rows. Only the country/city is stored — raw IP
-    addresses are never stored. City is approximate: mobile IPs often
-    resolve to the carrier's hub city, and VPNs resolve to the VPN's
-    country. GeoLite2 attribution is required by the MaxMind EULA. %>
+    site_visit_details rows. Only the country/city is stored on that
+    table — raw IP addresses are never stored there. (Since PR #143 the
+    IP itself lives on the site_visits row, for the live list above
+    only.) City is approximate: mobile IPs often resolve to the
+    carrier's hub city, and VPNs resolve to the VPN's country.
+    GeoLite2 attribution is required by the MaxMind EULA. %>
 <section class="analytics-lower-grid">
   <article class="analytics-panel">
     <div class="analytics-panel-heading"><div><h2>Top countries</h2><p>In the selected period</p></div></div>
@@ -197,7 +251,7 @@
     <% } %>
   </article>
 </section>
-<p class="field-hint">City is approximate — mobile IPs often resolve to the carrier's hub city, and VPNs resolve to the VPN's country. Only the country and city are stored; visitor IP addresses are never stored.</p>
+<p class="field-hint">City is approximate — mobile IPs often resolve to the carrier's hub city, and VPNs resolve to the VPN's country. IP addresses are recorded for live monitoring and visible only to admins — they never appear on customer-facing pages or in the CSV export.</p>
 <p class="field-hint">This product includes GeoLite2 data created by MaxMind, available from <a href="https://www.maxmind.com">https://www.maxmind.com</a>.</p>
 
 <h2 style="margin-top:28px;">Conversion funnel</h2>
