@@ -54,8 +54,9 @@ function check(name, ok, detail) {
   check('source: warning names the 5-minute lock (not 10 minutes)',
     adminJs.includes('will lock this account for 5 minutes.')
     && !adminJs.includes('will lock this account for 10 minutes.'));
-  check('source: locked message still refuses any attempt while locked',
-    adminJs.includes('Too many incorrect password attempts. Please try again in'));
+  check('source: locked message refuses any attempt while locked (no static "try again in N minute(s)" — the page ticks down instead, fix/admin-login-2fa-professional)',
+    adminJs.includes('Too many incorrect password attempts. Sign-in is locked for this connection.')
+    && !adminJs.includes('Please try again in ${minutesLeft} minute(s).'));
   check('source: header comment is English (no Banglish "bar bhul")',
     !adminJs.includes('bar bhul dile') && adminJs.includes('3 wrong attempts lock this IP for 5 minutes'));
   check('source: mechanism unchanged — in-memory, keyed by IP, success resets the count',
@@ -68,9 +69,9 @@ function check(name, ok, detail) {
   const twofa = require('../lib/admin-two-factor');
   check('2FA untouched: 5 wrong codes = 10-minute lockout on the admin row',
     twofa.TWO_FACTOR_MAX_ATTEMPTS === 5 && twofa.TWO_FACTOR_LOCKOUT_MS === 10 * 60 * 1000);
-  check('2FA untouched: the 10-minute code texts still say 10 minutes',
+  check('2FA untouched: the 10-minute code lockout is still stated on the page (static line replaced by a ticking countdown in fix/admin-login-2fa-professional — durations unchanged)',
     adminJs.includes('5 wrong codes = 10-minute lockout')
-    && adminJs.includes('Too many wrong codes — try again in 10 minutes.')
+    && read(path.join(__dirname, '..', 'views', 'admin', 'login.ejs')).includes('After 5 wrong codes, sign-in is locked for 10 minutes.')
     && adminJs.includes('wait 10 minutes and try again.'));
 
   // ================= 3 — the customer ladder is untouched =================
@@ -179,8 +180,9 @@ function check(name, ok, detail) {
       && !a3.body.includes('more incorrect attempt(s)'),
       `status=${a3.status}`);
     const a4 = await login(port, IP_A, 'correct-password');
-    check('route: while locked, even the CORRECT password is refused ("try again in 5 minute(s)")',
-      a4.status === 200 && a4.body.includes('Too many incorrect password attempts. Please try again in 5 minute(s).'),
+    check('route: while locked, even the CORRECT password is refused — with a ticking countdown (300s / 5:00), not a static line',
+      a4.status === 200 && a4.body.includes('Too many incorrect password attempts. Sign-in is locked for this connection.')
+      && a4.body.includes('data-lockout-seconds="300"') && a4.body.includes('>5:00<'),
       `status=${a4.status}`);
 
     // --- the lock is per-IP, not per-account or global.
@@ -202,8 +204,9 @@ function check(name, ok, detail) {
       a7.status === 200 && a7.body.includes('Incorrect email or password!')
       && !a7.body.includes('more incorrect attempt(s)'));
     const a8 = await login(port, IP_A, 'correct-password');
-    check('route: the repeated lock also refuses the correct password for 5 minutes',
-      a8.status === 200 && a8.body.includes('Too many incorrect password attempts. Please try again in 5 minute(s).'),
+    check('route: the repeated lock also refuses the correct password for 5 minutes (ticking 300s / 5:00 countdown)',
+      a8.status === 200 && a8.body.includes('Too many incorrect password attempts. Sign-in is locked for this connection.')
+      && a8.body.includes('data-lockout-seconds="300"') && a8.body.includes('>5:00<'),
       `status=${a8.status}`);
 
     // --- a successful login resets the count.
@@ -224,8 +227,9 @@ function check(name, ok, detail) {
     await login(port, IP_D, 'wrong-two', 'nobody@example.com');
     await login(port, IP_D, 'wrong-three', 'nobody@example.com');
     const d4 = await login(port, IP_D, 'correct-password');
-    check('route: 3 wrong passwords for an unknown email also lock that IP for 5 minutes',
-      d4.status === 200 && d4.body.includes('Too many incorrect password attempts. Please try again in 5 minute(s).'),
+    check('route: 3 wrong passwords for an unknown email also lock that IP for 5 minutes (ticking 300s / 5:00 countdown)',
+      d4.status === 200 && d4.body.includes('Too many incorrect password attempts. Sign-in is locked for this connection.')
+      && d4.body.includes('data-lockout-seconds="300"') && d4.body.includes('>5:00<'),
       `status=${d4.status}`);
   } finally {
     server.close();

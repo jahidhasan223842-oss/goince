@@ -25,11 +25,33 @@
 </head>
 <body class="admin-login-body">
   <div class="admin-login-box">
+    <button type="button" class="admin-login-theme-toggle" id="admin-login-theme-toggle">Dark mode</button>
+    <div class="admin-login-shield" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 2l8 3v6c0 5-3.5 9.3-8 11-4.5-1.7-8-6-8-11V5l8-3z" fill="#1a1a2e"/><path d="M8.5 12.2l2.4 2.4 4.6-5" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     <img src="<%= (typeof siteSettings !== 'undefined' && siteSettings.logo_url) ? siteSettings.logo_url : '/icons/icon-192.png' %>" alt="<%= siteName %>" class="admin-login-logo">
     <h2><%= siteName %> Admin</h2>
-    <% if (error) { %><p class="error-msg"><%= error %></p><% } %>
+    <% const _isTwoFactor = (typeof twoFactor !== 'undefined' && twoFactor); %>
+    <% if (_isTwoFactor) { %>
+    <p class="admin-login-step">Step 2 of 2</p>
+    <p class="admin-login-subtitle">Enter the code from your authenticator app</p>
+    <% } else { %>
+    <p class="admin-login-subtitle">Secure sign-in</p>
+    <% } %>
+    <% if (error) { %><p class="error-msg" role="alert"><%= error %></p><% } %>
     <% if (typeof message !== 'undefined' && message) { %><p class="success-msg"><%= message %></p><% } %>
-    <% if (typeof twoFactor !== 'undefined' && twoFactor) { %>
+    <% /* Ticking lockout countdown (fix/admin-login-2fa-professional):
+         while locked the server passes lockoutSeconds (from the lock
+         expiry, never the client clock) + the pre-formatted
+         lockoutCountdown. The form stays disabled until the countdown
+         hits zero; the ticker below only counts down the server-given
+         seconds. JS off: the static remaining time still shows and
+         the form stays enabled in the markup — the server rejects a
+         locked attempt either way. Same pattern as the customer
+         login (views/auth/login.ejs). */ %>
+    <% const _locked = (typeof lockoutSeconds !== 'undefined' && lockoutSeconds) ? true : false; %>
+    <% if (_locked) { %>
+    <p class="lockout-countdown" data-lockout-seconds="<%= lockoutSeconds %>">Try again in <span id="lockout-countdown"><%= (typeof lockoutCountdown !== 'undefined' && lockoutCountdown) ? lockoutCountdown : '' %></span></p>
+    <% } %>
+    <% if (_isTwoFactor) { %>
     <!-- 2FA step (feat/admin-two-factor-auth): the password was correct.
          No session exists yet — the admin logs in only after this code
          verifies (POST /admin/login/two-factor). -->
@@ -71,6 +93,82 @@
         });
       })();
     </script>
+    <script>
+      // Six digit boxes (fix/admin-login-2fa-professional): a JS
+      // enhancement over the ONE real input named "code" — the boxes
+      // write into it, and the form still submits exactly that input,
+      // so the POST /admin/login/two-factor contract is unchanged.
+      // Without JavaScript the boxes are never built and the single
+      // input above stays visible and working. Typing advances to
+      // the next box, Backspace on an empty box goes back, and
+      // pasting a code fills all six boxes at once.
+      (function () {
+        var codeInput = document.querySelector('#two-factor-code-block input[name="code"]');
+        var codeBlock = document.getElementById('two-factor-code-block');
+        if (!codeInput || !codeBlock) return;
+        var wrap = document.createElement('div');
+        wrap.className = 'admin-login-2fa-digits';
+        wrap.id = 'two-factor-digits';
+        var boxes = [];
+        function sync() {
+          codeInput.value = boxes.map(function (b) { return b.value; }).join('');
+        }
+        function fillFrom(text, start) {
+          var digits = String(text || '').replace(/\D/g, '').slice(0, 6);
+          for (var i = 0; i < digits.length; i++) {
+            if (start + i < boxes.length) boxes[start + i].value = digits.charAt(i);
+          }
+          sync();
+          var next = Math.min(start + digits.length, boxes.length - 1);
+          boxes[next].focus();
+        }
+        for (var i = 0; i < 6; i++) {
+          (function (idx) {
+            var b = document.createElement('input');
+            b.type = 'text';
+            b.inputMode = 'numeric';
+            b.maxLength = 1;
+            b.className = 'admin-login-2fa-digit';
+            b.setAttribute('aria-label', 'Digit ' + (idx + 1) + ' of 6');
+            b.autocomplete = idx === 0 ? 'one-time-code' : 'off';
+            b.addEventListener('input', function () {
+              var v = b.value.replace(/\D/g, '');
+              if (v.length > 1) { fillFrom(v, idx); return; }
+              b.value = v;
+              sync();
+              if (v && idx < boxes.length - 1) boxes[idx + 1].focus();
+            });
+            b.addEventListener('keydown', function (e) {
+              if (e.key === 'Backspace' && !b.value && idx > 0) {
+                e.preventDefault();
+                boxes[idx - 1].value = '';
+                sync();
+                boxes[idx - 1].focus();
+              } else if (e.key === 'ArrowLeft' && idx > 0) {
+                e.preventDefault();
+                boxes[idx - 1].focus();
+              } else if (e.key === 'ArrowRight' && idx < boxes.length - 1) {
+                e.preventDefault();
+                boxes[idx + 1].focus();
+              }
+            });
+            b.addEventListener('paste', function (e) {
+              e.preventDefault();
+              var text = '';
+              if (e.clipboardData) text = e.clipboardData.getData('text');
+              else if (window.clipboardData) text = window.clipboardData.getData('Text');
+              fillFrom(text, idx);
+            });
+            boxes.push(b);
+            wrap.appendChild(b);
+          })(i);
+        }
+        codeInput.hidden = true;
+        codeBlock.insertBefore(wrap, codeInput);
+        if (codeInput.value) fillFrom(codeInput.value, 0);
+        boxes[0].focus();
+      })();
+    </script>
     <% } else { %>
     <form action="/admin/login" method="POST"><%- include('../partials/csrf-field') %>
       <label>Email</label>
@@ -86,8 +184,64 @@
       </label>
       <button type="submit" class="btn-primary">Login</button>
     </form>
-    <% } %>
     <p class="switch-link"><a href="/admin/forgot-password">Forgot Password?</a></p>
+    <% } %>
+    <p class="admin-login-footer">Protected sign-in for Goince administrators.</p>
   </div>
+  <script>
+    // Theme toggle (fix/admin-login-2fa-professional): the login page
+    // had no way to switch themes. Flips data-theme and stores the
+    // choice in localStorage, like the admin header toggle. The
+    // one-time reset in <head> runs first, so a stored choice is
+    // never clobbered here.
+    (function () {
+      var btn = document.getElementById('admin-login-theme-toggle');
+      if (!btn) return;
+      function label() {
+        var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        btn.textContent = dark ? 'Light mode' : 'Dark mode';
+      }
+      label();
+      btn.addEventListener('click', function () {
+        var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        var next = dark ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('goince-theme', next); } catch (e) {}
+        label();
+      });
+    })();
+  </script>
+  <% if (_locked) { %>
+  <script>
+    // Ticking lockout countdown (fix/admin-login-2fa-professional):
+    // counts down the server-given seconds; at zero the form is
+    // usable again. Same shape as the customer login
+    // (views/auth/login.ejs).
+    (function () {
+      var box = document.querySelector('.admin-login-box .lockout-countdown');
+      var el = document.getElementById('lockout-countdown');
+      if (!box || !el) return;
+      var form = document.querySelector('.admin-login-box form');
+      if (form) form.querySelectorAll('input, button').forEach(function (c) { c.disabled = true; });
+      var left = parseInt(box.getAttribute('data-lockout-seconds'), 10);
+      if (!left || left <= 0) return;
+      function fmt(s) {
+        var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return h > 0 ? h + ':' + p(m) + ':' + p(sec) : m + ':' + p(sec);
+      }
+      var timer = setInterval(function () {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(timer);
+          box.textContent = 'You can try again now.';
+          if (form) form.querySelectorAll('input, button').forEach(function (c) { c.disabled = false; });
+          return;
+        }
+        el.textContent = fmt(left);
+      }, 1000);
+    })();
+  </script>
+  <% } %>
 </body>
 </html>

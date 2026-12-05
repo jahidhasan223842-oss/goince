@@ -1211,23 +1211,51 @@ a { text-decoration: none; color: inherit; }
    dark override below repeats the identical background, so the page looks
    the same either way. The login box itself is UNTOUCHED (its own light
    card in light mode, theme card in dark mode); background only. */
-.admin-login-body { display: flex; align-items: center; justify-content: center; height: 100vh; background-color: #1a1a2e; background-image: radial-gradient(ellipse 640px 300px at 50% -60px, rgba(240, 165, 0, 0.20), rgba(240, 165, 0, 0) 70%), linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%); background-repeat: no-repeat; }
-.admin-login-box { background: var(--surface); padding: 40px; border-radius: 8px; width: 320px; border: 1px solid #dde3ea; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+.admin-login-body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px 16px; background-color: #1a1a2e; background-image: radial-gradient(ellipse 640px 300px at 50% -60px, rgba(240, 165, 0, 0.20), rgba(240, 165, 0, 0) 70%), linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%); background-repeat: no-repeat; }
+/* Admin login card (fix/admin-login-2fa-professional): wider than the old
+   320px box, with the same gold top edge (#f0a500) the footer band uses.
+   The navy gradient backdrop above is UNCHANGED (PR #112). */
+.admin-login-box { background: var(--surface); padding: 40px; border-radius: 12px; width: 392px; max-width: calc(100vw - 32px); border: 1px solid #dde3ea; border-top: 3px solid var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.08); position: relative; }
 .admin-login-box a { color: var(--admin-blue); }
-.admin-login-box h2 { text-align: center; margin-bottom: 20px; color: var(--text-strong); }
+.admin-login-box h2 { text-align: center; margin-bottom: 4px; color: var(--text-strong); }
 .admin-login-box form { display: flex; flex-direction: column; gap: 10px; }
 .admin-login-box label { font-weight: 600; }
 .admin-login-box input { padding: 10px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
 .admin-login-box .success-msg { color: var(--success); margin-bottom: 10px; text-align: center; }
 .admin-login-box .switch-link { text-align: center; margin-top: 15px; }
-/* Login 2FA step (fix/admin-profile-modern-2fa): presentation only —
-   the lockout mechanism is untouched (5 wrong codes = 10-minute lockout,
-   static message, no ticking countdown). The code input is large and
-   centred like the profile's, and the lockout rule is stated on the
-   page so a locked-out admin knows why. */
+/* Login card furniture (fix/admin-login-2fa-professional): gold shield
+   mark, subtitle under the heading, "Step 2 of 2" pill on the 2FA step,
+   and a footer line. All existing palette only. */
+.admin-login-theme-toggle { position: absolute; top: 12px; right: 12px; background: none; border: 1px solid var(--border-strong); border-radius: 20px; padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.admin-login-theme-toggle:hover { border-color: var(--accent); color: var(--accent-text); }
+.admin-login-shield { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; }
+.admin-login-shield svg { width: 24px; height: 24px; display: block; }
+.admin-login-subtitle { text-align: center; color: var(--text-muted); font-size: 14px; margin-bottom: 20px; }
+.admin-login-step { display: inline-block; background: var(--accent); color: var(--navy); font-size: 12px; font-weight: 700; letter-spacing: .4px; padding: 3px 10px; border-radius: 20px; margin-bottom: 8px; }
+.admin-login-footer { text-align: center; color: var(--text-muted); font-size: 12px; margin-top: 20px; }
+/* Errors are a real box (fix/admin-login-2fa-professional), not a bare
+   red line: danger border + tinted danger background, existing
+   --danger palette only. Scoped to the login box — the global
+   .error-msg rule below still serves every other page. */
+.admin-login-box .error-msg { border: 1px solid rgba(214, 40, 57, .4); background: rgba(214, 40, 57, .08); color: var(--danger); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; text-align: center; }
+/* Ticking lockout countdown (fix/admin-login-2fa-professional): same
+   danger treatment as the customer login (.auth-box
+   .lockout-countdown). The server passes the remaining seconds; the
+   page ticks them down and re-enables the form at zero. */
+.admin-login-box .lockout-countdown { color: var(--danger); text-align: center; font-weight: 600; margin-bottom: 12px; }
+/* Login 2FA step (fix/admin-profile-modern-2fa, countdown added by
+   fix/admin-login-2fa-professional): the code is six separate digit
+   boxes built by JS over the one real input named "code" (the
+   no-JS fallback keeps the single input). The lockout is still
+   5 wrong codes = 10 minutes — only the message changed, from a
+   static "try again in N minute(s)" line to a ticking M:SS
+   countdown. The lockout rule stays stated on the page. */
 .admin-login-2fa .field-hint { text-align: center; }
 .admin-login-2fa-code { text-align: center; font-size: 20px; letter-spacing: 4px; font-weight: 700; }
 .admin-login-2fa-lockout { color: var(--text-muted); font-size: 13px; }
+.admin-login-box .admin-login-2fa-digits { display: flex; gap: 8px; justify-content: center; margin: 4px 0 6px; }
+.admin-login-box .admin-login-2fa-digit { width: 44px; height: 52px; padding: 0; text-align: center; font-size: 22px; font-weight: 700; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+.admin-login-box .admin-login-2fa-digit:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .error-msg { color: var(--danger); margin-bottom: 10px; text-align: center; }
 
 @media (max-width: 700px) {
