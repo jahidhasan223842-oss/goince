@@ -17,11 +17,16 @@
 //     /admin/login, /admin (conversation list), /admin/conversations/:id
 //     (reply view, auto-refreshes every 10s with a visibility guard).
 //
-// Auth is deliberately separate from the shop: the admin login is an
-// email + bcrypt password hash from THIS service's environment
-// (CHAT_ADMIN_EMAIL / CHAT_ADMIN_PASSWORD_HASH — set in the cPanel
-// Node.js app env, never in git). The shop's admin session and
-// cookies are NOT reused here; this service stands alone.
+// Auth is deliberately separate from the shop's session: the shop's
+// admin session and cookies are NOT reused here; this service stands
+// alone. But the admin LOGIN verifies against the SHOP database's own
+// admin accounts (chat-service/lib/shop-auth.js) — the admin signs in
+// with the shop admin email + password they already know, and only
+// when their effective shop permissions include 'chats.manage'
+// (Owner always has every permission, as in the shop). There is no
+// second chat password and no env hash to generate. The shop DB is
+// read-only for this service (SELECT on admins + roles only), through
+// the SHOP_DB_* env vars (chat-service/lib/shop-db.js).
 //
 // Run:  node server.js  (PORT env, default 3001)
 // Tests use createApp(db, options) with a stubbed DB — requiring this
@@ -31,8 +36,8 @@
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
-const bcrypt = require('bcryptjs');
 const path = require('path');
+const { verifyShopAdminLogin } = require('./lib/shop-auth');
 
 const DEFAULT_ALLOWED_ORIGINS = ['https://goince.com', 'https://chat.goince.com'];
 const MAX_MESSAGE_LENGTH = 2000;
@@ -43,15 +48,22 @@ const LOGIN_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 function configFromEnv() {
   return {
     serviceSecret: process.env.CHAT_SERVICE_SECRET || '',
-    adminEmail: process.env.CHAT_ADMIN_EMAIL || '',
-    adminPasswordHash: process.env.CHAT_ADMIN_PASSWORD_HASH || '',
     sessionSecret: process.env.CHAT_SESSION_SECRET || '',
     allowedOrigins: DEFAULT_ALLOWED_ORIGINS,
   };
 }
 
+// createApp(chatDb, options): chatDb is this service's OWN database
+// (chat_conversations / chat_messages). options.shopDb is the pool
+// the admin login reads the SHOP admins + roles tables from; when the
+// caller does not pass one, the env pool (./lib/shop-db, SHOP_DB_*)
+// is used. Pass shopDb: null to simulate "no shop DB configured" —
+// the login then fails closed. Tests pass a stubbed shopDb.
 function createApp(db, options) {
   const opts = { ...configFromEnv(), ...(options || {}) };
+  const shopDb = Object.prototype.hasOwnProperty.call(options || {}, 'shopDb')
+    ? options.shopDb
+    : require('./lib/shop-db');
   const allowedOrigins = opts.allowedOrigins || DEFAULT_ALLOWED_ORIGINS;
   const app = express();
   app.set('trust proxy', 1);
@@ -314,7 +326,11 @@ function createApp(db, options) {
     }
   });
 
-  // ---------- admin UI (own login, session on chat.goince.com) ----------
+  // ---------- admin UI (shop admin login, session on chat.goince.com) ----------
+  // The login verifies the submitted email + password against the SHOP
+  // DB's admins table (see POST /admin/login below) — the admin uses
+  // the shop password they already know. Only a shop admin whose
+  // effective permissions include 'chats.manage' gets a session here.
   app.get('/admin/login', (req, res) => {
     if (req.session && req.session.chatAdmin) return res.redirect('/admin');
     res.render('login', { error: null, csrfToken: csrfToken(req) });
@@ -331,17 +347,19 @@ function createApp(db, options) {
       }
       const email = String(req.body.email || '').trim().toLowerCase();
       const password = String(req.body.password || '');
-      let ok = false;
-      if (opts.adminEmail && opts.adminPasswordHash && email === String(opts.adminEmail).toLowerCase()) {
-        ok = await bcrypt.compare(password, opts.adminPasswordHash);
-      }
-      if (!ok) {
+      // The admin signs in with their EXISTING shop admin password.
+      // verifyShopAdminLogin fails closed on every problem — unknown
+      // email, wrong password, no chats.manage permission, shop DB
+      // unreachable — and the caller shows the SAME generic error for
+      // all of them, so the response never reveals which check failed.
+      const result = await verifyShopAdminLogin(shopDb, email, password);
+      if (!result.ok) {
         recordFailedLogin(ip);
         return res.render('login', { error: 'Email or password is incorrect.', csrfToken: csrfToken(req) });
       }
       loginAttempts.delete(ip);
       req.session.chatAdmin = true;
-      req.session.chatAdminEmail = email;
+      req.session.chatAdminEmail = result.email;
       return res.redirect('/admin');
     } catch (err) {
       console.error('Chat service: login error:', err);
@@ -426,7 +444,8 @@ function createApp(db, options) {
 
 if (require.main === module) {
   const db = require('./lib/db');
-  const app = createApp(db, configFromEnv());
+  const shopDb = require('./lib/shop-db');
+  const app = createApp(db, { ...configFromEnv(), shopDb });
   const port = process.env.PORT ? Number(process.env.PORT) : 3001;
   app.listen(port, () => {
     console.log(`Goince chat service listening on port ${port}`);

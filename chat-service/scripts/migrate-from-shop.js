@@ -21,7 +21,9 @@
 // deploy time, after the chat database is created in cPanel.
 'use strict';
 
-const mysql = require('mysql2/promise');
+// migrate(shopPool, chatPool) takes its pools as arguments (tests pass
+// stubs); main() below uses the shared pools from ../lib/shop-db and
+// ../lib/db, so no pool is built here.
 
 async function migrate(shopPool, chatPool) {
   const [shopConversations] = await shopPool.query(
@@ -65,22 +67,13 @@ async function migrate(shopPool, chatPool) {
 }
 
 async function main() {
-  const shopPool = mysql.createPool({
-    host: process.env.SHOP_DB_HOST || 'localhost',
-    user: process.env.SHOP_DB_USER || '',
-    password: process.env.SHOP_DB_PASSWORD || '',
-    database: process.env.SHOP_DB_NAME || '',
-    port: process.env.SHOP_DB_PORT ? Number(process.env.SHOP_DB_PORT) : 3306,
-    charset: 'utf8mb4',
-  });
-  const chatPool = mysql.createPool({
-    host: process.env.CHAT_DB_HOST || 'localhost',
-    user: process.env.CHAT_DB_USER || '',
-    password: process.env.CHAT_DB_PASSWORD || '',
-    database: process.env.CHAT_DB_NAME || '',
-    port: process.env.CHAT_DB_PORT ? Number(process.env.CHAT_DB_PORT) : 3306,
-    charset: 'utf8mb4',
-  });
+  // Same pools (and same SHOP_DB_* / CHAT_DB_* vars) as the running
+  // service: the shop pool is the read-only login pool
+  // (../lib/shop-db) and the chat pool is the service's own DB
+  // (../lib/db). One set of vars serves both the runtime login reads
+  // and this one-off migration — not two.
+  const shopPool = require('../lib/shop-db');
+  const chatPool = require('../lib/db');
   try {
     const result = await migrate(shopPool, chatPool);
     console.log(`Migrated ${result.conversations} conversation(s), ${result.messages} message(s) from the shop DB into the chat DB.`);
