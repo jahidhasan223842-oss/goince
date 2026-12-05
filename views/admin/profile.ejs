@@ -38,6 +38,7 @@
   <a href="#forgot-password">Forgot Password</a>
 </nav>
 
+<div class="admin-profile-content">
 <div class="admin-profile-card admin-profile-hero" id="profile-overview">
   <div class="admin-profile-overview">
     <% if (_photo) { %><span class="admin-user-avatar admin-profile-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar admin-profile-avatar" aria-hidden="true"><%= _initial %></span><% } %>
@@ -52,7 +53,7 @@
       <% if (_since) { %><div class="admin-profile-field"><span class="admin-profile-label">Member since</span><span><%= _since %></span></div><% } %>
     </div>
   </div>
-  <p class="field-hint admin-profile-hero-note">Your email is the address you sign in with — change it in the Change Email section below.</p>
+  <p class="field-hint admin-profile-hero-note">Your email is the address you sign in with — change it in the Email section.</p>
 </div>
 
 <div class="admin-profile-card" id="profile-photo">
@@ -241,8 +242,59 @@ WHERE email = '<%= _email.replace(/'/g, "''") %>';</pre>
   <a href="/admin/forgot-password" class="btn-secondary">Request a reset link</a>
 </div>
 </div>
+</div>
 
 <script>
+  // Profile section menu (fix/admin-profile-menu-works): PR #145 added
+  // anchor links only — clicking one scrolled the page, every section
+  // stayed visible in one long column, and the sticky top bar hid the
+  // section title. The menu is now real tabs: clicking shows ONLY that
+  // section, marks the item active, and updates the URL hash; loading
+  // with a hash opens that section. With JavaScript off none of this
+  // runs, so all sections stay visible and the anchor jumps land on
+  // the cards' scroll-margin-top instead.
+  (function () {
+    var nav = document.querySelector('.admin-profile-nav');
+    if (!nav) return;
+    var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
+    var sections = {};
+    links.forEach(function (link) {
+      var section = document.getElementById(link.getAttribute('href').slice(1));
+      if (section) sections[link.getAttribute('href').slice(1)] = section;
+    });
+    var ids = Object.keys(sections);
+    if (!ids.length) return;
+    function show(id, updateHash) {
+      if (!sections[id]) id = ids[0];
+      ids.forEach(function (key) { sections[key].hidden = (key !== id); });
+      links.forEach(function (link) {
+        var active = link.getAttribute('href') === '#' + id;
+        link.classList.toggle('is-active', active);
+        if (active) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+      });
+      if (updateHash) {
+        try { history.replaceState(null, '', '#' + id); }
+        catch (e) { window.location.hash = id; }
+      }
+      return id;
+    }
+    links.forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        var id = show(link.getAttribute('href').slice(1), true);
+        // Guarded: every real browser has scrollIntoView, but an
+        // older/embedded one may not — the section is already shown
+        // and the hash already set above, so scrolling is a bonus.
+        if (sections[id].scrollIntoView) sections[id].scrollIntoView();
+      });
+    });
+    window.addEventListener('hashchange', function () {
+      show(window.location.hash.slice(1), false);
+    });
+    show(window.location.hash.slice(1), false);
+  })();
+
   // Profile photo cropper (fix/admin-profile-photo): vanilla JS, no library.
   // After a file is chosen, the photo is shown in a square stage with a
   // draggable square crop box (drag to move, drag the corner to resize)

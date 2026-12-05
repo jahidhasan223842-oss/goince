@@ -159,8 +159,12 @@ check('csrf middleware: POST with the token in the body passes',
   runCsrf({ method: 'POST', body: { _csrf: CSRF_TOKEN }, query: {}, token: CSRF_TOKEN }).nextCalled);
 
 // ------------------------------------------------------------- 4 — sizing
-check('profile page is capped at the admin standard 760px form width',
-  /\.admin-profile-page\s*\{[^}]*max-width:\s*760px/.test(css));
+// fix/admin-profile-menu-works supersedes the old 760px cap: the page
+// is now a two-column grid (220px menu + content), so the wrapper is
+// 1020px wide — the content column itself still fits the old 760px
+// form width (1020 - 220 - 24 gap = 776px).
+check('profile page is a two-column grid capped at 1020px (menu + content)',
+  /\.admin-profile-page\s*\{[^}]*max-width:\s*1020px/.test(css));
 check('profile cards use tighter padding + gaps (16px, not 20px)',
   /\.admin-profile-card\s*\{[^}]*padding:\s*16px 20px[^}]*margin-top:\s*16px/.test(css));
 check('profile card titles are the standard 17px panel-heading size',
