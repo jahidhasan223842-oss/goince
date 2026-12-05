@@ -114,6 +114,12 @@
        ≤768px). One array keeps both in sync; each link keeps its
        permission guard, and `badge` names the
        res.locals.adminNotifications count to show. */ %>
+  <% /* fix/chat-subdomain-service: replies live on chat.goince.com
+       (its own login) — the Live Chat menu entry links OUT there
+       (new tab) when the service is configured; before the cPanel
+       deploy it still opens the old local /admin/chats list. */ %>
+  <% const _chatHref = (typeof chatServiceUrl !== 'undefined' && chatServiceUrl) ? chatServiceUrl + '/admin' : '/admin/chats'; %>
+  <% const _chatExternal = _chatHref.indexOf('http') === 0; %>
   <% const _navGroups = [
     { key: 'shop', label: 'Shop', perms: ['products.view', 'products.manage', 'products.variants', 'categories.manage', 'banners.manage', 'stock-alerts.manage', 'inventory.manage'], links: [
       { href: '/admin/products', label: '📦 Products', perm: 'products.view' },
@@ -137,7 +143,7 @@
       { href: '/admin/delivery-zones', label: '🚚 Delivery Zones', perm: 'delivery-zones.manage' },
     ] },
     { key: 'communication', label: 'Communication', perms: ['chats.manage', 'messages.manage', 'reviews.manage', 'campaigns.manage'], links: [
-      { href: '/admin/chats', label: '💬 Live Chat', perm: 'chats.manage', badge: 'unreadChats' },
+      { href: _chatHref, label: '💬 Live Chat', perm: 'chats.manage', badge: 'unreadChats', external: _chatExternal },
       { href: '/admin/messages', label: '✉️ Contact Messages', perm: 'messages.manage', badge: 'unreadMessages' },
       { href: '/admin/reviews', label: '⭐ Reviews', perm: 'reviews.manage', badge: 'pendingReviews' },
       { href: '/admin/campaigns', label: '📧 Campaigns', perm: 'campaigns.manage' },
@@ -161,7 +167,7 @@
         <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
         <div class="admin-nav-items" data-nav-group="<%= _g.key %>">
         <% for (const _l of _g.links) { if (_l.perms ? !_any(..._l.perms) : !_can(_l.perm)) continue; %>
-        <a href="<%= _l.href %>"<%- _isNavActive(_l.href) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badge && Number(_notif[_l.badge] || 0) > 0) { %> <span class="admin-nav-badge"><%= Number(_notif[_l.badge]) %></span><% } %></a>
+        <a href="<%= _l.href %>"<% if (_l.external) { %> target="_blank" rel="noopener"<% } %><%- _isNavActive(_l.href) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badge && Number(_notif[_l.badge] || 0) > 0) { %> <span class="admin-nav-badge"><%= Number(_notif[_l.badge]) %></span><% } %></a>
         <% } %>
         </div>
         <% } %>
@@ -185,7 +191,7 @@
             <button type="button" class="admin-topnav-btn<%= _crumb.group === _g.label ? ' is-active' : '' %>" data-topnav-btn aria-haspopup="true" aria-expanded="false"><%= _g.label %> <span class="admin-topnav-chevron" aria-hidden="true">▾</span></button>
             <div class="admin-topnav-menu" role="menu" aria-label="<%= _g.label %>">
               <% for (const _l of _g.links) { if (_l.perms ? !_any(..._l.perms) : !_can(_l.perm)) continue; %>
-              <a href="<%= _l.href %>" class="admin-topnav-menu-link<%= _isNavActive(_l.href) ? ' is-active' : '' %>"<%- _isNavActive(_l.href) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badge && Number(_notif[_l.badge] || 0) > 0) { %> <span class="admin-nav-badge"><%= Number(_notif[_l.badge]) %></span><% } %></a>
+              <a href="<%= _l.href %>"<% if (_l.external) { %> target="_blank" rel="noopener"<% } %> class="admin-topnav-menu-link<%= _isNavActive(_l.href) ? ' is-active' : '' %>"<%- _isNavActive(_l.href) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badge && Number(_notif[_l.badge] || 0) > 0) { %> <span class="admin-nav-badge"><%= Number(_notif[_l.badge]) %></span><% } %></a>
               <% } %>
             </div>
           </div>
@@ -210,7 +216,7 @@
                 <% if (_can('activity.view') && Number(_notif.phoneQueue || 0) > 0) { %><a href="/admin/activity">📞 <strong><%= Number(_notif.phoneQueue) %> order(s) waiting for a phone call</strong><span>Open Calls &amp; Activity →</span></a><% } %>
                 <% if (_can('messages.manage') && Number(_notif.unreadMessages || 0) > 0) { %><a href="/admin/messages">✉️ <strong><%= Number(_notif.unreadMessages) %> unread message(s)</strong><span>Read messages →</span></a><% } %>
                 <% if (_can('reviews.manage') && Number(_notif.pendingReviews || 0) > 0) { %><a href="/admin/reviews">⭐ <strong><%= Number(_notif.pendingReviews) %> review(s) waiting for approval</strong><span>Review them →</span></a><% } %>
-                <% if (_can('chats.manage') && Number(_notif.unreadChats || 0) > 0) { %><a href="/admin/chats">💬 <strong><%= Number(_notif.unreadChats) %> unread live-chat message(s)</strong><span>Open Live Chat →</span></a><% } %>
+                <% if (_can('chats.manage') && Number(_notif.unreadChats || 0) > 0) { %><a href="<%= _chatHref %>"<% if (_chatExternal) { %> target="_blank" rel="noopener"<% } %>>💬 <strong><%= Number(_notif.unreadChats) %> unread live-chat message(s)</strong><span>Open Live Chat →</span></a><% } %>
                 <% if (_can('orders.view') && Number(_notif.pendingReturns || 0) > 0) { %><a href="/admin/invoices">↩️ <strong><%= Number(_notif.pendingReturns) %> return / cancel request(s) waiting</strong><span>View orders →</span></a><% } %>
               <% } %>
             </div>

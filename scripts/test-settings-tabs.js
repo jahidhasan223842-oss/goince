@@ -154,6 +154,7 @@ const EXPECTED_NAMES = [
   'whatsapp_access_token',
   'whatsapp_phone_number_id',
   'whatsapp_template_name',
+  'live_chat_enabled',
   'winback_days',
   'winback_discount_percent',
   'winback_enabled',

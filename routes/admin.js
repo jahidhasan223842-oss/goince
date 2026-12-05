@@ -25,6 +25,7 @@ const { validateProfileDetails, validateEmailChange, cropProfilePhoto } = requir
 const twofa = require('../lib/admin-two-factor');
 const callLog = require('../lib/call-log');
 const richText = require('../lib/rich-text');
+const chatService = require('../lib/chat-service');
 
 // Rich-text descriptions (fix/product-rich-text-editor): the long
 // Description and the Short Description are edited as HTML and the
@@ -108,9 +109,15 @@ router.use(async (req, res, next) => {
     count('SELECT COUNT(*) AS c FROM contact_messages WHERE is_read = 0'),
     count("SELECT COUNT(*) AS c FROM reviews WHERE status = 'pending'"),
     count("SELECT COUNT(*) AS c FROM orders WHERE status NOT IN ('Delivered', 'Cancelled')"),
-    // I9 (feat/admin-ops): customer live-chat messages the admin has
-    // not opened yet — bell badge + Live Chat nav badge.
-    count('SELECT COALESCE(SUM(unread_admin), 0) AS c FROM chat_conversations'),
+    // fix/chat-subdomain-service: replies live on chat.goince.com now,
+    // so the unread total comes from the chat service (server-to-
+    // server, shared secret — never the browser). Unreachable or not
+    // configured: fall back to the old local chat tables.
+    (async () => {
+      const fromService = await chatService.fetchChatUnreadCount();
+      if (fromService !== null) return fromService;
+      return count('SELECT COALESCE(SUM(unread_admin), 0) AS c FROM chat_conversations');
+    })(),
     // I3 (feat/admin-ops): return / cancel requests waiting for a decision.
     count("SELECT COUNT(*) AS c FROM order_returns WHERE status = 'Pending'"),
   ]);
@@ -825,11 +832,12 @@ router.get('/dashboard', requireAdmin, requirePermission('dashboard.view'), asyn
       ? ((Number(currentSummary.revenue) - Number(previousSummary.revenue)) / Number(previousSummary.revenue)) * 100
       : (Number(currentSummary.revenue) > 0 ? null : 0);
 
-    // I9/I3 (feat/admin-ops): unread live-chat messages + pending
-    // return/cancel requests — shown as attention cards on the
-    // dashboard. Guarded: a missing column/table shows 0, never a 500.
+    // fix/chat-subdomain-service: unread live-chat messages — from the
+    // chat service when configured (server-to-server), else the old
+    // local chat tables. Guarded: a missing table/column or an
+    // unreachable service shows 0, never a 500.
     let unreadChats = 0, pendingReturns = 0;
-    try { const [[uc]] = await db.query('SELECT COALESCE(SUM(unread_admin), 0) AS c FROM chat_conversations'); unreadChats = Number((uc && uc.c) || 0); } catch (e) { /* stays 0 */ }
+    try { const fromService = await chatService.fetchChatUnreadCount(); if (fromService !== null) { unreadChats = fromService; } else { const [[uc]] = await db.query('SELECT COALESCE(SUM(unread_admin), 0) AS c FROM chat_conversations'); unreadChats = Number((uc && uc.c) || 0); } } catch (e) { /* stays 0 */ }
     try { const [[pr]] = await db.query("SELECT COUNT(*) AS c FROM order_returns WHERE status = 'Pending'"); pendingReturns = Number((pr && pr.c) || 0); } catch (e) { /* stays 0 */ }
 
     // Visitor mini-strip (fix/visitor-analytics-live, PR #141): two
@@ -3343,9 +3351,20 @@ router.post('/winback/run', requireAdmin, requirePermission('campaigns.manage'),
 });
 
 // ==================== LIVE CHAT ====================
+// fix/chat-subdomain-service: replies are given on chat.goince.com
+// itself (its own login) — NOT from this admin panel. So when the
+// chat service is configured, /admin/chats sends the admin straight
+// there (the menu entry links out the same way). Before the cPanel
+// deploy (no CHAT_SERVICE_URL), the old local list/detail below is
+// the fallback — the old in-app chat routes stay intact for now, and
+// retiring them is a follow-up AFTER the subdomain is live and
+// verified.
 
 // ---------- CONVERSATION LIST ----------
 router.get('/chats', requireAdmin, requirePermission('chats.manage'), async (req, res) => {
+  if (chatService.isChatServiceConfigured()) {
+    return res.redirect(chatService.chatServiceAdminUrl('/admin'));
+  }
   const [conversations] = await db.query(
     `SELECT chat_conversations.*,
        (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id ORDER BY created_at DESC LIMIT 1) AS last_message
@@ -3357,6 +3376,9 @@ router.get('/chats', requireAdmin, requirePermission('chats.manage'), async (req
 
 // ---------- SINGLE CONVERSATION VIEW ----------
 router.get('/chats/:id', requireAdmin, requirePermission('chats.manage'), async (req, res) => {
+  if (chatService.isChatServiceConfigured()) {
+    return res.redirect(chatService.chatServiceAdminUrl('/admin/conversations/' + req.params.id));
+  }
   const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
   if (!conversation) return res.redirect('/admin/chats');
   // I9 (feat/admin-ops): an admin has now seen this conversation —
@@ -3550,7 +3572,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
   const requestedTab = saveSettings.settingsTabFrom(req.query.tab);
   const firstTab = allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop');
   const [rows] = await db.query(
-    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
   );
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   const get = (key, fallback) => {
@@ -3631,6 +3653,9 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
       endpoint: get('sms_endpoint', ''),
       orderStatusEnabled: get('sms_order_status_enabled', '0'),
     },
+    // fix/chat-subdomain-service: live-chat widget on/off (Messages
+    // tab checkbox). Default ON.
+    liveChatEnabled: get('live_chat_enabled', '1'),
     // I12 (feat/payments-messaging): how many days of daily
     // backups to keep (older files are deleted automatically).
     backupRetentionDays: get('backup_retention_days', '14'),
@@ -4060,6 +4085,10 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     // the gateway password); it is never echoed back to the form.
     ['sms_provider', ['none', 'generic'].includes(req.body.sms_provider) ? req.body.sms_provider : 'none'],
     ['sms_enabled', req.body.sms_enabled === '1' ? '1' : '0'],
+    // fix/chat-subdomain-service: live-chat widget on/off (Admin >
+    // Settings > Messages). Unticked saves '0' and the widget does
+    // not render on the shop; default ON.
+    ['live_chat_enabled', req.body.live_chat_enabled === '1' ? '1' : '0'],
     ['sms_sender_id', (req.body.sms_sender_id || '').trim()],
     ['sms_endpoint', (req.body.sms_endpoint || '').trim()],
     ['sms_order_status_enabled', req.body.sms_order_status_enabled === '1' ? '1' : '0'],
@@ -4190,6 +4219,8 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
       endpoint: (req.body.sms_endpoint || '').trim(),
       orderStatusEnabled: req.body.sms_order_status_enabled === '1' ? '1' : '0',
     },
+    // fix/chat-subdomain-service: re-render the live-chat toggle just saved.
+    liveChatEnabled: req.body.live_chat_enabled === '1' ? '1' : '0',
     backupRetentionDays: String(Math.min(90, Math.max(1, parseInt(req.body.backup_retention_days, 10) || 14))),
     products,
     // fix/settings-save-simplify: a blank phone comes back on the

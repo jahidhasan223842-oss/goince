@@ -1,0 +1,77 @@
+<%- include('partials/head', { title: 'Conversations' }) %>
+
+<div class="chat-admin-head">
+  <div>
+    <h1>Live chat conversations</h1>
+    <p>New customer messages appear here — no need to refresh.</p>
+  </div>
+  <a href="/admin/logout">Sign out</a>
+</div>
+
+<div class="chat-card">
+  <% if (!conversations || conversations.length === 0) { %>
+    <p class="chat-empty">No chat conversations yet.</p>
+  <% } else { %>
+    <ul class="chat-conv-list" id="chat-conv-list">
+      <% conversations.forEach(function (c) { %>
+        <li data-conversation-id="<%= c.id %>">
+          <a href="/admin/conversations/<%= c.id %>">
+            <span class="chat-conv-main">
+              <span class="chat-conv-name"><%= c.customer_name || 'Guest' %></span>
+              <% if (Number(c.unread_admin || 0) > 0) { %> <span class="chat-unread" data-unread-badge><%= Number(c.unread_admin) %></span><% } %>
+              <span class="chat-conv-last" data-last-message><%= c.last_message || '' %></span>
+            </span>
+            <span class="chat-conv-time"><%= c.last_message_at ? new Date(c.last_message_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></span>
+          </a>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</div>
+
+<script>
+  // Auto-refresh the list every 10s (polling, like the shop Analytics
+  // page): new customer messages update the row in place. Paused while
+  // the tab is hidden, so a background tab never polls.
+  (function () {
+    var list = document.getElementById('chat-conv-list');
+    if (!list) return;
+    function refresh() {
+      if (document.hidden) return;
+      fetch('/admin/conversations.json', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          (data.conversations || []).forEach(function (c) {
+            var row = list.querySelector('[data-conversation-id="' + c.id + '"]');
+            if (!row) return;
+            var last = row.querySelector('[data-last-message]');
+            if (last) last.textContent = c.last_message || '';
+            var badge = row.querySelector('[data-unread-badge]');
+            var unread = Number(c.unread_admin || 0);
+            if (unread > 0) {
+              if (badge) { badge.textContent = String(unread); }
+              else {
+                var name = row.querySelector('.chat-conv-name');
+                if (name) {
+                  var b = document.createElement('span');
+                  b.className = 'chat-unread';
+                  b.setAttribute('data-unread-badge', '');
+                  b.textContent = String(unread);
+                  name.insertAdjacentElement('afterend', b);
+                }
+              }
+            } else if (badge) {
+              badge.remove();
+            }
+          });
+        })
+        .catch(function () { /* next poll retries */ });
+    }
+    setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') refresh();
+    });
+  })();
+</script>
+
+<%- include('partials/foot') %>

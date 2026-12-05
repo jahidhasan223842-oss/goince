@@ -114,7 +114,7 @@ const EXPECTED_TAB_KEYS = {
   checkout: CHECKOUT_SETTING_KEYS,
   customers: RETENTION_SETTING_KEYS,
   delivery: ['delivery_charge_inside', 'delivery_charge_outside', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', ...PRODUCT_DELIVERY_SETTING_KEYS],
-  messages: ['sms_provider', 'sms_enabled', 'sms_sender_id', 'sms_endpoint', 'sms_api_key', 'sms_order_status_enabled', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name'],
+  messages: ['sms_provider', 'sms_enabled', 'sms_sender_id', 'sms_endpoint', 'sms_api_key', 'sms_order_status_enabled', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'live_chat_enabled'],
   system: ['backup_retention_days'],
 };
 let keyMapOk = true;

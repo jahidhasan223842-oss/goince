@@ -118,6 +118,15 @@
     <% } %>
   </nav>
 
+  <!-- ===== Live chat widget (fix/chat-subdomain-service) ===== -->
+  <% /* Simple modern chat box on chat.goince.com's separate service.
+        Shown only when live chat is enabled (Admin > Settings >
+        Messages, default ON). The button sits above the WhatsApp
+        float, so WhatsApp stays exactly as-is. */ %>
+  <% if (typeof siteSettings !== 'undefined' && siteSettings.live_chat_enabled !== '0') { %>
+  <%- include('live-chat-widget') %>
+  <% } %>
+
   <!-- ===== WhatsApp Chat Button ===== -->
   <%
     // Phone from Admin > Settings -> digits only, Bangladesh local format (01...) -> 880...
