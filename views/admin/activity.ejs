@@ -15,6 +15,7 @@
 <% const _qs = tab === 'phone' ? ((_q ? '&q=' + encodeURIComponent(_q) : '') + (_sort !== 'newest' ? '&sort=' + _sort : '')) : ''; %>
 <% const _outcomes = [['confirmed', 'Confirmed'], ['no_answer', 'No answer'], ['busy', 'Busy'], ['wrong_number', 'Wrong number'], ['callback', 'Will pay later'], ['cancelled_by_customer', 'Cancelled by customer'], ['other', 'Other']]; %>
 <% const _canManage = _can('orders.manage'); %>
+<% const _canConfirm = _can('activity.confirm'); %>
 
 <h1>📞 Calls &amp; Activity</h1>
 <p class="field-hint">Orders waiting for a confirmation call, and everything that happened recently — newest unconfirmed calls first, newest activity first. 20 items per page.</p>
@@ -62,7 +63,7 @@
       <p>New unconfirmed orders will appear here for a confirmation call.</p>
     </div>
   <% } else { %>
-  <% if (_canManage) { %>
+  <% if (_canConfirm) { %>
   <form id="bulk-confirm-form" action="/admin/activity/phone/bulk-confirm" method="POST" class="inline-form" style="margin-bottom:12px;"><%- include('../partials/csrf-field') %>
     <input type="hidden" name="page" value="<%= page %>">
     <input type="hidden" name="q" value="<%= _q %>">
@@ -93,7 +94,7 @@
   <div class="queue-cards">
     <% _rows.forEach((o, _qi) => { %>
     <article class="queue-card<%= o.waitingLong ? ' queue-card-waiting-long' : '' %>">
-      <% if (_canManage) { %>
+      <% if (_canConfirm) { %>
       <form id="claim-form-<%= o.id %>" action="/admin/activity/phone/claim" method="POST" class="queue-claim-form"><%- include('../partials/csrf-field') %>
         <input type="hidden" name="order_id" value="<%= o.id %>">
         <input type="hidden" name="action" value="claim">
@@ -111,7 +112,7 @@
       <% } %>
       <details class="queue-card-details">
         <summary class="queue-card-face">
-          <% if (_canManage) { %><input type="checkbox" name="order_ids" value="<%= o.id %>" form="bulk-confirm-form" aria-label="Select order #<%= o.id %>"><% } %>
+          <% if (_canConfirm) { %><input type="checkbox" name="order_ids" value="<%= o.id %>" form="bulk-confirm-form" aria-label="Select order #<%= o.id %>"><% } %>
           <span class="queue-card-main">
             <span class="queue-card-line1">
               <span class="queue-card-name"><%= o.customer_name %></span>
@@ -129,10 +130,10 @@
           </span>
           <span class="queue-card-actions">
             <a class="btn-call" href="tel:<%= o.phone %>">📞 Call</a>
-            <% if (_canManage) { %>
+            <% if (_canConfirm) { %>
               <% if (o.claimedBy) { %><button type="submit" class="btn-secondary queue-claim-btn" form="release-form-<%= o.id %>">Release</button><% } else { %><button type="submit" class="btn-secondary queue-claim-btn" form="claim-form-<%= o.id %>">Claim</button><% } %>
-              <button type="button" class="btn-primary queue-outcome-btn">Outcome</button>
             <% } %>
+            <% if (_canManage) { %><button type="button" class="btn-primary queue-outcome-btn">Outcome</button><% } %>
             <button type="button" class="btn-secondary queue-menu-btn" aria-expanded="false" aria-haspopup="true" aria-controls="queue-menu-<%= o.id %>" aria-label="More actions for order #<%= o.id %>">…</button>
           </span>
           <span class="queue-expand" aria-hidden="true">›</span>
@@ -199,7 +200,7 @@
           <div class="queue-panel-actions queue-panel-section">
             <a class="btn-call" href="tel:<%= o.phone %>">📞 Call <%= o.phone %></a>
             <% if (o.waLink) { %><a class="btn-wa" href="<%= o.waLink %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
-            <% if (_canManage) { %>
+            <% if (_canConfirm) { %>
             <form action="/admin/activity/phone/confirm" method="POST" class="inline-form"><%- include('../partials/csrf-field') %>
               <input type="hidden" name="order_id" value="<%= o.id %>">
               <input type="hidden" name="page" value="<%= page %>">
@@ -226,7 +227,7 @@
               <label for="outcome-<%= o.id %>">Outcome</label>
               <select id="outcome-<%= o.id %>" name="outcome" required>
                 <option value="">Outcome…</option>
-                <% _outcomes.forEach(oc => { %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
+                <% _outcomes.forEach(oc => { if (oc[0] === 'confirmed' && !_canConfirm) return; %><option value="<%= oc[0] %>"><%= oc[1] %></option><% }) %>
               </select>
             </div>
             <div class="queue-field">

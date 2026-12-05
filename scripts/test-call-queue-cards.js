@@ -515,8 +515,10 @@ async function csrfToken() {
     serverSrc.includes("['claimed_by', 'VARCHAR(100) DEFAULT NULL']") &&
     serverSrc.includes("['claimed_at', 'DATETIME DEFAULT NULL']"));
   const adminSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
-  check('route exists and requires orders.manage: POST /activity/phone/claim',
-    adminSrc.includes("router.post('/activity/phone/claim', requireAdmin, requirePermission('orders.manage')"));
+  // fix/staff-role-control: claiming is a call-queue action now,
+  // guarded by activity.confirm (not orders.manage).
+  check('route exists and requires activity.confirm: POST /activity/phone/claim',
+    adminSrc.includes("router.post('/activity/phone/claim', requireAdmin, requirePermission('activity.confirm')"));
   check('claim route sets claimed_by to the signed-in admin + claimed_at NOW()',
     adminSrc.includes('UPDATE orders SET claimed_by = ?, claimed_at = NOW() WHERE id = ?'));
   check('claim route releases by clearing both columns',

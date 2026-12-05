@@ -142,10 +142,10 @@
       { href: '/admin/reviews', label: '⭐ Reviews', perm: 'reviews.manage', badge: 'pendingReviews' },
       { href: '/admin/campaigns', label: '📧 Campaigns', perm: 'campaigns.manage' },
     ] },
-    { key: 'system', label: 'System', perms: ['settings.manage', 'test-email.send', 'staff.manage', 'audit.view', 'backups.manage'], links: [
+    { key: 'system', label: 'System', perms: ['settings.manage', 'settings.shop', 'settings.payments', 'settings.checkout', 'settings.customers', 'settings.delivery', 'settings.messages', 'settings.system', 'test-email.send', 'staff.manage', 'audit.view', 'backups.manage'], links: [
       { href: '/admin/audit-log', label: '📋 Audit Log', perm: 'audit.view' },
       { href: '/admin/backups', label: '💾 Backups', perm: 'backups.manage' },
-      { href: '/admin/settings', label: '⚙️ Settings', perm: 'settings.manage' },
+      { href: '/admin/settings', label: '⚙️ Settings', perms: ['settings.manage', 'settings.shop', 'settings.payments', 'settings.checkout', 'settings.customers', 'settings.delivery', 'settings.messages', 'settings.system'] },
       { href: '/admin/test-email', label: '📧 Test Email', perm: 'test-email.send' },
       { href: '/admin/staff', label: '👤 Staff & Roles', perm: 'staff.manage' },
       { href: '/admin/roles', label: '🎭 Roles', perm: 'staff.manage' },
@@ -160,7 +160,7 @@
         <% for (const _g of _navGroups) { if (!_any(..._g.perms)) continue; %>
         <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
         <div class="admin-nav-items" data-nav-group="<%= _g.key %>">
-        <% for (const _l of _g.links) { if (!_can(_l.perm)) continue; %>
+        <% for (const _l of _g.links) { if (_l.perms ? !_any(..._l.perms) : !_can(_l.perm)) continue; %>
         <a href="<%= _l.href %>"<%- _isNavActive(_l.href) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badge && Number(_notif[_l.badge] || 0) > 0) { %> <span class="admin-nav-badge"><%= Number(_notif[_l.badge]) %></span><% } %></a>
         <% } %>
         </div>
@@ -184,7 +184,7 @@
           <div class="admin-topnav-dropdown">
             <button type="button" class="admin-topnav-btn<%= _crumb.group === _g.label ? ' is-active' : '' %>" data-topnav-btn aria-haspopup="true" aria-expanded="false"><%= _g.label %> <span class="admin-topnav-chevron" aria-hidden="true">▾</span></button>
             <div class="admin-topnav-menu" role="menu" aria-label="<%= _g.label %>">
-              <% for (const _l of _g.links) { if (!_can(_l.perm)) continue; %>
+              <% for (const _l of _g.links) { if (_l.perms ? !_any(..._l.perms) : !_can(_l.perm)) continue; %>
               <a href="<%= _l.href %>" class="admin-topnav-menu-link<%= _isNavActive(_l.href) ? ' is-active' : '' %>"<%- _isNavActive(_l.href) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badge && Number(_notif[_l.badge] || 0) > 0) { %> <span class="admin-nav-badge"><%= Number(_notif[_l.badge]) %></span><% } %></a>
               <% } %>
             </div>

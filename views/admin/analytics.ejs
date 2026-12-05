@@ -15,6 +15,13 @@
 <% const _topCountries = (typeof topCountries !== 'undefined' && Array.isArray(topCountries)) ? topCountries : []; %>
 <% const _topCities = (typeof topCities !== 'undefined' && Array.isArray(topCities)) ? topCities : []; %>
 <% const _liveVisitors = (typeof liveVisitors !== 'undefined' && Array.isArray(liveVisitors)) ? liveVisitors : []; %>
+<% /* fix/staff-role-control: the IP column + CSV link are permissioned
+     (analytics.live_ip / analytics.export). The route always passes
+     both locals explicitly; a direct render without them keeps the old
+     behaviour (IPs + link shown), so old renders still work. */ %>
+<% const _showLiveIp = (typeof showLiveIp === 'undefined') ? true : !!showLiveIp; %>
+<% const _canExport = (typeof canExport === 'undefined') ? true : !!canExport; %>
+<% const _liveCols = _showLiveIp ? 6 : 5; %>
 <% const _liveLocation = (v) => { const parts = [v.city, v.countryName].filter(Boolean); return parts.length ? parts.join(', ') : 'Unknown'; }; %>
 <% const _fmtDay = (iso) => { const d = new Date(String(iso || '') + 'T00:00:00'); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }; %>
 <% const _share = (n, total) => total > 0 ? Math.round((Number(n) / total) * 1000) / 10 : 0; %>
@@ -42,10 +49,11 @@
   function renderVisitors(visitors) {
     if (!visitorsBody) return;
     visitorsBody.textContent = '';
+    var showIp = visitorsBody.getAttribute('data-show-ip') === '1';
     if (!visitors.length) {
       var er = document.createElement('tr');
       var ec = document.createElement('td');
-      ec.colSpan = 6;
+      ec.colSpan = showIp ? 6 : 5;
       ec.textContent = 'No visitors online right now.';
       er.appendChild(ec);
       visitorsBody.appendChild(er);
@@ -53,7 +61,7 @@
     }
     visitors.forEach(function (v) {
       var tr = document.createElement('tr');
-      tr.appendChild(cell(v.ip || 'Unknown', true));
+      if (showIp) tr.appendChild(cell(v.ip || 'Unknown', true));
       tr.appendChild(cell(v.browser || 'Other', false));
       tr.appendChild(cell(v.device || 'Desktop', false));
       tr.appendChild(cell(v.page || '/', true));
@@ -86,12 +94,12 @@
 <section class="analytics-panel" aria-label="Who is online now">
   <div class="analytics-panel-heading"><div><h2>Who is online now</h2><p>One row per live visitor — most recently seen first</p></div></div>
   <p class="field-hint" style="margin:0 0 12px;">IP addresses are recorded for live monitoring and visible only to admins. The current page is the last page seen, updated about every 10 seconds — not second-by-second tracking.</p>
-  <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>IP address</th><th>Browser</th><th>Device</th><th>Current page</th><th>Location</th><th>Last seen</th></tr></thead>
-  <tbody id="live-visitors-body">
+  <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><% if (_showLiveIp) { %><th>IP address</th><% } %><th>Browser</th><th>Device</th><th>Current page</th><th>Location</th><th>Last seen</th></tr></thead>
+  <tbody id="live-visitors-body" data-show-ip="<%= _showLiveIp ? '1' : '0' %>">
     <% if (!_liveVisitors.length) { %>
-      <tr><td colspan="6">No visitors online right now.</td></tr>
+      <tr><td colspan="<%= _liveCols %>">No visitors online right now.</td></tr>
     <% } else { %>
-      <% _liveVisitors.forEach(v => { %><tr><td><strong><%= v.ip || 'Unknown' %></strong></td><td><%= v.browser || 'Other' %></td><td><%= v.device || 'Desktop' %></td><td><strong><%= v.page || '/' %></strong></td><td><%= _liveLocation(v) %></td><td><%= v.lastSeen || 'Unknown' %></td></tr><% }) %>
+      <% _liveVisitors.forEach(v => { %><tr><% if (_showLiveIp) { %><td><strong><%= v.ip || 'Unknown' %></strong></td><% } %><td><%= v.browser || 'Other' %></td><td><%= v.device || 'Desktop' %></td><td><strong><%= v.page || '/' %></strong></td><td><%= _liveLocation(v) %></td><td><%= v.lastSeen || 'Unknown' %></td></tr><% }) %>
     <% } %>
   </tbody></table></div>
 </section>
@@ -136,7 +144,7 @@
     <a href="/admin/analytics?days=<%= d %>" class="btn-sm <%= days === d ? 'btn-sm--primary' : '' %>" style="text-decoration:none;"><%= label %></a>
   <% }) %>
   <span class="field-hint" style="margin:0;"><%= from %> → <%= to %></span>
-  <a href="/admin/analytics/export?days=<%= days %>" class="btn-sm" style="text-decoration:none; margin-left:auto;">⬇ Download daily visitors (CSV)</a>
+  <% if (_canExport) { %><a href="/admin/analytics/export?days=<%= days %>" class="btn-sm" style="text-decoration:none; margin-left:auto;">⬇ Download daily visitors (CSV)</a><% } %>
 </div>
 
 <h2>Daily visitors — last 30 days</h2>

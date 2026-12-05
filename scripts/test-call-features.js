@@ -377,9 +377,13 @@ function contrast(hexA, hexB) {
   }
   const adminSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
   for (const route of ["router.post('/activity/phone/log-call', requireAdmin, requirePermission('orders.manage')",
-    "router.post('/activity/phone/confirm', requireAdmin, requirePermission('orders.manage')",
-    "router.post('/activity/phone/bulk-confirm', requireAdmin, requirePermission('orders.manage')"]) {
-    check(`route exists and requires orders.manage: ${route.slice(12, 45)}…`, adminSrc.includes(route));
+    // fix/staff-role-control: Confirm + bulk-confirm are call-queue
+    // actions now, guarded by activity.confirm (not orders.manage);
+    // log-call itself stays orders.manage, with a server-side
+    // activity.confirm check for the 'confirmed' outcome.
+    "router.post('/activity/phone/confirm', requireAdmin, requirePermission('activity.confirm')",
+    "router.post('/activity/phone/bulk-confirm', requireAdmin, requirePermission('activity.confirm')"]) {
+    check(`route exists and requires its permission: ${route.slice(12, 45)}…`, adminSrc.includes(route));
   }
   check('log-call inserts into call_attempts', adminSrc.includes('INSERT INTO call_attempts (order_id, admin_email, outcome, note, callback_at)'));
   check('confirmed-via-log reuses the phone-confirmed update + history note',

@@ -1,23 +1,25 @@
 <%- include('../partials/admin-header') %>
 
 <% const _groups = (typeof permissionGroups !== 'undefined' && Array.isArray(permissionGroups)) ? permissionGroups : []; %>
+<% const _permissionsOnly = (typeof permissionsOnly !== 'undefined' && permissionsOnly); %>
+<% const _isDuplicate = (typeof isDuplicate !== 'undefined' && isDuplicate); %>
 
 <div class="admin-page-header">
-  <h1><%= role ? (readOnly ? 'View Role: ' + role.name : 'Edit Role: ' + role.name) : 'Create Custom Role' %></h1>
-  <p style="color:#666;"><%= readOnly ? 'System roles cannot be edited — this is what the role can do.' : 'Tick exactly what this role can do. New features added later will appear here automatically.' %></p>
+  <h1><%= role ? (readOnly ? 'View Role: ' + role.name : (_permissionsOnly ? 'Edit Permissions: ' + role.name : (_isDuplicate ? 'Duplicate Role: ' + duplicateFrom : 'Edit Role: ' + role.name))) : 'Create Custom Role' %></h1>
+  <p style="color:#666;"><%= readOnly ? 'System roles cannot be edited — this is what the role can do.' : (_permissionsOnly ? 'System role — the name and description are fixed, but you can change what this role can do.' : (_isDuplicate ? 'A copy of "' + duplicateFrom + '" — change the name and tick the permissions, then save to create the new role. Nothing is created until you save.' : 'Tick exactly what this role can do. New features added later will appear here automatically.')) %></p>
 </div>
 
 <% if (message) { %><p class="success-msg"><%= message %></p><% } %>
 <% if (error) { %><p class="error-msg"><%= error %></p><% } %>
 
 <% const _checked = (role && role.permissions) ? role.permissions : []; %>
-<% const _action = role ? ('/admin/roles/edit/' + role.id) : '/admin/roles/add'; %>
+<% const _action = _isDuplicate ? '/admin/roles/add' : (role && role.id ? ('/admin/roles/edit/' + role.id) : '/admin/roles/add'); %>
 
 <form action="<%= _action %>" method="POST" class="admin-form" style="max-width:720px;"><%- include('../partials/csrf-field') %>
   <label>Role name</label>
-  <input type="text" name="name" required maxlength="100" placeholder="e.g. Order Handler" value="<%= role ? role.name : '' %>" <%= readOnly ? 'disabled' : '' %>>
+  <input type="text" name="name" required maxlength="100" placeholder="e.g. Order Handler" value="<%= role ? role.name : '' %>" <%= (readOnly || _permissionsOnly) ? 'disabled' : '' %>>
   <label>Description</label>
-  <input type="text" name="description" maxlength="500" placeholder="What is this role for?" value="<%= role ? (role.description || '') : '' %>" <%= readOnly ? 'disabled' : '' %>>
+  <input type="text" name="description" maxlength="500" placeholder="What is this role for?" value="<%= role ? (role.description || '') : '' %>" <%= (readOnly || _permissionsOnly) ? 'disabled' : '' %>>
 
   <h2 style="margin:24px 0 8px;">Permissions</h2>
   <% _groups.forEach((grp, gi) => { %>
@@ -41,7 +43,7 @@
 
   <p style="margin-top:16px;">
     <% if (!readOnly) { %>
-      <button type="submit" class="btn-primary"><%= role ? 'Save Role' : 'Create Role' %></button>
+      <button type="submit" class="btn-primary"><%= _permissionsOnly ? 'Save Permissions' : (role && !_isDuplicate ? 'Save Role' : 'Create Role') %></button>
     <% } %>
     <a href="/admin/roles" class="btn-secondary" style="text-decoration:none; display:inline-block; padding:10px 18px; margin-left:8px;">Back to Roles</a>
   </p>
