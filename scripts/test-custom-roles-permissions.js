@@ -120,7 +120,7 @@ check('owner has every registry permission',
 
 console.log('Unit (registry invariants)');
 check('all permission ids unique', new Set(ALL_PERMISSIONS).size === ALL_PERMISSIONS.length, String(ALL_PERMISSIONS.length));
-check('registry has 27 permissions (26 + backups.manage, feat/payments-messaging)', ALL_PERMISSIONS.length === 27, String(ALL_PERMISSIONS.length));
+check('registry has 37 permissions (27 + 7 per-tab settings + analytics.export/live_ip + activity.confirm, fix/staff-role-control)', ALL_PERMISSIONS.length === 37, String(ALL_PERMISSIONS.length));
 check('every group has at least one item', PERMISSION_GROUPS.every((g) => g.items.length > 0));
 check('filterGrantable strips permissions the saver lacks',
   JSON.stringify(filterGrantable(['orders.view', 'settings.manage', 'bogus.perm'], ['orders.view'])) === JSON.stringify(['orders.view']));

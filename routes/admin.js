@@ -18,7 +18,7 @@ const va = require('../lib/visitor-analytics');
 const db = require('../config/db');
 const upload = require('../config/upload');
 const { isConfigured: isPushConfigured } = require('../config/push');
-const { ROLES, requirePermission, hasPermission, resolveAdminPermissions } = require('../lib/roles');
+const { ROLES, requirePermission, hasPermission, getRole, getPermissions, resolveAdminPermissions } = require('../lib/roles');
 const { PERMISSION_GROUPS, filterGrantable, parsePermissions } = require('../lib/permissions');
 const { buildCategoryTree, flattenTree } = require('../lib/categories');
 const { validateProfileDetails, validateEmailChange, cropProfilePhoto } = require('../lib/admin-profile');
@@ -1102,7 +1102,8 @@ router.get('/activity', requireAdmin, requirePermission('activity.view'), async 
         req.query.err === 'not-found' ? 'That order was not found.' :
         req.query.err === 'call-not-saved' ? 'The call could not be saved — try again.' :
         req.query.err === 'claim-failed' ? 'The claim could not be saved — try again.' :
-        req.query.err === 'no-orders' ? 'Select at least one order first.' : null;
+        req.query.err === 'no-orders' ? 'Select at least one order first.' :
+        req.query.err === 'no-confirm-permission' ? 'You do not have permission to mark orders phone-confirmed.' : null;
       return res.render('admin/activity', { tab, page: safePage, totalPages, totalCount: filteredTotal, perPage: PER_PAGE, phoneTotal, activityTotal, phoneRows, activityRows, siteName: 'Goince', q, sort, callStats, queueMsg, queueErr, smsNotConfigured: callLog.SMS_NOT_CONFIGURED });
     }
 
@@ -1163,6 +1164,12 @@ router.post('/activity/phone/log-call', requireAdmin, requirePermission('orders.
   if (!order) return res.redirect(back + '&err=not-found');
   const v = callLog.validateCallAttempt(req.body);
   if (!v.ok) return res.redirect(back + '&err=' + v.error);
+  // fix/staff-role-control: logging a call is orders.manage, but an
+  // outcome of 'confirmed' ALSO marks the order phone-confirmed —
+  // that needs activity.confirm, same as the queue Confirm button.
+  if (v.value.outcome === 'confirmed' && !hasPermission(req, 'activity.confirm')) {
+    return res.redirect(back + '&err=no-confirm-permission');
+  }
   try {
     await db.query('INSERT INTO call_attempts (order_id, admin_email, outcome, note, callback_at) VALUES (?, ?, ?, ?, ?)',
       [orderId, req.session.adminEmail || null, v.value.outcome, v.value.note, v.value.callbackAt]);
@@ -1181,7 +1188,11 @@ router.post('/activity/phone/log-call', requireAdmin, requirePermission('orders.
 // Marks the order phone-confirmed without opening the order page; the
 // row then leaves the queue (it is confirmed). Same update + history
 // call as POST /orders/:id/phone-confirmed.
-router.post('/activity/phone/confirm', requireAdmin, requirePermission('orders.manage'), async (req, res) => {
+// fix/staff-role-control: guarded by activity.confirm, NOT
+// orders.manage — confirming from the queue is a call-queue action.
+// (The order page's own phone-confirmed button stays orders.manage:
+// that permission's description already includes "confirm by phone".)
+router.post('/activity/phone/confirm', requireAdmin, requirePermission('activity.confirm'), async (req, res) => {
   const back = queueBack(req);
   const orderId = parseInt(req.body.order_id, 10);
   if (!orderId) return res.redirect(back + '&err=not-found');
@@ -1200,7 +1211,9 @@ router.post('/activity/phone/confirm', requireAdmin, requirePermission('orders.m
 // works — there is no separate "Hand over"). The columns are added on
 // boot in server.js, so no manual SQL for donal. Same guard +
 // queueBack redirect as the other queue POSTs.
-router.post('/activity/phone/claim', requireAdmin, requirePermission('orders.manage'), async (req, res) => {
+// fix/staff-role-control: guarded by activity.confirm (claiming
+// decides who calls the order next), not orders.manage.
+router.post('/activity/phone/claim', requireAdmin, requirePermission('activity.confirm'), async (req, res) => {
   const back = queueBack(req);
   const orderId = parseInt(req.body.order_id, 10);
   if (!orderId) return res.redirect(back + '&err=not-found');
@@ -1220,7 +1233,8 @@ router.post('/activity/phone/claim', requireAdmin, requirePermission('orders.man
 // ---------- BULK CONFIRM FROM THE QUEUE ----------
 // Confirms every selected order at once and reports how many were
 // confirmed. Already-confirmed orders are skipped, not counted twice.
-router.post('/activity/phone/bulk-confirm', requireAdmin, requirePermission('orders.manage'), async (req, res) => {
+// fix/staff-role-control: activity.confirm, like the single Confirm.
+router.post('/activity/phone/bulk-confirm', requireAdmin, requirePermission('activity.confirm'), async (req, res) => {
   const back = queueBack(req);
   let ids = req.body.order_ids || [];
   if (!Array.isArray(ids)) ids = [ids];
@@ -3524,7 +3538,17 @@ router.post('/delivery-zones/delete/:id', requireAdmin, requirePermission('deliv
 
 // ==================== SETTINGS ====================
 
-router.get('/settings', requireAdmin, requirePermission('settings.manage'), async (req, res) => {
+// fix/staff-role-control: Settings is per-tab now (one permission per
+// tab, plus the legacy settings.manage = all tabs — see
+// lib/permissions.js + lib/settings-save.js). The door guard lets in
+// anyone holding ANY Settings permission; the tabs they lack are hidden
+// in the view, and the save below refuses a tab server-side too.
+router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETTINGS_PERMISSIONS), async (req, res) => {
+  const allowedTabs = saveSettings.allowedSettingsTabs(getPermissions(req));
+  // The requested tab, when the admin may open it — otherwise their
+  // first allowed tab (never a tab they lack).
+  const requestedTab = saveSettings.settingsTabFrom(req.query.tab);
+  const firstTab = allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop');
   const [rows] = await db.query(
     "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
   );
@@ -3613,8 +3637,11 @@ router.get('/settings', requireAdmin, requirePermission('settings.manage'), asyn
     products,
     // fix/settings-save-simplify: the tab to show. ?tab=payments (or
     // ?tab=checkout / ?tab=delivery — both real tabs again) opens that
-    // tab; anything else opens Shop.
-    activeTab: saveSettings.settingsTabFrom(req.query.tab),
+    // tab; anything else opens Shop. fix/staff-role-control: only a tab
+    // the admin may open — firstTab is already their requested tab when
+    // allowed, else their first allowed tab.
+    activeTab: firstTab,
+    allowedTabs,
     message: null,
     error: null,
     pwMessage: req.query.pw === 'ok' ? 'Password changed successfully!' :
@@ -3944,20 +3971,30 @@ router.post('/settings/change-password', requireAdmin, async (req, res) => {
   return done('ok');
 });
 
-router.post('/settings', requireAdmin, requirePermission('settings.manage'), upload.fields([{ name: 'logo_file', maxCount: 1 }, { name: 'favicon_file', maxCount: 1 }, { name: 'og_file', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
+router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETTINGS_PERMISSIONS), upload.fields([{ name: 'logo_file', maxCount: 1 }, { name: 'favicon_file', maxCount: 1 }, { name: 'og_file', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
   // fix/settings-save-simplify: which tab this save came from — the
   // hidden settings_tab field the tab JS keeps in sync. The re-render
   // below marks this tab active server-side, so a save returns to
   // the SAME tab instead of landing back on Shop.
   const activeTab = saveSettings.settingsTabFrom(req.body.settings_tab);
+  // fix/staff-role-control: the tab check is SERVER-SIDE, not just a
+  // hidden tab in the UI — a hand-posted save for a tab the admin
+  // lacks is refused here, before any field is read or saved. (The
+  // door guard above only proves they hold SOME Settings permission.)
+  if (!saveSettings.canSaveSettingsTab(getPermissions(req), activeTab)) {
+    return res.status(403).render('admin/no-access', { siteName: 'Goince', role: getRole(req) });
+  }
   const shopPhone = (req.body.shop_phone || '').trim();
   // fix/settings-save-simplify: the phone is the one field that must
   // be filled in (footer + WhatsApp button). The browser `required`
   // on it used to block every save silently from a hidden tab, so the
   // check lives HERE instead: a blank phone saves NOTHING and the
   // page comes back on the Shop tab with a visible error naming the
-  // field and its tab.
-  const phoneError = saveSettings.shopPhoneError(req.body.shop_phone);
+  // field and its tab. fix/staff-role-control: the phone lives on the
+  // Shop tab, so this check only applies to a Shop-tab save — a
+  // Delivery-only admin saving Delivery must not be blocked by a
+  // Shop field they cannot even see.
+  const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : null;
   // Logo upload: an uploaded file wins; otherwise the URL field value is used; if both are blank, the previous logo stays
   const logoFromFile = (req.files && req.files.logo_file && req.files.logo_file[0]) ? ('/uploads/' + req.files.logo_file[0].filename) : '';
   const faviconFromFile = (req.files && req.files.favicon_file && req.files.favicon_file[0]) ? ('/uploads/' + req.files.favicon_file[0].filename) : '';
@@ -4065,15 +4102,19 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
 
   // A blank phone saves nothing at all (the visible error below
   // explains why) — no half-saved settings, no audit line for a
-  // save that never happened.
+  // save that never happened. fix/staff-role-control: only this
+  // tab's keys are saved (lib/settings-save.js settingsKeyTab) — a
+  // field smuggled in from another tab is dropped, never written,
+  // and a key with no tab is dropped too (fail closed).
   if (!phoneError) {
-    for (const [key, value] of settingsToSave) {
+    const toSave = settingsToSave.filter(([key]) => saveSettings.settingsKeyTab(key) === activeTab);
+    for (const [key, value] of toSave) {
       await db.query(
         "INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?",
         [key, value, value]
       );
     }
-    await audit(req, 'settings.save', 'settings', null, { keys: settingsToSave.length });
+    await audit(req, 'settings.save', 'settings', null, { keys: toSave.length, tab: activeTab });
   }
 
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
@@ -4154,7 +4195,10 @@ router.post('/settings', requireAdmin, requirePermission('settings.manage'), upl
     // fix/settings-save-simplify: a blank phone comes back on the
     // Shop tab (where the field lives) with the visible error, not
     // the tab the save came from; a good save names the tab saved.
+    // fix/staff-role-control: the re-render hides the tabs the admin
+    // lacks, same as the GET route.
     activeTab: phoneError ? 'shop' : activeTab,
+    allowedTabs: saveSettings.allowedSettingsTabs(getPermissions(req)),
     message: phoneError ? null : saveSettings.tabSavedMessage(activeTab),
     error: phoneError,
     siteName: 'Goince'
@@ -4547,9 +4591,17 @@ router.post('/staff/:id/delete', requireAdmin, requirePermission('staff.manage')
 // lib/permissions.js (PERMISSION_GROUPS), so a future feature added to the
 // registry appears here automatically — no view change needed.
 // Guards (kept from PR #17, extended): Owner always has every permission;
-// at least one Owner must remain; system roles are view-only; a role in use
-// cannot be deleted; nobody can grant a permission they lack themselves
-// (stripped server-side on save).
+// at least one Owner must remain; a role in use cannot be deleted; nobody
+// can grant a permission they lack themselves (stripped server-side on
+// save). fix/staff-role-control: NO role is pre-built for donal — he
+// creates his own. What changed: the Manager and Staff SYSTEM roles can
+// now have their PERMISSIONS edited (by an admin holding staff.manage —
+// in practice the Owner); their name, description and DELETE stay locked,
+// and the OWNER role stays FULLY locked (read-only, always all
+// permissions). Every permission change is audit-logged.
+// Duplicate lands on the add form UNSAVED (no role is created until he
+// saves) with the source role's name + " copy" and all its permissions
+// pre-ticked.
 
 async function loadRoleById(id) {
   const [rows] = await db.query('SELECT * FROM roles WHERE id = ?', [id]);
@@ -4597,9 +4649,38 @@ router.get('/roles/edit/:id', requireAdmin, requirePermission('staff.manage'), a
   try {
     const role = await loadRoleById(req.params.id);
     if (!role) return res.redirect('/admin/roles?err=' + encodeURIComponent('Role not found.'));
+    // fix/staff-role-control: only the Owner role is fully read-only.
+    // Manager / Staff keep their locked name + description (and no
+    // delete), but their PERMISSIONS are editable — permissionsOnly
+    // tells the form to disable the name/description fields and keep
+    // the permission checkboxes live.
+    const isOwner = role.is_system === 1 && role.name === 'Owner';
     res.render('admin/role-form', {
       role: { ...role, permissions: parsePermissions(role.permissions) },
-      readOnly: role.is_system === 1, permissionGroups: PERMISSION_GROUPS,
+      readOnly: isOwner, permissionsOnly: role.is_system === 1 && !isOwner,
+      permissionGroups: PERMISSION_GROUPS,
+      siteName: 'Goince', message: null, error: req.query.err || null,
+    });
+  } catch (err) {
+    res.redirect('/admin/roles?err=' + encodeURIComponent('Could not load role.'));
+  }
+});
+
+// Duplicate a role (fix/staff-role-control): one click on any role
+// (system or custom) opens the ADD form with the source role's name +
+// " copy" and ALL its permissions pre-ticked. NOTHING is created here
+// — the role only exists once donal saves the form, so he can adjust
+// the name and permissions first. No role named Jahid (or any other
+// role) is ever created by this route.
+router.get('/roles/duplicate/:id', requireAdmin, requirePermission('staff.manage'), async (req, res) => {
+  try {
+    const source = await loadRoleById(req.params.id);
+    if (!source) return res.redirect('/admin/roles?err=' + encodeURIComponent('Role not found.'));
+    const copyName = (String(source.name || '') + ' copy').slice(0, 100);
+    res.render('admin/role-form', {
+      role: { id: null, name: copyName, description: source.description || '', permissions: parsePermissions(source.permissions) },
+      readOnly: false, permissionsOnly: false, isDuplicate: true, duplicateFrom: source.name,
+      permissionGroups: PERMISSION_GROUPS,
       siteName: 'Goince', message: null, error: req.query.err || null,
     });
   } catch (err) {
@@ -4608,16 +4689,34 @@ router.get('/roles/edit/:id', requireAdmin, requirePermission('staff.manage'), a
 });
 
 router.post('/roles/edit/:id', requireAdmin, requirePermission('staff.manage'), async (req, res) => {
-  const name = String(req.body.name || '').trim();
-  const description = String(req.body.description || '').trim() || null;
-  if (!name) {
-    return res.redirect('/admin/roles/edit/' + req.params.id + '?err=' + encodeURIComponent('Role name is required.'));
-  }
   try {
     const role = await loadRoleById(req.params.id);
     if (!role) return res.redirect('/admin/roles?err=' + encodeURIComponent('Role not found.'));
+    // fix/staff-role-control: the Owner role is FULLY locked — no edit
+    // at all, not even its permissions (Owner always gets every
+    // registry permission live). Manager / Staff keep their locked
+    // name + description, but their PERMISSIONS can be changed: the
+    // posted name/description are ignored and the stored ones kept,
+    // so a hand-posted rename of a system role cannot slip through.
+    // (The form disables the name field for system roles, so no name
+    // is posted at all — the name check below only applies to custom
+    // roles.) Nobody can grant a permission they lack themselves
+    // (filterGrantable strips it server-side), so a Manager can never
+    // gain staff.manage — or any other permission — through this.
+    if (role.is_system === 1 && role.name === 'Owner') {
+      return res.redirect('/admin/roles?err=' + encodeURIComponent('The Owner role cannot be edited.'));
+    }
     if (role.is_system === 1) {
-      return res.redirect('/admin/roles?err=' + encodeURIComponent('System roles cannot be edited.'));
+      const perms = filterGrantable(req.body.permissions, req.session.adminPermissions);
+      await db.query('UPDATE roles SET permissions = ? WHERE id = ?',
+        [JSON.stringify(perms), req.params.id]);
+      await audit(req, 'role.permissions.update', 'role', req.params.id, { role: role.name, permissions: perms });
+      return res.redirect('/admin/roles?msg=' + encodeURIComponent('Role permissions updated.'));
+    }
+    const name = String(req.body.name || '').trim();
+    const description = String(req.body.description || '').trim() || null;
+    if (!name) {
+      return res.redirect('/admin/roles/edit/' + req.params.id + '?err=' + encodeURIComponent('Role name is required.'));
     }
     const [existing] = await db.query('SELECT id FROM roles WHERE name = ? AND id != ?', [name, req.params.id]);
     if (existing.length > 0) return res.redirect('/admin/roles/edit/' + req.params.id + '?err=' + encodeURIComponent('A role with this name already exists.'));
@@ -4625,6 +4724,7 @@ router.post('/roles/edit/:id', requireAdmin, requirePermission('staff.manage'), 
     const perms = filterGrantable(req.body.permissions, req.session.adminPermissions);
     await db.query('UPDATE roles SET name = ?, description = ?, permissions = ? WHERE id = ?',
       [name, description, JSON.stringify(perms), req.params.id]);
+    await audit(req, 'role.update', 'role', req.params.id, { role: name, permissions: perms });
     res.redirect('/admin/roles?msg=' + encodeURIComponent('Role updated.'));
   } catch (err) {
     res.redirect('/admin/roles/edit/' + req.params.id + '?err=' + encodeURIComponent('Could not update role.'));
@@ -4971,6 +5071,11 @@ router.get('/analytics', requireAdmin, requirePermission('analytics.view'), asyn
     periodCounts, liveCount, liveVisitors, dailyVisitors, newVsReturning,
     topPages, topDevices, topBrowsers, topReferrers,
     topCountries, topCities,
+    // fix/staff-role-control: analytics.live_ip gates the IP column in
+    // the "Who is online now" list (analytics.view still gates the
+    // page itself); analytics.export gates the CSV download link.
+    showLiveIp: hasPermission(req, 'analytics.live_ip'),
+    canExport: hasPermission(req, 'analytics.export'),
     // The honest "counting from" date is the earliest real visit row
     // (PR #90 deploy); with no rows yet it falls back to today.
     countingFrom: (await va.getCountingFrom(db)) || to,
@@ -4987,12 +5092,20 @@ router.get('/analytics/live', requireAdmin, requirePermission('analytics.view'),
   // Live visitors detail (PR #143): the same 10-second poll refreshes
   // the "Who is online now" list — one row per live session.
   const visitors = await va.getLiveVisitors(db);
+  // fix/staff-role-control: IPs leave this endpoint only for admins
+  // holding analytics.live_ip — otherwise the field is removed in
+  // place, so the row still refreshes but carries no IP.
+  if (!hasPermission(req, 'analytics.live_ip')) {
+    for (const v of visitors) delete v.ip;
+  }
   res.json({ onlineNow, visitorsToday, visitors, at: new Date().toISOString() });
 });
 // Daily visitors for the selected period as a CSV download — the same
 // rows the 30-day chart is built from, escaped with lib/admin-ops.js
 // toCsv (quotes, commas, newlines and formula-injection guards).
-router.get('/analytics/export', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
+// fix/staff-role-control: guarded by analytics.export, separately from
+// analytics.view — seeing the page does NOT mean downloading the CSV.
+router.get('/analytics/export', requireAdmin, requirePermission('analytics.export'), async (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   const to = va.dhakaDate();
   const from = va.shiftDate(to, -(days - 1));

@@ -4,7 +4,7 @@
 
 <div class="admin-page-header">
   <h1>Roles &amp; Permissions</h1>
-  <p style="color:#666;">Create your own roles and tick exactly what each role can do. System roles (Owner, Manager, Staff) cannot be edited or deleted — they keep the access they always had.</p>
+  <p style="color:#666;">Create your own roles and tick exactly what each role can do. System roles (Owner, Manager, Staff) cannot be deleted and their names cannot change — the Owner role is fully locked, but Manager and Staff permissions can be edited. Duplicate any role to start a new custom role from its permissions.</p>
 </div>
 
 <% if (message) { %><p class="success-msg"><%= message %></p><% } %>
@@ -38,7 +38,9 @@
           </td>
           <td><%= Number(r.member_count || 0) %></td>
           <td style="white-space:nowrap;">
-            <a href="/admin/roles/edit/<%= r.id %>"><%= r.is_system ? 'View' : 'Edit' %></a>
+            <a href="/admin/roles/edit/<%= r.id %>"><%= (r.is_system && r.name === 'Owner') ? 'View' : (r.is_system ? 'Edit permissions' : 'Edit') %></a>
+            |
+            <a href="/admin/roles/duplicate/<%= r.id %>">Duplicate</a>
             <% if (!r.is_system) { %>
               |
               <form action="/admin/roles/delete/<%= r.id %>" method="POST" style="display:inline;" onsubmit="return confirm('Delete the role &quot;<%= r.name %>&quot;? Staff using it must be moved first.');"><%- include('../partials/csrf-field') %>

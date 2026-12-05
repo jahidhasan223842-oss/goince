@@ -8,18 +8,24 @@
 
 <form action="/admin/settings<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide" enctype="multipart/form-data"><%- include('../partials/csrf-field') %>
   <% const _activeTab = (typeof activeTab === 'string' && ['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system'].includes(activeTab)) ? activeTab : 'shop'; %>
+  <% /* fix/staff-role-control: tabs the signed-in admin may open.
+       The route passes allowedTabs (their per-tab permissions, or the
+       legacy settings.manage); a direct render without it shows all
+       tabs, as before. Tabs they lack are not rendered at all. */ %>
+  <% const _allowedTabs = (typeof allowedTabs !== 'undefined' && Array.isArray(allowedTabs) && allowedTabs.length) ? allowedTabs : ['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system']; %>
+  <% const _tabVisible = (t) => _allowedTabs.includes(t); %>
   <input type="hidden" name="settings_tab" id="settings-tab-field" value="<%= _activeTab %>">
   <div class="settings-tabs" id="settings-tabs">
     <div class="settings-tablist" role="tablist" aria-label="Settings groups">
-      <button type="button" class="settings-tab" id="settings-tab-shop" role="tab" aria-selected="<%= _activeTab === 'shop' ? 'true' : 'false' %>" aria-controls="settings-panel-shop" data-settings-tab="shop">🏪 Shop</button>
-      <button type="button" class="settings-tab" id="settings-tab-payments" role="tab" aria-selected="<%= _activeTab === 'payments' ? 'true' : 'false' %>" aria-controls="settings-panel-payments" data-settings-tab="payments">💳 Payments</button>
-      <button type="button" class="settings-tab" id="settings-tab-checkout" role="tab" aria-selected="<%= _activeTab === 'checkout' ? 'true' : 'false' %>" aria-controls="settings-panel-checkout" data-settings-tab="checkout">🛒 Checkout</button>
-      <button type="button" class="settings-tab" id="settings-tab-customers" role="tab" aria-selected="<%= _activeTab === 'customers' ? 'true' : 'false' %>" aria-controls="settings-panel-customers" data-settings-tab="customers">🎯 Customers</button>
-      <button type="button" class="settings-tab" id="settings-tab-delivery" role="tab" aria-selected="<%= _activeTab === 'delivery' ? 'true' : 'false' %>" aria-controls="settings-panel-delivery" data-settings-tab="delivery">📦 Delivery</button>
-      <button type="button" class="settings-tab" id="settings-tab-messages" role="tab" aria-selected="<%= _activeTab === 'messages' ? 'true' : 'false' %>" aria-controls="settings-panel-messages" data-settings-tab="messages">💬 Messages</button>
-      <button type="button" class="settings-tab" id="settings-tab-system" role="tab" aria-selected="<%= _activeTab === 'system' ? 'true' : 'false' %>" aria-controls="settings-panel-system" data-settings-tab="system">⚙️ System</button>
+<% if (_tabVisible('shop')) { %>      <button type="button" class="settings-tab" id="settings-tab-shop" role="tab" aria-selected="<%= _activeTab === 'shop' ? 'true' : 'false' %>" aria-controls="settings-panel-shop" data-settings-tab="shop">🏪 Shop</button><% } %>
+<% if (_tabVisible('payments')) { %>      <button type="button" class="settings-tab" id="settings-tab-payments" role="tab" aria-selected="<%= _activeTab === 'payments' ? 'true' : 'false' %>" aria-controls="settings-panel-payments" data-settings-tab="payments">💳 Payments</button><% } %>
+<% if (_tabVisible('checkout')) { %>      <button type="button" class="settings-tab" id="settings-tab-checkout" role="tab" aria-selected="<%= _activeTab === 'checkout' ? 'true' : 'false' %>" aria-controls="settings-panel-checkout" data-settings-tab="checkout">🛒 Checkout</button><% } %>
+<% if (_tabVisible('customers')) { %>      <button type="button" class="settings-tab" id="settings-tab-customers" role="tab" aria-selected="<%= _activeTab === 'customers' ? 'true' : 'false' %>" aria-controls="settings-panel-customers" data-settings-tab="customers">🎯 Customers</button><% } %>
+<% if (_tabVisible('delivery')) { %>      <button type="button" class="settings-tab" id="settings-tab-delivery" role="tab" aria-selected="<%= _activeTab === 'delivery' ? 'true' : 'false' %>" aria-controls="settings-panel-delivery" data-settings-tab="delivery">📦 Delivery</button><% } %>
+<% if (_tabVisible('messages')) { %>      <button type="button" class="settings-tab" id="settings-tab-messages" role="tab" aria-selected="<%= _activeTab === 'messages' ? 'true' : 'false' %>" aria-controls="settings-panel-messages" data-settings-tab="messages">💬 Messages</button><% } %>
+<% if (_tabVisible('system')) { %>      <button type="button" class="settings-tab" id="settings-tab-system" role="tab" aria-selected="<%= _activeTab === 'system' ? 'true' : 'false' %>" aria-controls="settings-panel-system" data-settings-tab="system">⚙️ System</button><% } %>
     </div>
-    <section class="settings-panel<%= _activeTab === 'shop' ? ' is-active' : '' %>" id="settings-panel-shop" role="tabpanel" aria-labelledby="settings-tab-shop" data-settings-panel="shop" tabindex="0">
+<% if (_tabVisible('shop')) { %>    <section class="settings-panel<%= _activeTab === 'shop' ? ' is-active' : '' %>" id="settings-panel-shop" role="tabpanel" aria-labelledby="settings-tab-shop" data-settings-panel="shop" tabindex="0">
       <h2 class="settings-panel-title">🏪 Shop</h2>
       <p class="field-hint">Logo, shop details and homepage hero.</p>
     <h3>🖼️ Logo — where each one appears, and what size to upload</h3>
@@ -116,7 +122,8 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0">
+<% } %>
+<% if (_tabVisible('payments')) { %>    <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0">
       <h2 class="settings-panel-title">💳 Payments</h2>
       <p class="field-hint">Payment methods and online payment gateway.</p>
   <div class="settings-link-card">
@@ -164,7 +171,8 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel<%= _activeTab === 'checkout' ? ' is-active' : '' %>" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0">
+<% } %>
+<% if (_tabVisible('checkout')) { %>    <section class="settings-panel<%= _activeTab === 'checkout' ? ' is-active' : '' %>" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0">
       <h2 class="settings-panel-title">🛒 Checkout</h2>
       <p class="field-hint">What the checkout page shows, asks for and requires.</p>
     <h3>🛒 Checkout — Fields, Sections &amp; Rules</h3>
@@ -214,7 +222,8 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0">
+<% } %>
+<% if (_tabVisible('customers')) { %>    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0">
       <h2 class="settings-panel-title">🎯 Customers</h2>
       <p class="field-hint">Loyalty points, referrals, win-back offers and customer emails.</p>
     <h3>🎯 Retention — Loyalty Points, Referrals, Win-Back &amp; Notifications</h3>
@@ -299,7 +308,8 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel<%= _activeTab === 'delivery' ? ' is-active' : '' %>" id="settings-panel-delivery" role="tabpanel" aria-labelledby="settings-tab-delivery" data-settings-panel="delivery" tabindex="0">
+<% } %>
+<% if (_tabVisible('delivery')) { %>    <section class="settings-panel<%= _activeTab === 'delivery' ? ' is-active' : '' %>" id="settings-panel-delivery" role="tabpanel" aria-labelledby="settings-tab-delivery" data-settings-panel="delivery" tabindex="0">
       <h2 class="settings-panel-title">📦 Delivery</h2>
       <p class="field-hint">Delivery charges, courier booking and the product page delivery box.</p>
     <h3>🚚 Delivery Charge</h3>
@@ -400,7 +410,8 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0">
+<% } %>
+<% if (_tabVisible('messages')) { %>    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0">
       <h2 class="settings-panel-title">💬 Messages</h2>
       <p class="field-hint">SMS notifications and WhatsApp Business messages.</p>
     <h3>📱 SMS Notifications</h3>
@@ -444,7 +455,8 @@
   
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
-    <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0">
+<% } %>
+<% if (_tabVisible('system')) { %>    <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0">
       <h2 class="settings-panel-title">⚙️ System</h2>
       <p class="field-hint">Database backups.</p>
     <h3>💾 Database Backups</h3>
@@ -462,6 +474,7 @@
          24 hours; see lib/customer-lockout.js), not a setting. */ %>
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
+<% } %>
   </div>
 </form>
 
