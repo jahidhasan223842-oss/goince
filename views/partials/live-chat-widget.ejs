@@ -1,0 +1,39 @@
+<% /* Simple modern live-chat widget (fix/chat-subdomain-service):
+      talks to the SEPARATE chat service on chat.goince.com (CORS).
+      Rendered only when live chat is enabled (Admin > Settings >
+      Messages). The round button sits ABOVE the WhatsApp float
+      (bottom: 96px), so the WhatsApp button stays exactly as-is and
+      the chat button never covers it or the sticky buy bar. No
+      login/name is asked — guests write immediately. */ %>
+<div id="goince-live-chat" data-chat-service-url="<%= (typeof chatServiceUrl !== 'undefined' && chatServiceUrl) ? chatServiceUrl : 'https://chat.goince.com' %>">
+  <button type="button" id="glc-toggle" aria-label="Chat with us" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+    <span id="glc-badge" class="glc-badge" hidden>0</span>
+  </button>
+
+  <div id="glc-panel" class="glc-closed" role="dialog" aria-label="Live chat">
+    <div class="glc-header">
+      <div class="glc-header-main">
+        <span class="glc-shop-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></span>
+        <span class="glc-online"><span class="glc-dot" aria-hidden="true"></span>Online — typically replies within a few minutes</span>
+      </div>
+      <button type="button" id="glc-close" class="glc-close" aria-label="Close chat">✕</button>
+    </div>
+
+    <div id="glc-messages" class="glc-messages" aria-live="polite"></div>
+
+    <div id="glc-typing" class="glc-typing" hidden><span></span><span></span><span></span></div>
+
+    <div class="glc-chips">
+      <button type="button" class="glc-chip">Order status?</button>
+      <button type="button" class="glc-chip">Delivery charge?</button>
+      <button type="button" class="glc-chip">Cash on Delivery?</button>
+    </div>
+
+    <form id="glc-form" class="glc-form" autocomplete="off">
+      <input type="text" id="glc-input" placeholder="Type your message..." aria-label="Type your message" maxlength="2000">
+      <button type="submit" class="glc-send" aria-label="Send message">➤</button>
+    </form>
+  </div>
+</div>
+<script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/live-chat.js') : '/js/live-chat.js' %>"></script>

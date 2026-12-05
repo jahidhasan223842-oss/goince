@@ -37,7 +37,7 @@ const { createStaticMiddleware } = require('./lib/static');
 
 // Site settings (Admin > Settings theke bodlano jay): hero, announcement,
 // address, Facebook link — kono code change chara-i homepage/footer bodle jabe.
-const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key'];
+const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'live_chat_enabled'];
 const SITE_SETTING_DEFAULTS = {
   hero_title: 'Best Products, Cash on Delivery',
   hero_subtitle: 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka. Every order is confirmed by phone before dispatch.',
@@ -55,6 +55,7 @@ const SITE_SETTING_DEFAULTS = {
   gateway_enabled: '0',
   gateway_store_id: '',
   gateway_mode: 'sandbox',
+  live_chat_enabled: '1',
   logo_url: '/icons/icon-192.png',
   favicon_url: '/icons/icon-192.png',
   og_image_url: '/icons/icon-512.png'
@@ -1066,10 +1067,19 @@ app.use(session({
 
 // ---------- Persistent Chat ID (long-lived cookie, session theke alada —
 // jate server restart hoile o customer er chat history harai na jay) ----------
+// fix/chat-subdomain-service: the chat identifier must work across
+// goince.com subdomains, so on a goince.com host the cookie is set
+// with Domain=.goince.com (the widget on goince.com and the service
+// on chat.goince.com then see the same identifier and history
+// persists). Any other host (localhost, dev) keeps a host-only
+// cookie, so local testing still works.
 app.use((req, res, next) => {
   if (!req.cookies.goince_chat_id) {
     const chatId = crypto.randomBytes(16).toString('hex');
-    res.cookie('goince_chat_id', chatId, { maxAge: 365 * 24 * 60 * 60 * 1000 }); // 1 bochor
+    const cookieOptions = { maxAge: 365 * 24 * 60 * 60 * 1000 }; // 1 bochor
+    const host = String(req.hostname || '');
+    if (host === 'goince.com' || host.endsWith('.goince.com')) cookieOptions.domain = '.goince.com';
+    res.cookie('goince_chat_id', chatId, cookieOptions);
     req.chatId = chatId;
   } else {
     req.chatId = req.cookies.goince_chat_id;
@@ -1158,6 +1168,11 @@ app.use(async (req, res, next) => {
     if (!res.locals.siteSettings.og_image_url) res.locals.siteSettings.og_image_url = SITE_SETTING_DEFAULTS.og_image_url;
     if (!res.locals.siteSettings.hero_title) res.locals.siteSettings.hero_title = SITE_SETTING_DEFAULTS.hero_title;
     if (!res.locals.siteSettings.hero_subtitle) res.locals.siteSettings.hero_subtitle = SITE_SETTING_DEFAULTS.hero_subtitle;
+    // fix/chat-subdomain-service: base URL of the separate chat
+    // service ('' before the cPanel deploy) — the widget partial and
+    // the admin Live Chat link read this; the secret never reaches a
+    // view (lib/chat-service.js keeps it server-side only).
+    res.locals.chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || '';
 
     // Header mega menu: visible category tree (featured-first), shob page-e
     // available thakbe — header partial shob shop page-e include hoy, kintu
@@ -1182,6 +1197,7 @@ app.use(async (req, res, next) => {
     res.locals.siteSettings = { ...SITE_SETTING_DEFAULTS };
     res.locals.menuCategories = [];
     res.locals.menuById = {};
+    res.locals.chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || '';
   }
 
   // Mini-cart drawer-er delivery line (feat/cart-buying, B4): sob

@@ -1,0 +1,64 @@
+<%- include('partials/head', { title: 'Chat with ' + (conversation.customer_name || 'Guest') }) %>
+
+<a class="chat-back" href="/admin">&larr; All conversations</a>
+
+<div class="chat-admin-head">
+  <div>
+    <h1>Chat with <%= conversation.customer_name || 'Guest' %></h1>
+    <p>Replies go straight to the customer's chat box on goince.com.</p>
+  </div>
+  <a href="/admin/logout">Sign out</a>
+</div>
+
+<div class="chat-card">
+  <div class="chat-box" id="chat-box">
+    <% messages.forEach(function (m) { %>
+      <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer' %>">
+        <%= m.message %>
+        <span class="chat-time"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></span>
+      </div>
+    <% }) %>
+  </div>
+
+  <form method="POST" action="/admin/conversations/<%= conversation.id %>/reply" class="chat-reply">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="text" name="message" placeholder="Type your reply..." required autocomplete="off" autofocus>
+    <button type="submit" class="chat-btn">Send</button>
+  </form>
+</div>
+
+<script>
+  // Auto-refresh every 10s (polling, like the shop Analytics page):
+  // new customer messages appear without a manual refresh. Paused
+  // while the tab is hidden, and refreshes once when it is shown again.
+  (function () {
+    var box = document.getElementById('chat-box');
+    if (!box) return;
+    var conversationId = <%= conversation.id %>;
+    function escapeHtml(text) {
+      return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function refresh() {
+      if (document.hidden) return;
+      fetch('/admin/conversations/' + conversationId + '/messages', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          box.innerHTML = (data.messages || []).map(function (m) {
+            return '<div class="chat-bubble ' + (m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer') + '">' +
+              '<span>' + escapeHtml(m.message) + '</span>' +
+              '<span class="chat-time">' + new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</span>' +
+              '</div>';
+          }).join('');
+          box.scrollTop = box.scrollHeight;
+        })
+        .catch(function () { /* next poll retries */ });
+    }
+    setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') refresh();
+    });
+    box.scrollTop = box.scrollHeight;
+  })();
+</script>
+
+<%- include('partials/foot') %>
