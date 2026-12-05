@@ -229,6 +229,50 @@ const count = (text, needle) => text.split(needle).length - 1;
     htmlConfigured.includes('success-msg'),
     'success message missing or wrong class');
 
+  // 9 — Modern profile page (fix/admin-profile-modern-2fa): hero header
+  // with a 2FA status pill, a section nav, no emoji headings, no inline
+  // styles, all anchors kept, every form action/field name unchanged.
+  check('profile page has a section nav linking every section',
+    profileEjs.includes('class="admin-profile-nav"')
+    && ['href="#profile-overview"', 'href="#profile-photo"', 'href="#profile-details"',
+      'href="#change-email"', 'href="#change-password"', 'href="#two-factor"',
+      'href="#forgot-password"'].every((href) => profileEjs.includes(href)),
+    'section nav missing or incomplete');
+  check('profile page has a hero header with a 2FA status pill',
+    profileEjs.includes('admin-profile-hero') && profileEjs.includes('id="profile-overview"')
+    && profileEjs.includes('admin-profile-2fa-pill')
+    && profileEjs.includes('admin-profile-2fa-pill--on')
+    && profileEjs.includes('admin-profile-2fa-pill--off'),
+    'hero header or 2FA pill missing');
+  check('hero CSS makes the avatar large and styles both pill states',
+    css.includes('.admin-profile-hero .admin-profile-avatar')
+    && css.includes('.admin-profile-2fa-pill--on')
+    && css.includes('.admin-profile-2fa-pill--off'),
+    'hero CSS missing');
+  check('no emoji section headings remain in the profile template',
+    !/[\u{1F4F7}\u{1F464}\u{2709}\u{1F511}\u{1F510}\u{26A0}\u{2705}]/u.test(profileEjs),
+    'an emoji heading is still in profile.ejs');
+  check('no inline style="..." attributes remain in the profile template',
+    !profileEjs.includes('style="'),
+    'inline styles still in profile.ejs');
+  check('all seven section anchor ids are present',
+    ['id="profile-overview"', 'id="profile-photo"', 'id="profile-details"',
+     'id="change-email"', 'id="change-password"', 'id="two-factor"', 'id="forgot-password"']
+      .every((id) => profileEjs.includes(id)),
+    'an anchor id is missing');
+  check('every profile form action and field name is unchanged',
+    ['action="/admin/profile/photo', 'action="/admin/profile/photo/remove"',
+     'action="/admin/profile/details"', 'action="/admin/profile/email"',
+     'action="/admin/settings/change-password"', 'name="photo"', 'name="crop_x"',
+     'name="crop_y"', 'name="crop_size"', 'name="display_name"', 'name="phone"',
+     'name="new_email"', 'name="confirm_new_email"', 'name="current_password"',
+     'name="new_password"', 'name="confirm_password"'].every((s) => profileEjs.includes(s)),
+    'a form action or field name changed');
+  check('rendered profile shows the hero (name + role pill + 2FA Off pill + nav)',
+    html.includes('admin-profile-hero') && html.includes('admin-profile-role-badge')
+    && html.includes('2FA Off') && html.includes('admin-profile-nav'),
+    'hero content missing from render');
+
   console.log(`\n${passes.length} passed, ${failures.length} failed`);
   if (failures.length) {
     console.log('Failed checks:');

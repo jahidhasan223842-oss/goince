@@ -585,6 +585,14 @@ a { text-decoration: none; color: inherit; }
 }
 .btn-disabled { background: var(--border-strong); color: var(--text-muted); border: none; padding: 10px 22px; border-radius: 5px; }
 .btn-remove { background: var(--surface); border: 1px solid var(--danger); color: var(--danger); padding: 6px 12px; border-radius: 5px; cursor: pointer; font-size: 13px; font-weight: 600; }
+/* Danger button (fix/admin-profile-modern-2fa): solid red from the
+   existing --danger palette — for destructive actions only (Remove
+   photo, Turn Off 2FA). They used to look like ordinary secondary
+   buttons, which hid how destructive they are. */
+.btn-danger { background: var(--danger-solid); color: #fff; border: 1px solid var(--danger-solid); padding: 10px 22px; border-radius: 5px; font-weight: bold; cursor: pointer; display: inline-block; text-decoration: none; transition: background .2s ease, transform .2s ease, box-shadow .2s ease, filter .2s ease; }
+@media (hover: hover) {
+  .btn-danger:hover { filter: brightness(.9); transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0, 0, 0, .16); }
+}
 .link-btn-danger { background: none; border: none; color: var(--danger); cursor: pointer; text-decoration: underline; padding: 0; }
 
 /* Cart */
@@ -1212,6 +1220,14 @@ a { text-decoration: none; color: inherit; }
 .admin-login-box input { padding: 10px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); }
 .admin-login-box .success-msg { color: var(--success); margin-bottom: 10px; text-align: center; }
 .admin-login-box .switch-link { text-align: center; margin-top: 15px; }
+/* Login 2FA step (fix/admin-profile-modern-2fa): presentation only —
+   the lockout mechanism is untouched (5 wrong codes = 10-minute lockout,
+   static message, no ticking countdown). The code input is large and
+   centred like the profile's, and the lockout rule is stated on the
+   page so a locked-out admin knows why. */
+.admin-login-2fa .field-hint { text-align: center; }
+.admin-login-2fa-code { text-align: center; font-size: 20px; letter-spacing: 4px; font-weight: 700; }
+.admin-login-2fa-lockout { color: var(--text-muted); font-size: 13px; }
 .error-msg { color: var(--danger); margin-bottom: 10px; text-align: center; }
 
 @media (max-width: 700px) {
@@ -2502,6 +2518,75 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
 .admin-profile-name { margin: 0; font-size: 18px; color: var(--text-strong); }
 .admin-profile-field { display: flex; gap: 12px; align-items: baseline; font-size: 14px; }
 .admin-profile-label { width: 96px; flex-shrink: 0; color: var(--text-muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.admin-profile-flash { text-align: left; }
+.admin-profile-inline-form { display: inline; }
+.admin-profile-cancel-form { margin-top: 8px; }
+#admin-photo-error { text-align: left; }
+
+/* Profile section nav (fix/admin-profile-modern-2fa): the page used to
+   be one long stacked column with no way to jump to a section. Anchor
+   links now sit above the cards; every section keeps its anchor id
+   (#profile-overview, #profile-photo, #profile-details, #change-email,
+   #change-password, #two-factor, #forgot-password). */
+.admin-profile-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.admin-profile-nav a { padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600; }
+@media (hover: hover) {
+  .admin-profile-nav a:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+}
+
+/* Profile hero (fix/admin-profile-modern-2fa): the old overview was a
+   bare avatar + rows. The hero is a larger avatar with the name, a role
+   pill and a 2FA status pill (green ON / muted OFF) up front. */
+.admin-profile-hero .admin-profile-avatar { width: 72px; height: 72px; font-size: 30px; }
+.admin-profile-hero-note { margin-bottom: 0; }
+.admin-profile-pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.admin-profile-2fa-pill { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+.admin-profile-2fa-pill--on { background: var(--success); color: #fff; }
+.admin-profile-2fa-pill--off { background: var(--bg-hover); color: var(--text-muted); border: 1px solid var(--border); }
+.admin-photo-current-note { margin: 0 0 8px; }
+
+/* Two-factor cards (fix/admin-profile-modern-2fa): the backup-codes box
+   and the recovery SQL used to carry inline style="..." attributes;
+   they live in classes now. Setup is stepped (Step 1 app → Step 2 QR +
+   copyable key → Step 3 confirm code). */
+.two-factor-codes-box { background: var(--bg-hover); border: 1px solid var(--border-strong); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+.two-factor-code-list { columns: 2; list-style: none; margin: 8px 0 12px; padding: 0; }
+.two-factor-code-list li { padding: 3px 0; }
+.two-factor-code-list code { font-size: 15px; letter-spacing: 1px; }
+.two-factor-codes-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.two-factor-qr { display: block; width: 220px; height: 220px; margin: 12px 0; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+.two-factor-secret-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.two-factor-secret { font-size: 16px; letter-spacing: 1px; word-break: break-all; }
+.two-factor-subhead { margin-top: 16px; font-size: 15px; }
+/* Low / empty backup-code warnings: amber-gold left edge when few are
+   left, red when none — both reuse the existing palette, no new colour. */
+.two-factor-warning { border: 1px solid var(--border-strong); border-left: 4px solid var(--accent); background: var(--bg-hover); border-radius: 6px; padding: 10px 12px; }
+.two-factor-warning--strong { border-left-color: var(--danger); }
+/* Turn-off confirmation (fix/admin-profile-modern-2fa): the native
+   confirm() popup is gone. A required checkbox inside the card is the
+   confirmation — it works with JavaScript off too, because the browser
+   enforces `required` on its own and the form still posts as before. */
+.two-factor-disable-confirm { display: flex; gap: 8px; align-items: flex-start; }
+.two-factor-disable-confirm input[type="checkbox"] { width: auto; flex-shrink: 0; margin-top: 4px; padding: 0; }
+.admin-profile-recovery { margin-top: 16px; }
+.admin-profile-recovery-sql { background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font-size: 12px; overflow-x: auto; white-space: pre; }
+
+/* Backup-codes printing (fix/admin-profile-modern-2fa): the Print button
+   used to print the WHOLE admin page. The codes now also live in a
+   print-only block (hidden on screen); in print, everything on the
+   page is hidden except that block. Scoped with :has() on the admin
+   wrapper to pages that actually carry the block, so invoice /
+   packing-slip printing (which prints the whole page on purpose) is
+   untouched. NOTE: do NOT write this as body:has(...) — the checkout
+   and website-background suites require exactly two body:has( rules
+   in this file, both for the checkout backdrop. */
+.two-factor-print-codes { display: none; }
+@media print {
+  .admin-wrapper:has(.two-factor-print-codes) * { visibility: hidden; }
+  .admin-wrapper:has(.two-factor-print-codes) .two-factor-print-codes,
+  .admin-wrapper:has(.two-factor-print-codes) .two-factor-print-codes * { visibility: visible; }
+  .admin-wrapper:has(.two-factor-print-codes) .two-factor-print-codes { display: block; position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+}
 
 /* Profile photo + cropper (fix/admin-profile-photo): the photo is saved
    as a 256x256 WebP square. The stage is a fixed square; the crop box
