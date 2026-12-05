@@ -24,7 +24,7 @@
 
 <div class="analytics-panel analytics-live-panel">
   <span><span class="analytics-live-dot" aria-hidden="true"></span><strong>Online now: <span id="live-now"><%= _live %></span></strong></span>
-  <span class="field-hint" style="margin:0;">Visitors active in the last 5 minutes — an estimate, refreshed every 30 seconds while this tab is open.</span>
+  <span class="field-hint" style="margin:0;">Visitors active in the last 5 minutes — an estimate, refreshed every 10 seconds while this tab is open.</span>
   <span>Visitors today: <strong id="live-today"><%= Number(_periods.today || 0).toLocaleString() %></strong></span>
 </div>
 <script>
@@ -74,18 +74,18 @@
       })
       .catch(function () { /* a failed poll never breaks the page — the next tick retries */ });
   }
-  setInterval(tick, 30000);
+  setInterval(tick, 10000);
 })();
 </script>
 
 <%# Live visitors detail (fix/live-visitors-detail, PR #143): one row
     per live session (last_seen_at within 5 minutes, bots excluded),
-    most-recently-seen first, refreshed by the same 30-second poll
+    most-recently-seen first, refreshed by the same 10-second poll
     above. Page titles are not looked up (that would need a
     route/product lookup per path) — the path itself is shown. %>
 <section class="analytics-panel" aria-label="Who is online now">
   <div class="analytics-panel-heading"><div><h2>Who is online now</h2><p>One row per live visitor — most recently seen first</p></div></div>
-  <p class="field-hint" style="margin:0 0 12px;">IP addresses are recorded for live monitoring and visible only to admins. The current page is the last page seen, updated about every 2 minutes — not second-by-second tracking.</p>
+  <p class="field-hint" style="margin:0 0 12px;">IP addresses are recorded for live monitoring and visible only to admins. The current page is the last page seen, updated about every 10 seconds — not second-by-second tracking.</p>
   <div class="table-responsive"><table class="admin-table analytics-table"><thead><tr><th>IP address</th><th>Browser</th><th>Device</th><th>Current page</th><th>Location</th><th>Last seen</th></tr></thead>
   <tbody id="live-visitors-body">
     <% if (!_liveVisitors.length) { %>

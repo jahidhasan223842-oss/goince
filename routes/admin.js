@@ -4882,7 +4882,7 @@ router.get('/audit-log', requireAdmin, requirePermission('audit.view'), async (r
 // Live visitors detail (fix/live-visitors-detail, PR #143): the same
 // page also lists who is online now (IP, browser, device, current
 // page, country/city, last seen) from site_visits.ip_address /
-// last_page, refreshed by the 30-second live endpoint. The IP is
+// last_page, refreshed by the 10-second live endpoint. The IP is
 // visible only here (analytics.view) — never on customer-facing pages
 // and never in the CSV export.
 router.get('/analytics', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
@@ -4945,12 +4945,12 @@ router.get('/analytics', requireAdmin, requirePermission('analytics.view'), asyn
 });
 
 // ---------- Visitor analytics (PR #141): live JSON + CSV export ----------
-// "Online now" for the analytics page's 30-second auto-refresh: same
+// "Online now" for the analytics page's 10-second auto-refresh: same
 // permission as the page, same-origin fetch, no new dependency.
 router.get('/analytics/live', requireAdmin, requirePermission('analytics.view'), async (req, res) => {
   const onlineNow = await va.getLiveCount(db);
   const visitorsToday = await va.getVisitorsToday(db, va.dhakaDate());
-  // Live visitors detail (PR #143): the same 30-second poll refreshes
+  // Live visitors detail (PR #143): the same 10-second poll refreshes
   // the "Who is online now" list — one row per live session.
   const visitors = await va.getLiveVisitors(db);
   res.json({ onlineNow, visitorsToday, visitors, at: new Date().toISOString() });
