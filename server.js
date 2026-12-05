@@ -828,7 +828,7 @@ const SITE_SETTING_DEFAULTS = {
     // on the pre-existing table — add-if-missing, same guarded pattern.
     // Live visitors detail (fix/live-visitors-detail, PR #143): the IP
     // address + last page seen, written on the throttled touch (at most
-    // once per session per 2 minutes) for the admin live-visitors list.
+    // once per session per 10 seconds) for the admin live-visitors list.
     await addCols('site_visits', [
       ['last_seen_at', 'DATETIME DEFAULT NULL'],
       ['ip_address', 'VARCHAR(45) DEFAULT NULL'],
@@ -1115,7 +1115,7 @@ app.use(async (req, res, next) => {
   // "online now" from their very first page view), the first page of
   // the day is recorded once (page/device/browser/referrer host only,
   // bots skipped), and last_seen_at is refreshed throttled — at most
-  // once every 2 minutes per session — on every shop GET. All of it
+  // once every 10 seconds per session — on every shop GET. All of it
   // is fire-and-forget inside try/catch: visit logging can never
   // break or slow a shop page.
   try {

@@ -180,10 +180,10 @@ function dashboardLocals(overrides) {
     const now = Date.now();
     check('throttle: first touch for a session is allowed',
       va.shouldTouchLastSeen('sess-throttle-1', now) === true);
-    check('throttle: a second touch 10 seconds later is skipped',
-      va.shouldTouchLastSeen('sess-throttle-1', now + 10000) === false);
-    check('throttle: a touch after 2 minutes is allowed again',
-      va.shouldTouchLastSeen('sess-throttle-1', now + 2 * 60 * 1000 + 1000) === true);
+    check('throttle: a second touch 5 seconds later is skipped',
+      va.shouldTouchLastSeen('sess-throttle-1', now + 5000) === false);
+    check('throttle: a touch after 10 seconds is allowed again',
+      va.shouldTouchLastSeen('sess-throttle-1', now + 10 * 1000 + 1000) === true);
     check('throttle: a different session is independent (not blocked by the first)',
       va.shouldTouchLastSeen('sess-throttle-2', now + 10000) === true);
     check('throttle: empty session key is never touched',
@@ -436,8 +436,8 @@ function dashboardLocals(overrides) {
     check('render: Analytics shows the 30-day chart, top pages, devices, browsers and referrers (incl. Direct)',
       html.includes('Daily visitors') && html.includes('/product/3') && html.includes('Mobile') &&
       html.includes('Chrome') && html.includes('www.google.com') && html.includes('Direct — no referrer'));
-    check('render: Analytics polls /admin/analytics/live every 30s and links the CSV export',
-      html.includes('/admin/analytics/live') && html.includes('setInterval(tick, 30000)') &&
+    check('render: Analytics polls /admin/analytics/live every 10s and links the CSV export',
+      html.includes('/admin/analytics/live') && html.includes('setInterval(tick, 10000)') &&
       html.includes('/admin/analytics/export?days=30'));
     check('render: Analytics keeps the funnel (100 visitors, 5 orders), top search, top product, orders per day + honest counting-from date',
       html.includes('100') && html.includes('sewing machine') && html.includes('BINBOND Watch') &&

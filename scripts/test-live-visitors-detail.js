@@ -11,9 +11,9 @@
 //     within 5 minutes, bots excluded via the details-row join),
 //     most-recently-seen first, with a human last-seen label.
 // (d) Routes: the analytics page passes liveVisitors; the same
-//     30-second live endpoint returns them; the CSV export has no IP.
+//     10-second live endpoint returns them; the CSV export has no IP.
 // (e) The EJS renders the list incl. empty state + privacy line +
-//     honest "about every 2 minutes" label, escapes hostile paths,
+//     honest "about every 10 seconds" label, escapes hostile paths,
 //     and still renders with only the old locals.
 // (f) No IP reaches any customer-facing surface: no customer view
 //     references the list, nothing logs an IP, nothing exposes it via
@@ -175,7 +175,7 @@ const adminBaseLocals = {
     check('touch: an immediate second touch for the same session writes nothing (throttle holds)',
       db.calls.length === 1);
 
-    // A later touch (past the 2-minute throttle) picks up a changed IP
+    // A later touch (past the 10-second throttle) picks up a changed IP
     // + a new page — the mobile-network-switch case.
     const realNow = Date.now;
     let fakeNow = realNow();
@@ -187,11 +187,11 @@ const adminBaseLocals = {
         dbChange.calls.length === 1 && dbChange.calls[0].params[0] === '203.0.113.1' &&
         dbChange.calls[0].params[1] === '/');
       va.touchLastSeen(dbChange, fakeReq({ sessionID: 'sess-live-ip-change', ip: '203.0.113.2', path: '/product/3' }));
-      check('touch: a touch 10 seconds later (new IP, new page) is still throttled away',
+      check('touch: an immediate second touch (new IP, new page) is still throttled away',
         dbChange.calls.length === 1);
-      fakeNow += 2 * 60 * 1000 + 1000;
+      fakeNow += 10 * 1000 + 1000;
       va.touchLastSeen(dbChange, fakeReq({ sessionID: 'sess-live-ip-change', ip: '203.0.113.2', path: '/product/3' }));
-      check('touch: after 2 minutes the next touch picks up the new IP (203.0.113.2) + new page',
+      check('touch: after 10 seconds the next touch picks up the new IP (203.0.113.2) + new page',
         dbChange.calls.length === 2 && dbChange.calls[1].params[0] === '203.0.113.2' &&
         dbChange.calls[1].params[1] === '/product/3' &&
         dbChange.calls[1].params[2] === 'sess-live-ip-change' &&
@@ -340,13 +340,13 @@ const adminBaseLocals = {
       'a live-list cell is missing');
     check('render: a visitor with no IP/location shows Unknown (never a blank or made-up value)',
       html.includes('Unknown'));
-    check('render: the list sits under "Online now" with the privacy line + the honest 2-minute label',
+    check('render: the list sits under "Online now" with the privacy line + the honest 10-second label',
       html.includes('Who is online now') &&
       html.includes('IP addresses are recorded for live monitoring and visible only to admins') &&
-      html.includes('updated about every 2 minutes') &&
+      html.includes('updated about every 10 seconds') &&
       html.includes('not second-by-second tracking'));
-    check('render: the 30-second poll re-renders the list from the live JSON (d.visitors, no innerHTML)',
-      html.includes('/admin/analytics/live') && html.includes('setInterval(tick, 30000)') &&
+    check('render: the 10-second poll re-renders the list from the live JSON (d.visitors, no innerHTML)',
+      html.includes('/admin/analytics/live') && html.includes('setInterval(tick, 10000)') &&
       html.includes('d.visitors') && html.includes('renderVisitors') &&
       !/visitorsBody\.innerHTML/.test(html) && !/\.innerHTML *= *[^=]*visitor/i.test(html));
     check('render: the stale "IP addresses are never stored" line is gone (the footer now states the admin-only rule)',
