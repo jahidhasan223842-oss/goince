@@ -19,18 +19,29 @@
 //   4. Admin JSON API: no secret -> 401, wrong secret -> 401; with the
 //      secret the list sees the conversation, unread-count is right,
 //      and mark-read clears it.
-//   5. Admin UI login: no session -> /admin redirects to /admin/login;
-//      wrong password is refused (and 5 wrong tries lock the IP out);
-//      correct login gets a session, opens the conversation list and
-//      the reply view, posts a reply, and the CUSTOMER poll then sees
-//      the admin reply. Reply view auto-refresh polls every 10s with
-//      a visibility guard.
+//   5. Admin UI login (shop admin accounts, chats.manage-gated): no
+//      session -> /admin redirects to /admin/login; wrong password,
+//      unknown email, a shop admin WITHOUT chats.manage, and a shop
+//      DB that is unreachable are ALL refused with the SAME generic
+//      error; 5 wrong tries lock the IP out (correct password refused
+//      while locked); a shop admin whose role HAS chats.manage (via
+//      role_id, via the legacy role string, and the Owner-always-all
+//      rule) signs in, opens the conversation list and the reply
+//      view, posts a reply, and the CUSTOMER poll then sees the admin
+//      reply. Reply view auto-refresh polls every 10s with a
+//      visibility guard.
 //   6. Migration: rows copy from the shop DB into the chat DB, a second
 //      run copies nothing (idempotent), and empty shop tables are a
 //      safe no-op.
 //   7. Source: the service has its own package.json / .env.example with
-//      NO real secrets (placeholders only), and the README documents
-//      the deploy (subdomain, second Node app, DB + env var names).
+//      NO real secrets (placeholders only), the README documents the
+//      deploy (subdomain, second Node app, DB + env var names), the
+//      login is documented as the existing shop admin password,
+//      chats.manage-gated, and the .env.example lists the SHOP_DB_*
+//      runtime vars (the old env-hash login is gone everywhere).
+//   8. Env-hash removal + mirror: no CHAT_ADMIN_* string anywhere in
+//      the service, and the chat service's frozen legacy role sets
+//      match the shop's lib/permissions.js exactly (no drift).
 //
 // Run:  node scripts/test-chat-subdomain-service.js
 // Exit code 0 = all checks passed.
@@ -139,17 +150,63 @@ async function fakeQuery(sql, params) {
 }
 const fakeDb = { query: fakeQuery, execute: fakeQuery };
 
+// ---------- stubbed SHOP database (admins + roles tables) ----------
+// The chat login verifies against THESE rows, exactly like the live
+// shop DB: bcrypt hash in admins.password, role_id -> roles row
+// (permissions JSON), Owner system role always has every permission.
+const { SYSTEM_ROLE_PERMISSIONS } = require('../lib/permissions');
+const OWNER_EMAIL = 'admin@goince.com';
+const SHOP_OWNER_PASSWORD = 'ShopOwnerPass1!';
+const SHOP_MANAGER_PASSWORD = 'ManagerPass1!';
+const SHOP_STAFF_PASSWORD = 'StaffPass1!';
+const SHOP_NOCHAT_PASSWORD = 'NoChatPass1!';
+const shopAdmins = [
+  { id: 1, email: OWNER_EMAIL, password: bcrypt.hashSync(SHOP_OWNER_PASSWORD, 8), role: 'owner', role_id: 1 },
+  { id: 2, email: 'manager@goince.com', password: bcrypt.hashSync(SHOP_MANAGER_PASSWORD, 8), role: 'manager', role_id: 2 },
+  { id: 3, email: 'legacy-manager@goince.com', password: bcrypt.hashSync(SHOP_MANAGER_PASSWORD, 8), role: 'manager', role_id: null },
+  { id: 4, email: 'staff@goince.com', password: bcrypt.hashSync(SHOP_STAFF_PASSWORD, 8), role: 'staff', role_id: 3 },
+  { id: 5, email: 'nochat@goince.com', password: bcrypt.hashSync(SHOP_NOCHAT_PASSWORD, 8), role: 'manager', role_id: 4 },
+];
+const shopRoles = [
+  // Owner row deliberately stores a STRIPPED permission list (no
+  // chats.manage) to prove the Owner-always-all RULE admits the Owner,
+  // not the stored list.
+  { id: 1, name: 'Owner', description: 'Everything.', permissions: JSON.stringify(['dashboard.view']), is_system: 1 },
+  { id: 2, name: 'Manager', description: 'Products, orders, customers.', permissions: JSON.stringify(SYSTEM_ROLE_PERMISSIONS.manager), is_system: 1 },
+  { id: 3, name: 'Staff', description: 'Orders + products, view only.', permissions: JSON.stringify(SYSTEM_ROLE_PERMISSIONS.staff), is_system: 1 },
+  { id: 4, name: 'Support', description: 'Custom role without live chat.', permissions: JSON.stringify(['orders.view']), is_system: 0 },
+];
+async function fakeShopQuery(sql, params) {
+  const s = String(sql).replace(/\s+/g, ' ');
+  const p = params || [];
+  if (s.includes('FROM admins WHERE email = ?')) {
+    const a = shopAdmins.find((x) => x.email === p[0]);
+    return [a ? [{ ...a }] : []];
+  }
+  if (s.includes('FROM roles WHERE id = ?')) {
+    const r = shopRoles.find((x) => String(x.id) === String(p[0]));
+    return [r ? [{ ...r }] : []];
+  }
+  if (s.includes('FROM roles WHERE name = ? AND is_system = 1')) {
+    const r = shopRoles.find((x) => x.name === p[0] && x.is_system === 1);
+    return [r ? [{ ...r }] : []];
+  }
+  throw new Error('fake shop DB: unhandled SQL: ' + s);
+}
+const fakeShopDb = { query: fakeShopQuery, execute: fakeShopQuery };
+// Shop DB down: every query throws — the login must fail closed.
+const unreachableShopDb = {
+  query: async () => { throw new Error('ECONNREFUSED: shop DB down'); },
+  execute: async () => { throw new Error('ECONNREFUSED: shop DB down'); },
+};
+
 // ---------- boot the real service ----------
 const SERVICE_SECRET = 'test-service-secret-123';
-const ADMIN_EMAIL = 'admin@goince.com';
-const ADMIN_PASSWORD = 'ChatAdminPass1!';
-const adminHash = bcrypt.hashSync(ADMIN_PASSWORD, 8);
 
 const { createApp } = require('../chat-service/server');
 const app = createApp(fakeDb, {
   serviceSecret: SERVICE_SECRET,
-  adminEmail: ADMIN_EMAIL,
-  adminPasswordHash: adminHash,
+  shopDb: fakeShopDb,
   sessionSecret: 'test-chat-session-secret',
   allowedOrigins: ['https://goince.com', 'https://chat.goince.com'],
 });
@@ -275,8 +332,15 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       unreadAfter.status === 200 && unreadAfter.json && unreadAfter.json.unread === 0,
       unreadAfter.status + ' ' + unreadAfter.text.slice(0, 80));
 
-    // ---------- (5) admin UI login + reply flow ----------
-    console.log('Admin UI (own login on chat.goince.com)');
+    // ---------- (5) admin UI login: shop admin accounts, chats.manage-gated ----------
+    // The login verifies against the stubbed SHOP admins table above
+    // (bcrypt hash there) — there is no env-hash login any more.
+    console.log('Admin UI (shop admin login on chat.goince.com)');
+    const GENERIC_ERROR = 'Email or password is incorrect.';
+    function loginError(text) {
+      const m = String(text || '').match(/<div class="chat-error">([^<]*)<\/div>/);
+      return m ? m[1] : null;
+    }
     const noSession = await get('/admin');
     check('admin UI: no session -> redirect to /admin/login',
       (noSession.status === 302 || noSession.status === 301) && (noSession.headers.get('location') || '').includes('/admin/login'),
@@ -284,9 +348,9 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const loginPage = await get('/admin/login');
     const csrf = (loginPage.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
     check('admin UI: login page renders with a CSRF token', loginPage.status === 200 && !!csrf, loginPage.status + ' csrf=' + String(!!csrf));
-    const wrongPass = await postForm('/admin/login', { email: ADMIN_EMAIL, password: 'wrong-password', _csrf: csrf });
-    check('admin UI: wrong password is refused (stays on login, error shown)',
-      wrongPass.status === 200 && /incorrect|wrong|invalid/i.test(wrongPass.text) && !/Conversations/.test(wrongPass.text),
+    const wrongPass = await postForm('/admin/login', { email: OWNER_EMAIL, password: 'wrong-password', _csrf: csrf });
+    check('admin UI: wrong password is refused (stays on login, generic error shown)',
+      wrongPass.status === 200 && loginError(wrongPass.text) === GENERIC_ERROR && !/Conversations/.test(wrongPass.text),
       wrongPass.status + ' ' + wrongPass.text.slice(0, 120));
     const stillOut = await get('/admin');
     check('admin UI: after a refused login the list is still closed (redirect)',
@@ -296,15 +360,15 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     for (let i = 0; i < 4; i++) {
       const lp = await get('/admin/login');
       const tok = (lp.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
-      await postForm('/admin/login', { email: ADMIN_EMAIL, password: 'wrong-password', _csrf: tok });
+      await postForm('/admin/login', { email: OWNER_EMAIL, password: 'wrong-password', _csrf: tok });
     }
     const lp6 = await get('/admin/login');
     const tok6 = (lp6.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
-    const locked = await postForm('/admin/login', { email: ADMIN_EMAIL, password: 'wrong-password', _csrf: tok6 });
+    const locked = await postForm('/admin/login', { email: OWNER_EMAIL, password: 'wrong-password', _csrf: tok6 });
     check('admin UI: 5 wrong passwords lock the login out (429)',
       locked.status === 429, locked.status + ' ' + locked.text.slice(0, 120));
     // A correct password from the same (locked) IP is refused too.
-    const lockedGood = await postForm('/admin/login', { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, _csrf: tok6 });
+    const lockedGood = await postForm('/admin/login', { email: OWNER_EMAIL, password: SHOP_OWNER_PASSWORD, _csrf: tok6 });
     check('admin UI: correct password is refused while locked out',
       lockedGood.status === 429, lockedGood.status + ' ' + lockedGood.text.slice(0, 120));
     // Fresh IP (fresh app instance would reset it; here the lock is per
@@ -313,7 +377,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // lockout is proven above. For the happy path, boot a second app
     // instance on another port with a fresh lock store.)
     const app2 = createApp(fakeDb, {
-      serviceSecret: SERVICE_SECRET, adminEmail: ADMIN_EMAIL, adminPasswordHash: adminHash,
+      serviceSecret: SERVICE_SECRET, shopDb: fakeShopDb,
       sessionSecret: 'test-chat-session-secret-2', allowedOrigins: ['https://goince.com', 'https://chat.goince.com'],
     });
     const server2 = await new Promise((resolve) => { const s = app2.listen(0, '127.0.0.1', () => resolve(s)); });
@@ -336,11 +400,38 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
       return { status: res.status, headers: res.headers, text, json };
     }
-    const lp2 = await req2('GET', '/admin/login');
-    const csrf2 = (lp2.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
-    const body2 = new URLSearchParams({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD, _csrf: csrf2 });
-    const loggedIn = await req2('POST', '/admin/login', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body2.toString() });
-    check('admin UI: correct login redirects to the conversation list',
+    // Refusal matrix on the fresh instance: every refusal shows the
+    // SAME generic error, so the response never reveals which check
+    // failed (unknown email vs wrong password vs no chats.manage).
+    async function login2(email, password) {
+      const lp = await req2('GET', '/admin/login');
+      const tok = (lp.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
+      const body = new URLSearchParams({ email, password, _csrf: tok });
+      return req2('POST', '/admin/login', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
+    }
+    const unknownEmail = await login2('nobody@goince.com', 'wrong-password');
+    check('admin UI: unknown email is refused with the SAME generic error',
+      unknownEmail.status === 200 && loginError(unknownEmail.text) === GENERIC_ERROR,
+      unknownEmail.status + ' ' + unknownEmail.text.slice(0, 120));
+    const staffRefused = await login2('staff@goince.com', SHOP_STAFF_PASSWORD);
+    check('admin UI: shop admin WITHOUT chats.manage (Staff, correct password) is refused with the same generic error',
+      staffRefused.status === 200 && loginError(staffRefused.text) === GENERIC_ERROR,
+      staffRefused.status + ' ' + staffRefused.text.slice(0, 120));
+    const noChatRefused = await login2('nochat@goince.com', SHOP_NOCHAT_PASSWORD);
+    check('admin UI: custom role WITHOUT chats.manage (correct password) is refused with the same generic error',
+      noChatRefused.status === 200 && loginError(noChatRefused.text) === GENERIC_ERROR,
+      noChatRefused.status + ' ' + noChatRefused.text.slice(0, 120));
+    check('admin UI: refused logins never name the failed check (no permission / role hint in the page)',
+      !/chats\.manage|permission|role/i.test(staffRefused.text) && !/chats\.manage|permission|role/i.test(noChatRefused.text)
+        && !/chats\.manage|permission|role/i.test(unknownEmail.text),
+      'leak in refusal page');
+    const stillOut2 = await req2('GET', '/admin');
+    check('admin UI: after the refused logins the list is still closed (redirect)',
+      (stillOut2.status === 302 || stillOut2.status === 301),
+      String(stillOut2.status));
+    // Manager via role_id (role row holds chats.manage) signs in.
+    const loggedIn = await login2('manager@goince.com', SHOP_MANAGER_PASSWORD);
+    check('admin UI: shop admin WITH chats.manage (Manager via role_id) signs in and redirects to the list',
       (loggedIn.status === 302 || loggedIn.status === 301) && (loggedIn.headers.get('location') || '').includes('/admin'),
       loggedIn.status + ' ' + String(loggedIn.headers.get('location')));
     const listPage = await req2('GET', '/admin');
@@ -370,7 +461,74 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('admin UI: logout closes the session again',
       (afterLogout.status === 302 || afterLogout.status === 301),
       logout.status + ' -> ' + afterLogout.status);
+    // Legacy path: no role_id, the frozen Manager set admits them.
+    const legacyIn = await login2('legacy-manager@goince.com', SHOP_MANAGER_PASSWORD);
+    check('admin UI: legacy Manager (no role_id, frozen set has chats.manage) signs in',
+      (legacyIn.status === 302 || legacyIn.status === 301) && (legacyIn.headers.get('location') || '').includes('/admin'),
+      legacyIn.status + ' ' + String(legacyIn.headers.get('location')));
+    const legacyList = await req2('GET', '/admin');
+    check('admin UI: legacy Manager sees the conversation list',
+      legacyList.status === 200 && legacyList.text.includes('Is this in stock?'),
+      legacyList.status + ' ' + legacyList.text.slice(0, 120));
+    await req2('GET', '/admin/logout');
+    // Owner-always-all: the Owner row stores NO chats.manage (see the
+    // stub above) and still signs in, by the Owner rule.
+    const ownerIn = await login2(OWNER_EMAIL, SHOP_OWNER_PASSWORD);
+    check('admin UI: Owner signs in even though the stored Owner role row has no chats.manage (Owner-always-all rule)',
+      (ownerIn.status === 302 || ownerIn.status === 301) && (ownerIn.headers.get('location') || '').includes('/admin'),
+      ownerIn.status + ' ' + String(ownerIn.headers.get('location')));
+    const ownerList = await req2('GET', '/admin');
+    check('admin UI: Owner sees the conversation list',
+      ownerList.status === 200 && ownerList.text.includes('Is this in stock?'),
+      ownerList.status + ' ' + ownerList.text.slice(0, 120));
     server2.close();
+
+    // Shop DB unreachable / not configured: the login fails closed
+    // with the SAME generic error (never a 500, never a hint).
+    async function loginOn(appInstance) {
+      const srv = await new Promise((resolve) => { const s = appInstance.listen(0, '127.0.0.1', () => resolve(s)); });
+      const b = `http://127.0.0.1:${srv.address().port}`;
+      const j = {};
+      async function rq(method, pathname, opts) {
+        const o = opts || {};
+        const headers = { ...(o.headers || {}) };
+        const ck = Object.entries(j).map(([k, v]) => `${k}=${v}`).join('; ');
+        if (ck) headers.Cookie = ck;
+        const res = await fetch(b + pathname, { method, headers, body: o.body, redirect: 'manual' });
+        const setCookie = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+        for (const c of setCookie) {
+          const [pair] = c.split(';');
+          const idx = pair.indexOf('=');
+          if (idx > 0) j[pair.slice(0, idx).trim()] = pair.slice(idx + 1).trim();
+        }
+        return { status: res.status, text: await res.text() };
+      }
+      try {
+        const lp = await rq('GET', '/admin/login');
+        const tok = (lp.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
+        const body = new URLSearchParams({ email: OWNER_EMAIL, password: SHOP_OWNER_PASSWORD, _csrf: tok });
+        const result = await rq('POST', '/admin/login', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
+        return result;
+      } finally {
+        srv.close();
+      }
+    }
+    const unreachableApp = createApp(fakeDb, {
+      serviceSecret: SERVICE_SECRET, shopDb: unreachableShopDb,
+      sessionSecret: 'test-chat-session-secret-3', allowedOrigins: ['https://goince.com', 'https://chat.goince.com'],
+    });
+    const unreachableLogin = await loginOn(unreachableApp);
+    check('admin UI: shop DB unreachable -> login refused with the SAME generic error (not a 500)',
+      unreachableLogin.status === 200 && loginError(unreachableLogin.text) === GENERIC_ERROR,
+      unreachableLogin.status + ' ' + unreachableLogin.text.slice(0, 120));
+    const noShopDbApp = createApp(fakeDb, {
+      serviceSecret: SERVICE_SECRET, shopDb: null,
+      sessionSecret: 'test-chat-session-secret-4', allowedOrigins: ['https://goince.com', 'https://chat.goince.com'],
+    });
+    const noShopDbLogin = await loginOn(noShopDbApp);
+    check('admin UI: no shop DB configured -> login refused with the SAME generic error',
+      noShopDbLogin.status === 200 && loginError(noShopDbLogin.text) === GENERIC_ERROR,
+      noShopDbLogin.status + ' ' + noShopDbLogin.text.slice(0, 120));
 
     // ---------- (6) migration ----------
     console.log('Migration (shop DB -> chat DB)');
@@ -439,16 +597,27 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const envExample = fs.readFileSync(path.join(__dirname, '..', 'chat-service', '.env.example'), 'utf8');
     check('.env.example lists every env var with placeholder values only (no real secret)',
       /CHAT_DB_HOST/.test(envExample) && /CHAT_SERVICE_SECRET/.test(envExample)
-      && /CHAT_ADMIN_EMAIL/.test(envExample) && /CHAT_ADMIN_PASSWORD_HASH/.test(envExample)
+      && /SHOP_DB_HOST/.test(envExample) && /SHOP_DB_USER/.test(envExample)
+      && /SHOP_DB_PASSWORD/.test(envExample) && /SHOP_DB_NAME/.test(envExample)
+      && /SHOP_DB_PORT/.test(envExample)
       && /CHAT_SESSION_SECRET/.test(envExample)
-      && !/test-service-secret-123/.test(envExample) && !/ChatAdminPass1/.test(envExample),
+      && !/CHAT_ADMIN/.test(envExample)
+      && !/test-service-secret-123/.test(envExample) && !/ShopOwnerPass1/.test(envExample),
       envExample.slice(0, 200));
     const readme = fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'README.md'), 'utf8');
     check('README documents the deploy: subdomain + second Node app + DB + env var names',
       /chat\.goince\.com/.test(readme) && /CHAT_DB_NAME/.test(readme) && /CHAT_SERVICE_SECRET/.test(readme)
-      && /CHAT_ADMIN_EMAIL/.test(readme) && /CHAT_ADMIN_PASSWORD_HASH/.test(readme)
+      && /SHOP_DB_NAME/.test(readme) && /SHOP_DB_USER/.test(readme)
+      && !/CHAT_ADMIN/.test(readme)
       && /subdomain/i.test(readme) && /migrat/i.test(readme),
       readme.slice(0, 200));
+    check('README says the login uses the existing shop admin password, chats.manage-gated, no new password',
+      /existing shop admin/i.test(readme) && /chats\.manage/.test(readme)
+      && /no separate chat password/i.test(readme),
+      '');
+    check('README names the least-privilege shop tables for the read-only user (SELECT on admins + roles)',
+      /SELECT/i.test(readme) && /admins/.test(readme) && /roles/.test(readme),
+      '');
     check('README states the service is NOT live until the cPanel deploy',
       /not (yet )?live|cPanel/i.test(readme), '');
     const serviceSrc = fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'server.js'), 'utf8');
@@ -458,6 +627,33 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       '');
     check('service CORS allowlist is exactly goince.com + chat.goince.com',
       serviceSrc.includes('https://goince.com') && serviceSrc.includes('https://chat.goince.com'),
+      '');
+
+    // ---------- (8) env-hash login removed + permission mirror ----------
+    console.log('Env-hash removal + permission mirror');
+    const shopAuthSrc = fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'lib', 'shop-auth.js'), 'utf8');
+    const shopDbSrc = fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'lib', 'shop-db.js'), 'utf8');
+    const migrateSrc = fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'scripts', 'migrate-from-shop.js'), 'utf8');
+    check('old env-hash login is gone: no CHAT_ADMIN_* anywhere in the service (server, lib, scripts, .env.example, README)',
+      !/CHAT_ADMIN/.test(serviceSrc) && !/CHAT_ADMIN/.test(shopAuthSrc)
+      && !/CHAT_ADMIN/.test(shopDbSrc) && !/CHAT_ADMIN/.test(migrateSrc)
+      && !/CHAT_ADMIN/.test(envExample) && !/CHAT_ADMIN/.test(readme),
+      '');
+    check('service login verifies against the shop DB (admins table + bcrypt + chats.manage gate)',
+      /verifyShopAdminLogin/.test(serviceSrc) && /FROM admins WHERE email/.test(shopAuthSrc)
+      && /bcrypt\.compare/.test(shopAuthSrc) && /chats\.manage/.test(shopAuthSrc),
+      '');
+    check('service never writes to the shop DB (only SELECTs against it)',
+      !/INSERT INTO admins|UPDATE admins|DELETE FROM admins|INSERT INTO roles|UPDATE roles|DELETE FROM roles/.test(shopAuthSrc),
+      '');
+    const { LEGACY_ROLE_PERMISSIONS } = require('../chat-service/lib/shop-auth');
+    check('chat-service frozen legacy role sets match the shop exactly (manager + staff, no drift)',
+      JSON.stringify(LEGACY_ROLE_PERMISSIONS.manager) === JSON.stringify(SYSTEM_ROLE_PERMISSIONS.manager)
+      && JSON.stringify(LEGACY_ROLE_PERMISSIONS.staff) === JSON.stringify(SYSTEM_ROLE_PERMISSIONS.staff),
+      JSON.stringify(LEGACY_ROLE_PERMISSIONS));
+    check('frozen sets: Manager holds chats.manage, Staff does not (the gate is real)',
+      SYSTEM_ROLE_PERMISSIONS.manager.includes('chats.manage')
+      && !SYSTEM_ROLE_PERMISSIONS.staff.includes('chats.manage'),
       '');
   } finally {
     server.close();

@@ -1,7 +1,12 @@
 # Goince live-chat service (chat.goince.com)
 
 A small, separate live-chat service for goince.com. It is **NOT**
-part of the shop app and does **NOT** use the shop's database.
+part of the shop app: chat conversations and messages live in its
+**own database**. The one exception is the admin login — it verifies
+the admin against the shop's own admin accounts (read-only SELECT
+on the shop DB's `admins` + `roles` tables), so the admin signs in
+with the **existing shop admin email + password** and no second
+password exists. The service never writes to the shop DB.
 
 Donal decided (2026-12-06) the chat system lives separate on
 **chat.goince.com with its own database**, and replies are given
@@ -24,8 +29,15 @@ retiring it is a follow-up after the subdomain is live and verified.
   - `GET /api/admin/conversations`, `GET /api/admin/conversations/:id/messages`
   - `POST /api/admin/conversations/:id/reply`, `POST /api/admin/conversations/:id/read`
   - `GET /api/admin/unread-count` — feeds the shop admin's bell badge
-- **Admin UI** (own login, session cookie on chat.goince.com):
-  - `/admin/login` — email + password (bcrypt hash from env)
+- **Admin UI** (shop admin login, session cookie on chat.goince.com):
+  - `/admin/login` — the admin signs in with their **existing shop
+    admin email + password** (verified against the shop DB's `admins`
+    table, bcrypt hash stored there). Sign-in is allowed only when
+    that admin's effective shop permissions include **Live chat**
+    (`chats.manage`); the Owner always has it, a staff account
+    without it is refused with the same generic error as a wrong
+    password. There is no separate chat password and no hash to
+    generate.
   - `/admin` — conversation list (auto-refreshes every 10s, paused while hidden)
   - `/admin/conversations/:id` — reply view (auto-refreshes every 10s, paused while hidden)
   - 5 wrong passwords in 5 minutes locks the login out for 5 minutes
@@ -66,6 +78,17 @@ these steps are done on the server:
    cPanel > phpMyAdmin, open the new database and import
    `chat-service/sql/schema.sql` (creates `chat_conversations` +
    `chat_messages`, with `unread_admin` included).
+   Also create a SECOND, read-only MySQL user for the SHOP database
+   (the admin login reads it): grant that user SELECT only on the
+   shop DB's `admins` and `roles` tables — nothing else, no writes:
+   ```sql
+   GRANT SELECT ON <shop_db>.admins TO 'goince_chat_ro'@'localhost';
+   GRANT SELECT ON <shop_db>.roles TO 'goince_chat_ro'@'localhost';
+   ```
+   (Replace `<shop_db>` with the real shop database name. The
+   one-off migration in step 6 additionally reads
+   `chat_conversations` + `chat_messages` in the shop DB — grant
+   SELECT on those two as well only if you run it.)
 4. **Environment variables** — in the Node.js app's env (or a `.env`
    file in the app root — never in git), set every name below (values
    are secrets; see `.env.example` for placeholders and how to make them):
@@ -74,15 +97,24 @@ these steps are done on the server:
    - `CHAT_DB_PASSWORD`
    - `CHAT_DB_NAME`
    - `CHAT_DB_PORT` (usually `3306`)
+   - `SHOP_DB_HOST` (usually `localhost`)
+   - `SHOP_DB_USER` — the read-only user from step 3 (SELECT only
+     on the shop DB's `admins` + `roles` tables)
+   - `SHOP_DB_PASSWORD`
+   - `SHOP_DB_NAME` — the shop database name
+   - `SHOP_DB_PORT` (usually `3306`)
+     The same `SHOP_DB_*` vars also serve the one-off migration
+     script (step 6) — one set, not two. The service never writes
+     to the shop DB and never logs the shop DB password.
    - `CHAT_SERVICE_SECRET` — long random string; the SAME value must
      be set as `CHAT_SERVICE_SECRET` in the SHOP app's environment
-   - `CHAT_ADMIN_EMAIL` — the email donal signs in with on chat.goince.com
-   - `CHAT_ADMIN_PASSWORD_HASH` — bcrypt hash of the chat admin
-     password. Generate locally with
-     `node -e "console.log(require('bcryptjs').hashSync('YOUR-PASSWORD', 10))"`
-     and paste ONLY the hash. Never commit a password or a hash.
    - `CHAT_SESSION_SECRET` — long random string
    - `PORT` — set by cPanel itself
+   There is NO separate chat admin password: the login uses the
+   existing shop admin email + password, and only a shop admin whose
+   effective permissions include Live chat (`chats.manage`) can sign
+   in. If an admin's role has no Live chat permission, the login is
+   refused — grant it in the shop's Admin > Staff & Roles.
 5. **Shop app env** (same deploy) — in the SHOP app's environment add:
    - `CHAT_SERVICE_URL=https://chat.goince.com`
    - `CHAT_SERVICE_SECRET` — the same value as step 4
@@ -99,10 +131,14 @@ these steps are done on the server:
    It matches conversations by chat identifier and messages by
    (sender, message, created_at), preserves timestamps, and a second
    run copies nothing. Empty shop tables are a safe no-op. It never
-   deletes anything from the shop DB.
+   deletes anything from the shop DB. It uses the same `SHOP_DB_*` /
+   `CHAT_DB_*` vars as the running service (step 4) — no second set
+   of credentials.
 7. **Restart both Node apps** (shop + chat) and check:
    - `https://chat.goince.com/health` returns `{"ok":true}`
-   - `https://chat.goince.com/admin/login` signs in with the env email/password
+   - `https://chat.goince.com/admin/login` signs in with the shop
+     admin email + password (the same password as goince.com/admin);
+     an admin without the Live chat permission is refused
    - The widget on https://goince.com opens, sends a message, and the
      reply from chat.goince.com appears in the widget.
 
