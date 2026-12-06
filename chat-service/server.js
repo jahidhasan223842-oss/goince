@@ -29,8 +29,10 @@
 // the SHOP_DB_* env vars (chat-service/lib/shop-db.js).
 //
 // Run:  node server.js  (PORT env, default 3001)
-// Tests use createApp(db, options) with a stubbed DB — requiring this
-// file never starts a server.
+// Tests use createApp(db, options) with a stubbed DB. Requiring this
+// file DOES start a server (unless NODE_ENV=test) — the LiteSpeed
+// launcher loads it with require(), so the listen cannot sit behind
+// a `require.main === module` guard; see the startup block below.
 'use strict';
 
 const crypto = require('crypto');
@@ -442,14 +444,28 @@ function createApp(db, options) {
   return app;
 }
 
-if (require.main === module) {
+// ---------- startup ----------
+// LiteSpeed's launcher (lsnode.js) loads this file with require() and
+// binds the resulting server to its socket — it does NOT run the file
+// as the main script, so `require.main === module` is false under the
+// launcher. The old guard therefore meant the app never listened: the
+// process exited cleanly with no error and every request 503'd (the
+// "Cannot find module 'express'" crashes in stderr.log predate the
+// NPM install finishing and are unrelated noise). The shop app
+// listens unconditionally for the same reason (server.js line ~1294).
+// Listen here too, except under NODE_ENV=test, where the suites
+// require this file for createApp() and must not bind a port.
+// getServer() exposes the bound server for the launcher-simulation
+// test (scripts/test-chat-subdomain-service.js) — null under test.
+let chatServer = null;
+if (process.env.NODE_ENV !== 'test') {
   const db = require('./lib/db');
   const shopDb = require('./lib/shop-db');
   const app = createApp(db, { ...configFromEnv(), shopDb });
   const port = process.env.PORT ? Number(process.env.PORT) : 3001;
-  app.listen(port, () => {
+  chatServer = app.listen(port, '0.0.0.0', () => {
     console.log(`Goince chat service listening on port ${port}`);
   });
 }
 
-module.exports = { createApp };
+module.exports = { createApp, getServer: () => chatServer };

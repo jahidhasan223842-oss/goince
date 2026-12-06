@@ -42,13 +42,24 @@
 //   8. Env-hash removal + mirror: no CHAT_ADMIN_* string anywhere in
 //      the service, and the chat service's frozen legacy role sets
 //      match the shop's lib/permissions.js exactly (no drift).
+//   9. Launcher simulation: required as a module (the way LiteSpeed's
+//      lsnode.js loads it — NOT as the main script), the service
+//      actually listens and GET /health answers; the child process
+//      stays alive instead of exiting at once.
 //
 // Run:  node scripts/test-chat-subdomain-service.js
 // Exit code 0 = all checks passed.
 'use strict';
 
+// The chat service listens on require() unless NODE_ENV=test (its
+// LiteSpeed launcher loads it as a module — see
+// chat-service/server.js). The suites require the file for
+// createApp(), so test mode must be set BEFORE that require below.
+process.env.NODE_ENV = 'test';
+
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
 const Module = require('module');
 const bcrypt = require('bcryptjs');
 
@@ -655,6 +666,73 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       SYSTEM_ROLE_PERMISSIONS.manager.includes('chats.manage')
       && !SYSTEM_ROLE_PERMISSIONS.staff.includes('chats.manage'),
       '');
+
+    // ---------- (9) launcher simulation: required as a module, it listens ----------
+    // The live fault: LiteSpeed's lsnode.js loads server.js with
+    // require() (require.main !== module), so the old
+    // `require.main === module` guard meant the service never
+    // listened, the process exited at once, and /health + /admin/login
+    // 503'd. The probe (scripts/chat-launcher-probe.js) reproduces
+    // exactly that load in a child process; this suite proves the
+    // child binds a port, stays alive, and answers /health.
+    console.log('Launcher simulation (LiteSpeed lsnode.js loads server.js with require())');
+    const launcher = await (async () => {
+      const probePath = path.join(__dirname, 'chat-launcher-probe.js');
+      const child = spawn(process.execPath, [probePath], {
+        cwd: path.join(__dirname, '..'),
+        // NOT test mode: the launcher runs production, and the probe
+        // must exercise the real startup path. PORT 0 = ephemeral.
+        env: { ...process.env, NODE_ENV: 'production', PORT: '0' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (d) => { stdout += String(d); });
+      child.stderr.on('data', (d) => { stderr += String(d); });
+      const exited = new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })));
+      // Wait for the LISTENING line (or an early exit / error) — up to 15s.
+      const deadline = Date.now() + 15000;
+      let port = null;
+      while (Date.now() < deadline) {
+        const m = stdout.match(/LISTENING (\d+)/);
+        if (m) { port = Number(m[1]); break; }
+        if (/NO_SERVER|LISTEN_ERROR/.test(stdout)) break;
+        if (child.exitCode !== null) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      if (!port) {
+        try { child.kill('SIGKILL'); } catch (e) { /* already gone */ }
+        await exited;
+        return { alive: false, healthOk: false, detail: 'no LISTENING line from probe — stdout: ' + stdout.slice(0, 200) + ' stderr: ' + stderr.slice(0, 200) };
+      }
+      // The child must still be alive (the old code exited at once:
+      // nothing kept the event loop open) and /health must answer.
+      const alive = child.exitCode === null;
+      let healthOk = false;
+      let healthDetail = '';
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/health`);
+        const j = await r.json().catch(() => null);
+        healthOk = r.status === 200 && j && j.ok === true;
+        healthDetail = r.status + ' ' + JSON.stringify(j);
+      } catch (e) {
+        healthDetail = 'fetch failed: ' + e.message;
+      }
+      child.kill('SIGTERM');
+      const exit = await Promise.race([
+        exited,
+        new Promise((r) => setTimeout(() => r({ code: 'timeout', signal: null }), 5000)),
+      ]);
+      if (exit.code === 'timeout') {
+        try { child.kill('SIGKILL'); } catch (e) { /* ignore */ }
+        await exited;
+      }
+      return { alive, healthOk, detail: `port ${port}, alive=${alive}, health ${healthDetail}` };
+    })();
+    check('launcher: required as a module (require.main !== module), the service listens and the process stays alive',
+      launcher.alive, launcher.detail);
+    check('launcher: GET /health on the module-loaded service answers { ok: true }',
+      launcher.healthOk, launcher.detail);
   } finally {
     server.close();
   }
