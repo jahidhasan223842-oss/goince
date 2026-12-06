@@ -1273,6 +1273,9 @@ a { text-decoration: none; color: inherit; }
 #glc-toggle { position: relative; width: 56px; height: 56px; border-radius: 50%; background: #1e3a5f; border: none; cursor: pointer; box-shadow: 0 6px 18px rgba(30, 58, 95, 0.35); display: flex; align-items: center; justify-content: center; transition: transform 0.2s, box-shadow 0.2s; }
 #glc-toggle:hover { transform: scale(1.07); box-shadow: 0 8px 22px rgba(30, 58, 95, 0.45); }
 .glc-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; border-radius: 11px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 5px; border: 2px solid #fff; }
+/* The badge is a flex box, and flex beats the UA [hidden] rule — the
+   "0" badge was visible on every page load before this override. */
+.glc-badge[hidden] { display: none; }
 
 #glc-panel { display: none; position: fixed; bottom: 164px; right: 20px; width: 360px; max-width: calc(100vw - 32px); height: min(520px, calc(100vh - 190px)); background: #fff; color: #1f2937; border-radius: 16px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22); flex-direction: column; overflow: hidden; border: 1px solid #e5e7eb; }
 #glc-panel.glc-open { display: flex; animation: glcSlideUp 0.25s ease; }
@@ -1283,6 +1286,7 @@ a { text-decoration: none; color: inherit; }
 .glc-shop-name { font-weight: 700; font-size: 16px; }
 .glc-online { font-size: 12px; color: #6b7280; display: flex; align-items: center; gap: 6px; }
 .glc-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }
+.glc-dot.glc-dot-away { background: #9ca3af; }
 .glc-close { background: #f3f4f6; border: none; color: #6b7280; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; cursor: pointer; flex-shrink: 0; }
 .glc-close:hover { background: #e5e7eb; color: #1f2937; }
 
@@ -1298,6 +1302,10 @@ a { text-decoration: none; color: inherit; }
 
 .glc-typing { display: flex; gap: 4px; align-items: center; padding: 4px 16px 8px; background: #fafafa; }
 .glc-typing[hidden] { display: none; }
+/* System notice (send failure / service down): a plain box, never
+   styled like a shop message, so it cannot be mistaken for one. */
+.glc-notice { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 9px 12px; font-size: 13px; margin: 2px 0; }
+.glc-notice[hidden] { display: none; }
 .glc-typing span { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; animation: glcTyping 1.2s infinite; }
 .glc-typing span:nth-child(2) { animation-delay: 0.2s; }
 .glc-typing span:nth-child(3) { animation-delay: 0.4s; }

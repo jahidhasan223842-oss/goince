@@ -40,6 +40,7 @@ const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const { verifyShopAdminLogin } = require('./lib/shop-auth');
+const { ensureChatSchema } = require('./lib/schema');
 
 const DEFAULT_ALLOWED_ORIGINS = ['https://goince.com', 'https://chat.goince.com'];
 const MAX_MESSAGE_LENGTH = 2000;
@@ -126,13 +127,39 @@ function createApp(db, options) {
       [identifier, customerName || 'Guest', null]);
     return { id: result.insertId, chat_identifier: identifier, customer_name: customerName || 'Guest', user_id: null };
   }
-  async function listConversations() {
+  async function listConversations(filter) {
+    const f = filter || {};
+    // The last_message subquery keeps the preview on every row; the
+    // status / unread / search filters are applied in plain JS on the
+    // (small) result set — there are only a handful of conversations,
+    // and this keeps one query for every view instead of four.
     const [rows] = await db.query(
       `SELECT chat_conversations.*,
          (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message
        FROM chat_conversations
        ORDER BY last_message_at DESC`);
-    return rows;
+    let out = rows;
+    if (f.status === 'open' || f.status === 'resolved') {
+      out = out.filter((c) => (c.status || 'open') === f.status);
+    }
+    if (f.unreadOnly) out = out.filter((c) => Number(c.unread_admin || 0) > 0);
+    if (f.q) {
+      const q = String(f.q).trim().toLowerCase();
+      if (q) {
+        out = out.filter((c) => String(c.customer_name || 'Guest').toLowerCase().includes(q)
+          || String(c.last_message || '').toLowerCase().includes(q));
+      }
+    }
+    return out;
+  }
+  // Clean a shop page path the widget reports (last_page): a path
+  // only, never a query string or a full URL, capped at 255 chars.
+  function cleanPage(value) {
+    if (typeof value !== 'string') return null;
+    let p = value.trim().split(/[?#]/)[0];
+    if (!p.startsWith('/')) return null;
+    if (p.length > 255) p = p.slice(0, 255);
+    return p || null;
   }
   async function getMessages(conversationId) {
     const [rows] = await db.query(
@@ -175,6 +202,47 @@ function createApp(db, options) {
     if (Date.now() - a.firstAt > LOGIN_WINDOW_MS) { loginAttempts.delete(ip); return false; }
     return a.count >= LOGIN_MAX_ATTEMPTS;
   }
+  // Seconds left in the lockout window (0 when not locked) — the
+  // login page ticks this down live instead of showing a static
+  // "try again in 5 minutes".
+  function loginLockoutSecondsLeft(ip) {
+    const a = loginAttempts.get(ip);
+    if (!a) return 0;
+    const left = LOGIN_WINDOW_MS - (Date.now() - a.firstAt);
+    return left > 0 && a.count >= LOGIN_MAX_ATTEMPTS ? Math.ceil(left / 1000) : 0;
+  }
+
+  // Admin typing indicator (honest, polling-based): while the admin
+  // types a reply in the thread view, the UI pings every ~2s; the
+  // entry lives in memory and expires after TYPING_TTL_MS, so a
+  // stale ping never leaves the widget showing "typing" forever.
+  // opts.typingTtlMs exists only so tests can use a short TTL.
+  const TYPING_TTL_MS = (options && options.typingTtlMs) || 8000;
+  const typingByConversation = new Map(); // conversationId -> { at }
+  function markAdminTyping(conversationId) {
+    typingByConversation.set(String(conversationId), { at: Date.now() });
+  }
+  function isAdminTyping(conversationId) {
+    const entry = typingByConversation.get(String(conversationId));
+    if (!entry) return false;
+    if (Date.now() - entry.at > TYPING_TTL_MS) {
+      typingByConversation.delete(String(conversationId));
+      return false;
+    }
+    return true;
+  }
+
+  // Presence: "is an admin around right now" — updated whenever a
+  // signed-in admin loads any admin UI page. The widget shows
+  // "Online" only while this is fresh (10 min); otherwise it says
+  // honestly that the shop is away. Server-to-server secret-API calls
+  // (the shop bell badge) do NOT count — only a real admin in the
+  // console does.
+  const PRESENCE_WINDOW_MS = 10 * 60 * 1000;
+  let lastAdminSeenAt = 0;
+  function isAdminOnline() {
+    return lastAdminSeenAt > 0 && Date.now() - lastAdminSeenAt <= PRESENCE_WINDOW_MS;
+  }
   function recordFailedLogin(ip) {
     const a = loginAttempts.get(ip);
     if (!a || Date.now() - a.firstAt > LOGIN_WINDOW_MS) {
@@ -194,7 +262,10 @@ function createApp(db, options) {
     return res.status(403).send('Invalid form token. Please go back and try again.');
   }
   function requireAdminUi(req, res, next) {
-    if (req.session && req.session.chatAdmin) return next();
+    if (req.session && req.session.chatAdmin) {
+      lastAdminSeenAt = Date.now();
+      return next();
+    }
     return res.redirect('/admin/login');
   }
   function requireServiceSecret(req, res, next) {
@@ -215,10 +286,39 @@ function createApp(db, options) {
       const identifier = validIdentifier(req.body && req.body.identifier)
         ? req.body.identifier.toLowerCase() : newIdentifier();
       const conversation = await getOrCreateConversation(identifier, req.body && req.body.customer_name);
+      // The widget reports the shop page the customer is on; store it
+      // (best effort — the column may not exist yet on a DB the boot
+      // migration has not reached, and the chat must still open).
+      const page = cleanPage(req.body && req.body.page);
+      if (page) {
+        try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* column missing — ignore */ }
+      }
       res.json({ conversation: { id: conversation.id, chat_identifier: conversation.chat_identifier, customer_name: conversation.customer_name }, identifier });
     } catch (err) {
       console.error('Chat service: create conversation error:', err);
       res.status(500).json({ error: 'Could not open the chat. Please try again.' });
+    }
+  });
+
+  // Presence: is an admin actually in the console right now? The
+  // widget shows "Online" only while this is true — it never claims
+  // an admin is around when nobody is signed in.
+  app.get('/api/presence', (req, res) => {
+    res.json({ online: isAdminOnline() });
+  });
+
+  // Real admin typing indicator (polling): the widget polls this
+  // alongside messages and shows its typing dots only while the
+  // admin is actually typing in the thread view.
+  app.get('/api/conversations/:identifier/typing', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      const [rows] = await db.query(
+        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
+      if (rows.length === 0) return res.json({ typing: false });
+      res.json({ typing: isAdminTyping(rows[0].id) });
+    } catch (err) {
+      res.json({ typing: false });
     }
   });
 
@@ -258,6 +358,15 @@ function createApp(db, options) {
           [conversation.id]);
       } catch (e) {
         await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [conversation.id]);
+      }
+      // A customer writing back reopens a resolved conversation
+      // (Freshchat-style: resolved is a state, not a grave), and the
+      // page they are on is recorded for the admin context panel.
+      // Both are best-effort — the chat must not fail on an old DB.
+      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e) { /* column missing — ignore */ }
+      const page = cleanPage(req.body && req.body.page);
+      if (page) {
+        try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
       }
       const [[saved]] = await db.query(
         'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
@@ -335,7 +444,7 @@ function createApp(db, options) {
   // effective permissions include 'chats.manage' gets a session here.
   app.get('/admin/login', (req, res) => {
     if (req.session && req.session.chatAdmin) return res.redirect('/admin');
-    res.render('login', { error: null, csrfToken: csrfToken(req) });
+    res.render('login', { error: null, lockoutSeconds: loginLockoutSecondsLeft(req.ip || 'unknown'), csrfToken: csrfToken(req) });
   });
 
   app.post('/admin/login', requireCsrf, async (req, res) => {
@@ -343,7 +452,8 @@ function createApp(db, options) {
       const ip = req.ip || 'unknown';
       if (loginLocked(ip)) {
         return res.status(429).render('login', {
-          error: 'Too many wrong passwords — please wait 5 minutes and try again.',
+          error: 'Too many wrong passwords — please wait and try again.',
+          lockoutSeconds: loginLockoutSecondsLeft(ip),
           csrfToken: csrfToken(req),
         });
       }
@@ -357,7 +467,7 @@ function createApp(db, options) {
       const result = await verifyShopAdminLogin(shopDb, email, password);
       if (!result.ok) {
         recordFailedLogin(ip);
-        return res.render('login', { error: 'Email or password is incorrect.', csrfToken: csrfToken(req) });
+        return res.render('login', { error: 'Email or password is incorrect.', lockoutSeconds: loginLockoutSecondsLeft(ip), csrfToken: csrfToken(req) });
       }
       loginAttempts.delete(ip);
       req.session.chatAdmin = true;
@@ -375,19 +485,47 @@ function createApp(db, options) {
 
   app.get('/admin', requireAdminUi, async (req, res) => {
     try {
-      const conversations = await listConversations();
-      res.render('conversations', { conversations, csrfToken: csrfToken(req) });
+      const all = await listConversations();
+      const filter = {
+        status: ['open', 'resolved', 'all'].includes(req.query.status) ? req.query.status : 'open',
+        unreadOnly: req.query.unread === '1',
+        q: String(req.query.q || ''),
+      };
+      // Default view is Open conversations (resolved ones stay out of
+      // the way until the admin asks for them); the counts are always
+      // over the whole inbox so the header stays honest.
+      const conversations = await listConversations(filter);
+      const openCount = all.filter((c) => (c.status || 'open') === 'open').length;
+      const unreadCount = all.reduce((n, c) => n + Number(c.unread_admin || 0), 0);
+      res.render('conversations', {
+        conversations, filter, openCount, unreadCount, totalCount: all.length,
+        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+      });
     } catch (err) {
       console.error('Chat service: admin list page error:', err);
       res.status(500).send('Could not load conversations. Please try again.');
     }
   });
 
-  // JSON list for the list page's 10s auto-refresh.
+  // JSON list for the list page's 10s auto-refresh. The refresh now
+  // returns the FULL filtered list (not just updates to rows already
+  // on screen) — before this fix a brand-new conversation never
+  // appeared until the admin reloaded the page by hand.
   app.get('/admin/conversations.json', requireAdminUi, async (req, res) => {
     try {
-      const conversations = await listConversations();
-      res.json({ conversations });
+      const filter = {
+        status: ['open', 'resolved', 'all'].includes(req.query.status) ? req.query.status : 'open',
+        unreadOnly: req.query.unread === '1',
+        q: String(req.query.q || ''),
+      };
+      const all = await listConversations();
+      const conversations = await listConversations(filter);
+      res.json({
+        conversations,
+        openCount: all.filter((c) => (c.status || 'open') === 'open').length,
+        unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
+        totalCount: all.length,
+      });
     } catch (err) {
       res.status(500).json({ conversations: [] });
     }
@@ -399,21 +537,54 @@ function createApp(db, options) {
       if (!conversation) return res.redirect('/admin');
       try { await db.query('UPDATE chat_conversations SET unread_admin = 0 WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
       const messages = await getMessages(req.params.id);
-      res.render('conversation', { conversation, messages, csrfToken: csrfToken(req) });
+      // The thread view is the full console: the conversation list
+      // stays on the left so the admin never leaves the page to
+      // switch chats, and the right panel shows the customer context.
+      const conversations = await listConversations({ status: 'open' });
+      const openCount = conversations.length;
+      res.render('conversation', {
+        conversation, messages, conversations, openCount,
+        messageCount: messages.length,
+        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+      });
     } catch (err) {
       console.error('Chat service: admin conversation page error:', err);
       res.status(500).send('Could not load this conversation. Please try again.');
     }
   });
 
-  // JSON messages for the reply view's 10s auto-refresh.
+  // JSON messages for the reply view's 10s auto-refresh. The status
+  // rides along so the thread can show "Reopened" when a customer
+  // writes back into a resolved conversation.
   app.get('/admin/conversations/:id/messages', requireAdminUi, async (req, res) => {
     try {
+      const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       const messages = await getMessages(req.params.id);
-      res.json({ messages: messages.map(publicMessage) });
+      res.json({ messages: messages.map(publicMessage), status: (conversation && conversation.status) || 'open' });
     } catch (err) {
       res.status(500).json({ messages: [] });
     }
+  });
+
+  // Open / Resolve a conversation. Resolving only hides it from the
+  // default Open list — the customer writing back, or the admin
+  // replying, reopens it automatically.
+  app.post('/admin/conversations/:id/status', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const status = req.body && req.body.status === 'resolved' ? 'resolved' : 'open';
+      try { await db.query('UPDATE chat_conversations SET status = ? WHERE id = ?', [status, req.params.id]); } catch (e) { /* column missing — ignore */ }
+      res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: admin status error:', err);
+      res.redirect('/admin/conversations/' + req.params.id);
+    }
+  });
+
+  // The thread view pings this while the admin types, so the widget
+  // can show a real "agent is typing" indicator.
+  app.post('/admin/conversations/:id/typing', requireAdminUi, requireCsrf, async (req, res) => {
+    markAdminTyping(req.params.id);
+    res.json({ ok: true });
   });
 
   app.post('/admin/conversations/:id/reply', requireAdminUi, requireCsrf, async (req, res) => {
@@ -424,10 +595,20 @@ function createApp(db, options) {
           'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
           [req.params.id, 'admin', check.text]);
         await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
+        // Replying reopens a resolved conversation (best effort).
+        try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
+      }
+      // The thread's JS sends this as fetch and reads the JSON; a
+      // plain form post (no JS) still gets the redirect, as before.
+      if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+        return res.json({ ok: !!check.ok, error: check.ok ? null : check.error });
       }
       res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
       console.error('Chat service: admin UI reply error:', err);
+      if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+        return res.status(500).json({ ok: false, error: 'The reply could not be sent. Please try again.' });
+      }
       res.redirect('/admin/conversations/' + req.params.id);
     }
   });
@@ -463,6 +644,13 @@ if (process.env.NODE_ENV !== 'test') {
   const shopDb = require('./lib/shop-db');
   const app = createApp(db, { ...configFromEnv(), shopDb });
   const port = process.env.PORT ? Number(process.env.PORT) : 3001;
+  // Guarded schema upgrades (status + last_page columns) run in the
+  // background — deliberately NOT awaited before listen: LiteSpeed's
+  // launcher requires this module and expects a listening server
+  // right away (see scripts/chat-launcher-probe.js), and every route
+  // that uses the new columns tolerates a DB that does not have them
+  // yet. A failure is logged inside ensureChatSchema.
+  ensureChatSchema(db).catch(() => { /* logged inside */ });
   chatServer = app.listen(port, '0.0.0.0', () => {
     console.log(`Goince chat service listening on port ${port}`);
   });

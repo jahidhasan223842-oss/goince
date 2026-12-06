@@ -1,0 +1,22 @@
+<% /* One conversation row — shared by the inbox list page and the
+     thread page's side list. `c` is the conversation row, `activeId`
+     is the open conversation id (or null). Search/filter data lives
+     on the <li> so the client-side search needs no server round trip. */ %>
+<li data-conversation-id="<%= c.id %>"
+    data-search="<%= ((c.customer_name || 'Guest') + ' ' + (c.last_message || '')).toLowerCase() %>"
+    data-unread="<%= Number(c.unread_admin || 0) > 0 ? '1' : '0' %>"
+    data-status="<%= c.status || 'open' %>">
+  <a href="/admin/conversations/<%= c.id %>" class="<%= (typeof activeId !== 'undefined' && activeId === c.id) ? 'is-active' : '' %>">
+    <span class="chat-avatar" aria-hidden="true"><%= (c.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span>
+    <span class="chat-conv-main">
+      <span class="chat-conv-top">
+        <span class="chat-conv-name"><%= c.customer_name || 'Guest' %> <span class="chat-pill <%= (c.status || 'open') === 'resolved' ? 'chat-pill-resolved' : 'chat-pill-open' %>"><%= (c.status || 'open') === 'resolved' ? 'Resolved' : 'Open' %></span></span>
+        <span class="chat-conv-time" data-conv-time><%= c.last_message_at ? new Date(c.last_message_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></span>
+      </span>
+      <span class="chat-conv-bottom">
+        <span class="chat-conv-last <%= Number(c.unread_admin || 0) > 0 ? 'chat-unread-text' : '' %>" data-last-message><%= c.last_message || '' %></span>
+        <% if (Number(c.unread_admin || 0) > 0) { %><span class="chat-unread" data-unread-badge><%= Number(c.unread_admin) %></span><% } %>
+      </span>
+    </span>
+  </a>
+</li>

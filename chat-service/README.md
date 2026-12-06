@@ -38,9 +38,11 @@ retiring it is a follow-up after the subdomain is live and verified.
     without it is refused with the same generic error as a wrong
     password. There is no separate chat password and no hash to
     generate.
-  - `/admin` — conversation list (auto-refreshes every 10s, paused while hidden)
-  - `/admin/conversations/:id` — reply view (auto-refreshes every 10s, paused while hidden)
-  - 5 wrong passwords in 5 minutes locks the login out for 5 minutes
+  - `/admin` — conversation list (auto-refreshes every 10s, paused while hidden). Search + All / Open / Unread / Resolved filters (server-side, so they work without JavaScript); the poll re-renders the whole list, so a brand-new conversation appears without a manual reload. A sound + desktop-notification toggle in the top bar alerts on new messages (off by default, remembered per browser).
+  - `/admin/conversations/:id` — three-pane console: conversation list on the left, message thread in the centre (date separators, sender labels, relative times), customer context on the right. Replies send by AJAX without a reload (plain form post still works with JavaScript off); the poll appends only new messages and never yanks the scroll away from history. A canned-replies picker drops a ready reply into the composer. Open / Resolve is a real status (`chat_conversations.status`, default `open`; a customer writing back — or the admin replying — reopens a resolved conversation). While the admin types, the widget shows a real typing indicator. The context panel shows only data the service really stores (name, chat ID, status, started, message counts, last shop page); device / browser / country are honestly "Not available" — the service does not store them.
+  - 5 wrong passwords in 5 minutes locks the login out for 5 minutes (with a live ticking countdown on the login page)
+- **Widget presence + typing** (customer API): `GET /api/presence` returns `{ online }` — true only while an admin has used the console in the last 10 minutes, so the widget's "Online" line is honest; `GET /api/conversations/:identifier/typing` returns `{ typing }` while the admin is typing in that thread. The widget also sends the shop page it is on (`page` in the send body) so the console can show it.
+- **Schema upgrades on boot**: `lib/schema.js` (`ensureChatSchema`) adds `chat_conversations.status` and `chat_conversations.last_page` with guarded `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` before the service listens; a failure is logged and the service still starts. `sql/schema.sql` carries the same columns for fresh installs.
 - **Polling only** — no socket.io, so it stays reliable on cPanel / Passenger.
 - **Health**: `GET /health` returns `{ "ok": true }`.
 

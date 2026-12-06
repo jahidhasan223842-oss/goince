@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS chat_conversations (
   customer_name VARCHAR(255) DEFAULT 'Guest',
   user_id INT DEFAULT NULL,
   unread_admin INT NOT NULL DEFAULT 0,
+  status VARCHAR(20) NOT NULL DEFAULT 'open',
+  last_page VARCHAR(255) NULL DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   last_message_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

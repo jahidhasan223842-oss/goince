@@ -1,76 +1,139 @@
-<%- include('partials/head', { title: 'Conversations' }) %>
+<%- include('partials/head', { title: 'Inbox' }) %>
+<%- include('partials/alerts-script') %>
 
-<div class="chat-admin-head">
+<div class="chat-page-head">
   <div>
-    <h1>Live chat conversations</h1>
-    <p>New customer messages appear here — no need to refresh.</p>
+    <h1>Inbox</h1>
+    <p><span data-open-count><%= openCount %></span> open &middot; <span data-unread-count><%= unreadCount %></span> unread &middot; <span data-total-count><%= totalCount %></span> total</p>
   </div>
-  <a href="/admin/logout">Sign out</a>
+  <div class="chat-inbox-tools">
+    <form method="get" action="/admin" class="chat-search" role="search">
+      <input type="hidden" name="status" value="<%= filter.status %>">
+      <% if (filter.unreadOnly) { %><input type="hidden" name="unread" value="1"><% } %>
+      <input type="search" name="q" id="chat-search" placeholder="Search conversations..." autocomplete="off" value="<%= filter.q %>">
+    </form>
+    <div class="chat-filter" role="group" aria-label="Filter conversations">
+      <a href="/admin?status=all" class="chat-tab" data-filter-tab="all" <%= filter.status === 'all' ? 'aria-current="true"' : '' %>>All <span class="chat-count" data-filter-count="all"><%= totalCount %></span></a>
+      <a href="/admin?status=open" class="chat-tab" data-filter-tab="open" <%= filter.status === 'open' && !filter.unreadOnly ? 'aria-current="true"' : '' %>>Open <span class="chat-count" data-filter-count="open"><%= openCount %></span></a>
+      <a href="/admin?status=open&amp;unread=1" class="chat-tab" data-filter-tab="unread" <%= filter.unreadOnly ? 'aria-current="true"' : '' %>>Unread</a>
+      <a href="/admin?status=resolved" class="chat-tab" data-filter-tab="resolved" <%= filter.status === 'resolved' ? 'aria-current="true"' : '' %>>Resolved <span class="chat-count" data-filter-count="resolved"><%= totalCount - openCount %></span></a>
+    </div>
+  </div>
 </div>
 
 <div class="chat-card">
   <% if (!conversations || conversations.length === 0) { %>
-    <p class="chat-empty">No chat conversations yet.</p>
+    <div class="chat-empty">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      <h2><%= filter.status === 'resolved' ? 'No resolved conversations' : (filter.unreadOnly ? 'No unread conversations' : 'No conversations yet') %></h2>
+      <p><%= filter.status === 'resolved' ? 'Conversations you resolve will be listed here.' : (filter.unreadOnly ? 'All caught up — no unread customer messages.' : 'New customer messages will appear here as soon as a visitor writes in.') %></p>
+    </div>
   <% } else { %>
     <ul class="chat-conv-list" id="chat-conv-list">
       <% conversations.forEach(function (c) { %>
-        <li data-conversation-id="<%= c.id %>">
-          <a href="/admin/conversations/<%= c.id %>">
-            <span class="chat-conv-main">
-              <span class="chat-conv-name"><%= c.customer_name || 'Guest' %></span>
-              <% if (Number(c.unread_admin || 0) > 0) { %> <span class="chat-unread" data-unread-badge><%= Number(c.unread_admin) %></span><% } %>
-              <span class="chat-conv-last" data-last-message><%= c.last_message || '' %></span>
-            </span>
-            <span class="chat-conv-time"><%= c.last_message_at ? new Date(c.last_message_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></span>
-          </a>
-        </li>
+        <%- include('partials/conv-row', { c: c, activeId: null }) %>
       <% }) %>
     </ul>
+    <p class="chat-list-empty-note" id="chat-no-match" hidden>No conversations match your search.</p>
   <% } %>
 </div>
 
 <script>
-  // Auto-refresh the list every 10s (polling, like the shop Analytics
-  // page): new customer messages update the row in place. Paused while
-  // the tab is hidden, so a background tab never polls.
+  // Search filters the rows as you type (no reload); the form still
+  // works as a plain GET search with JavaScript off. The filter tabs
+  // are real links, so the list state survives a reload.
+  // Auto-refresh every 10s (polling, like the shop Analytics page):
+  // the poll re-renders the WHOLE list from the server, so a brand-new
+  // conversation appears without a manual reload (before this fix the
+  // poll only updated rows already on screen). Paused while the tab is
+  // hidden; refreshes once when it is shown again.
   (function () {
     var list = document.getElementById('chat-conv-list');
-    if (!list) return;
+    var search = document.getElementById('chat-search');
+    var noMatch = document.getElementById('chat-no-match');
+    var lastUnread = {};
+    function applySearch() {
+      if (!list) return;
+      var q = (search ? search.value : '').trim().toLowerCase();
+      var visible = 0;
+      Array.prototype.forEach.call(list.children, function (row) {
+        var show = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+        row.hidden = !show;
+        if (show) visible++;
+      });
+      if (noMatch) noMatch.hidden = visible !== 0;
+    }
+    if (search) search.addEventListener('input', applySearch);
+    function escapeHtml(text) {
+      return String(text == null ? '' : text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function formatTime(iso) {
+      if (!iso) return '';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+    function rowHtml(c) {
+      var name = c.customer_name || 'Guest';
+      var initial = name.trim().charAt(0).toUpperCase() || 'G';
+      var unread = Number(c.unread_admin || 0);
+      var status = c.status || 'open';
+      return '<li data-conversation-id="' + c.id + '"' +
+        ' data-search="' + escapeHtml((name + ' ' + (c.last_message || '')).toLowerCase()) + '"' +
+        ' data-unread="' + (unread > 0 ? '1' : '0') + '"' +
+        ' data-status="' + status + '">' +
+        '<a href="/admin/conversations/' + c.id + '">' +
+        '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
+        '<span class="chat-conv-main"><span class="chat-conv-top">' +
+        '<span class="chat-conv-name">' + escapeHtml(name) + ' <span class="chat-pill ' + (status === 'resolved' ? 'chat-pill-resolved' : 'chat-pill-open') + '">' + (status === 'resolved' ? 'Resolved' : 'Open') + '</span></span>' +
+        '<span class="chat-conv-time" data-conv-time>' + escapeHtml(formatTime(c.last_message_at)) + '</span></span>' +
+        '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '" data-last-message>' + escapeHtml(c.last_message || '') + '</span>' +
+        (unread > 0 ? '<span class="chat-unread" data-unread-badge>' + unread + '</span>' : '') +
+        '</span></span></a></li>';
+    }
+    function setText(sel, value) {
+      var el = document.querySelector(sel);
+      if (el) el.textContent = String(value);
+    }
     function refresh() {
-      if (document.hidden) return;
-      fetch('/admin/conversations.json', { credentials: 'same-origin' })
+      if (document.visibilityState === 'hidden') return;
+      fetch('/admin/conversations.json' + window.location.search, { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
-          (data.conversations || []).forEach(function (c) {
-            var row = list.querySelector('[data-conversation-id="' + c.id + '"]');
-            if (!row) return;
-            var last = row.querySelector('[data-last-message]');
-            if (last) last.textContent = c.last_message || '';
-            var badge = row.querySelector('[data-unread-badge]');
-            var unread = Number(c.unread_admin || 0);
-            if (unread > 0) {
-              if (badge) { badge.textContent = String(unread); }
-              else {
-                var name = row.querySelector('.chat-conv-name');
-                if (name) {
-                  var b = document.createElement('span');
-                  b.className = 'chat-unread';
-                  b.setAttribute('data-unread-badge', '');
-                  b.textContent = String(unread);
-                  name.insertAdjacentElement('afterend', b);
-                }
+          var convs = data.conversations || [];
+          if (list) {
+            list.innerHTML = convs.map(rowHtml).join('');
+            // Remember unread counts so only genuinely NEW unread
+            // messages sound an alert (not every poll).
+            convs.forEach(function (c) {
+              var unread = Number(c.unread_admin || 0);
+              if (unread > (lastUnread[c.id] || 0) && window.glcAdminAlerts && window.glcAdminAlerts.enabled()) {
+                window.glcAdminAlerts.beep();
+                window.glcAdminAlerts.notify('New chat message', (c.customer_name || 'Guest') + ': ' + (c.last_message || ''));
               }
-            } else if (badge) {
-              badge.remove();
-            }
-          });
+              lastUnread[c.id] = unread;
+            });
+            applySearch();
+          }
+          setText('[data-open-count]', data.openCount);
+          setText('[data-unread-count]', data.unreadCount);
+          setText('[data-total-count]', data.totalCount);
+          setText('[data-filter-count="all"]', data.totalCount);
+          setText('[data-filter-count="open"]', data.openCount);
+          setText('[data-filter-count="resolved"]', (data.totalCount || 0) - (data.openCount || 0));
         })
         .catch(function () { /* next poll retries */ });
     }
-    setInterval(refresh, 10000);
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') refresh();
-    });
+    if (list) {
+      Array.prototype.forEach.call(list.children, function (row) {
+        var id = row.getAttribute('data-conversation-id');
+        lastUnread[id] = row.getAttribute('data-unread') === '1' ? 1 : 0;
+      });
+      setInterval(refresh, 10000);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') refresh();
+      });
+    }
   })();
 </script>
 
