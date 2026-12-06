@@ -10,10 +10,17 @@
 //
 // Design (donal-approved): small round button bottom-right with an
 // unread-count badge; clean white panel, small header (shop name,
-// green "online" dot, "typically replies within a few minutes");
+// presence line, "typically replies within a few minutes");
 // bubbles — customer right, shop left — with small timestamps;
-// typing indicator while a reply is awaited; greeting on first open;
-// quick-reply chips for the shop's top questions.
+// typing indicator while the admin is actually typing; greeting on
+// first open; quick-reply chips for the shop's top questions.
+//
+// Honest behaviour (PR #152): the "Online" line is real — it comes
+// from the service's presence endpoint and says "Away" when no admin
+// is in the console; the typing dots show only while the admin is
+// actually typing (polled from the service); polling pauses while the
+// tab is hidden; a failed send or a dead service shows a plain system
+// notice, never a fake shop message.
 //
 // The widget never talks to the shop server about chat, and it never
 // sees the chat service's shared secret (server-to-server only).
@@ -30,6 +37,8 @@
   var form = document.getElementById('glc-form');
   var input = document.getElementById('glc-input');
   var typing = document.getElementById('glc-typing');
+  var presenceEl = document.getElementById('glc-presence');
+  var presenceDot = document.getElementById('glc-dot');
   if (!toggle || !panel || !box || !form || !input) return;
 
   var open = false;
@@ -37,8 +46,10 @@
   var lastSeenId = 0;
   var unseenAdmin = 0;
   var renderedIds = {};
-  var typingTimer = null;
   var pollTimer = null;
+  var lastPresenceAt = 0;
+  var noticeEl = null;
+  var loadFailedShown = false;
 
   function chatId() {
     var match = String(document.cookie || '').match(/(?:^|;\s*)goince_chat_id=([^;]+)/);
@@ -86,14 +97,47 @@
     return bubble;
   }
 
-  function showTyping() {
-    if (typing) typing.hidden = false;
-    if (typingTimer) clearTimeout(typingTimer);
-    typingTimer = setTimeout(hideTyping, 60000);
+  // A plain system notice (grey/red box), used for send failures and
+  // for a dead service — deliberately NOT an admin bubble, so it can
+  // never be mistaken for a message from the shop.
+  function showNotice(text) {
+    if (!noticeEl) {
+      noticeEl = document.createElement('div');
+      noticeEl.className = 'glc-notice';
+      box.appendChild(noticeEl);
+    }
+    noticeEl.textContent = text;
+    noticeEl.hidden = false;
+    box.scrollTop = box.scrollHeight;
   }
-  function hideTyping() {
-    if (typing) typing.hidden = true;
-    if (typingTimer) { clearTimeout(typingTimer); typingTimer = null; }
+  function hideNotice() {
+    if (noticeEl) noticeEl.hidden = true;
+  }
+
+  function setTypingVisible(visible) {
+    if (typing) typing.hidden = !visible;
+  }
+
+  // Presence: "Online" only while an admin is actually in the
+  // console (the service answers from real admin activity); otherwise
+  // the header says honestly that the shop is away.
+  function setPresence(online) {
+    if (!presenceEl) return;
+    if (online) {
+      presenceEl.textContent = 'Online — typically replies within a few minutes';
+      if (presenceDot) presenceDot.classList.remove('glc-dot-away');
+    } else {
+      presenceEl.textContent = 'Away right now — leave a message and we will get back to you';
+      if (presenceDot) presenceDot.classList.add('glc-dot-away');
+    }
+  }
+  function checkPresence() {
+    if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
+    lastPresenceAt = Date.now();
+    return fetch(serviceUrl + '/api/presence', { headers: { 'Accept': 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(function (data) { setPresence(!!(data && data.online)); })
+      .catch(function () { /* keep the last known presence */ });
   }
 
   function setBadge() {
@@ -108,9 +152,13 @@
 
   // Poll the service for messages. New admin messages render as
   // shop bubbles; while the panel is closed they only raise the
-  // unread badge. Returns a promise (tests drive it directly).
+  // unread badge. While the panel is open the same poll also asks
+  // whether the admin is typing, and presence is re-checked every
+  // 30s. Paused while the tab is hidden. Returns a promise (tests
+  // drive it directly).
   function refresh() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return Promise.resolve();
     return fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/messages', {
       headers: { 'Accept': 'application/json' },
     })
@@ -128,24 +176,42 @@
             if (!open) unseenAdmin += 1;
           }
         });
-        if (sawAdmin) hideTyping();
+        if (sawAdmin) setTypingVisible(false);
+        if (messages.length > 0) hideNotice();
         setBadge();
+        if (open) {
+          fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/typing', {
+            headers: { 'Accept': 'application/json' },
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (t) { setTypingVisible(!!(t && t.typing)); })
+            .catch(function () { /* typing is best-effort */ });
+          if (Date.now() - lastPresenceAt > 30000) checkPresence();
+        }
       })
-      .catch(function () { /* next poll retries */ });
+      .catch(function () {
+        // The service is unreachable: say so once (a plain notice),
+        // instead of leaving an empty panel with no explanation.
+        if (Object.keys(renderedIds).length === 0 && !loadFailedShown) {
+          loadFailedShown = true;
+          showNotice('Chat is unavailable right now. Please try again later or message us on WhatsApp.');
+        }
+      });
   }
 
   function send(text) {
     var message = String(text || '').trim();
     if (!message) return Promise.resolve(false);
     if (!serviceUrl || typeof fetch !== 'function') {
-      addBubble('admin', 'Chat is not available right now. Please try again later.', null);
+      showNotice('Chat is not available right now. Please try again later.');
       return Promise.resolve(false);
     }
-    showTyping();
     return fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ message: message }),
+      // The shop page the customer is on rides along, so the admin
+      // console can show it in the customer context panel.
+      body: JSON.stringify({ message: message, page: window.location.pathname }),
     })
       .then(function (res) {
         if (!res.ok) throw new Error('send failed');
@@ -160,14 +226,14 @@
         } else if (!saved) {
           addBubble('customer', message, null);
         }
+        hideNotice();
         // The reply arrives on the next poll; refresh soon so the
         // customer does not wait a full interval.
         setTimeout(refresh, 800);
         return true;
       })
       .catch(function () {
-        hideTyping();
-        addBubble('admin', 'Could not send. Please check your connection and try again.', null);
+        showNotice('Could not send. Please check your connection and try again.');
         return false;
       });
   }
@@ -188,6 +254,7 @@
           addBubble('admin', 'Hello! How can I help you?', null);
         }
       }
+      checkPresence();
       refresh();
       if (input.focus) input.focus();
     }
@@ -212,10 +279,15 @@
   if (pollTimer === null && typeof setInterval === 'function') {
     pollTimer = setInterval(refresh, pollMs);
   }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') refresh();
+    });
+  }
   // First load: fetch history quietly so the badge is right even
   // before the customer opens the panel.
   refresh();
 
   // Small seam for tests (and only for tests): drive a poll on demand.
-  window.GoinceLiveChat = { refresh: refresh, send: send };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence };
 })();

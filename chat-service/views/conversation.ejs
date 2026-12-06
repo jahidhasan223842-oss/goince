@@ -1,58 +1,347 @@
 <%- include('partials/head', { title: 'Chat with ' + (conversation.customer_name || 'Guest') }) %>
+<%- include('partials/alerts-script') %>
 
 <a class="chat-back" href="/admin">&larr; All conversations</a>
 
-<div class="chat-admin-head">
-  <div>
-    <h1>Chat with <%= conversation.customer_name || 'Guest' %></h1>
-    <p>Replies go straight to the customer's chat box on goince.com.</p>
-  </div>
-  <a href="/admin/logout">Sign out</a>
-</div>
+<% const firstMessage = messages && messages.length ? messages[0] : null; %>
+<% const lastMessage = messages && messages.length ? messages[messages.length - 1] : null; %>
+<% const isResolved = (conversation.status || 'open') === 'resolved'; %>
+<div class="chat-inbox">
+  <aside class="chat-inbox-list" aria-label="Conversations">
+    <div class="chat-inbox-search">
+      <label class="chat-search"><input type="search" id="chat-side-search" placeholder="Search conversations..." autocomplete="off"></label>
+    </div>
+    <ul class="chat-conv-list" id="chat-side-list">
+      <% (conversations || []).forEach(function (c) { %>
+        <%- include('partials/conv-row', { c: c, activeId: conversation.id }) %>
+      <% }) %>
+    </ul>
+    <p class="chat-list-empty-note" id="chat-side-no-match" hidden>No conversations match your search.</p>
+  </aside>
 
-<div class="chat-card">
-  <div class="chat-box" id="chat-box">
-    <% messages.forEach(function (m) { %>
-      <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer' %>">
-        <%= m.message %>
-        <span class="chat-time"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></span>
+  <section class="chat-thread" aria-label="Conversation">
+    <div class="chat-thread-head">
+      <span class="chat-avatar" aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span>
+      <div class="chat-thread-who">
+        <h2><%= conversation.customer_name || 'Guest' %></h2>
+        <p><span class="chat-online-dot"></span><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %> &middot; Live chat</p>
       </div>
-    <% }) %>
-  </div>
+      <div class="chat-thread-actions">
+        <span class="chat-pill <%= isResolved ? 'chat-pill-resolved' : 'chat-pill-open' %>" id="chat-status-pill"><%= isResolved ? 'Resolved' : 'Open' %></span>
+        <form method="POST" action="/admin/conversations/<%= conversation.id %>/status" style="margin: 0;">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="status" id="chat-status-value" value="<%= isResolved ? 'open' : 'resolved' %>">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-status-btn"><%= isResolved ? 'Reopen' : 'Resolve' %></button>
+        </form>
+      </div>
+    </div>
 
-  <form method="POST" action="/admin/conversations/<%= conversation.id %>/reply" class="chat-reply">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <input type="text" name="message" placeholder="Type your reply..." required autocomplete="off" autofocus>
-    <button type="submit" class="chat-btn">Send</button>
-  </form>
+    <div class="chat-box" id="chat-box">
+      <% if (!messages || messages.length === 0) { %>
+        <p class="chat-list-empty-note">No messages in this conversation yet.</p>
+      <% } %>
+      <% let currentDay = null; %>
+      <% messages.forEach(function (m) { %>
+        <% const dayKey = m.created_at ? new Date(m.created_at).toISOString().slice(0, 10) : ''; %>
+        <% if (dayKey && dayKey !== currentDay) { currentDay = dayKey; %>
+          <div class="chat-date-sep" data-day="<%= dayKey %>"><span><%= new Date(dayKey + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) %></span></div>
+        <% } %>
+        <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>">
+          <span class="chat-sender"><%= m.sender === 'admin' ? 'You' : (conversation.customer_name || 'Guest') %></span>
+          <%= m.message %>
+          <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></time>
+        </div>
+      <% }) %>
+    </div>
+
+    <div class="chat-composer">
+      <div class="chat-notice" id="chat-send-error" hidden></div>
+      <div class="chat-composer-tools">
+        <div class="chat-canned">
+          <button type="button" class="chat-tool-btn" id="chat-canned-btn" aria-expanded="false" aria-haspopup="true">Canned replies</button>
+          <div class="chat-canned-menu" id="chat-canned-menu" hidden>
+            <button type="button" class="chat-canned-item" data-reply="Hello! How can I help you?"><b>Greeting</b><span>Hello! How can I help you?</span></button>
+            <button type="button" class="chat-canned-item" data-reply="Delivery charge is ৳60 inside Dhaka and ৳120 outside Dhaka."><b>Delivery charge</b><span>Delivery charge is ৳60 inside Dhaka and ৳120 outside Dhaka.</span></button>
+            <button type="button" class="chat-canned-item" data-reply="Yes, Cash on Delivery is available."><b>Cash on Delivery</b><span>Yes, Cash on Delivery is available.</span></button>
+            <button type="button" class="chat-canned-item" data-reply="Could you please share your order number? I'll check the status for you."><b>Order status</b><span>Ask for the order number to check the status.</span></button>
+            <button type="button" class="chat-canned-item" data-reply="Thank you for shopping with Goince!"><b>Closing</b><span>Thank you for shopping with Goince!</span></button>
+          </div>
+        </div>
+      </div>
+      <form method="POST" action="/admin/conversations/<%= conversation.id %>/reply" class="chat-reply" id="chat-reply-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="text" name="message" id="chat-reply-input" placeholder="Type your reply..." required autocomplete="off" autofocus>
+        <button type="submit" class="chat-btn">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <aside class="chat-context" aria-label="Customer details">
+    <div class="chat-context-who">
+      <span class="chat-avatar chat-avatar-lg" aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span>
+      <h3><%= conversation.customer_name || 'Guest' %></h3>
+      <p><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %> &middot; Live chat</p>
+    </div>
+    <h4>Details</h4>
+    <div class="chat-facts">
+      <div class="chat-fact"><span>Status</span><span id="chat-context-status"><%= isResolved ? 'Resolved' : 'Open' %></span></div>
+      <div class="chat-fact"><span>Conversation</span><span>#<%= conversation.id %></span></div>
+      <div class="chat-fact"><span>Chat ID</span><span class="chat-mono"><%= conversation.chat_identifier %></span></div>
+      <div class="chat-fact"><span>Channel</span><span>Live chat</span></div>
+      <div class="chat-fact"><span>Started</span><span><%= conversation.created_at ? new Date(conversation.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
+      <div class="chat-fact"><span>Messages</span><span><%= messageCount %></span></div>
+      <div class="chat-fact"><span>First message</span><span><%= firstMessage && firstMessage.created_at ? new Date(firstMessage.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
+      <div class="chat-fact"><span>Last message</span><span><%= lastMessage && lastMessage.created_at ? new Date(lastMessage.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
+      <div class="chat-fact"><span>Last page</span><span><%= conversation.last_page || 'Not available' %></span></div>
+      <div class="chat-fact"><span>Device</span><span>Not available</span></div>
+      <div class="chat-fact"><span>Browser</span><span>Not available</span></div>
+      <div class="chat-fact"><span>Country</span><span>Not available</span></div>
+    </div>
+    <p style="font-size: 12px; color: #6b7280; margin: 12px 0 0;">The chat service does not store device, browser or location — only the last shop page the customer was on.</p>
+  </aside>
 </div>
 
 <script>
-  // Auto-refresh every 10s (polling, like the shop Analytics page):
-  // new customer messages appear without a manual refresh. Paused
-  // while the tab is hidden, and refreshes once when it is shown again.
+  // Canned replies: pick one to drop its text into the reply box —
+  // the agent can edit it before sending. AJAX reply: the message is
+  // sent without a page reload (a plain form post still works with
+  // JavaScript off). Auto-refresh every 10s (polling): new messages
+  // are APPENDED, never a full re-render — before this fix the poll
+  // replaced the whole thread and forced the scroll to the bottom,
+  // yanking the admin away from history they had scrolled up to read.
+  // Polling pauses while the tab is hidden.
   (function () {
     var box = document.getElementById('chat-box');
-    if (!box) return;
+    var input = document.getElementById('chat-reply-input');
+    var form = document.getElementById('chat-reply-form');
+    var sendError = document.getElementById('chat-send-error');
     var conversationId = <%= conversation.id %>;
+    // Read from the DOM, never embedded as raw JSON: customer_name is
+    // customer-supplied text, and an unescaped JSON.stringify of it
+    // would let a closing script tag inside a name break out of this
+    // script block (stored XSS).
+    var customerName = 'Guest';
+    var whoHeading = document.querySelector('.chat-thread-who h2');
+    if (whoHeading && whoHeading.textContent) customerName = whoHeading.textContent.trim();
+    var csrfToken = '';
+    var csrfInput = document.querySelector('#chat-reply-form input[name="_csrf"]');
+    if (csrfInput) csrfToken = csrfInput.value;
+    var knownIds = {};
+    var lastDay = null;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-message-id]'), function (el) {
+      knownIds[el.getAttribute('data-message-id')] = true;
+      lastDay = el.getAttribute('data-day') || lastDay;
+    });
+
     function escapeHtml(text) {
       return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
+    function dayLabel(dayKey) {
+      if (!dayKey) return '';
+      return new Date(dayKey + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function relTime(iso) {
+      if (!iso) return '';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      var secs = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+      if (secs < 60) return 'just now';
+      if (secs < 3600) return Math.floor(secs / 60) + ' min ago';
+      if (secs < 86400) return Math.floor(secs / 3600) + ' h ago';
+      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+    }
+    function refreshTimes() {
+      Array.prototype.forEach.call(box.querySelectorAll('time[data-ts]'), function (t) {
+        var rel = relTime(t.getAttribute('data-ts'));
+        if (rel) t.textContent = rel;
+      });
+    }
+    function nearBottom() {
+      return box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    }
+    function bubbleHtml(m) {
+      var dayKey = m.created_at ? String(m.created_at).slice(0, 10) : '';
+      var html = '';
+      if (dayKey && dayKey !== lastDay) {
+        html += '<div class="chat-date-sep" data-day="' + dayKey + '"><span>' + escapeHtml(dayLabel(dayKey)) + '</span></div>';
+        lastDay = dayKey;
+      }
+      html += '<div class="chat-bubble ' + (m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '">' +
+        '<span class="chat-sender">' + escapeHtml(m.sender === 'admin' ? 'You' : customerName) + '</span>' +
+        '<span>' + escapeHtml(m.message) + '</span>' +
+        '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '">' + relTime(m.created_at) + '</time></div>';
+      return html;
+    }
+    function setStatus(status) {
+      var pill = document.getElementById('chat-status-pill');
+      var btn = document.getElementById('chat-status-btn');
+      var val = document.getElementById('chat-status-value');
+      var ctx = document.getElementById('chat-context-status');
+      var resolved = status === 'resolved';
+      if (pill) {
+        pill.textContent = resolved ? 'Resolved' : 'Open';
+        pill.className = 'chat-pill ' + (resolved ? 'chat-pill-resolved' : 'chat-pill-open');
+      }
+      if (btn) btn.textContent = resolved ? 'Reopen' : 'Resolve';
+      if (val) val.value = resolved ? 'open' : 'resolved';
+      if (ctx) ctx.textContent = resolved ? 'Resolved' : 'Open';
+    }
+
+    // Canned-replies picker.
+    var cannedBtn = document.getElementById('chat-canned-btn');
+    var cannedMenu = document.getElementById('chat-canned-menu');
+    if (cannedBtn && cannedMenu && input) {
+      cannedBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var open = cannedMenu.hidden;
+        cannedMenu.hidden = !open;
+        cannedBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      cannedMenu.addEventListener('click', function (ev) {
+        var item = ev.target.closest('button[data-reply]');
+        if (!item) return;
+        input.value = item.getAttribute('data-reply');
+        cannedMenu.hidden = true;
+        cannedBtn.setAttribute('aria-expanded', 'false');
+        input.focus();
+      });
+      document.addEventListener('click', function (ev) {
+        if (!cannedMenu.hidden && !ev.target.closest('.chat-canned')) {
+          cannedMenu.hidden = true;
+          cannedBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    // AJAX reply (with the plain POST as the no-JS fallback).
+    if (form && input) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var text = input.value.trim();
+        if (!text) return;
+        if (sendError) sendError.hidden = true;
+        fetch(form.action, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+          body: '_csrf=' + encodeURIComponent(csrfToken) + '&message=' + encodeURIComponent(text)
+        })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+          .then(function (res) {
+            if (!res.ok || !res.body.ok) {
+              if (sendError) {
+                sendError.textContent = (res.body && res.body.error) || 'The reply could not be sent. Please try again.';
+                sendError.hidden = false;
+              }
+              return;
+            }
+            input.value = '';
+            input.focus();
+            refresh();
+          })
+          .catch(function () {
+            if (sendError) {
+              sendError.textContent = 'The reply could not be sent. Please check your connection and try again.';
+              sendError.hidden = false;
+            }
+          });
+      });
+      // Typing pings: while the admin types, the widget shows a real
+      // "agent is typing" indicator (throttled to one ping per 2s).
+      var lastPing = 0;
+      input.addEventListener('input', function () {
+        var now = Date.now();
+        if (now - lastPing < 2000) return;
+        lastPing = now;
+        fetch('/admin/conversations/' + conversationId + '/typing', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ _csrf: csrfToken })
+        }).catch(function () { /* typing is best-effort */ });
+      });
+    }
+
+    // Side list search.
+    var sideList = document.getElementById('chat-side-list');
+    var sideSearch = document.getElementById('chat-side-search');
+    var sideNoMatch = document.getElementById('chat-side-no-match');
+    function applySideFilter() {
+      if (!sideList) return;
+      var q = (sideSearch ? sideSearch.value : '').trim().toLowerCase();
+      var visible = 0;
+      Array.prototype.forEach.call(sideList.children, function (row) {
+        var show = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+        row.hidden = !show;
+        if (show) visible++;
+      });
+      if (sideNoMatch) sideNoMatch.hidden = visible !== 0;
+    }
+    if (sideSearch) sideSearch.addEventListener('input', applySideFilter);
+
+    function formatTime(iso) {
+      if (!iso) return '';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+    function rowHtml(c) {
+      var name = c.customer_name || 'Guest';
+      var initial = name.trim().charAt(0).toUpperCase() || 'G';
+      var unread = Number(c.unread_admin || 0);
+      var status = c.status || 'open';
+      return '<li data-conversation-id="' + c.id + '"' +
+        ' data-search="' + escapeHtml((name + ' ' + (c.last_message || '')).toLowerCase()) + '"' +
+        ' data-unread="' + (unread > 0 ? '1' : '0') + '"' +
+        ' data-status="' + status + '">' +
+        '<a href="/admin/conversations/' + c.id + '"' + (Number(c.id) === conversationId ? ' class="is-active"' : '') + '>' +
+        '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
+        '<span class="chat-conv-main"><span class="chat-conv-top">' +
+        '<span class="chat-conv-name">' + escapeHtml(name) + ' <span class="chat-pill ' + (status === 'resolved' ? 'chat-pill-resolved' : 'chat-pill-open') + '">' + (status === 'resolved' ? 'Resolved' : 'Open') + '</span></span>' +
+        '<span class="chat-conv-time" data-conv-time>' + escapeHtml(formatTime(c.last_message_at)) + '</span></span>' +
+        '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '" data-last-message>' + escapeHtml(c.last_message || '') + '</span>' +
+        (unread > 0 ? '<span class="chat-unread" data-unread-badge>' + unread + '</span>' : '') +
+        '</span></span></a></li>';
+    }
+
+    var lastUnreadTotal = 0;
     function refresh() {
-      if (document.hidden) return;
+      if (document.visibilityState === 'hidden') return;
+      var stick = nearBottom();
       fetch('/admin/conversations/' + conversationId + '/messages', { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
-          box.innerHTML = (data.messages || []).map(function (m) {
-            return '<div class="chat-bubble ' + (m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer') + '">' +
-              '<span>' + escapeHtml(m.message) + '</span>' +
-              '<span class="chat-time">' + new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</span>' +
-              '</div>';
-          }).join('');
-          box.scrollTop = box.scrollHeight;
+          var added = false;
+          var newCustomer = null;
+          (data.messages || []).forEach(function (m) {
+            if (knownIds[m.id]) return;
+            knownIds[m.id] = true;
+            box.insertAdjacentHTML('beforeend', bubbleHtml(m));
+            added = true;
+            if (m.sender === 'customer') newCustomer = m;
+          });
+          if (added) {
+            if (stick) box.scrollTop = box.scrollHeight;
+            if (newCustomer && window.glcAdminAlerts && window.glcAdminAlerts.enabled()) {
+              window.glcAdminAlerts.beep();
+              window.glcAdminAlerts.notify('New chat message', customerName + ': ' + newCustomer.message);
+            }
+          }
+          if (data.status) setStatus(data.status);
+          refreshTimes();
         })
         .catch(function () { /* next poll retries */ });
+      if (sideList) {
+        fetch('/admin/conversations.json?status=open', { credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            sideList.innerHTML = (data.conversations || []).map(rowHtml).join('');
+            applySideFilter();
+          })
+          .catch(function () { /* next poll retries */ });
+      }
     }
+    refreshTimes();
     setInterval(refresh, 10000);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') refresh();

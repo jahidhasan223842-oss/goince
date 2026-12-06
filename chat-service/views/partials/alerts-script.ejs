@@ -1,0 +1,54 @@
+<script>
+(function () {
+  // Sound + desktop notification toggle, shared by the console pages.
+  // Off by default: a notification needs the admin to allow it, and
+  // a sound the admin did not ask for is a nuisance, not a feature.
+  // The choice is remembered on this browser only (localStorage).
+  // Kept out of head.ejs on purpose: the login page includes head.ejs
+  // too, and this script must not appear on the login page.
+  var KEY = 'glc-admin-alerts';
+  var btn = document.getElementById('chat-alert-toggle');
+  if (!btn) return;
+  var enabled = false;
+  try { enabled = localStorage.getItem(KEY) === 'on'; } catch (e) { enabled = false; }
+  function render() {
+    btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    btn.textContent = enabled ? 'Alerts: On' : 'Alerts: Off';
+  }
+  btn.addEventListener('click', function () {
+    enabled = !enabled;
+    if (enabled && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+    try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch (e) { /* storage unavailable */ }
+    render();
+  });
+  render();
+  // Helpers the page scripts use for new-message alerts.
+  window.glcAdminAlerts = {
+    enabled: function () { return enabled; },
+    beep: function () {
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        var ctx = new Ctx();
+        [0, 0.16].forEach(function (delay) {
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.12, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.14);
+          osc.start(ctx.currentTime + delay);
+          osc.stop(ctx.currentTime + delay + 0.15);
+        });
+      } catch (e) { /* audio unavailable */ }
+    },
+    notify: function (title, body) {
+      if (!enabled || !('Notification' in window)) return;
+      if (Notification.permission !== 'granted') return;
+      try { new Notification(title, { body: body }); } catch (e) { /* blocked */ }
+    }
+  };
+})();
+</script>

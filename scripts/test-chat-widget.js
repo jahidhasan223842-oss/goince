@@ -32,6 +32,13 @@
 //   5. Source: the old in-app chat routes (routes/chat.js) are intact;
 //      no chat-service secret ever reaches the browser; the old
 //      gold/navy widget CSS is gone, the new modern widget CSS is in.
+//   6. PR #152 widget behaviour: badge hidden rule (the "0" badge
+//      bug), real typing indicator (polled /typing, hides when the
+//      admin stops), honest presence (Online only when the service
+//      says so, Away + grey dot otherwise), refresh pauses while the
+//      tab is hidden, a failed send shows a system notice (never a
+//      fake admin bubble), the send body carries the current page,
+//      and an unreachable service shows a plain notice on load.
 //
 // Run:  node scripts/test-chat-widget.js
 // Exit code 0 = all checks passed.
@@ -273,15 +280,25 @@ function csrfFrom(html) {
     // Fake service state: one admin reply waiting after the customer sends.
     const svcMessages = [];
     let svcNextId = 1;
+    let fakeTyping = false;
+    let fakePresence = true;
+    let fakeSendFails = false;
     const fetchCalls = [];
     async function fakeFetch(url, opts) {
       const o = opts || {};
       fetchCalls.push({ url: String(url), method: o.method || 'GET', body: o.body || null });
       const u = String(url);
+      if (u.includes('/typing') && (o.method || 'GET') === 'GET') {
+        return { ok: true, status: 200, json: async () => ({ typing: fakeTyping }) };
+      }
+      if (u.includes('/api/presence')) {
+        return { ok: true, status: 200, json: async () => ({ online: fakePresence }) };
+      }
       if (u.includes('/messages') && (o.method || 'GET') === 'GET') {
         return { ok: true, status: 200, json: async () => ({ messages: svcMessages.map((m) => ({ ...m })) }) };
       }
       if (u.includes('/messages') && o.method === 'POST') {
+        if (fakeSendFails) return { ok: false, status: 500, json: async () => ({ error: 'boom' }) };
         const body = JSON.parse(o.body);
         svcMessages.push({ id: svcNextId++, sender: 'customer', message: body.message, created_at: new Date().toISOString() });
         return { ok: true, status: 201, json: async () => ({ message: svcMessages[svcMessages.length - 1] }) };
@@ -368,6 +385,93 @@ function csrfFrom(html) {
     check('widget: opening the panel clears the unread badge',
       !badge || badge.hidden || badge.textContent === '0',
       'badge=' + (badge ? badge.textContent + ' hidden=' + badge.hidden : 'missing'));
+
+    // ---------- (6) PR #152: honest widget behaviour ----------
+    console.log('Widget PR #152 (typing, presence, visibility, errors)');
+    const widgetCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+    check('widget: badge hidden rule exists (.glc-badge[hidden] beats display:flex — the "0" badge bug)',
+      /\.glc-badge\[hidden\]\s*\{\s*display:\s*none/.test(widgetCss),
+      '');
+    check('widget: send-failure notice style exists (.glc-notice, never an admin bubble)',
+      /\.glc-notice/.test(widgetCss) && /\.glc-notice\[hidden\]/.test(widgetCss),
+      '');
+    check('widget: presence element exists in the partial (#glc-presence + #glc-dot)',
+      !!doc.getElementById('glc-presence') && !!doc.getElementById('glc-dot'),
+      '');
+    // Real typing: the widget polls /typing while the panel is open.
+    const typingEl = doc.getElementById('glc-typing');
+    fakeTyping = true;
+    if (window.GoinceLiveChat && window.GoinceLiveChat.refresh) await window.GoinceLiveChat.refresh();
+    await sleep(30);
+    check('widget: typing dots show while the admin is actually typing (polled /typing)',
+      !!typingEl && typingEl.hidden === false
+      && fetchCalls.some((c) => c.method === 'GET' && c.url.includes('/typing')),
+      'hidden=' + (typingEl ? typingEl.hidden : 'missing'));
+    fakeTyping = false;
+    if (window.GoinceLiveChat && window.GoinceLiveChat.refresh) await window.GoinceLiveChat.refresh();
+    await sleep(30);
+    check('widget: typing dots hide when the admin stops typing (no stuck dots)',
+      !!typingEl && typingEl.hidden === true,
+      'hidden=' + (typingEl ? typingEl.hidden : 'missing'));
+    // Honest presence: Online only when the service says so.
+    const presenceEl = doc.getElementById('glc-presence');
+    const presenceDot = doc.getElementById('glc-dot');
+    fakePresence = true;
+    if (window.GoinceLiveChat && window.GoinceLiveChat.checkPresence) await window.GoinceLiveChat.checkPresence();
+    await sleep(10);
+    check('widget: presence shows Online when the service reports an admin around',
+      !!presenceEl && /Online/.test(presenceEl.textContent) && !presenceDot.classList.contains('glc-dot-away'),
+      presenceEl ? presenceEl.textContent : 'missing');
+    fakePresence = false;
+    if (window.GoinceLiveChat && window.GoinceLiveChat.checkPresence) await window.GoinceLiveChat.checkPresence();
+    await sleep(10);
+    check('widget: presence says Away (grey dot) when no admin is in the console',
+      !!presenceEl && /Away/.test(presenceEl.textContent) && presenceDot.classList.contains('glc-dot-away'),
+      presenceEl ? presenceEl.textContent : 'missing');
+    // Visibility guard: no polling while the tab is hidden.
+    const callsBeforeHidden = fetchCalls.length;
+    Object.defineProperty(window.document, 'visibilityState', { value: 'hidden', configurable: true });
+    if (window.GoinceLiveChat && window.GoinceLiveChat.refresh) await window.GoinceLiveChat.refresh();
+    await sleep(20);
+    check('widget: refresh pauses while the tab is hidden (no network calls)',
+      fetchCalls.length === callsBeforeHidden,
+      'calls=' + fetchCalls.length + ' before=' + callsBeforeHidden);
+    Object.defineProperty(window.document, 'visibilityState', { value: 'visible', configurable: true });
+    if (window.GoinceLiveChat && window.GoinceLiveChat.refresh) await window.GoinceLiveChat.refresh();
+    await sleep(20);
+    check('widget: refresh resumes when the tab is visible again',
+      fetchCalls.length > callsBeforeHidden,
+      'calls=' + fetchCalls.length + ' before=' + callsBeforeHidden);
+    // Send failure: a plain notice, never a fake shop message.
+    fakeSendFails = true;
+    input.value = 'Will this fail?';
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await sleep(30);
+    const notice = doc.querySelector('.glc-notice');
+    check('widget: a failed send shows a system notice, not an admin bubble',
+      !!notice && !notice.hidden && /Could not send/.test(notice.textContent)
+      && ![...doc.querySelectorAll('.glc-bubble.glc-admin')].some((b) => /Could not send/.test(b.textContent)),
+      notice ? notice.textContent : 'no notice');
+    fakeSendFails = false;
+    // The send body carries the shop page (for the admin context panel).
+    check('widget: send body includes the current page (page: location.pathname)',
+      fetchCalls.some((c) => c.method === 'POST' && String(c.body).includes('"page"')),
+      JSON.stringify(fetchCalls.filter((c) => c.method === 'POST').map((c) => c.body)));
+    // Service down on first load: a plain notice, not an empty panel.
+    const dom2 = new JSDOM('<!DOCTYPE html><html><head></head><body>' + widgetHtml + '</body></html>', {
+      url: 'https://goince.com/',
+      runScripts: 'outside-only',
+      pretendToBeVisual: true,
+    });
+    dom2.window.fetch = async () => { throw new Error('service down'); };
+    dom2.window.document.cookie = 'goince_chat_id=test-identifier-456';
+    dom2.window.eval(widgetJs);
+    await sleep(60);
+    const notice2 = dom2.window.document.querySelector('.glc-notice');
+    check('widget: when the service is unreachable on load, a plain notice explains it',
+      !!notice2 && !notice2.hidden && /unavailable/i.test(notice2.textContent),
+      notice2 ? notice2.textContent : 'no notice');
+    dom2.window.close();
     window.close();
 
     // ---------- (4) admin: link-out + bell + redirect ----------

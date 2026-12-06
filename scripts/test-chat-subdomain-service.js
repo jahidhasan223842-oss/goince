@@ -46,6 +46,15 @@
 //      lsnode.js loads it — NOT as the main script), the service
 //      actually listens and GET /health answers; the child process
 //      stays alive instead of exiting at once.
+//   10. PR #152 console: boot migration (status + last_page, guarded
+//      + idempotent), login countdown (live M:SS, form disabled while
+//      locked), presence (false before admin activity, true after),
+//      list search + All/Open/Unread/Resolved filters, Open/Resolved
+//      status that persists and filters (customer message and admin
+//      reply both reopen), AJAX reply, last_page stored + shown,
+//      typing endpoint with expiry, and jsdom interaction tests that
+//      click the real controls (search, tabs, alerts toggle, canned
+//      picker, resolve, send).
 //
 // Run:  node scripts/test-chat-subdomain-service.js
 // Exit code 0 = all checks passed.
@@ -62,6 +71,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const Module = require('module');
 const bcrypt = require('bcryptjs');
+const { JSDOM } = require('jsdom');
 
 const failures = [];
 const passes = [];
@@ -113,6 +123,7 @@ async function fakeQuery(sql, params) {
     const c = {
       id: store.nextConv++, chat_identifier: p[0], customer_name: p[1] || 'Guest',
       user_id: p[2] || null, created_at: new Date(), last_message_at: new Date(), unread_admin: 0,
+      status: 'open', last_page: null,
     };
     store.conversations.push(c);
     return [{ insertId: c.id, affectedRows: 1 }];
@@ -121,9 +132,32 @@ async function fakeQuery(sql, params) {
     const c = {
       id: store.nextConv++, chat_identifier: p[0], customer_name: p[1] || 'Guest',
       user_id: null, created_at: new Date(), last_message_at: new Date(), unread_admin: 0,
+      status: 'open', last_page: null,
     };
     store.conversations.push(c);
     return [{ insertId: c.id, affectedRows: 1 }];
+  }
+  // PR #152: guarded schema upgrades + status / last_page writes.
+  // The boot migration runs ALTER TABLE ... ADD COLUMN IF NOT EXISTS
+  // against this fake — a no-op success, like a DB that already has
+  // the columns.
+  if (s.startsWith('ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS')) {
+    return [{ affectedRows: 0 }];
+  }
+  if (s.includes("SET status = 'open' WHERE id = ? AND status = 'resolved'")) {
+    const c = store.conversations.find((x) => String(x.id) === String(p[0]));
+    if (c && c.status === 'resolved') c.status = 'open';
+    return [{ affectedRows: c ? 1 : 0 }];
+  }
+  if (s.includes('SET last_page = ? WHERE id = ?')) {
+    const c = store.conversations.find((x) => String(x.id) === String(p[1]));
+    if (c) c.last_page = p[0];
+    return [{ affectedRows: c ? 1 : 0 }];
+  }
+  if (s.includes('SET status = ? WHERE id = ?')) {
+    const c = store.conversations.find((x) => String(x.id) === String(p[1]));
+    if (c) c.status = p[0];
+    return [{ affectedRows: c ? 1 : 0 }];
   }
   if (s.includes('SET last_message_at = NOW(), unread_admin = unread_admin + 1 WHERE id = ?')) {
     const c = store.conversations.find((x) => String(x.id) === String(p[0]));
@@ -733,6 +767,367 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       launcher.alive, launcher.detail);
     check('launcher: GET /health on the module-loaded service answers { ok: true }',
       launcher.healthOk, launcher.detail);
+
+    // ---------- (10) PR #152: professional console + honest widget behaviour ----------
+    // The admin console rebuild (login countdown, search + status
+    // filters, Open/Resolved, canned replies, AJAX reply, real typing
+    // + presence, last-page context) and the boot schema migration.
+    console.log('PR #152 console (status, typing, presence, last page, migration)');
+    resetStore();
+    const { ensureChatSchema, SCHEMA_STATEMENTS } = require('../chat-service/lib/schema');
+    check('schema: the migration adds exactly the status + last_page columns',
+      SCHEMA_STATEMENTS.length === 2
+      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS status/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS last_page/.test(s)),
+      SCHEMA_STATEMENTS.join(' | '));
+    const appliedLog = [];
+    const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
+    const applied = await ensureChatSchema(recordingDb);
+    check('schema: ensureChatSchema applies both ALTERs on a fresh DB',
+      applied.length === 2 && appliedLog.length === 2, JSON.stringify(applied));
+    const appliedAgain = await ensureChatSchema(recordingDb);
+    check('schema: ensureChatSchema is idempotent (runs the same guarded ALTERs again, never throws)',
+      appliedAgain.length === 2, JSON.stringify(appliedAgain));
+    const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
+    const appliedNone = await ensureChatSchema(throwingDb);
+    check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',
+      Array.isArray(appliedNone) && appliedNone.length === 0, JSON.stringify(appliedNone));
+    check('schema.sql carries the same status + last_page columns for fresh installs',
+      /status VARCHAR\(20\) NOT NULL DEFAULT 'open'/.test(fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'sql', 'schema.sql'), 'utf8'))
+      && /last_page VARCHAR\(255\)/.test(fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'sql', 'schema.sql'), 'utf8')),
+      '');
+
+    // A small client factory for fresh app instances (own session jar
+    // + own login-lock store each, so the lockout test cannot leak
+    // into the happy-path tests).
+    async function makeClient(extraOpts) {
+      const a = createApp(fakeDb, {
+        serviceSecret: SERVICE_SECRET, shopDb: fakeShopDb,
+        sessionSecret: 'test-chat-session-' + Math.random().toString(36).slice(2),
+        allowedOrigins: ['https://goince.com', 'https://chat.goince.com'],
+        ...(extraOpts || {}),
+      });
+      const srv = await new Promise((resolve) => { const s = a.listen(0, '127.0.0.1', () => resolve(s)); });
+      const b = `http://127.0.0.1:${srv.address().port}`;
+      const j = {};
+      async function rq(method, pathname, opts) {
+        const o = opts || {};
+        const headers = { ...(o.headers || {}) };
+        const ck = Object.entries(j).map(([k, v]) => `${k}=${v}`).join('; ');
+        if (ck) headers.Cookie = ck;
+        const res = await fetch(b + pathname, { method, headers, body: o.body, redirect: 'manual' });
+        const sc = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+        for (const c of sc) {
+          const [pair] = c.split(';');
+          const idx = pair.indexOf('=');
+          if (idx > 0) j[pair.slice(0, idx).trim()] = pair.slice(idx + 1).trim();
+        }
+        const text = await res.text();
+        let json = null;
+        try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
+        return { status: res.status, headers: res.headers, text, json };
+      }
+      async function login(email, password) {
+        const lp = await rq('GET', '/admin/login');
+        const tok = (lp.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
+        const body = new URLSearchParams({ email, password, _csrf: tok });
+        return rq('POST', '/admin/login', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
+      }
+      function csrfOf(html) { return (html.match(/name="_csrf" value="([^"]+)"/) || [])[1]; }
+      return { app: a, server: srv, base: b, req: rq, login, csrfOf, close: () => srv.close() };
+    }
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // Presence is false before any admin activity, and the login page
+    // carries the new design markers.
+    const c3 = await makeClient();
+    const presenceBefore = await c3.req('GET', '/api/presence');
+    check('presence: false before any admin has used the console (the widget must not claim Online)',
+      presenceBefore.status === 200 && presenceBefore.json && presenceBefore.json.online === false,
+      presenceBefore.status + ' ' + presenceBefore.text.slice(0, 80));
+    const loginPage3 = await c3.req('GET', '/admin/login');
+    check('login: new design — brand mark, subtitle, show-password toggle, forgot-password hint to the shop admin sign-in',
+      loginPage3.status === 200 && loginPage3.text.includes('Sign in to answer customer messages')
+      && loginPage3.text.includes('id="chat-show-pass"') && loginPage3.text.includes('https://goince.com/admin/login'),
+      loginPage3.status + ' ' + loginPage3.text.slice(0, 160));
+    // 5 wrong passwords on this fresh instance -> 429 + a live
+    // countdown (seconds left, not a static "try again in 5 minutes").
+    for (let i = 0; i < 5; i++) {
+      await c3.login(OWNER_EMAIL, 'wrong-password');
+    }
+    const lockedPage = await c3.req('GET', '/admin/login');
+    const lockSeconds = Number((lockedPage.text.match(/id="chat-lockout" data-seconds="(\d+)"/) || [])[1] || 0);
+    check('login: 5 wrong passwords -> lockout page carries a live countdown (data-seconds > 0)',
+      lockedPage.status === 200 && lockSeconds > 0 && lockSeconds <= 300,
+      lockedPage.status + ' lockSeconds=' + lockSeconds);
+    check('login: lockout countdown ticks (M:SS) and disables the form while locked',
+      /You can try again in/.test(lockedPage.text) && /chat-lockout-count/.test(lockedPage.text)
+      && /submit\.disabled = true/.test(lockedPage.text),
+      lockedPage.text.slice(0, 200));
+    // jsdom: the countdown really runs — the submit is disabled on load.
+    const lockedDom = new JSDOM(lockedPage.text, { url: c3.base + '/admin/login', runScripts: 'dangerously', pretendToBeVisual: true });
+    const lockedDoc = lockedDom.window.document;
+    const lockCount = lockedDoc.getElementById('chat-lockout-count');
+    const lockSubmit = lockedDoc.getElementById('chat-login-submit');
+    check('login (jsdom): countdown text is M:SS and the submit button is disabled while locked',
+      !!lockCount && /^\d+:\d\d$/.test(lockCount.textContent) && !!lockSubmit && lockSubmit.disabled === true,
+      'count=' + (lockCount ? lockCount.textContent : 'missing') + ' disabled=' + (lockSubmit ? lockSubmit.disabled : 'missing'));
+    lockedDom.window.close();
+    c3.close();
+
+    // Happy path on a fresh instance (short typing TTL so the test
+    // can watch it expire).
+    const c4 = await makeClient({ typingTtlMs: 150 });
+    const IDENT_C = 'cccccccccccccccccccccccccccccccc';
+    const IDENT_D = 'dddddddddddddddddddddddddddddddd';
+    await postJson('/api/conversations', { identifier: IDENT_C, customer_name: 'Guest' });
+    await postJson('/api/conversations/' + IDENT_C + '/messages', { message: 'Is the food chopper in stock?', page: '/product/3' });
+    await postJson('/api/conversations', { identifier: IDENT_D, customer_name: 'Guest' });
+    await postJson('/api/conversations/' + IDENT_D + '/messages', { message: 'What is the delivery charge?' });
+    const signedIn = await c4.login('manager@goince.com', SHOP_MANAGER_PASSWORD);
+    check('console: manager signs in on the fresh instance',
+      (signedIn.status === 302 || signedIn.status === 301), String(signedIn.status));
+    // Loading an admin page is what marks the admin "around" — the
+    // login POST itself does not (the browser lands on /admin next).
+    await c4.req('GET', '/admin');
+    const presenceAfter = await c4.req('GET', '/api/presence');
+    check('presence: true after a signed-in admin has used the console',
+      presenceAfter.status === 200 && presenceAfter.json && presenceAfter.json.online === true,
+      presenceAfter.status + ' ' + presenceAfter.text.slice(0, 80));
+    const listPage4 = await c4.req('GET', '/admin');
+    const convC = store.conversations.find((x) => x.chat_identifier === IDENT_C);
+    const convD = store.conversations.find((x) => x.chat_identifier === IDENT_D);
+    check('list: renders search + All/Open/Unread/Resolved tabs + alerts toggle + stats',
+      listPage4.status === 200 && listPage4.text.includes('id="chat-search"')
+      && listPage4.text.includes('status=all') && listPage4.text.includes('status=open')
+      && listPage4.text.includes('unread=1') && listPage4.text.includes('status=resolved')
+      && listPage4.text.includes('id="chat-alert-toggle"')
+      && /open/.test(listPage4.text) && /unread/.test(listPage4.text),
+      listPage4.status + ' ' + listPage4.text.slice(0, 160));
+    check('list: both conversations show with their last message + Open pill',
+      listPage4.text.includes('Is the food chopper in stock?') && listPage4.text.includes('What is the delivery charge?')
+      && listPage4.text.includes('chat-pill-open'),
+      listPage4.text.slice(0, 200));
+    // Status: resolve D, then the filters split the inbox.
+    const threadD = await c4.req('GET', '/admin/conversations/' + convD.id);
+    const csrfD = c4.csrfOf(threadD.text);
+    const resolved = await c4.req('POST', '/admin/conversations/' + convD.id + '/status', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ status: 'resolved', _csrf: csrfD }).toString(),
+    });
+    check('status: resolving a conversation redirects back to its thread',
+      (resolved.status === 302 || resolved.status === 301) && (resolved.headers.get('location') || '').includes('/admin/conversations/' + convD.id),
+      resolved.status + ' ' + String(resolved.headers.get('location')));
+    const openList = await c4.req('GET', '/admin?status=open');
+    const resolvedList = await c4.req('GET', '/admin?status=resolved');
+    const allList = await c4.req('GET', '/admin?status=all');
+    check('status: Open filter hides the resolved conversation, Resolved shows it, All shows both',
+      openList.text.includes('Is the food chopper in stock?') && !openList.text.includes('What is the delivery charge?')
+      && resolvedList.text.includes('What is the delivery charge?') && !resolvedList.text.includes('Is the food chopper in stock?')
+      && allList.text.includes('Is the food chopper in stock?') && allList.text.includes('What is the delivery charge?'),
+      'open=' + openList.text.includes('What is the delivery charge?') + ' resolved=' + resolvedList.text.includes('Is the food chopper in stock?'));
+    const openJson = await c4.req('GET', '/admin/conversations.json?status=open');
+    check('status: the list JSON (poll) respects the same filter',
+      openJson.status === 200 && openJson.json && openJson.json.conversations.length === 1
+      && openJson.json.conversations[0].chat_identifier === IDENT_C,
+      openJson.status + ' ' + openJson.text.slice(0, 120));
+    // A customer writing back reopens the resolved conversation
+    // (its last message is now the new one, and it is back in Open).
+    await postJson('/api/conversations/' + IDENT_D + '/messages', { message: 'Hello? Still there?' });
+    const openAgain = await c4.req('GET', '/admin?status=open');
+    check('status: a customer message reopens a resolved conversation',
+      openAgain.text.includes('Hello? Still there?'),
+      openAgain.text.slice(0, 160));
+    // Thread page: context, canned replies, resolve, separators.
+    const threadC = await c4.req('GET', '/admin/conversations/' + convC.id);
+    const csrfC = c4.csrfOf(threadC.text);
+    check('thread: renders date separator + sender label + canned picker (5 replies) + Resolve button',
+      threadC.status === 200 && threadC.text.includes('chat-date-sep')
+      && threadC.text.includes('chat-sender') && threadC.text.includes('id="chat-canned-btn"')
+      && threadC.text.includes('Order status') && threadC.text.includes('Thank you for shopping with Goince!')
+      && threadC.text.includes('id="chat-status-btn"') && threadC.text.includes('>Resolve<'),
+      threadC.status + ' ' + threadC.text.slice(0, 200));
+    check('thread: context panel shows the real Chat ID + last page, and honestly says device/browser/country are Not available',
+      threadC.text.includes(IDENT_C) && threadC.text.includes('/product/3')
+      && (threadC.text.match(/Not available/g) || []).length >= 3,
+      threadC.text.slice(0, 200));
+    check('thread: last_page was stored from the widget page the customer was on',
+      convC.last_page === '/product/3', 'last_page=' + String(convC.last_page));
+    // AJAX reply: JSON accept -> { ok: true } (no redirect), and the
+    // customer poll then sees the reply.
+    const ajaxReply = await c4.req('POST', '/admin/conversations/' + convC.id + '/reply', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({ message: 'Yes — the chopper is in stock.', _csrf: csrfC }).toString(),
+    });
+    check('thread: AJAX reply (Accept: application/json) returns { ok: true } instead of a redirect',
+      ajaxReply.status === 200 && ajaxReply.json && ajaxReply.json.ok === true,
+      ajaxReply.status + ' ' + ajaxReply.text.slice(0, 120));
+    const customerSeesC = await c4.req('GET', '/api/conversations/' + IDENT_C + '/messages');
+    check('thread: the customer poll sees the AJAX admin reply',
+      customerSeesC.status === 200 && customerSeesC.json && customerSeesC.json.messages.some((m) => m.sender === 'admin' && /chopper is in stock/.test(m.message)),
+      customerSeesC.status + ' ' + customerSeesC.text.slice(0, 160));
+    // The admin reply also reopens a resolved conversation: resolve C,
+    // reply via the UI, and C is open again.
+    await c4.req('POST', '/admin/conversations/' + convC.id + '/status', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ status: 'resolved', _csrf: csrfC }).toString(),
+    });
+    const threadC2 = await c4.req('GET', '/admin/conversations/' + convC.id);
+    const csrfC2 = c4.csrfOf(threadC2.text);
+    await c4.req('POST', '/admin/conversations/' + convC.id + '/reply', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({ message: 'Back in stock now.', _csrf: csrfC2 }).toString(),
+    });
+    const openAfterReply = await c4.req('GET', '/admin/conversations.json?status=open');
+    check('status: an admin reply reopens a resolved conversation',
+      openAfterReply.json && openAfterReply.json.conversations.some((c) => c.chat_identifier === IDENT_C),
+      openAfterReply.text.slice(0, 160));
+    // Real typing indicator: ping, it shows; wait past the TTL, gone.
+    // (Checked on THIS app instance — typing state lives in memory
+    // per instance, so the module-level client would see nothing.)
+    const typingBefore = await c4.req('GET', '/api/conversations/' + IDENT_C + '/typing');
+    check('typing: false before the admin types',
+      typingBefore.status === 200 && typingBefore.json && typingBefore.json.typing === false,
+      typingBefore.status + ' ' + typingBefore.text.slice(0, 80));
+    const typed = await c4.req('POST', '/admin/conversations/' + convC.id + '/typing', {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ _csrf: csrfC2 }),
+    });
+    check('typing: admin typing ping succeeds ({ ok: true })',
+      typed.status === 200 && typed.json && typed.json.ok === true,
+      typed.status + ' ' + typed.text.slice(0, 80));
+    const typingDuring = await c4.req('GET', '/api/conversations/' + IDENT_C + '/typing');
+    check('typing: the widget endpoint reports typing: true right after the ping',
+      typingDuring.status === 200 && typingDuring.json && typingDuring.json.typing === true,
+      typingDuring.status + ' ' + typingDuring.text.slice(0, 80));
+    await sleep(250);
+    const typingAfter = await c4.req('GET', '/api/conversations/' + IDENT_C + '/typing');
+    check('typing: the indicator expires (typing: false after the TTL, no stuck dots)',
+      typingAfter.status === 200 && typingAfter.json && typingAfter.json.typing === false,
+      typingAfter.status + ' ' + typingAfter.text.slice(0, 80));
+    // Thread JSON carries the status, so the page can notice a reopen.
+    const threadJson = await c4.req('GET', '/admin/conversations/' + convC.id + '/messages');
+    check('thread JSON: messages + current status travel together',
+      threadJson.status === 200 && threadJson.json && Array.isArray(threadJson.json.messages)
+      && threadJson.json.status === 'open',
+      threadJson.status + ' ' + threadJson.text.slice(0, 120));
+
+    // ---- jsdom: the admin really clicks the controls ----
+    console.log('PR #152 console (jsdom interactions)');
+    const listHtml = (await c4.req('GET', '/admin')).text;
+    const listDom = new JSDOM(listHtml, { url: c4.base + '/admin', runScripts: 'dangerously', pretendToBeVisual: true });
+    const listDoc = listDom.window.document;
+    const searchInput = listDoc.getElementById('chat-search');
+    // At this point D's last message is 'Hello? Still there?' and C's
+    // is 'Back in stock now.' — searching 'Hello' leaves only D.
+    searchInput.value = 'Hello';
+    searchInput.dispatchEvent(new listDom.window.Event('input', { bubbles: true }));
+    const listRows = [...listDoc.querySelectorAll('#chat-conv-list li')];
+    const visibleRows = listRows.filter((r) => !r.hidden);
+    check('list (jsdom): typing in search filters the rows live (only the matching conversation stays visible)',
+      visibleRows.length === 1 && visibleRows[0].textContent.includes('Hello? Still there?'),
+      'visible=' + visibleRows.length + ' rows=' + listRows.length);
+    const resolvedTab = listDoc.querySelector('[data-filter-tab="resolved"]');
+    let tabClicked = false;
+    resolvedTab.addEventListener('click', () => { tabClicked = true; });
+    resolvedTab.click();
+    check('list (jsdom): clicking the Resolved tab is a real link to ?status=resolved',
+      tabClicked && resolvedTab.getAttribute('href') === '/admin?status=resolved',
+      'href=' + resolvedTab.getAttribute('href'));
+    const alertToggle = listDoc.getElementById('chat-alert-toggle');
+    alertToggle.click();
+    check('list (jsdom): clicking the Alerts toggle turns it on (aria-pressed + label)',
+      alertToggle.getAttribute('aria-pressed') === 'true' && /On/.test(alertToggle.textContent),
+      'pressed=' + alertToggle.getAttribute('aria-pressed') + ' text=' + alertToggle.textContent);
+    listDom.window.close();
+
+    // Thread jsdom: canned picker, AJAX reply, typing ping, resolve.
+    const threadHtml = (await c4.req('GET', '/admin/conversations/' + convC.id)).text;
+    // The stub's message list mirrors the ids the page already
+    // rendered (so the poll does not duplicate them); the reply push
+    // gets a fresh id, so the poll appends exactly one new bubble.
+    const cannedMessages = [];
+    const threadFetchCalls = [];
+    const threadDom = new JSDOM(threadHtml, {
+      url: c4.base + '/admin/conversations/' + convC.id,
+      runScripts: 'dangerously',
+      pretendToBeVisual: true,
+      beforeParse(window) {
+        window.fetch = async (url, opts) => {
+          const o = opts || {};
+          threadFetchCalls.push({ url: String(url), method: o.method || 'GET', body: o.body || null });
+          const u = String(url);
+          if (u.includes('/reply') && (o.method || 'GET') === 'POST') {
+            const nextId = cannedMessages.reduce((n, m) => Math.max(n, m.id), 0) + 1;
+            cannedMessages.push({ id: nextId, sender: 'admin', message: 'Yes — the chopper is in stock.', created_at: new Date().toISOString() });
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+          }
+          if (u.includes('/messages')) {
+            return { ok: true, status: 200, json: async () => ({ messages: cannedMessages.map((m) => ({ ...m })), status: 'open' }) };
+          }
+          if (u.includes('/typing')) {
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+          }
+          if (u.includes('/conversations.json')) {
+            return { ok: true, status: 200, json: async () => ({ conversations: [], openCount: 0, unreadCount: 0, totalCount: 0 }) };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        };
+      },
+    });
+    const threadDoc = threadDom.window.document;
+    [...threadDoc.querySelectorAll('[data-message-id]')].forEach((el) => {
+      cannedMessages.push({
+        id: Number(el.getAttribute('data-message-id')),
+        sender: el.classList.contains('chat-admin-bubble') ? 'admin' : 'customer',
+        message: el.textContent,
+        created_at: new Date().toISOString(),
+      });
+    });
+    const replyInput = threadDoc.getElementById('chat-reply-input');
+    const cannedBtn = threadDoc.getElementById('chat-canned-btn');
+    const cannedMenu = threadDoc.getElementById('chat-canned-menu');
+    cannedBtn.click();
+    check('thread (jsdom): clicking Canned replies opens the picker',
+      cannedMenu.hidden === false, 'hidden=' + String(cannedMenu.hidden));
+    const deliveryItem = [...threadDoc.querySelectorAll('.chat-canned-item')].find((b) => /Delivery charge/.test(b.textContent));
+    deliveryItem.click();
+    check('thread (jsdom): picking a canned reply drops its text into the composer',
+      replyInput.value === 'Delivery charge is ৳60 inside Dhaka and ৳120 outside Dhaka.' && cannedMenu.hidden === true,
+      'value=' + replyInput.value);
+    // Typing ping fires from a real input event.
+    replyInput.value = 'Yes, it is';
+    replyInput.dispatchEvent(new threadDom.window.Event('input', { bubbles: true }));
+    await sleep(30);
+    check('thread (jsdom): typing in the composer pings the typing endpoint',
+      threadFetchCalls.some((c) => c.method === 'POST' && c.url.includes('/typing')),
+      JSON.stringify(threadFetchCalls.map((c) => c.method + ' ' + c.url)));
+    // Resolve button: the click really submits the status form.
+    const statusForm = threadDoc.querySelector('form[action$="/status"]');
+    let statusSubmitted = false;
+    statusForm.addEventListener('submit', (ev) => { statusSubmitted = true; ev.preventDefault(); });
+    threadDoc.getElementById('chat-status-btn').click();
+    check('thread (jsdom): clicking Resolve submits the status form (action + next status are correct)',
+      statusSubmitted && /\/status$/.test(statusForm.getAttribute('action'))
+      && threadDoc.getElementById('chat-status-value').value === 'resolved',
+      'action=' + statusForm.getAttribute('action') + ' next=' + threadDoc.getElementById('chat-status-value').value);
+    // AJAX reply: submit the form, the stubbed service answers, and
+    // the new admin bubble appears in the thread.
+    const replyForm = threadDoc.getElementById('chat-reply-form');
+    replyInput.value = 'Yes — the chopper is in stock.';
+    replyForm.dispatchEvent(new threadDom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await sleep(60);
+    const threadBubbles = [...threadDoc.querySelectorAll('.chat-bubble')].map((b) => b.textContent);
+    check('thread (jsdom): sending a reply posts via AJAX and appends the bubble (no page reload)',
+      threadFetchCalls.some((c) => c.method === 'POST' && c.url.includes('/reply') && String(c.body).includes('chopper'))
+      && threadBubbles.some((t) => t.includes('chopper is in stock')),
+      threadBubbles.join(' | '));
+    const timeEls = [...threadDoc.querySelectorAll('time[data-ts]')];
+    check('thread (jsdom): message times render as relative times (just now / N min ago)',
+      timeEls.length >= 2 && timeEls.every((t) => /just now|\d+ min ago|\d+ h ago/.test(t.textContent)),
+      timeEls.map((t) => t.textContent).join(', '));
+    threadDom.window.close();
+    c4.close();
   } finally {
     server.close();
   }
