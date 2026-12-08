@@ -12,6 +12,7 @@ const { csrfProtection } = require('./lib/csrf');
 const { buildMenuTree, buildMenuById } = require('./lib/categories');
 const { fixHeroCopy, fixProductName, fixFooterAbout, fixDeliveryTimeText, fixProductDescriptions } = require('./lib/startup-content-fixes');
 const { SYSTEM_ROLE_PERMISSIONS } = require('./lib/permissions');
+const { refreshAdminSession } = require('./lib/roles');
 const va = require('./lib/visitor-analytics');
 
 const shopRoutes = require('./routes/shop');
@@ -1089,6 +1090,17 @@ app.use((req, res, next) => {
 
 // ---------- Global view variables (shob view e automatic available thakbe) ----------
 app.use(async (req, res, next) => {
+  // fix/staff-permission-refresh: permissions used to be resolved once at
+  // login and cached in the session, so a grant donal made while a staff
+  // member was logged in never reached them until re-login. Re-read the
+  // admin's role + permissions from the DB on every admin request, so
+  // grants, role changes and deletions take effect on the very next
+  // click. Shop pages are untouched (1–2 small indexed queries, admin
+  // requests only). A deleted admin is logged out here, before any
+  // guard runs. refreshAdminSession never throws.
+  if (req.path.startsWith('/admin') && req.session && req.session.isAdmin) {
+    await refreshAdminSession(require('./config/db'), req);
+  }
   res.locals.userName = req.session.userName || null;
   // Customer email (fix/header-account-menu): the profile dropdown's
   // account header shows it — set at login/signup, refreshed on email

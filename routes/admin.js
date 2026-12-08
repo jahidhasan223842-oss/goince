@@ -18,8 +18,8 @@ const va = require('../lib/visitor-analytics');
 const db = require('../config/db');
 const upload = require('../config/upload');
 const { isConfigured: isPushConfigured } = require('../config/push');
-const { ROLES, requirePermission, hasPermission, getRole, getPermissions, resolveAdminPermissions } = require('../lib/roles');
-const { PERMISSION_GROUPS, filterGrantable, parsePermissions } = require('../lib/permissions');
+const { ROLES, requirePermission, hasPermission, getRole, getPermissions, resolveAdminPermissions, effectiveRolePermissions } = require('../lib/roles');
+const { PERMISSION_GROUPS, filterGrantable } = require('../lib/permissions');
 const { buildCategoryTree, flattenTree } = require('../lib/categories');
 const { validateProfileDetails, validateEmailChange, cropProfilePhoto } = require('../lib/admin-profile');
 const twofa = require('../lib/admin-two-factor');
@@ -4643,7 +4643,7 @@ router.get('/roles', requireAdmin, requirePermission('staff.manage'), async (req
   try {
     const [roles] = await db.query(
       'SELECT r.*, COUNT(a.id) AS member_count FROM roles r LEFT JOIN admins a ON a.role_id = r.id GROUP BY r.id ORDER BY r.is_system DESC, r.name ASC');
-    const list = (roles || []).map(r => ({ ...r, permissions: parsePermissions(r.permissions) }));
+    const list = (roles || []).map(r => ({ ...r, permissions: effectiveRolePermissions(r) }));
     res.render('admin/roles', { roles: list, siteName: 'Goince', message: req.query.msg || null, error: req.query.err || null });
   } catch (err) {
     res.render('admin/roles', { roles: [], siteName: 'Goince', message: null, error: 'Could not load roles.' });
@@ -4687,7 +4687,7 @@ router.get('/roles/edit/:id', requireAdmin, requirePermission('staff.manage'), a
     // the permission checkboxes live.
     const isOwner = role.is_system === 1 && role.name === 'Owner';
     res.render('admin/role-form', {
-      role: { ...role, permissions: parsePermissions(role.permissions) },
+      role: { ...role, permissions: effectiveRolePermissions(role) },
       readOnly: isOwner, permissionsOnly: role.is_system === 1 && !isOwner,
       permissionGroups: PERMISSION_GROUPS,
       siteName: 'Goince', message: null, error: req.query.err || null,
@@ -4709,7 +4709,7 @@ router.get('/roles/duplicate/:id', requireAdmin, requirePermission('staff.manage
     if (!source) return res.redirect('/admin/roles?err=' + encodeURIComponent('Role not found.'));
     const copyName = (String(source.name || '') + ' copy').slice(0, 100);
     res.render('admin/role-form', {
-      role: { id: null, name: copyName, description: source.description || '', permissions: parsePermissions(source.permissions) },
+      role: { id: null, name: copyName, description: source.description || '', permissions: effectiveRolePermissions(source) },
       readOnly: false, permissionsOnly: false, isDuplicate: true, duplicateFrom: source.name,
       permissionGroups: PERMISSION_GROUPS,
       siteName: 'Goince', message: null, error: req.query.err || null,
