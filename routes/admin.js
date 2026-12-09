@@ -3465,7 +3465,13 @@ router.post('/payment-methods/delete/:id', requireAdmin, requirePermission('paym
 
 // ==================== DELIVERY ZONES ====================
 router.get('/delivery-zones', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
-  const [zones] = await db.query('SELECT * FROM delivery_zones ORDER BY sort_order, id');
+  const [zoneRows] = await db.query('SELECT * FROM delivery_zones ORDER BY sort_order, id');
+  // fix/delivery-days-follow-setting: the day window a zone shows
+  // comes from Settings > Delivery for the two Dhaka zones; a
+  // custom zone keeps its own stored delivery time.
+  let pdSettings = null;
+  try { pdSettings = await pd.getProductDeliverySettings(db); } catch (e) { pdSettings = null; }
+  const zones = zoneRows.map((z) => ({ ...z, delivery_time: pd.deliveryZoneWindow(pdSettings, z.slug) || z.delivery_time || '' }));
   // I8 (feat/admin-ops): weight bands live on this page too.
   let bands = [];
   try { [bands] = await db.query('SELECT * FROM weight_delivery_bands ORDER BY max_weight_kg ASC, id ASC'); } catch (e) { bands = []; }
@@ -3530,9 +3536,16 @@ router.post('/delivery-zones/add', requireAdmin, requirePermission('delivery-zon
 router.post('/delivery-zones/edit/:id', requireAdmin, requirePermission('delivery-zones.manage'), async (req, res) => {
   const name = (req.body.name || '').trim();
   const charge = parseFloat(req.body.charge);
-  const deliveryTime = (req.body.delivery_time || '').trim() || null;
   if (name && !isNaN(charge)) {
-    await db.query('UPDATE delivery_zones SET name = ?, charge = ?, delivery_time = ? WHERE id = ?', [name, charge, deliveryTime, req.params.id]);
+    // fix/delivery-days-follow-setting: the form no longer sends a
+    // delivery time (days come from Settings > Delivery) — only
+    // overwrite the stored value when one is actually posted.
+    if (req.body.delivery_time !== undefined) {
+      const deliveryTime = (req.body.delivery_time || '').trim() || null;
+      await db.query('UPDATE delivery_zones SET name = ?, charge = ?, delivery_time = ? WHERE id = ?', [name, charge, deliveryTime, req.params.id]);
+    } else {
+      await db.query('UPDATE delivery_zones SET name = ?, charge = ? WHERE id = ?', [name, charge, req.params.id]);
+    }
     await audit(req, 'delivery.zone-edit', 'delivery_zone', req.params.id, { name, charge });
     // fix/settings-save-simplify: stay on the edited row with a
     // message naming it.
@@ -3643,6 +3656,9 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     retention,
     checkout,
     productDelivery,
+    // fix/delivery-days-follow-setting: the hero-subtitle hint
+    // shows the CURRENT delivery days as its example.
+    deliveryDaysShort: pd.deliveryDaysShort(productDelivery),
     // I2 (feat/payments-messaging): SMS provider settings — the
     // API key is never passed to the view, only whether one is set.
     sms: {
@@ -4209,6 +4225,9 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     retention,
     checkout,
     productDelivery,
+    // fix/delivery-days-follow-setting: the hero-subtitle hint
+    // shows the CURRENT delivery days as its example.
+    deliveryDaysShort: pd.deliveryDaysShort(productDelivery),
     // I2/I12 (feat/payments-messaging): re-render the SMS +
     // backup values just saved (API key itself never echoed).
     sms: {

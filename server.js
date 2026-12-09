@@ -13,6 +13,7 @@ const { buildMenuTree, buildMenuById } = require('./lib/categories');
 const { fixHeroCopy, fixProductName, fixFooterAbout, fixDeliveryTimeText, fixProductDescriptions } = require('./lib/startup-content-fixes');
 const { SYSTEM_ROLE_PERMISSIONS } = require('./lib/permissions');
 const { refreshAdminSession } = require('./lib/roles');
+const pd = require('./lib/product-delivery-settings');
 const va = require('./lib/visitor-analytics');
 
 const shopRoutes = require('./routes/shop');
@@ -38,7 +39,7 @@ const { createStaticMiddleware } = require('./lib/static');
 
 // Site settings (Admin > Settings theke bodlano jay): hero, announcement,
 // address, Facebook link — kono code change chara-i homepage/footer bodle jabe.
-const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'live_chat_enabled'];
+const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'live_chat_enabled'];
 const SITE_SETTING_DEFAULTS = {
   hero_title: 'Best Products, Cash on Delivery',
   hero_subtitle: 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka. Every order is confirmed by phone before dispatch.',
@@ -1210,6 +1211,31 @@ app.use(async (req, res, next) => {
     res.locals.menuCategories = [];
     res.locals.menuById = {};
     res.locals.chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || '';
+  }
+
+  // Delivery-day text (fix/delivery-days-follow-setting): Admin >
+  // Settings > Delivery ("Product Page Delivery Info") is the SINGLE
+  // source of truth for every delivery-day mention on the site.
+  // Derived once per request from the settings just loaded, so a
+  // change there updates the homepage, product FAQ, checkout, cart,
+  // policies and meta text on the very next page load — no restart,
+  // no other edit. The two shipped free-text defaults that mention
+  // the days (hero subtitle, footer "About") follow the setting
+  // ONLY while they still hold the shipped default wording — text
+  // the admin wrote himself is never rewritten.
+  const _pdNorm = pd.normalizeProductDeliverySettings(res.locals.siteSettings);
+  res.locals.deliveryDaysText = pd.deliveryDaysText(_pdNorm);
+  res.locals.deliveryDaysShort = pd.deliveryDaysShort(_pdNorm);
+  res.locals.deliveryInsideWindow = pd.deliveryZoneWindow(_pdNorm, 'inside_dhaka');
+  res.locals.deliveryOutsideWindow = pd.deliveryZoneWindow(_pdNorm, 'outside_dhaka');
+  res.locals.deliveryWindowLabels = pd.deliveryWindowLabels(_pdNorm);
+  res.locals.deliveryCutoffLabel = pd.cutoffLabel(_pdNorm);
+  res.locals.defaultMetaDescription = `Goince - Online shop in Bangladesh. Cash on Delivery, delivery in ${res.locals.deliveryDaysShort}.`;
+  if (res.locals.siteSettings.hero_subtitle === SITE_SETTING_DEFAULTS.hero_subtitle) {
+    res.locals.siteSettings.hero_subtitle = `Delivery in ${res.locals.deliveryDaysShort}. Every order is confirmed by phone before dispatch.`;
+  }
+  if (res.locals.siteSettings.footer_about === SITE_SETTING_DEFAULTS.footer_about) {
+    res.locals.siteSettings.footer_about = `Online shop in Bangladesh — Cash on Delivery, delivery in ${res.locals.deliveryDaysShort}.`;
   }
 
   // Mini-cart drawer-er delivery line (feat/cart-buying, B4): sob

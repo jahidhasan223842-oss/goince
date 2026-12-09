@@ -317,7 +317,7 @@
   <div class="section-heading" data-reveal><h2>Why Shop With Goince?</h2></div>
   <div class="why-grid">
     <div data-reveal><strong>✅ Cash on Delivery</strong><p>Pay when the product is in your hands — no advance payment needed.</p></div>
-    <div data-reveal><strong>🚚 Fast Delivery</strong><p>1–2 days in Dhaka, 3–5 days outside. Every order is confirmed by phone first.</p></div>
+    <div data-reveal><strong>🚚 Fast Delivery</strong><p><%= (typeof deliveryInsideWindow !== 'undefined' && deliveryInsideWindow) ? deliveryInsideWindow : '1–2 days' %> in Dhaka, <%= (typeof deliveryOutsideWindow !== 'undefined' && deliveryOutsideWindow) ? deliveryOutsideWindow : '3–5 days' %> outside. Every order is confirmed by phone first.</p></div>
     <div data-reveal><strong>🔄 Easy Return</strong><p>Just let us know within 24 hours if you receive a defective or wrong product.</p></div>
     <div data-reveal><strong>💬 WhatsApp Support</strong><p>Message us on WhatsApp with any question — we will reply.</p></div>
   </div>

@@ -69,7 +69,7 @@
     <% if (_csBool('showReassurance', true)) { %>
     <div class="checkout-reassure">
       <p>✅ Cash on Delivery available</p>
-      <p>🚚 Fast delivery — 1–2 days inside Dhaka, 3–5 days outside</p>
+      <p>🚚 Fast delivery — <%= (typeof deliveryDaysShort !== 'undefined' && deliveryDaysShort) ? deliveryDaysShort : '1–2 days inside Dhaka, 3–5 days outside' %></p>
       <p>🔄 24h return for defective or wrong products</p>
     </div>
     <% } %>
@@ -176,7 +176,12 @@
 
       <label for="delivery_area">Delivery Area</label>
       <select name="delivery_area" id="delivery_area" onchange="updateTotal()">
-        <% (typeof deliveryZones !== 'undefined' && deliveryZones.length ? deliveryZones : [{slug:'inside_dhaka',name:'Inside Dhaka',charge:deliveryCharges.inside_dhaka,delivery_time:'1–2 days'},{slug:'outside_dhaka',name:'Outside Dhaka',charge:deliveryCharges.outside_dhaka,delivery_time:'3–5 days'}]).forEach(z => { %>
+        <% /* fix/delivery-days-follow-setting: the fallback zones
+              (only used when the route passes no zones) show the
+              Delivery settings windows, never a hardcoded range. */ %>
+        <% const _czInside = (typeof deliveryInsideWindow !== 'undefined' && deliveryInsideWindow) ? deliveryInsideWindow : '1–2 days'; %>
+        <% const _czOutside = (typeof deliveryOutsideWindow !== 'undefined' && deliveryOutsideWindow) ? deliveryOutsideWindow : '3–5 days'; %>
+        <% (typeof deliveryZones !== 'undefined' && deliveryZones.length ? deliveryZones : [{slug:'inside_dhaka',name:'Inside Dhaka',charge:deliveryCharges.inside_dhaka,delivery_time:_czInside},{slug:'outside_dhaka',name:'Outside Dhaka',charge:deliveryCharges.outside_dhaka,delivery_time:_czOutside}]).forEach(z => { %>
           <option value="<%= z.slug %>" data-charge="<%= z.charge %>"><%= z.name %> (<%= _tk(z.charge) %><% if (z.delivery_time) { %> · <%= z.delivery_time %><% } %>)</option>
         <% }) %>
       </select>

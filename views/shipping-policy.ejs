@@ -6,8 +6,8 @@
   <h3>Delivery Time</h3>
   <p>We aim to deliver every order as quickly as possible:</p>
   <ul>
-    <li><strong>Inside Dhaka:</strong> 1–2 business days</li>
-    <li><strong>Outside Dhaka:</strong> 3–5 business days</li>
+    <li><strong>Inside Dhaka:</strong> <%= (typeof deliveryInsideWindow !== 'undefined' && deliveryInsideWindow) ? deliveryInsideWindow : '1–2 days' %> business days</li>
+    <li><strong>Outside Dhaka:</strong> <%= (typeof deliveryOutsideWindow !== 'undefined' && deliveryOutsideWindow) ? deliveryOutsideWindow : '3–5 days' %> business days</li>
   </ul>
   <p>Delivery times may occasionally be longer due to public holidays, weather, or courier delays outside our control.</p>
 

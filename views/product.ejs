@@ -378,7 +378,7 @@
   <h2>Frequently Asked Questions</h2>
   <details class="faq-item">
     <summary>How long does delivery take?</summary>
-    <p>Inside Dhaka 1–2 days, outside Dhaka 3–5 days. Order before 5pm and your order dispatches the same day.</p>
+    <p><%= (typeof deliveryDaysText !== 'undefined' && deliveryDaysText) ? deliveryDaysText : 'Inside Dhaka 1–2 days, Outside Dhaka 3–5 days' %>. Order before <%= (typeof deliveryCutoffLabel !== 'undefined' && deliveryCutoffLabel) ? deliveryCutoffLabel : '5pm' %> and your order dispatches the same day.</p>
   </details>
   <details class="faq-item">
     <summary>Can I pay Cash on Delivery?</summary>
