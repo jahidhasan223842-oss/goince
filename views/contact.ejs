@@ -28,7 +28,7 @@
     <button type="submit" class="btn-primary">Send Message</button>
   </form>
   <h3>Delivery time</h3>
-  <p>1–2 days inside Dhaka, 3–5 days outside Dhaka. Public holidays or courier delays may add a little extra time.</p>
+  <p><%= (typeof deliveryDaysShort !== 'undefined' && deliveryDaysShort) ? deliveryDaysShort : '1–2 days inside Dhaka, 3–5 days outside Dhaka' %>. Public holidays or courier delays may add a little extra time.</p>
 </div>
 
 <%- include('partials/footer') %>

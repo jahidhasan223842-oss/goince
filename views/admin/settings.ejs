@@ -108,8 +108,8 @@
     <p class="field-hint">The large heading on the homepage. Keep it short — it is the first thing visitors read.</p>
 
     <label>Hero Subtitle (the smaller text below the hero title)</label>
-    <input type="text" name="hero_subtitle" value="<%= heroSubtitle %>" placeholder="Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.">
-    <p class="field-hint">The smaller text under the heading. Use it to say how fast delivery is, e.g. Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.</p>
+    <input type="text" name="hero_subtitle" value="<%= heroSubtitle %>" placeholder="Delivery in <%= (typeof deliveryDaysShort !== 'undefined' && deliveryDaysShort) ? deliveryDaysShort : '1–2 days inside Dhaka, 3–5 days outside Dhaka' %>.">
+    <p class="field-hint">The smaller text under the heading. Use it to say how fast delivery is, e.g. Delivery in <%= (typeof deliveryDaysShort !== 'undefined' && deliveryDaysShort) ? deliveryDaysShort : '1–2 days inside Dhaka, 3–5 days outside Dhaka' %>. When it is blank, the subtitle follows the delivery days set in Settings → Delivery.</p>
 
     <label>Hero Banner Product (the product photo shown in the banner — leave blank to show the Best Seller)</label>
     <select name="hero_product_id" style="width:100%; padding:10px; border:1px solid var(--border-strong); border-radius:6px; background:var(--surface); color:var(--text);">
@@ -368,7 +368,7 @@
     <p class="field-hint">Advanced — your store's ID number from Pathao, e.g. 149043. Paste it here; leave empty until you have it — the shop works fine without it.</p>
 
     <h3>📦 Product Page Delivery Info</h3>
-    <p class="field-hint">What the delivery box on each product page says, and which lines it shows. Every change here appears on the product page right away. The delivery CHARGES themselves stay on the Delivery Zones page (link below) — this section only controls the days, the order cut-off time, and which lines show.</p>
+    <p class="field-hint">What the delivery box on each product page says, and which lines it shows. Every change here appears on the product page — and on every other page that mentions delivery days — right away. The delivery CHARGES themselves stay on the Delivery Zones page (link below) — this section only controls the days, the order cut-off time, and which lines show.</p>
     <% const _pd = (typeof productDelivery !== 'undefined' && productDelivery) || {}; %>
     <% const _pv = (k, fb) => (_pd[k] !== undefined && _pd[k] !== '' ? _pd[k] : fb); %>
     <h4 style="margin-top:14px;">Delivery Days — how long delivery takes</h4>
@@ -396,7 +396,7 @@
     <label><input type="checkbox" name="product_delivery_show_charge" value="1" <%= _pv('product_delivery_show_charge', '1') === '1' ? 'checked' : '' %>> Show the Delivery Charge line (and the Free Delivery line for free-delivery products)</label>
     <p class="field-hint">Shows the "Delivery Charge: ৳60 (Inside Dhaka) / ৳120 (Outside Dhaka)" line — or the green "Free Delivery" line for products marked Free Delivery. Untick and neither line shows.</p>
     <label><input type="checkbox" name="product_delivery_show_estimate" value="1" <%= _pv('product_delivery_show_estimate', '1') === '1' ? 'checked' : '' %>> Show the Estimated Delivery line</label>
-    <p class="field-hint">Shows the "Estimated Delivery: Inside Dhaka 1–2 days, Outside Dhaka 3–5 days" line, using the day numbers above (or the product's own delivery time when one is set). Untick and the line is hidden.</p>
+    <p class="field-hint">Shows the "Estimated Delivery: Inside Dhaka <%= _pv('product_delivery_inside_min', '1') %>–<%= _pv('product_delivery_inside_max', '2') %> days, Outside Dhaka <%= _pv('product_delivery_outside_min', '3') %>–<%= _pv('product_delivery_outside_max', '5') %> days" line, using the day numbers above (or the product's own delivery time when one is set). Untick and the line is hidden.</p>
     <label><input type="checkbox" name="product_delivery_show_countdown" value="1" <%= _pv('product_delivery_show_countdown', '1') === '1' ? 'checked' : '' %>> Show the "Order in the next X hours" countdown line</label>
     <p class="field-hint">Shows the "Order in the next X hours — get it by [date]" line, counted down to the cut-off hour above. Untick and the line is hidden.</p>
     <label><input type="checkbox" name="product_delivery_show_picker" value="1" <%= _pv('product_delivery_show_picker', '1') === '1' ? 'checked' : '' %>> Show the Delivery area picker (Inside / Outside Dhaka dropdown)</label>

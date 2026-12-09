@@ -226,7 +226,12 @@ const blockCss = (blockStart >= 0 && blockEnd > blockStart ? css.slice(blockStar
   })());
 
   // ---------- 8. Footer content / links unchanged ----------
-  check('content: shop name heading + About fallback text still in the footer', footerEjs.includes('<h3><%= siteName %></h3>') && footerEjs.includes('Online shop in Bangladesh — Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.'));
+  // fix/delivery-days-follow-setting: the About fallback is no
+  // longer a hardcoded sentence — it is built from
+  // deliveryDaysShort (Settings > Delivery), with the old sentence
+  // kept only as the fallback when no setting is available. The
+  // heading + the stored footer_about text are unchanged.
+  check('content: shop name heading + About fallback text still in the footer', footerEjs.includes('<h3><%= siteName %></h3>') && footerEjs.includes('siteSettings.footer_about') && footerEjs.includes('Online shop in Bangladesh — Cash on Delivery, delivery in ') && footerEjs.includes('deliveryDaysShort'));
   check('content: contact lines still there (phone tel: link, email, address, hours, social links)', footerEjs.includes('href="tel:<%= shopPhone %>"') && footerEjs.includes('mailto:<%= siteSettings.shop_email %>') && footerEjs.includes('<%= siteSettings.shop_address %>') && footerEjs.includes('<%= siteSettings.footer_hours %>') && footerEjs.includes('Facebook') && footerEjs.includes('YouTube') && footerEjs.includes('Instagram'));
   check('content: Quick Links still there (About, Contact, Track Order, Cart)', footerEjs.includes('href="/about"') && footerEjs.includes('href="/contact"') && footerEjs.includes('href="/track-order"') && footerEjs.includes('href="/cart">Cart</a>'));
   check('content: Policies still there (Shipping, Return & Refund, Terms, Privacy)', footerEjs.includes('href="/shipping-policy"') && footerEjs.includes('href="/return-policy"') && footerEjs.includes('href="/terms"') && footerEjs.includes('href="/privacy-policy"'));

@@ -336,8 +336,16 @@ const banglaLetters = /[\u0985-\u09E5]/;
   }));
   check('checkout has the reassurance block under the summary', checkoutHtml.includes('checkout-reassure'));
   check('checkout delivery fallback times are English ("1–2 days")', !checkoutHtml.includes('1–2 din'));
+  // fix/delivery-days-follow-setting: the footer no longer carries
+  // the literal sentence — it builds it from deliveryDaysShort
+  // (Settings > Delivery), so the days follow the setting. The
+  // shipped defaults in server.js + startup-content-fixes.js still
+  // hold the literal English sentence, and no Bangla day text
+  // ("Dhaka-r vitore 1–2 din") appears anywhere.
   check('footer delivery sentence is one consistent language (English) everywhere',
-    footerEjs.includes('delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka') &&
+    footerEjs.includes('Online shop in Bangladesh — Cash on Delivery, delivery in ')
+    && footerEjs.includes('deliveryDaysShort')
+    && !footerEjs.includes('Dhaka-r vitore') &&
     serverJs.includes('delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka') &&
     startupFixes.includes('delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka'));
   check('no "Dhaka-r vitore 1–2 din" remains in the footer/default/meta copy',

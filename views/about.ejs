@@ -6,7 +6,7 @@
   <h3>What we offer</h3>
   <ul>
     <li><strong>Cash on Delivery</strong> — pay when the product is in your hands.</li>
-    <li><strong>Fast delivery</strong> — 1–2 days inside Dhaka, 3–5 days outside Dhaka.</li>
+    <li><strong>Fast delivery</strong> — <%= (typeof deliveryDaysShort !== 'undefined' && deliveryDaysShort) ? deliveryDaysShort : '1–2 days inside Dhaka, 3–5 days outside Dhaka.' %>.</li>
     <li><strong>Phone confirmation</strong> — every order is confirmed by phone before dispatch.</li>
     <li><strong>Return</strong> — if you receive a defective or wrong product and let us know within 24 hours, we will arrange a replacement or refund.</li>
   </ul>

@@ -65,16 +65,22 @@ async function getPaymentMethods() {
 
 // Delivery zone (Inside Dhaka / Outside Dhaka / nijer jog kora zone) —
 // Admin > Delivery Zones theke add/edit kora jay; table khali thakle purono
-// inside/outside charge diye fallback
+// inside/outside charge diye fallback. The day window a zone SHOWS
+// (fix/delivery-days-follow-setting) comes from Settings > Delivery
+// for the two Dhaka zones — the zone's own stored delivery_time is
+// only kept for a custom zone, which has no settings window.
 async function getDeliveryZones() {
+  let pdSettings = null;
+  try { pdSettings = await pd.getProductDeliverySettings(db); } catch (e) { pdSettings = null; }
+  const zoneTime = (slug) => pd.deliveryZoneWindow(pdSettings, slug);
   try {
     const [rows] = await db.query('SELECT * FROM delivery_zones WHERE is_active = 1 ORDER BY sort_order, id');
-    if (rows.length) return rows.map(r => ({ id: r.id, name: r.name, slug: r.slug, charge: parseFloat(r.charge), delivery_time: r.delivery_time || '' }));
+    if (rows.length) return rows.map(r => ({ id: r.id, name: r.name, slug: r.slug, charge: parseFloat(r.charge), delivery_time: zoneTime(r.slug) || r.delivery_time || '' }));
   } catch (e) {}
   const c = await getDeliveryCharges();
   return [
-    { id: 0, name: 'Inside Dhaka', slug: 'inside_dhaka', charge: c.inside_dhaka, delivery_time: '1–2 days' },
-    { id: 0, name: 'Outside Dhaka', slug: 'outside_dhaka', charge: c.outside_dhaka, delivery_time: '3–5 days' }
+    { id: 0, name: 'Inside Dhaka', slug: 'inside_dhaka', charge: c.inside_dhaka, delivery_time: zoneTime('inside_dhaka') || '1–2 days' },
+    { id: 0, name: 'Outside Dhaka', slug: 'outside_dhaka', charge: c.outside_dhaka, delivery_time: zoneTime('outside_dhaka') || '3–5 days' }
   ];
 }
 
@@ -440,9 +446,13 @@ router.get('/', async (req, res) => {
       pageTitle: search
         ? `Search: ${search} - Goince`
         : (selected ? (selected.meta_title || `${selected.name} - Goince`) : 'Goince - Online Shop | Cash on Delivery in Bangladesh'),
+      // fix/delivery-days-follow-setting: the meta description days
+      // come from the Delivery settings (via the per-request locals
+      // in server.js) — a category with its own meta description
+      // still wins, as before.
       metaDescription: search
-        ? 'Goince — online shop in Bangladesh. Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.'
-        : (selected ? (selected.meta_description || selected.description || 'Goince — online shop in Bangladesh. Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.') : 'Goince — online shop in Bangladesh. Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.'),
+        ? `Goince — online shop in Bangladesh. Cash on Delivery, delivery in ${(res.locals.deliveryDaysShort || '1–2 days inside Dhaka, 3–5 days outside Dhaka')}.`
+        : (selected ? (selected.meta_description || selected.description || `Goince — online shop in Bangladesh. Cash on Delivery, delivery in ${(res.locals.deliveryDaysShort || '1–2 days inside Dhaka, 3–5 days outside Dhaka')}.`) : `Goince — online shop in Bangladesh. Cash on Delivery, delivery in ${(res.locals.deliveryDaysShort || '1–2 days inside Dhaka, 3–5 days outside Dhaka')}.`),
       products,
       categories,
       mainCategories,
@@ -851,6 +861,12 @@ router.get('/product/:id', async (req, res) => {
       productDelivery,
       estimatedDeliveryText: pd.estimatedDeliveryText(productDeliverySettings, product.delivery_time),
       deliveryWindowLabels: pd.deliveryWindowLabels(productDeliverySettings),
+      // fix/delivery-days-follow-setting: the FAQ answer ("How long
+      // does delivery take?") reads these two — the settings text
+      // and the cut-off hour label — so it can never disagree with
+      // the delivery box above it.
+      deliveryDaysText: pd.deliveryDaysText(productDeliverySettings),
+      deliveryCutoffLabel: pd.cutoffLabel(productDeliverySettings),
       stockBar,
       soldLine,
       showSizeGuide,
@@ -1225,12 +1241,18 @@ router.get('/cart', async (req, res) => {
   // like" card-gulo Free Delivery na Delivery Charge dekhay.
   const deliveryCharges = await getDeliveryCharges();
 
-  // Estimated delivery: Dhaka-r vitore 1-2 din, baire 3-5 din (shipping policy-r sathe miliye)
+  // Estimated delivery (fix/delivery-days-follow-setting): the date
+  // range runs from the Inside-Dhaka fastest day to the
+  // Outside-Dhaka slowest day, and the label is the Delivery
+  // settings text — so the cart always matches the product page
+  // and the shipping policy.
+  const cartDeliverySettings = await pd.getProductDeliverySettings(db);
+  const cartDeliveryVm = pd.viewModel(cartDeliverySettings);
   const today = new Date();
-  const minDate = new Date(today); minDate.setDate(today.getDate() + 1);
-  const maxDate = new Date(today); maxDate.setDate(today.getDate() + 5);
+  const minDate = new Date(today); minDate.setDate(today.getDate() + cartDeliveryVm.insideMin);
+  const maxDate = new Date(today); maxDate.setDate(today.getDate() + cartDeliveryVm.outsideMax);
   const dateOpts = { day: 'numeric', month: 'short' };
-  const estimatedDelivery = `${minDate.toLocaleDateString('en-GB', dateOpts)} - ${maxDate.toLocaleDateString('en-GB', dateOpts)} (1–2 days inside Dhaka, 3–5 days outside Dhaka)`;
+  const estimatedDelivery = `${minDate.toLocaleDateString('en-GB', dateOpts)} - ${maxDate.toLocaleDateString('en-GB', dateOpts)} (${pd.deliveryDaysShort(cartDeliverySettings)})`;
 
   let wishlistProductIds = [];
   if (req.session.userId) {

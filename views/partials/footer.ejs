@@ -56,7 +56,7 @@
     <div class="container footer-grid">
       <div>
         <h3><%= siteName %></h3>
-        <p><%= (typeof siteSettings !== 'undefined' && siteSettings.footer_about) ? siteSettings.footer_about : 'Online shop in Bangladesh — Cash on Delivery, delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka.' %></p>
+        <p><%= (typeof siteSettings !== 'undefined' && siteSettings.footer_about) ? siteSettings.footer_about : ('Online shop in Bangladesh — Cash on Delivery, delivery in ' + ((typeof deliveryDaysShort !== 'undefined' && deliveryDaysShort) ? deliveryDaysShort : '1–2 days inside Dhaka, 3–5 days outside Dhaka') + '.') %></p>
         <p>📞 <a href="tel:<%= shopPhone %>"><%= shopPhone %></a></p>
         <% if (typeof siteSettings !== 'undefined' && siteSettings.shop_email) { %><p>✉️ <a href="mailto:<%= siteSettings.shop_email %>"><%= siteSettings.shop_email %></a></p><% } %>
         <% if (typeof siteSettings !== 'undefined' && siteSettings.shop_address) { %><p>📍 <%= siteSettings.shop_address %></p><% } %>
