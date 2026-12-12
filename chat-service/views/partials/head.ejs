@@ -221,6 +221,36 @@
   .chat-check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 600; margin-bottom: 12px; }
   .chat-check small { display: block; font-weight: 400; color: var(--muted); }
 
+  /* Phase 2: attachments, system events, context orders, stats */
+  .chat-attachment { display: block; margin-top: 6px; }
+  .chat-attachment img { display: block; max-width: 260px; max-height: 260px; width: auto; height: auto; border-radius: 10px; cursor: zoom-in; }
+  .chat-attachment-file { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 9px; padding: 8px 12px; font-size: 13px; font-weight: 600; }
+  .chat-attachment-file:hover { text-decoration: none; background: var(--hover); }
+  .chat-lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.82); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .chat-lightbox[hidden] { display: none; }
+  .chat-lightbox img { max-width: 100%; max-height: 100%; border-radius: 10px; }
+  .chat-lightbox-close { position: absolute; top: 16px; right: 16px; background: rgba(255,255,255,.15); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .chat-system-bubble { align-self: center; max-width: 88%; background: var(--surface-2); border: 1px dashed var(--border); color: var(--muted); border-radius: 10px; font-size: 13px; text-align: center; }
+  .chat-order-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .chat-order-row:last-child { border-bottom: none; }
+  .chat-order-row b { display: block; }
+  .chat-order-row span { color: var(--muted); }
+  .chat-order-status { font-weight: 700; color: var(--accent); white-space: nowrap; }
+  .chat-stats-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; max-width: 1100px; margin: 0 auto 16px; }
+  .chat-stat-card { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--gold); border-radius: 14px; padding: 18px; display: grid; gap: 4px; }
+  .chat-stat-value { font-size: 26px; font-weight: 800; }
+  .chat-stat-label { color: var(--muted); font-size: 13px; }
+  .chat-stats-chart { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .chat-stats-chart h2 { font-size: 17px; margin: 0 0 14px; }
+  .chat-bars { display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+  .chat-bar-col { flex: 1; min-width: 26px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .chat-bar { display: block; width: 100%; max-width: 34px; background: var(--navy); border-radius: 5px 5px 0 0; box-shadow: inset 0 3px 0 var(--gold); }
+  .chat-bar-count { font-size: 11px; font-weight: 700; color: var(--muted); min-height: 14px; }
+  .chat-bar-date { font-size: 10px; color: var(--faint); white-space: nowrap; transform: rotate(-38deg); transform-origin: center; margin-top: 8px; }
+  .chat-faq-row { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .chat-row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chat-row-actions form { margin: 0; display: inline; }
+
   @media (max-width: 1180px) {
     .chat-inbox { grid-template-columns: 320px minmax(0, 1fr); }
     .chat-context { display: none; }
@@ -253,6 +283,7 @@
       </form>
       <button type="button" class="chat-alert-toggle" id="chat-alert-toggle" aria-pressed="false" title="Sound and desktop notification on new messages">Alerts: Off</button>
       <button type="button" class="chat-top-btn" id="chat-theme-toggle" title="Dark mode">Dark</button>
+      <a class="chat-top-btn" href="/admin/stats">Stats</a>
       <a class="chat-top-btn" href="/admin/settings">Settings</a>
       <span class="chat-admin-email"><%= adminEmail %></span>
       <a class="chat-signout" href="/admin/logout">Sign out</a>

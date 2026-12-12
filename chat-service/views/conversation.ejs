@@ -50,9 +50,16 @@
           <div class="chat-date-sep" data-day="<%= dayKey %>"><span><%= new Date(dayKey + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) %></span></div>
         <% } %>
         <% const grouped = prev && prev.sender === m.sender && m.created_at && prev.created_at && (new Date(m.created_at) - new Date(prev.created_at)) <= 5 * 60 * 1000; %>
-        <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'note' ? 'chat-note-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
-          <% if (!grouped) { %><span class="chat-sender"><%= m.sender === 'admin' ? 'You' : m.sender === 'note' ? 'Internal note — only you can see this' : (conversation.customer_name || 'Guest') %></span><% } %>
+        <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'note' ? 'chat-note-bubble' : m.sender === 'system' ? 'chat-system-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
+          <% if (!grouped && m.sender !== 'system') { %><span class="chat-sender"><%= m.sender === 'admin' ? 'You' : m.sender === 'note' ? 'Internal note — only you can see this' : (conversation.customer_name || 'Guest') %></span><% } %>
           <%= m.message %>
+          <% if (m.attachment_name) { %>
+            <% if (String(m.attachment_type || '').startsWith('image/')) { %>
+            <span class="chat-attachment"><img src="/uploads/<%= m.attachment_name %>" alt="<%= m.attachment_original || 'Photo' %>" data-lightbox loading="lazy"></span>
+            <% } else { %>
+            <span class="chat-attachment"><a class="chat-attachment-file" href="/uploads/<%= m.attachment_name %>" target="_blank" rel="noopener">📄 <%= m.attachment_original || 'PDF file' %><% if (m.attachment_size) { %> (<%= Math.max(1, Math.round(m.attachment_size / 1024)) %> KB)<% } %></a></span>
+            <% } %>
+          <% } %>
           <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></time>
         </div>
         <% prev = m; %>
@@ -79,6 +86,10 @@
             <a class="chat-canned-item" href="/admin/settings"><b>Manage canned replies</b><span>Add, edit or delete in Settings</span></a>
           </div>
         </div>
+        <% if (typeof uploadsEnabled === 'undefined' || uploadsEnabled) { %>
+        <button type="button" class="chat-tool-btn" id="chat-attach-btn" title="Send a photo or PDF (max <%= typeof uploadMaxMb !== 'undefined' ? uploadMaxMb : 5 %> MB)">📎 Attach</button>
+        <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" hidden>
+        <% } %>
         <button type="button" class="chat-tool-btn" id="chat-note-toggle" aria-pressed="false" title="Internal note — the customer never sees it">Internal note</button>
         <span class="chat-char-count" id="chat-char-count" hidden></span>
       </div>
@@ -134,11 +145,28 @@
       <div class="chat-fact"><span>First message</span><span><%= firstMessage && firstMessage.created_at ? new Date(firstMessage.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
       <div class="chat-fact"><span>Last message</span><span><%= lastMessage && lastMessage.created_at ? new Date(lastMessage.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
       <div class="chat-fact"><span>Last page</span><span><%= conversation.last_page || 'Not available' %></span></div>
-      <div class="chat-fact"><span>Device</span><span>Not available</span></div>
-      <div class="chat-fact"><span>Browser</span><span>Not available</span></div>
-      <div class="chat-fact"><span>Country</span><span>Not available</span></div>
+      <div class="chat-fact"><span>Page title</span><span><%= conversation.page_title || 'Not available' %></span></div>
+      <div class="chat-fact"><span>Device</span><span><%= conversation.device || 'Not available' %></span></div>
+      <div class="chat-fact"><span>Browser</span><span><%= conversation.browser || 'Not available' %></span></div>
+      <div class="chat-fact"><span>Country</span><span><%= conversation.country ? conversation.country + (conversation.city ? ' · ' + conversation.city : '') : 'Not available' %></span></div>
+      <div class="chat-fact"><span>Came from</span><span><%= conversation.referrer || 'Direct / not available' %></span></div>
+      <div class="chat-fact"><span>First seen</span><span><%= conversation.first_seen_at ? new Date(conversation.first_seen_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not available' %></span></div>
+      <div class="chat-fact"><span>Visits</span><span><%= Number(conversation.visit_count || 0) || 'Not available' %></span></div>
+      <div class="chat-fact"><span>Customer account</span><span><%= conversation.shop_customer_name || (conversation.user_id ? 'Signed-in customer' : 'Guest (not signed in)') %></span></div>
+      <div class="chat-fact"><span>Rating</span><span><%= Number(conversation.csat_rating) === 1 ? '👍 Happy' : Number(conversation.csat_rating) === -1 ? '👎 Not happy' : 'Not rated yet' %></span></div>
     </div>
-    <p style="font-size: 12px; color: var(--muted); margin: 12px 0 0;">Only the last shop page is stored — no device, browser or location.</p>
+
+    <h4>Recent orders</h4>
+    <% if (typeof shopContext !== 'undefined' && shopContext && shopContext.orders && shopContext.orders.length) { %>
+      <% shopContext.orders.forEach(function (o) { %>
+      <div class="chat-order-row">
+        <div><b>Order #<%= o.id %></b><span><%= o.date || '' %><% if (o.total !== null && o.total !== undefined) { %> · ৳<%= Number(o.total).toLocaleString('en-IN') %><% } %></span></div>
+        <span class="chat-order-status"><%= o.status || '' %></span>
+      </div>
+      <% }) %>
+    <% } else { %>
+      <p style="color:var(--muted);font-size:13px;margin:0;"><%= conversation.shop_customer_name || conversation.user_id ? 'No orders found for this customer yet.' : 'Orders appear here when the customer is signed in to the shop.' %></p>
+    <% } %>
 
     <h4>Actions</h4>
     <div class="chat-context-actions">
@@ -154,6 +182,11 @@
       </form>
     </div>
   </aside>
+</div>
+
+<div class="chat-lightbox" id="chat-lightbox" hidden>
+  <button type="button" class="chat-lightbox-close" id="chat-lightbox-close">Close ✕</button>
+  <img id="chat-lightbox-img" alt="Chat photo">
 </div>
 
 <script>
@@ -207,11 +240,19 @@
         html += '<div class="chat-date-sep" data-day="' + dayKey + '"><span>' + escapeHtml(dayLabel(dayKey)) + '</span></div>';
         grouped = false;
       }
-      var cls = m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'note' ? 'chat-note-bubble' : 'chat-customer';
+      var cls = m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'note' ? 'chat-note-bubble' : m.sender === 'system' ? 'chat-system-bubble' : 'chat-customer';
       var who = m.sender === 'admin' ? 'You' : m.sender === 'note' ? 'Internal note — only you can see this' : customerName;
+      var attachmentHtml = '';
+      if (m.attachment && m.attachment.url) {
+        if (String(m.attachment.type || '').indexOf('image/') === 0) {
+          attachmentHtml = '<span class="chat-attachment"><img src="' + escapeHtml(m.attachment.url) + '" alt="' + escapeHtml(m.attachment.name || 'Photo') + '" data-lightbox loading="lazy"></span>';
+        } else {
+          attachmentHtml = '<span class="chat-attachment"><a class="chat-attachment-file" href="' + escapeHtml(m.attachment.url) + '" target="_blank" rel="noopener">📄 ' + escapeHtml(m.attachment.name || 'PDF file') + '</a></span>';
+        }
+      }
       html += '<div class="chat-bubble ' + cls + (grouped ? ' is-grouped' : '') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '" data-sender="' + m.sender + '" data-ts="' + escapeHtml(m.created_at || '') + '">'
-        + (grouped ? '' : '<span class="chat-sender">' + escapeHtml(who) + '</span>')
-        + escapeHtml(m.message)
+        + (grouped || m.sender === 'system' ? '' : '<span class="chat-sender">' + escapeHtml(who) + '</span>')
+        + escapeHtml(m.message) + attachmentHtml
         + '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '">' + timeLabel(m.created_at) + '</time></div>';
       lastDay = dayKey || lastDay; lastSender = m.sender; lastTs = ts;
       return html;
@@ -345,6 +386,53 @@
           body: JSON.stringify({ _csrf: csrfToken })
         }).catch(function () {});
       });
+    }
+    // Attach a photo/PDF (multipart; CSRF token in the query string
+    // because the body is not parsed before the route runs).
+    var attachBtn = document.getElementById('chat-attach-btn');
+    var attachInput = document.getElementById('chat-attach-input');
+    if (attachBtn && attachInput) {
+      attachBtn.addEventListener('click', function () { attachInput.click(); });
+      attachInput.addEventListener('change', function () {
+        var file = attachInput.files && attachInput.files[0];
+        attachInput.value = '';
+        if (!file) return;
+        if (sendError) sendError.hidden = true;
+        attachBtn.disabled = true;
+        attachBtn.textContent = 'Sending...';
+        var data = new FormData();
+        data.append('file', file);
+        if (input && input.value.trim()) data.append('message', input.value.trim());
+        fetch('/admin/conversations/' + conversationId + '/upload?_csrf=' + encodeURIComponent(csrfToken), {
+          method: 'POST', credentials: 'same-origin', body: data
+        }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+          .then(function (res) {
+            attachBtn.disabled = false;
+            attachBtn.textContent = '📎 Attach';
+            if (!res.ok || !res.body.ok) {
+              if (sendError) { sendError.textContent = (res.body && res.body.error) || 'The file could not be sent. Please try again.'; sendError.hidden = false; }
+              return;
+            }
+            if (input) { input.value = ''; autoGrow(); }
+            refresh();
+          }).catch(function () {
+            attachBtn.disabled = false;
+            attachBtn.textContent = '📎 Attach';
+            if (sendError) { sendError.textContent = 'The file could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
+          });
+      });
+    }
+    // Image lightbox (click a photo in the thread).
+    var lightbox = document.getElementById('chat-lightbox');
+    var lightboxImg = document.getElementById('chat-lightbox-img');
+    if (lightbox && lightboxImg) {
+      inner.addEventListener('click', function (ev) {
+        var img = ev.target.closest ? ev.target.closest('img[data-lightbox]') : null;
+        if (!img) return;
+        lightboxImg.src = img.src;
+        lightbox.hidden = false;
+      });
+      lightbox.addEventListener('click', function () { lightbox.hidden = true; lightboxImg.src = ''; });
     }
     var sideList = document.getElementById('chat-side-list');
     var sideSearch = document.getElementById('chat-side-search');

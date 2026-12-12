@@ -72,16 +72,43 @@
 
     <section>
       <h2>Proactive message</h2>
-      <p class="hint">A small bubble that invites visitors to chat. Settings are saved now; the bubble itself arrives in the next phase.</p>
+      <p class="hint">A small bubble near the chat button that invites visitors to chat. It never shows while the chat is open or after the visitor has a conversation, and a visitor who closes it will not see it again.</p>
       <label class="chat-check">
         <input type="checkbox" name="proactive_enabled" value="1" <%= cfg.proactiveEnabled ? 'checked' : '' %>>
         <span>Enable proactive bubble<small>Show the invitation after the delay below.</small></span>
       </label>
-      <label class="chat-field">Message
+      <label class="chat-field">Message (most pages)
         <input type="text" name="proactive_message" value="<%= cfg.proactiveMessage %>" maxlength="200">
+      </label>
+      <label class="chat-field">Message on product pages
+        <input type="text" name="proactive_product_message" value="<%= cfg.proactiveProductMessage %>" maxlength="200">
       </label>
       <label class="chat-field">Delay (seconds on the page)
         <input type="number" name="proactive_delay_seconds" value="<%= cfg.proactiveDelaySeconds %>" min="0" max="600">
+      </label>
+    </section>
+
+    <section>
+      <h2>Photos, FAQ, ratings &amp; order lookup</h2>
+      <p class="hint">Turn each chat feature on or off. Customers can send product or damage photos; you can send product photos and price lists from the composer Attach button. Only JPG, PNG, GIF, WebP and PDF files are accepted.</p>
+      <label class="chat-check">
+        <input type="checkbox" name="uploads_enabled" value="1" <%= cfg.uploadsEnabled ? 'checked' : '' %>>
+        <span>Allow photo / PDF sending<small>Both ways: customer to you, and you to the customer.</small></span>
+      </label>
+      <label class="chat-field">Maximum file size (MB, 1–10)
+        <input type="number" name="upload_max_mb" value="<%= cfg.uploadMaxMb %>" min="1" max="10">
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="faq_enabled" value="1" <%= cfg.faqEnabled ? 'checked' : '' %>>
+        <span>Show FAQ on the chat home<small>Your questions and answers below; customers tap to read the answer in the chat.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="csat_enabled" value="1" <%= cfg.csatEnabled ? 'checked' : '' %>>
+        <span>Ask for a rating after resolving<small>A thumbs up / down prompt, once per conversation. Results are on the Stats page.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="order_lookup_enabled" value="1" <%= cfg.orderLookupEnabled ? 'checked' : '' %>>
+        <span>Order-status lookup in chat<small>Customers enter their order number + phone and see the real status. Only an exact match is answered.</small></span>
       </label>
     </section>
 
@@ -130,6 +157,58 @@
           <textarea name="body" rows="2" maxlength="1000" placeholder="e.g. Hello {name}, you can pay by Cash on Delivery." required></textarea>
         </label>
         <button type="submit" class="chat-btn chat-btn-sm">Add canned reply</button>
+      </form>
+    </div>
+  </section>
+
+  <section>
+    <h2>FAQ (chat home)</h2>
+    <p class="hint">Questions customers see when they open the chat. Tapping one shows your answer in the chat, with a “Talk to us” button. Use Move up / Move down to reorder; untick “Show” to hide one without deleting it.</p>
+    <% (typeof faqs !== 'undefined' ? faqs : []).forEach(function (f) { %>
+    <div class="chat-faq-row">
+      <form method="POST" action="/admin/settings/faq">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="id" value="<%= f.id %>">
+        <label class="chat-field">Question
+          <input type="text" name="question" value="<%= f.question %>" maxlength="255" required>
+        </label>
+        <label class="chat-field">Answer
+          <textarea name="answer" rows="2" maxlength="2000" required><%= f.answer %></textarea>
+        </label>
+        <label class="chat-check">
+          <input type="checkbox" name="enabled" value="1" <%= f.enabled ? 'checked' : '' %>>
+          <span>Show this FAQ</span>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save</button>
+      </form>
+      <div class="chat-row-actions" style="margin-top:8px;">
+        <form method="POST" action="/admin/settings/faq/<%= f.id %>/move">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="dir" value="up">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Move up</button>
+        </form>
+        <form method="POST" action="/admin/settings/faq/<%= f.id %>/move">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="dir" value="down">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Move down</button>
+        </form>
+        <form method="POST" action="/admin/settings/faq/<%= f.id %>/delete" onsubmit="return confirm('Delete this FAQ?');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+        </form>
+      </div>
+    </div>
+    <% }) %>
+    <div class="chat-faq-row">
+      <form method="POST" action="/admin/settings/faq">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">New FAQ — question
+          <input type="text" name="question" maxlength="255" placeholder="e.g. How long does delivery take?" required>
+        </label>
+        <label class="chat-field">Answer
+          <textarea name="answer" rows="2" maxlength="2000" placeholder="e.g. Inside Dhaka 1–3 days, outside Dhaka 3–6 days." required></textarea>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm">Add FAQ</button>
       </form>
     </div>
   </section>

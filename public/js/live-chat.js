@@ -1,4 +1,6 @@
-// Live-chat widget (feat/chat-full-setup-phase-1).
+// Live-chat widget (feat/chat-full-setup-phase-1 + Phase 2:
+// photo/PDF upload, customer context, CSAT, proactive bubble, FAQ,
+// order-status lookup).
 //
 // Talks to the SEPARATE chat service (CORS, polling only). Crisp-style
 // home state (shop identity, honest presence, owner greeting, quick
@@ -26,6 +28,14 @@
       couldNotSend: 'Could not send. Please check your connection and try again.',
       unavailable: 'Chat is unavailable right now. Please try again later or message us on WhatsApp.',
       blocked: 'Messaging is unavailable for this visitor.',
+      talkToUs: 'Talk to us',
+      csat: 'Was this chat helpful?',
+      csatThanks: 'Thank you for your feedback!',
+      orderChecking: 'Checking your order...',
+      orderGeneric: 'We could not find an order with that number and phone. Please check both and try again.',
+      fileTooLarge: 'That file is too large.',
+      fileType: 'Only photos (JPG, PNG, GIF, WebP) and PDF files can be sent.',
+      sendingFile: 'Sending file...',
     },
     // Bangla strings land in Phase 3 (owner toggle already wired,
     // default English). Until then bn falls back to en per-key.
@@ -64,6 +74,64 @@
   var lastTs = 0;
   var expectedReply = 'typically replies within a few minutes';
   var awayMessage = null;
+  // Phase 2 state
+  var contextToken = null;
+  var proactiveCfg = null;
+  var proactiveTimer = null;
+  var hasOpened = false;
+  var csatEnabled = true;
+  var csatRating = null;
+  var csatDismissed = false;
+  try { csatDismissed = localStorage.getItem('glc-csat-dismissed') === '1'; } catch (e) { /* ignore */ }
+  var uploadsEnabled = false;
+  var uploadMaxMb = 5;
+  // Visit count / first seen (remembered per visitor; a "visit" is
+  // one browser session, not every page view).
+  var visitCount = 1;
+  var firstSeenAt = Date.now();
+  try {
+    var storedFirst = parseInt(localStorage.getItem('glc-first-seen') || '', 10);
+    if (storedFirst > 0) firstSeenAt = storedFirst;
+    else localStorage.setItem('glc-first-seen', String(firstSeenAt));
+    visitCount = parseInt(localStorage.getItem('glc-visit-count') || '0', 10) || 0;
+    if (!sessionStorage.getItem('glc-visit-counted')) {
+      visitCount += 1;
+      localStorage.setItem('glc-visit-count', String(visitCount));
+      sessionStorage.setItem('glc-visit-counted', '1');
+    }
+    if (visitCount < 1) visitCount = 1;
+  } catch (e) { /* private mode — context just stays thin */ }
+  function contextFields() {
+    var referrer = '';
+    try {
+      if (document.referrer) {
+        var u = new URL(document.referrer);
+        referrer = u.origin + u.pathname;
+      }
+    } catch (e) { referrer = ''; }
+    return {
+      page: window.location.pathname,
+      pageTitle: document.title || '',
+      referrer: referrer,
+      visitCount: visitCount,
+      firstSeenAt: firstSeenAt,
+      contextToken: contextToken,
+    };
+  }
+  // Signed context token from the shop (own session only): country +
+  // signed-in customer + recent orders for the console panel.
+  var contextPromise = null;
+  function loadContext() {
+    if (contextPromise) return contextPromise;
+    if (typeof fetch !== 'function') return Promise.resolve();
+    // Lazy: only fetched when the chat is first opened (or first
+    // sent from), so ordinary shop pages pay nothing for it.
+    contextPromise = fetch('/api/chat/context', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+      .then(function (res) { return res.json(); })
+      .then(function (data) { if (data && data.token) contextToken = data.token; })
+      .catch(function () { /* context is a bonus, chat still works */ });
+    return contextPromise;
+  }
 
   function chatId() {
     var match = String(document.cookie || '').match(/(?:^|;\s*)goince_chat_id=([^;]+)/);
@@ -100,11 +168,11 @@
     return (h < 10 ? '0' + h : '' + h) + ':' + (m < 10 ? '0' + m : '' + m);
   }
 
-  function addBubble(sender, text, createdAt) {
+  function addBubble(sender, text, createdAt, attachment) {
     var ts = createdAt ? Date.parse(createdAt) : Date.now();
     var grouped = lastSender === sender && (ts - lastTs) <= 5 * 60 * 1000;
     var bubble = document.createElement('div');
-    bubble.className = 'glc-bubble ' + (sender === 'admin' ? 'glc-admin' : 'glc-customer') + (grouped ? ' glc-grouped' : '');
+    bubble.className = 'glc-bubble ' + (sender === 'admin' ? 'glc-admin' : sender === 'system' ? 'glc-system' : 'glc-customer') + (grouped ? ' glc-grouped' : '');
     var body = document.createElement('span');
     body.className = 'glc-text';
     body.textContent = text;
@@ -112,6 +180,28 @@
     time.className = 'glc-time';
     time.textContent = timeText(createdAt);
     bubble.appendChild(body);
+    if (attachment && attachment.url) {
+      var wrap = document.createElement('span');
+      wrap.className = 'glc-attachment';
+      var fileUrl = attachment.url.indexOf('http') === 0 ? attachment.url : serviceUrl + attachment.url;
+      if (String(attachment.type || '').indexOf('image/') === 0) {
+        var img = document.createElement('img');
+        img.src = fileUrl;
+        img.alt = attachment.name || 'Photo';
+        img.loading = 'lazy';
+        img.setAttribute('data-glc-lightbox', '1');
+        wrap.appendChild(img);
+      } else {
+        var link = document.createElement('a');
+        link.className = 'glc-attachment-file';
+        link.href = fileUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = '📄 ' + (attachment.name || 'PDF file');
+        wrap.appendChild(link);
+      }
+      bubble.appendChild(wrap);
+    }
     bubble.appendChild(time);
     box.appendChild(bubble);
     if (seenEl && seenEl.parentNode === box.parentNode) { /* seen stays below */ }
@@ -177,6 +267,81 @@
     if (startBtn) startBtn.textContent = t('start');
     input.placeholder = t('placeholder');
     if (typeof cfg.online === 'boolean') setPresence(cfg.online);
+    // Phase 2: FAQ on the home state
+    if (Array.isArray(cfg.faqs)) renderFaqs(cfg.faqs);
+    // Phase 2: attach + order lookup visibility
+    uploadsEnabled = !!cfg.uploadsEnabled;
+    if (cfg.uploadMaxMb) uploadMaxMb = cfg.uploadMaxMb;
+    var attachBtn = document.getElementById('glc-attach-btn');
+    if (attachBtn) attachBtn.hidden = !uploadsEnabled;
+    var orderBtn = document.getElementById('glc-order-btn');
+    if (orderBtn) orderBtn.hidden = !cfg.orderLookupEnabled;
+    csatEnabled = cfg.csatEnabled !== false;
+    // Phase 2: proactive bubble scheduling
+    if (cfg.proactive) {
+      proactiveCfg = cfg.proactive;
+      scheduleProactive();
+    }
+  }
+  function renderFaqs(faqs) {
+    var wrap = document.getElementById('glc-faq');
+    var list = document.getElementById('glc-faq-list');
+    if (!wrap || !list) return;
+    list.innerHTML = '';
+    if (!faqs.length) { wrap.hidden = true; return; }
+    wrap.hidden = false;
+    faqs.forEach(function (faq) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'glc-faq-item';
+      b.textContent = faq.question;
+      b.addEventListener('click', function () {
+        showThread();
+        addBubble('customer', faq.question, null);
+        addBubble('system', faq.answer, null);
+        var talk = document.createElement('button');
+        talk.type = 'button';
+        talk.className = 'glc-talk-btn';
+        talk.textContent = t('talkToUs');
+        talk.addEventListener('click', function () {
+          talk.remove();
+          if (input.focus) input.focus();
+        });
+        box.appendChild(talk);
+        box.scrollTop = box.scrollHeight;
+      });
+      list.appendChild(b);
+    });
+  }
+  function scheduleProactive() {
+    if (!proactiveCfg || !proactiveCfg.enabled) return;
+    var dismissed = false;
+    try { dismissed = localStorage.getItem('glc-proactive-dismissed') === '1'; } catch (e) { /* ignore */ }
+    if (dismissed || open || hasOpened) return;
+    if (proactiveTimer !== null) return; // already scheduled
+    var delay = Math.max(0, Number(proactiveCfg.delaySeconds) || 0) * 1000;
+    proactiveTimer = setTimeout(function () {
+      proactiveTimer = null;
+      // Never over an open chat, and never once a conversation
+      // exists (any real message rendered).
+      if (open || hasOpened || Object.keys(renderedIds).length > 0) return;
+      var bubble = document.getElementById('glc-proactive');
+      var text = document.getElementById('glc-proactive-text');
+      if (!bubble || !text) return;
+      var isProduct = window.location.pathname.indexOf('/product/') === 0;
+      text.textContent = (isProduct && proactiveCfg.productMessage)
+        ? proactiveCfg.productMessage : (proactiveCfg.message || '');
+      if (!text.textContent) return;
+      bubble.hidden = false;
+    }, delay);
+  }
+  function hideProactive(remember) {
+    var bubble = document.getElementById('glc-proactive');
+    if (bubble) bubble.hidden = true;
+    if (proactiveTimer !== null) { clearTimeout(proactiveTimer); proactiveTimer = null; }
+    if (remember) {
+      try { localStorage.setItem('glc-proactive-dismissed', '1'); } catch (e) { /* ignore */ }
+    }
   }
   function loadConfig() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
@@ -232,16 +397,19 @@
           if (renderedIds[m.id]) return;
           renderedIds[m.id] = true;
           if (m.id > lastSeenId) lastSeenId = m.id;
-          addBubble(m.sender, m.message, m.created_at);
+          addBubble(m.sender, m.message, m.created_at, m.attachment);
           if (m.sender === 'admin') {
             sawAdmin = true;
             if (!open) unseenAdmin += 1;
           }
         });
+        if (messages.length > 0) hideProactive(false);
         if (messages.length > 0 && !inThread && open) showThread();
         if (sawAdmin) { setTypingVisible(false); markSeen(); }
         if (messages.length > 0) hideNotice();
         if (data && data.blocked) showNotice(t('blocked'));
+        if (data && data.csatRating) csatRating = data.csatRating;
+        maybeShowCsat(data && data.status, messages.length);
         updateSeen(data && data.adminSeenAt);
         setBadge();
         if (open) {
@@ -265,11 +433,14 @@
   function send(text) {
     var message = String(text || '').trim();
     if (!message) return Promise.resolve(false);
+    if (!contextToken && !contextPromise && typeof fetch === 'function') {
+      return loadContext().then(function () { return send(text); });
+    }
     if (!serviceUrl || typeof fetch !== 'function') {
       showNotice(t('unavailable'));
       return Promise.resolve(false);
     }
-    var payload = { message: message, page: window.location.pathname };
+    var payload = Object.assign({ message: message }, contextFields());
     if (profile) {
       if (profile.name) payload.name = profile.name;
       if (profile.phone) payload.phone = profile.phone;
@@ -290,7 +461,7 @@
           if (saved && saved.id && !renderedIds[saved.id]) {
             renderedIds[saved.id] = true;
             if (saved.id > lastSeenId) lastSeenId = saved.id;
-            addBubble(saved.sender || 'customer', saved.message, saved.created_at);
+            addBubble(saved.sender || 'customer', saved.message, saved.created_at, saved.attachment);
           } else if (!saved) {
             addBubble('customer', message, null);
           }
@@ -349,6 +520,7 @@
 
   function setOpen(next) {
     open = next;
+    if (open) { hasOpened = true; hideProactive(false); }
     panel.classList.toggle('glc-open', open);
     panel.classList.toggle('glc-closed', !open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -363,6 +535,7 @@
         greeted = true;
         if (Object.keys(renderedIds).length === 0) greetingBubble = addBubble('admin', greetingText, null);
       }
+      loadContext();
       loadConfig();
       checkPresence();
       refresh();
@@ -404,6 +577,165 @@
     send(value);
   });
 
+  // ---- Phase 2: CSAT prompt (once, after resolve, dismissible) ----
+  function maybeShowCsat(status, messageCount) {
+    var el = document.getElementById('glc-csat');
+    if (!el) return;
+    var show = csatEnabled && status === 'resolved' && !csatRating
+      && !csatDismissed && messageCount > 0;
+    el.hidden = !show;
+    if (show) {
+      var text = document.getElementById('glc-csat-text');
+      if (text) text.textContent = t('csat');
+    }
+  }
+  function sendCsat(rating) {
+    csatRating = rating;
+    var el = document.getElementById('glc-csat');
+    if (el) el.hidden = true;
+    showNotice(t('csatThanks'));
+    setTimeout(hideNotice, 4000);
+    if (!serviceUrl || typeof fetch !== 'function') return;
+    fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/csat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ rating: rating }),
+    }).catch(function () { /* rating is best-effort */ });
+  }
+  var csatUp = document.getElementById('glc-csat-up');
+  var csatDown = document.getElementById('glc-csat-down');
+  var csatDismiss = document.getElementById('glc-csat-dismiss');
+  if (csatUp) csatUp.addEventListener('click', function () { sendCsat(1); });
+  if (csatDown) csatDown.addEventListener('click', function () { sendCsat(-1); });
+  if (csatDismiss) csatDismiss.addEventListener('click', function () {
+    csatDismissed = true;
+    try { localStorage.setItem('glc-csat-dismissed', '1'); } catch (e) { /* ignore */ }
+    var el = document.getElementById('glc-csat');
+    if (el) el.hidden = true;
+  });
+
+  // ---- Phase 2: proactive bubble buttons ----
+  var proactiveText = document.getElementById('glc-proactive-text');
+  var proactiveClose = document.getElementById('glc-proactive-close');
+  if (proactiveText) proactiveText.addEventListener('click', function () {
+    hideProactive(false);
+    setOpen(true);
+    showThread();
+    if (input.focus) input.focus();
+  });
+  if (proactiveClose) proactiveClose.addEventListener('click', function () { hideProactive(true); });
+
+  // ---- Phase 2: photo/PDF attach ----
+  var attachBtn = document.getElementById('glc-attach-btn');
+  var attachInput = document.getElementById('glc-attach-input');
+  if (attachBtn && attachInput) {
+    attachBtn.addEventListener('click', function () { attachInput.click(); });
+    attachInput.addEventListener('change', function () {
+      var file = attachInput.files && attachInput.files[0];
+      attachInput.value = '';
+      if (!file) return;
+      if (file.size > uploadMaxMb * 1024 * 1024) {
+        showNotice(t('fileTooLarge') + ' Maximum ' + uploadMaxMb + ' MB.');
+        return;
+      }
+      if (!serviceUrl || typeof fetch !== 'function' || typeof FormData === 'undefined') {
+        showNotice(t('unavailable'));
+        return;
+      }
+      showNotice(t('sendingFile'));
+      var data = new FormData();
+      data.append('file', file);
+      if (input.value.trim()) data.append('message', input.value.trim());
+      fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/upload', {
+        method: 'POST', headers: { 'Accept': 'application/json' }, body: data,
+      })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (resp) {
+            if (!res.ok) {
+              showNotice((resp && resp.error) || t('couldNotSend'));
+              return;
+            }
+            input.value = '';
+            autoGrow();
+            hideNotice();
+            var saved = resp && resp.message;
+            if (saved && saved.id && !renderedIds[saved.id]) {
+              renderedIds[saved.id] = true;
+              if (saved.id > lastSeenId) lastSeenId = saved.id;
+              addBubble(saved.sender || 'customer', saved.message, saved.created_at, saved.attachment);
+            }
+            setTimeout(refresh, 800);
+          });
+        })
+        .catch(function () { showNotice(t('couldNotSend')); });
+    });
+  }
+
+  // ---- Phase 2: order-status lookup ----
+  var orderBtn = document.getElementById('glc-order-btn');
+  var orderForm = document.getElementById('glc-order-form');
+  if (orderBtn && orderForm) {
+    orderBtn.addEventListener('click', function () {
+      showThread();
+      orderForm.hidden = false;
+      var num = document.getElementById('glc-order-number');
+      if (num && num.focus) num.focus();
+    });
+  }
+  var orderCancel = document.getElementById('glc-order-cancel');
+  if (orderCancel && orderForm) orderCancel.addEventListener('click', function () { orderForm.hidden = true; });
+  var orderCheck = document.getElementById('glc-order-check');
+  if (orderCheck) orderCheck.addEventListener('click', function () {
+    var numEl = document.getElementById('glc-order-number');
+    var phoneEl = document.getElementById('glc-order-phone');
+    var orderNumber = numEl ? numEl.value.trim() : '';
+    var phone = phoneEl ? phoneEl.value.trim() : '';
+    if (!orderNumber || !phone) { showNotice(t('orderGeneric')); return; }
+    if (!serviceUrl || typeof fetch !== 'function') { showNotice(t('unavailable')); return; }
+    orderCheck.disabled = true;
+    showNotice(t('orderChecking'));
+    fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/order-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ orderNumber: orderNumber, phone: phone }),
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          orderCheck.disabled = false;
+          if (!res.ok || !data.ok || !data.order) {
+            showNotice((data && data.error) || t('orderGeneric'));
+            return;
+          }
+          hideNotice();
+          if (orderForm) orderForm.hidden = true;
+          var text = '📦 Order #' + data.order.id + ': ' + data.order.status
+            + (data.order.estimate ? '\n' + data.order.estimate : '');
+          if (data.message && data.message.id) {
+            renderedIds[data.message.id] = true;
+            if (data.message.id > lastSeenId) lastSeenId = data.message.id;
+          }
+          addBubble('system', text, null);
+        });
+      })
+      .catch(function () {
+        orderCheck.disabled = false;
+        showNotice(t('couldNotSend'));
+      });
+  });
+
+  // ---- Phase 2: image lightbox ----
+  var lightbox = document.getElementById('glc-lightbox');
+  var lightboxImg = document.getElementById('glc-lightbox-img');
+  if (lightbox && lightboxImg) {
+    box.addEventListener('click', function (ev) {
+      var img = ev.target && ev.target.closest ? ev.target.closest('img[data-glc-lightbox]') : null;
+      if (!img) return;
+      lightboxImg.src = img.src;
+      lightbox.hidden = false;
+    });
+    lightbox.addEventListener('click', function () { lightbox.hidden = true; lightboxImg.src = ''; });
+  }
+
   // Emoji picker (small hand-rolled set).
   var EMOJIS = ['😊','👍','🙏','❤️','😂','😍','🎉','✅','📦','🚚','💰','📞','👋','🤔','😢','🔥','⭐','🛒','✔️','⏰','📍','💬','😀','🥰'];
   var emojiBtn = document.getElementById('glc-emoji-btn');
@@ -442,5 +774,5 @@
   loadConfig();
   refresh();
 
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext };
 })();

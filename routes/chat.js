@@ -4,6 +4,14 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { createChatShopApi } = require('../lib/chat-shop-api');
+
+// Phase 2 shop-side chat API (lib/chat-shop-api.js): signed customer
+// context for the widget + secret-guarded order-status for the chat
+// service. The chat service never queries this DB directly.
+const chatShopApi = createChatShopApi(db);
+router.get('/api/chat/context', chatShopApi.contextHandler);
+router.post('/api/chat/order-status', chatShopApi.orderStatusHandler);
 
 // Ekta conversation ber kora, na thakle notun toiri kora
 async function getOrCreateConversation(chatId, req) {
