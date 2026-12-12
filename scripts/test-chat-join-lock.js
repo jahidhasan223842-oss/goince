@@ -411,7 +411,7 @@ const mp4Bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypiso
     executed.filter((s) => s.startsWith('ALTER')).slice(0, 3).join(' | '));
   check('schema: existing columns are skipped, missing ones added',
     !executed.some((s) => /ADD COLUMN status /.test(s))
-    && !executed.some((s) => /ADD COLUMN customer_phone /.test(s))
+    && !executed.some((s) => /ALTER TABLE chat_conversations ADD COLUMN customer_phone /.test(s))
     && applied.length === schema.SCHEMA_STATEMENTS.length,
     'applied=' + applied.length + '/' + schema.SCHEMA_STATEMENTS.length);
 
@@ -463,9 +463,12 @@ const mp4Bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypiso
     check('lock: attach before join -> 409, no file kept',
       r.status === 409 && fs.readdirSync(uploadDir).filter((f) => f.endsWith('.png')).length === 0,
       String(r.status) + ' ' + r.text.slice(0, 120));
-    r = await owner.postForm(`/admin/conversations/${conv1.id}/status`,
-      { _csrf: csrf, status: 'resolved' }, jsonH);
-    check('lock: resolve before join -> 409, still open',
+    // Close before join: a non-owner agent is locked out (the owner
+    // exception is covered in test-chat-close-both-sides.js).
+    const rahimCsrf = (await rahim.csrf(`/admin/conversations/${conv1.id}`)).csrf;
+    r = await rahim.postForm(`/admin/conversations/${conv1.id}/status`,
+      { _csrf: rahimCsrf, status: 'closed' }, jsonH);
+    check('lock: close before join (non-owner) -> 409, still open',
       r.status === 409 && db.state.conversations[0].status === 'open', String(r.status));
     r = await owner.postForm(`/admin/conversations/${conv1.id}/tags`,
       { _csrf: csrf, tags: 'vip' }, jsonH);
@@ -567,21 +570,27 @@ const mp4Bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypiso
     check('join: shop Manager fallback joins in one click',
       r.status === 200 && r.json.joinedBy.key === 'shop:' + SHOP_MANAGER
       && r.json.joinedBy.name === 'Mina Manager', r.text.slice(0, 200));
-    // Resolve while joined stops the ring; customer writes back -> unjoined + ring.
+    // Close while joined stops the ring; closed is final — the
+    // customer starts a NEW chat (unjoined, ring) instead.
     ({ csrf } = await manager.csrf(`/admin/conversations/${conv1.id}`));
     r = await manager.postForm(`/admin/conversations/${conv1.id}/status`,
-      { _csrf: csrf, status: 'resolved' }, jsonH);
-    check('resolve: joined agent resolves', r.status === 200 && db.state.conversations[0].status === 'resolved',
+      { _csrf: csrf, status: 'closed' }, jsonH);
+    check('close: joined agent closes', r.status === 200 && db.state.conversations[0].status === 'closed',
       String(r.status));
     list = await owner.get('/admin/conversations.json?status=all&all=1');
     decision = chatSounds.decideAlerts(list.json.conversations, {});
-    check('ring: resolved chat does not ring', decision.ring === false);
+    check('ring: closed chat does not ring', decision.ring === false);
+    r = await anon.postJson(`/api/conversations/${'a'.repeat(32)}/messages`, { message: 'I am back' });
+    check('closed: customer message does not reopen',
+      r.status === 409 && db.state.conversations[0].status === 'closed');
+    await anon.postJson(`/api/conversations/${'a'.repeat(32)}/new`, {});
     await anon.postJson(`/api/conversations/${'a'.repeat(32)}/messages`, { message: 'I am back' });
-    check('reopen: customer message reopens as unjoined',
-      db.state.conversations[0].status === 'open' && !db.state.conversations[0].joined_agent_key);
+    const reopened = db.state.conversations[db.state.conversations.length - 1];
+    check('new chat: explicit new conversation is open + unjoined',
+      reopened.id !== conv1.id && reopened.status === 'open' && !reopened.joined_agent_key);
     list = await owner.get('/admin/conversations.json?status=all&all=1');
     decision = chatSounds.decideAlerts(list.json.conversations, {});
-    check('ring: reopened unjoined chat rings', decision.ring === true);
+    check('ring: new unjoined chat rings', decision.ring === true);
 
     // --- legacy/odd joined states that used to wedge the button ---
     const conv2 = await customerChat('b'.repeat(32), 'Empty-string joined fields');

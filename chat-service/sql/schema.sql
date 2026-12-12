@@ -127,3 +127,23 @@ CREATE TABLE IF NOT EXISTS chat_sounds (
   size INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- feat/chat-close-both-sides (also added by the guarded boot
+-- migration in lib/schema.js on existing databases). Closed is
+-- final from both sides ('closed'; legacy 'resolved' rows count as
+-- closed); visitor_key links one visitor's conversations, and
+-- chat_visitor_profiles remembers name/phone/email so the customer
+-- is asked at most once (profile_asked covers a skip too).
+-- ALTER TABLE chat_conversations ADD COLUMN visitor_key VARCHAR(64) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN closed_by VARCHAR(20) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN closed_at DATETIME NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN closed_by_name VARCHAR(120) NULL;
+CREATE TABLE IF NOT EXISTS chat_visitor_profiles (
+  visitor_key VARCHAR(64) NOT NULL PRIMARY KEY,
+  customer_name VARCHAR(255) NULL DEFAULT NULL,
+  customer_phone VARCHAR(32) NULL DEFAULT NULL,
+  customer_email VARCHAR(254) NULL DEFAULT NULL,
+  profile_asked TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);

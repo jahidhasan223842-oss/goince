@@ -20,7 +20,10 @@
         <span class="glc-shop-name" id="glc-shop-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></span>
         <span class="glc-online"><span class="glc-dot glc-dot-away" id="glc-dot" aria-hidden="true"></span><span id="glc-presence">Chat with us</span></span>
       </div>
-      <button type="button" id="glc-close" class="glc-close" aria-label="Close chat">✕</button>
+      <div class="glc-header-actions">
+        <button type="button" id="glc-end-chat" class="glc-end-chat" hidden>End chat</button>
+        <button type="button" id="glc-close" class="glc-close" aria-label="Minimize chat">✕</button>
+      </div>
     </div>
 
     <div id="glc-home" class="glc-home">
@@ -41,6 +44,10 @@
     </div>
 
     <div id="glc-thread" class="glc-thread" hidden>
+      <div id="glc-identity" class="glc-identity" hidden>
+        <span id="glc-identity-text"></span>
+        <button type="button" id="glc-identity-edit" class="glc-identity-edit">Edit</button>
+      </div>
       <div id="glc-profile" class="glc-profile" hidden>
         <p id="glc-profile-text">So we can help faster, may we have your name and mobile number? (Optional)</p>
         <input type="text" id="glc-profile-name" placeholder="Your name" autocomplete="name" maxlength="80">
@@ -70,6 +77,11 @@
           <button type="button" id="glc-csat-down" aria-label="Thumbs down">👎</button>
           <button type="button" id="glc-csat-dismiss" class="glc-csat-dismiss" aria-label="Dismiss rating">✕</button>
         </div>
+      </div>
+      <div id="glc-closed" class="glc-closed-panel" hidden>
+        <p id="glc-closed-title" class="glc-closed-title">This chat has been closed</p>
+        <p id="glc-closed-text" class="glc-closed-text">To message us again, please start a new chat.</p>
+        <button type="button" id="glc-start-new" class="glc-start-new">Start new chat</button>
       </div>
       <div id="glc-seen" class="glc-seen" hidden></div>
       <div id="glc-typing" class="glc-typing" aria-label="Agent is typing" hidden><span></span><span></span><span></span></div>

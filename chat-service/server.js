@@ -179,14 +179,237 @@ function createApp(db, options) {
     if (text.length > MAX_MESSAGE_LENGTH) return { ok: false, error: 'Message is too long' };
     return { ok: true, text };
   }
-  async function getOrCreateConversation(identifier, customerName) {
-    const [rows] = await db.query(
-      'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
-    if (rows.length > 0) return rows[0];
+  // ---- close-from-both-sides + remembered visitor profile ----
+  // A visitor (the goince_chat_id cookie value) can have MANY
+  // conversations over time, linked by visitor_key; each row keeps
+  // its own unique chat_identifier (the first conversation reuses
+  // the visitor identifier, later ones get a fresh one, so the
+  // UNIQUE index never has to be dropped). The visitor's CURRENT
+  // conversation is their newest row. Legacy rows have no
+  // visitor_key yet — they match on chat_identifier, which WAS the
+  // visitor identifier before this feature.
+  //
+  // Closed is final from both sides (owner's rule): status
+  // 'closed' (legacy 'resolved' rows count as closed everywhere),
+  // closed_by 'customer' | 'agent'. Nothing reopens a closed chat —
+  // not a customer message, not an agent reply, not a status post.
+  // The customer explicitly starts a NEW conversation instead.
+  function isClosedStatus(status) {
+    return status === 'closed' || status === 'resolved';
+  }
+  function isClosedConversation(conversation) {
+    return !!conversation && isClosedStatus(conversation.status || 'open');
+  }
+  function publicStatus(conversation) {
+    return isClosedConversation(conversation) ? 'closed' : 'open';
+  }
+  function visitorKeyOf(conversation) {
+    if (!conversation) return null;
+    return conversation.visitor_key || conversation.chat_identifier || null;
+  }
+  async function findVisitorConversations(identifier) {
+    try {
+      const [rows] = await db.query(
+        'SELECT * FROM chat_conversations WHERE chat_identifier = ? OR visitor_key = ? ORDER BY id DESC',
+        [identifier, identifier]);
+      return [...(rows || [])].sort((a, b) => Number(b.id) - Number(a.id));
+    } catch (e) {
+      // DB the boot migration has not reached yet (no visitor_key).
+      const [rows] = await db.query(
+        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
+      return rows || [];
+    }
+  }
+  async function findCurrentConversation(identifier) {
+    const rows = await findVisitorConversations(identifier);
+    return rows.length ? rows[0] : null;
+  }
+  // Remembered visitor profile (name / phone / email), keyed to the
+  // visitor cookie only — no new tracking. Stored in
+  // chat_visitor_profiles; when that table/row is missing (DB not
+  // migrated yet, or a customer from before this feature) the
+  // profile is derived from their past conversations, so details
+  // given once are never asked for again either way.
+  // profile_asked records that the gentle ask already happened
+  // (saved OR skipped): the widget asks at most once per visitor,
+  // ever, unless the customer opens Edit themselves.
+  async function loadVisitorProfile(identifier, conversations) {
+    let profile = { name: null, phone: null, email: null, asked: false };
+    try {
+      const [rows] = await db.query(
+        'SELECT * FROM chat_visitor_profiles WHERE visitor_key = ?', [identifier]);
+      if (rows && rows.length) {
+        const r = rows[0];
+        profile = {
+          name: chatConfig.cleanName(r.customer_name),
+          phone: chatConfig.cleanPhone(r.customer_phone),
+          email: chatConfig.cleanEmail(r.customer_email),
+          asked: !!Number(r.profile_asked || 0),
+        };
+      }
+    } catch (e) { /* table not migrated yet — derivation below */ }
+    if (!profile.name || !profile.phone || !profile.email || !profile.asked) {
+      const convs = conversations || await findVisitorConversations(identifier).catch(() => []);
+      for (const c of convs) {
+        if (!profile.name) profile.name = chatConfig.cleanName(c.customer_name);
+        if (!profile.phone) profile.phone = chatConfig.cleanPhone(c.customer_phone);
+        if (!profile.email) profile.email = chatConfig.cleanEmail(c.customer_email);
+        if (profile.name && profile.phone && profile.email) break;
+      }
+      // Details already on a conversation mean the ask happened.
+      if (profile.name || profile.phone || profile.email) profile.asked = true;
+    }
+    profile.hasDetails = !!(profile.name || profile.phone || profile.email);
+    return profile;
+  }
+  async function saveVisitorProfile(identifier, profile) {
+    if (!identifier) return;
+    try {
+      await db.query(
+        'INSERT INTO chat_visitor_profiles (visitor_key, customer_name, customer_phone, customer_email, profile_asked) VALUES (?, ?, ?, ?, ?) '
+        + 'ON DUPLICATE KEY UPDATE customer_name = VALUES(customer_name), customer_phone = VALUES(customer_phone), '
+        + 'customer_email = VALUES(customer_email), profile_asked = VALUES(profile_asked)',
+        [identifier, profile.name || null, profile.phone || null,
+          profile.email || null, profile.asked ? 1 : 0]);
+    } catch (e) { /* table not migrated yet — conversation fields still carry it */ }
+  }
+  function profilePayload(profile) {
+    if (!profile) return null;
+    return {
+      name: profile.name || null, phone: profile.phone || null,
+      email: profile.email || null, asked: !!profile.asked,
+      hasDetails: !!profile.hasDetails,
+    };
+  }
+  async function createConversationForVisitor(identifier, customerName, profile, previous) {
+    const prof = profile || await loadVisitorProfile(identifier);
+    const prev = previous || null;
+    const name = prof.name || chatConfig.cleanName(customerName)
+      || (prev && chatConfig.cleanName(prev.customer_name)) || 'Guest';
+    // First conversation keeps chat_identifier = visitor identifier
+    // (existing rows/links keep meaning what they meant); a new chat
+    // after a close gets a fresh unique identifier.
+    const chatIdentifier = prev ? newIdentifier() : identifier;
     const [result] = await db.query(
       'INSERT INTO chat_conversations (chat_identifier, customer_name, user_id) VALUES (?, ?, ?)',
-      [identifier, customerName || 'Guest', null]);
-    return { id: result.insertId, chat_identifier: identifier, customer_name: customerName || 'Guest', user_id: null };
+      [chatIdentifier, name, prev && prev.user_id ? prev.user_id : null]);
+    const conversation = {
+      id: result.insertId, chat_identifier: chatIdentifier, visitor_key: identifier,
+      customer_name: name, customer_phone: prof.phone || null,
+      customer_email: prof.email || null,
+      user_id: prev && prev.user_id ? prev.user_id : null,
+      unread_admin: 0, status: 'open',
+      // A blocked visitor stays blocked in a new chat — closing and
+      // reopening must never be a way around a block.
+      blocked: prev && Number(prev.blocked || 0) ? 1 : 0,
+      joined_agent_id: null, joined_agent_key: null, joined_by_name: null, joined_at: null,
+      csat_rating: null, closed_by: null, closed_at: null, closed_by_name: null,
+      created_at: new Date(), last_message_at: new Date(),
+    };
+    try {
+      await db.query(
+        'UPDATE chat_conversations SET visitor_key = ?, customer_phone = ?, customer_email = ?, blocked = ? WHERE id = ?',
+        [identifier, conversation.customer_phone, conversation.customer_email,
+          conversation.blocked, conversation.id]);
+    } catch (e) { /* columns not migrated yet */ }
+    if (prev && (prev.shop_user_id || prev.shop_customer_name || prev.country || prev.city)) {
+      // Carry the signed-in shop identity/context into the new chat
+      // so the agent panel does not go blank between conversations.
+      conversation.shop_user_id = prev.shop_user_id || null;
+      conversation.shop_customer_name = prev.shop_customer_name || null;
+      conversation.country = prev.country || null;
+      conversation.city = prev.city || null;
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET shop_user_id = ?, shop_customer_name = ?, country = ?, city = ? WHERE id = ?',
+          [conversation.shop_user_id, conversation.shop_customer_name,
+            conversation.country, conversation.city, conversation.id]);
+      } catch (e) { /* columns not migrated yet */ }
+    }
+    return conversation;
+  }
+  async function getOrCreateConversation(identifier, customerName) {
+    const current = await findCurrentConversation(identifier);
+    if (current) {
+      if (!current.visitor_key) {
+        current.visitor_key = identifier;
+        try {
+          await db.query('UPDATE chat_conversations SET visitor_key = ? WHERE id = ?',
+            [identifier, current.id]);
+        } catch (e) { /* column not migrated yet */ }
+      }
+      return current;
+    }
+    return createConversationForVisitor(identifier, customerName, null, null);
+  }
+  // Close a conversation (customer or agent). Conditional UPDATE on
+  // status='open' so a double-close / race closes exactly once:
+  // one system event, one transcript email. Legacy 'resolved' rows
+  // are already closed — they are quietly normalised to 'closed'
+  // with no second event/transcript. resolved_at is stamped too so
+  // stats + transcript keep counting the same moment.
+  async function closeConversation(conversation, closedBy, closedByName, identity) {
+    if (isClosedConversation(conversation)) {
+      if ((conversation.status || 'open') === 'resolved') {
+        try {
+          await db.query("UPDATE chat_conversations SET status = 'closed' WHERE id = ? AND status = 'resolved'",
+            [conversation.id]);
+          conversation.status = 'closed';
+        } catch (e) { /* still closed either way */ }
+      }
+      return { closed: true, alreadyClosed: true };
+    }
+    let affected = 0;
+    try {
+      const [result] = await db.query(
+        "UPDATE chat_conversations SET status = ?, closed_by = ?, closed_at = NOW(), closed_by_name = ?, resolved_at = NOW(), unread_admin = 0 WHERE id = ? AND status = 'open'",
+        ['closed', closedBy, closedByName || null, conversation.id]);
+      affected = Number(result.affectedRows || 0);
+    } catch (e) {
+      try {
+        const [result] = await db.query(
+          "UPDATE chat_conversations SET status = ?, resolved_at = NOW(), unread_admin = 0 WHERE id = ? AND status = 'open'",
+          ['closed', conversation.id]);
+        affected = Number(result.affectedRows || 0);
+      } catch (e2) {
+        const [result] = await db.query(
+          'UPDATE chat_conversations SET status = ? WHERE id = ?', ['closed', conversation.id]);
+        affected = Number(result.affectedRows || 0);
+      }
+    }
+    if (!affected) {
+      const fresh = await getConversationById(conversation.id).catch(() => null);
+      if (isClosedConversation(fresh)) return { closed: true, alreadyClosed: true };
+      throw new Error('close did not land');
+    }
+    conversation.status = 'closed';
+    conversation.closed_by = closedBy;
+    conversation.closed_by_name = closedByName || null;
+    conversation.unread_admin = 0;
+    const eventText = closedBy === 'customer'
+      ? 'Customer closed the chat'
+      : (closedByName || 'An agent') + ' closed the chat';
+    try {
+      await insertChatMessage(conversation.id, 'system', eventText, identity || null, 'close');
+    } catch (e) { /* the close itself already landed */ }
+    // Transcript on close (owner control + customer email, as with
+    // the old Resolve): fall back to the remembered profile email.
+    const forTranscript = { ...conversation };
+    if (!forTranscript.customer_email) {
+      const prof = await loadVisitorProfile(visitorKeyOf(conversation)).catch(() => null);
+      if (prof && prof.email) forTranscript.customer_email = prof.email;
+      if (prof && prof.name && !chatConfig.cleanName(forTranscript.customer_name)) {
+        forTranscript.customer_name = prof.name;
+      }
+    }
+    maybeSendTranscript(forTranscript).catch(() => { /* logged inside */ });
+    return { closed: true, alreadyClosed: false };
+  }
+  function closedRefusal() {
+    return {
+      ok: false, closed: true, status: 'closed',
+      error: 'This chat has been closed. Please start a new chat to message us again.',
+    };
   }
   async function listConversations(filter) {
     const f = filter || {};
@@ -212,8 +435,12 @@ function createApp(db, options) {
          ORDER BY last_message_at DESC`);
     }
     let out = rows;
-    if (f.status === 'open' || f.status === 'resolved') {
-      out = out.filter((c) => (c.status || 'open') === f.status);
+    if (f.status === 'open') {
+      out = out.filter((c) => (c.status || 'open') === 'open');
+    } else if (f.status === 'closed' || f.status === 'resolved') {
+      // 'resolved' is the pre-close-flow name for a closed chat;
+      // legacy rows keep that status and stay in the Closed list.
+      out = out.filter((c) => isClosedConversation(c));
     }
     if (f.unreadOnly) out = out.filter((c) => Number(c.unread_admin || 0) > 0);
     // Join/claim filter: Mine / Unjoined / All joined states. It
@@ -430,12 +657,13 @@ function createApp(db, options) {
       console.error('Chat service: away alert failed:', e && e.message);
     }
   }
-  // Email transcript on resolve: only when the customer left an
-  // email and the owner control is on. Internal notes (sender
-  // 'note') and tags are NEVER included; attachments are noted as
-  // "[Photo/file sent]" with no file contents. Sent once per
-  // open->resolved transition — resolving again after a reopen
-  // sends a fresh transcript (documented behaviour).
+  // Email transcript on close (either side closes): only when the
+  // customer left an email and the owner control is on. Internal
+  // notes (sender 'note'), tags and join/close system events are
+  // NEVER included; attachments are noted as "[Photo/file sent]"
+  // with no file contents. Sent once per conversation, on the
+  // open->closed transition (a closed chat never reopens, so there
+  // is no second transcript for the same conversation).
   async function maybeSendTranscript(conversation) {
     try {
       const cfg = await getConfig();
@@ -565,21 +793,65 @@ function createApp(db, options) {
             shop.userId, conversation.id]);
       } catch (e) { /* columns not migrated yet */ }
     }
+    if (shop && shop.customerName) {
+      // Signed-in shop identity wins/merges into the remembered
+      // profile (never overwritten by a blank): the customer is not
+      // asked for a name the shop already knows, and the console
+      // shows the account name on this and future chats.
+      const identifier = visitorKeyOf(conversation);
+      if (identifier) {
+        const existing = await loadVisitorProfile(identifier).catch(() => null);
+        await saveVisitorProfile(identifier, {
+          name: shop.customerName,
+          phone: existing ? existing.phone : null,
+          email: existing ? existing.email : null,
+          asked: true,
+        });
+      }
+      if (!chatConfig.cleanName(conversation.customer_name)) {
+        conversation.customer_name = shop.customerName;
+        try {
+          await db.query('UPDATE chat_conversations SET customer_name = ? WHERE id = ?',
+            [shop.customerName, conversation.id]);
+        } catch (e) { /* best effort */ }
+      }
+    }
     return shop;
   }
+  // Save name/phone/email to BOTH the current conversation (what
+  // the agent sees now, incl. Call/WhatsApp links) and the
+  // remembered visitor profile (what every future chat inherits,
+  // so the customer is never asked again). Blank fields never
+  // overwrite a known value — Edit corrects details by sending the
+  // new value; clearing a field keeps the old one. A skip
+  // (skipped:true) records profile_asked so the ask never repeats.
   async function saveProfile(conversation, body) {
     const name = chatConfig.cleanName(body && (body.customer_name || body.name));
     const phone = chatConfig.cleanPhone(body && body.phone);
     const email = chatConfig.cleanEmail(body && body.email);
-    if (!name && !phone && !email) return conversation;
-    try {
-      await db.query(
-        'UPDATE chat_conversations SET customer_name = COALESCE(?, customer_name), customer_phone = COALESCE(?, customer_phone), customer_email = COALESCE(?, customer_email) WHERE id = ?',
-        [name, phone, email, conversation.id]);
-      if (name) conversation.customer_name = name;
-      if (phone) conversation.customer_phone = phone;
-      if (email) conversation.customer_email = email;
-    } catch (e) { /* columns not migrated yet */ }
+    const skipped = !!(body && (body.skipped === true || body.skipped === '1'
+      || body.profile_skipped === true || body.profile_skipped === '1'));
+    if (!name && !phone && !email && !skipped) return conversation;
+    const identifier = visitorKeyOf(conversation);
+    if (identifier) {
+      const existing = await loadVisitorProfile(identifier).catch(() => null);
+      await saveVisitorProfile(identifier, {
+        name: name || (existing && existing.name) || null,
+        phone: phone || (existing && existing.phone) || null,
+        email: email || (existing && existing.email) || null,
+        asked: true,
+      });
+    }
+    if (name || phone || email) {
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET customer_name = COALESCE(?, customer_name), customer_phone = COALESCE(?, customer_phone), customer_email = COALESCE(?, customer_email) WHERE id = ?',
+          [name, phone, email, conversation.id]);
+        if (name) conversation.customer_name = name;
+        if (phone) conversation.customer_phone = phone;
+        if (email) conversation.customer_email = email;
+      } catch (e) { /* columns not migrated yet */ }
+    }
     return conversation;
   }
 
@@ -745,7 +1017,7 @@ function createApp(db, options) {
   // Join/claim + lock-until-joined (fix/chat-join-lock).
   //
   // Owner's rule: without joining, an agent cannot text or do
-  // anything — reply, internal note, attach, resolve/reopen, tags
+  // anything — reply, internal note, attach, close, tags
   // and delete are all refused 409 until the requester has joined.
   // Reading (thread, list, export), Join itself, and Block/Unblock
   // (spam) stay allowed while unjoined. There is NO auto-join on
@@ -854,6 +1126,24 @@ function createApp(db, options) {
     if (joined) return { ok: false, status: 409, joined };
     return { ok: false, status: 409, joined: null, needsJoin: true };
   }
+  // Close rule: the joined agent may close; the owner may close any
+  // chat (even unjoined or joined by someone else) — nobody else.
+  function requireJoinedOrOwner(conversation, identity) {
+    const gate = requireJoined(conversation, identity);
+    if (gate.ok || identity.isOwner) return { ok: true, joined: gate.joined };
+    return gate;
+  }
+  // Housekeeping on a CLOSED chat (tags/delete/internal note): the
+  // joined agent, or the owner when the customer closed an
+  // unjoined chat and nobody can join it any more.
+  function requireJoinedOrClosedOwner(conversation, identity) {
+    const gate = requireJoined(conversation, identity);
+    if (gate.ok) return gate;
+    if (identity.isOwner && isClosedConversation(conversation)) {
+      return { ok: true, joined: gate.joined };
+    }
+    return gate;
+  }
   // When an agent is deleted/disabled (or the shop-managed login
   // cleared), their open chats return to unjoined so the ring
   // sounds again instead of staying claimed by a former agent.
@@ -899,6 +1189,15 @@ function createApp(db, options) {
   }
   async function isBlockedVisitor(conversation, ipHash) {
     if (Number(conversation.blocked || 0)) return true;
+    // Blocked in an earlier conversation = still blocked: closing
+    // and starting a new chat is not a way around a block.
+    const identifier = visitorKeyOf(conversation);
+    if (identifier) {
+      try {
+        const rows = await findVisitorConversations(identifier);
+        if (rows.some((c) => Number(c.blocked || 0))) return true;
+      } catch (e) { /* fall through to the IP check */ }
+    }
     try {
       const [hit] = await db.query(
         'SELECT id FROM chat_conversations WHERE ip_hash = ? AND blocked = 1 LIMIT 1', [ipHash]);
@@ -1158,10 +1457,13 @@ function createApp(db, options) {
           id: conversation.id, chat_identifier: conversation.chat_identifier,
           customer_name: conversation.customer_name,
           blocked: !!Number(conversation.blocked || 0),
-          status: conversation.status || 'open',
+          status: publicStatus(conversation),
+          closedBy: conversation.closed_by || null,
           csatRating: conversation.csat_rating ? Number(conversation.csat_rating) : null,
         },
-        identifier, config: await publicConfig(presence.cfg, presence),
+        identifier,
+        profile: profilePayload(await loadVisitorProfile(identifier).catch(() => null)),
+        config: await publicConfig(presence.cfg, presence),
       });
     } catch (err) {
       console.error('Chat service: create conversation error:', err);
@@ -1184,16 +1486,105 @@ function createApp(db, options) {
     res.json({ config: await publicConfig(presence.cfg, presence) });
   });
 
-  // Gentle name/phone/email capture (skippable in the widget).
+  // Gentle name/phone/email capture (skippable in the widget) +
+  // Edit-details. Saved to the remembered visitor profile, so it
+  // is asked at most once per visitor — a skip is remembered too.
+  // Works on a closed chat as well (editing details must not reopen
+  // it, and the next new chat inherits the correction).
   app.post('/api/conversations/:identifier/profile', async (req, res) => {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
       let conversation = await getOrCreateConversation(identifier, 'Guest');
       conversation = await saveProfile(conversation, req.body || {});
-      res.json({ ok: true, customer_name: conversation.customer_name || 'Guest' });
+      res.json({
+        ok: true, customer_name: conversation.customer_name || 'Guest',
+        status: publicStatus(conversation),
+        profile: profilePayload(await loadVisitorProfile(identifier).catch(() => null)),
+      });
     } catch (err) {
       res.status(500).json({ error: 'Could not save. Please try again.' });
+    }
+  });
+
+  // Customer closes the chat. Closed from BOTH sides: the console
+  // sees it closed on its next poll (ring stops, composer locks),
+  // and this customer must explicitly start a new chat — sending
+  // into the closed one is refused, never a silent reopen.
+  // Idempotent: closing an already-closed chat is a plain ok.
+  app.post('/api/conversations/:identifier/close', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const conversation = await findCurrentConversation(identifier);
+      if (!conversation) return res.status(404).json({ error: 'Conversation not found.' });
+      const result = await closeConversation(conversation, 'customer', null, null);
+      res.json({
+        ok: true, status: 'closed', closedBy: conversation.closed_by || 'customer',
+        alreadyClosed: !!result.alreadyClosed,
+        conversationId: conversation.id,
+        csatRating: conversation.csat_rating ? Number(conversation.csat_rating) : null,
+        profile: profilePayload(await loadVisitorProfile(identifier).catch(() => null)),
+      });
+    } catch (err) {
+      console.error('Chat service: customer close error:', err);
+      res.status(500).json({ error: 'The chat could not be closed. Please try again.' });
+    }
+  });
+
+  // Customer explicitly starts a NEW chat after a close. The new
+  // conversation is a fresh unjoined thread in the console (ring
+  // sounds), linked to the same visitor: remembered name/phone/
+  // email and history carry over, details are NOT asked again.
+  // If the current chat is still open this is a no-op returning it
+  // (double-tap safe). Blocked visitors cannot start one.
+  app.post('/api/conversations/:identifier/new', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const current = await findCurrentConversation(identifier);
+      if (current && !isClosedConversation(current)) {
+        return res.json({
+          ok: true, created: false, status: 'open', conversationId: current.id,
+          profile: profilePayload(await loadVisitorProfile(identifier).catch(() => null)),
+        });
+      }
+      const ipHash = chatConfig.hashIp(req.ip);
+      if (current && await isBlockedVisitor(current, ipHash)) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      // Creating conversations is rate-limited (close/new spam);
+      // generous for a real customer, and quota commits only on an
+      // actual create.
+      if (!actionAllowed('new-chat', identifier, 20)
+        || !actionAllowed('new-chat-ip', ipHash, 120)) {
+        return res.status(429).json({ error: 'Too many new chats. Please wait a while and try again.' });
+      }
+      actionCommit('new-chat', identifier, 60 * 60 * 1000);
+      actionCommit('new-chat-ip', ipHash, 60 * 60 * 1000);
+      const profile = await loadVisitorProfile(identifier).catch(() => null);
+      let conversation = await createConversationForVisitor(
+        identifier, req.body && (req.body.customer_name || req.body.name), profile, current);
+      conversation = await saveProfile(conversation, req.body || {});
+      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
+      const page = cleanPage(req.body && req.body.page);
+      if (page) {
+        try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
+      }
+      await saveContext(conversation, req, req.body || {});
+      const presence = await presenceState();
+      res.status(201).json({
+        ok: true, created: true, status: 'open', conversationId: conversation.id,
+        conversation: {
+          id: conversation.id, chat_identifier: conversation.chat_identifier,
+          customer_name: conversation.customer_name, status: 'open', csatRating: null,
+        },
+        profile: profilePayload(await loadVisitorProfile(identifier).catch(() => null)),
+        config: await publicConfig(presence.cfg, presence),
+      });
+    } catch (err) {
+      console.error('Chat service: new chat error:', err);
+      res.status(500).json({ error: 'A new chat could not be started. Please try again.' });
     }
   });
 
@@ -1201,7 +1592,10 @@ function createApp(db, options) {
   app.post('/api/conversations/:identifier/seen', async (req, res) => {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
-      try { await db.query('UPDATE chat_conversations SET customer_seen_at = NOW() WHERE chat_identifier = ?', [identifier]); } catch (e) { /* ignore */ }
+      const current = await findCurrentConversation(identifier).catch(() => null);
+      if (current) {
+        try { await db.query('UPDATE chat_conversations SET customer_seen_at = NOW() WHERE id = ?', [current.id]); } catch (e) { /* ignore */ }
+      }
       res.json({ ok: true });
     } catch (err) { res.json({ ok: true }); }
   });
@@ -1212,10 +1606,9 @@ function createApp(db, options) {
   app.get('/api/conversations/:identifier/typing', async (req, res) => {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
-      const [rows] = await db.query(
-        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
-      if (rows.length === 0) return res.json({ typing: false });
-      res.json({ typing: isAdminTyping(rows[0].id) });
+      const current = await findCurrentConversation(identifier);
+      if (!current || isClosedConversation(current)) return res.json({ typing: false });
+      res.json({ typing: isAdminTyping(current.id) });
     } catch (err) {
       res.json({ typing: false });
     }
@@ -1226,18 +1619,28 @@ function createApp(db, options) {
   app.get('/api/conversations/:identifier/messages', async (req, res) => {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
-      const [rows] = await db.query(
-        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
-      if (rows.length === 0) return res.json({ messages: [] });
-      let messages = (await getMessages(rows[0].id)).filter((m) => !isInternalMessage(m));
+      const current = validIdentifier(identifier)
+        ? await findCurrentConversation(identifier) : null;
+      // Status + remembered profile ride every poll: the widget
+      // learns about an agent-side close (and that details are
+      // already known, so it never asks again) without a reload.
+      const profile = validIdentifier(identifier)
+        ? profilePayload(await loadVisitorProfile(identifier).catch(() => null)) : null;
+      if (!current) {
+        return res.json({ messages: [], status: 'open', conversationId: null, profile });
+      }
+      let messages = (await getMessages(current.id)).filter((m) => !isInternalMessage(m));
       const sinceId = parseInt(req.query.since_id, 10);
       if (Number.isFinite(sinceId)) messages = messages.filter((m) => m.id > sinceId);
       res.json({
         messages: messages.map(publicMessage),
-        adminSeenAt: rows[0].admin_seen_at || null,
-        blocked: !!Number(rows[0].blocked || 0),
-        status: rows[0].status || 'open',
-        csatRating: rows[0].csat_rating ? Number(rows[0].csat_rating) : null,
+        adminSeenAt: current.admin_seen_at || null,
+        blocked: !!Number(current.blocked || 0),
+        status: publicStatus(current),
+        closedBy: current.closed_by || null,
+        conversationId: current.id,
+        csatRating: current.csat_rating ? Number(current.csat_rating) : null,
+        profile,
       });
     } catch (err) {
       console.error('Chat service: fetch messages error:', err);
@@ -1266,6 +1669,12 @@ function createApp(db, options) {
         } catch (e) { /* column missing — identifier block still applies */ }
       }
       if (blocked) return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      // Closed is final: a message never reopens the old chat. The
+      // widget replaces the composer with Start new chat; a stale
+      // composer gets this plain refusal (and no quota is eaten).
+      if (isClosedConversation(conversation)) {
+        return res.status(409).json({ ...closedRefusal(), conversationId: conversation.id });
+      }
       const cfg = await getConfig();
       if (cfg.linkFilter && chatConfig.containsLink(check.text)) {
         return res.status(400).json({ error: 'Links are not allowed in chat messages. Please remove the link and try again.' });
@@ -1286,17 +1695,8 @@ function createApp(db, options) {
       } catch (e) {
         await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [conversation.id]);
       }
-      // A customer writing back reopens a resolved conversation
-      // (Freshchat-style: resolved is a state, not a grave), and the
-      // page they are on is recorded for the admin context panel.
-      // Both are best-effort — the chat must not fail on an old DB.
-      try {
-        // Reopening a resolved chat returns it to UNJOINED so the
-        // new-chat ring sounds again until someone joins.
-        await db.query("UPDATE chat_conversations SET status = 'open', joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND status = 'resolved'", [conversation.id]);
-      } catch (e) {
-        try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e2) { /* ignore */ }
-      }
+      // The page they are on is recorded for the admin context
+      // panel (best-effort — the chat must not fail on an old DB).
       const page = cleanPage(req.body && req.body.page);
       if (page) {
         try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
@@ -1329,6 +1729,9 @@ function createApp(db, options) {
       if (await isBlockedVisitor(conversation, uploadIpHash)) {
         return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
       }
+      if (isClosedConversation(conversation)) {
+        return res.status(409).json({ ...closedRefusal(), conversationId: conversation.id });
+      }
       // IP cap is generous (shared carrier/office NAT); the
       // per-identifier cap is the anti-spam line. Quota commits
       // only once the file itself has validated, so a wrong-type
@@ -1351,13 +1754,6 @@ function createApp(db, options) {
           'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1, ip_hash = ? WHERE id = ?',
           [chatConfig.hashIp(req.ip), conversation.id]);
       } catch (e) { /* best effort */ }
-      try {
-        // Reopening a resolved chat returns it to UNJOINED so the
-        // new-chat ring sounds again until someone joins.
-        await db.query("UPDATE chat_conversations SET status = 'open', joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND status = 'resolved'", [conversation.id]);
-      } catch (e) {
-        try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e2) { /* ignore */ }
-      }
       // A photo/PDF is a customer message too — same away alert.
       maybeSendAwayAlert(conversation, caption || (attachment.kind === 'video' ? '[Video sent]' : attachment.kind === 'image' ? '[Photo sent]' : '[File sent]')).catch(() => { /* logged inside */ });
       res.status(201).json({
@@ -1374,9 +1770,11 @@ function createApp(db, options) {
     }
   });
 
-  // CSAT: one thumbs up/down after the conversation is resolved.
-  // A second vote, or a vote on an open conversation, is refused —
-  // the first rating stands.
+  // CSAT: one thumbs up/down after the conversation is closed
+  // (either side closed it; legacy resolved counts). A second
+  // vote, or a vote on an open conversation, is refused — the
+  // first rating stands. The widget may name the conversation it
+  // is rating, so starting a new chat first cannot steal the vote.
   app.post('/api/conversations/:identifier/csat', async (req, res) => {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
@@ -1385,12 +1783,17 @@ function createApp(db, options) {
       if (rating !== 1 && rating !== -1) return res.status(400).json({ error: 'Please choose thumbs up or thumbs down.' });
       const cfg = await getConfig();
       if (!cfg.csatEnabled) return res.status(403).json({ error: 'Rating is turned off right now.' });
-      const [rows] = await db.query(
-        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
-      if (rows.length === 0) return res.status(404).json({ error: 'Conversation not found.' });
-      const conversation = rows[0];
-      if ((conversation.status || 'open') !== 'resolved') {
-        return res.status(409).json({ error: 'You can rate this chat after it is resolved.' });
+      let conversation = null;
+      const wantedId = parseInt(req.body && req.body.conversationId, 10);
+      if (Number.isFinite(wantedId) && wantedId > 0) {
+        const rows = await findVisitorConversations(identifier);
+        conversation = rows.find((c) => Number(c.id) === wantedId) || null;
+      } else {
+        conversation = await findCurrentConversation(identifier);
+      }
+      if (!conversation) return res.status(404).json({ error: 'Conversation not found.' });
+      if (!isClosedConversation(conversation)) {
+        return res.status(409).json({ error: 'You can rate this chat after it is closed.' });
       }
       if (conversation.csat_rating) {
         return res.status(409).json({ error: 'Thanks — you have already rated this chat.', csatRating: Number(conversation.csat_rating) });
@@ -1417,6 +1820,13 @@ function createApp(db, options) {
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
       const cfg = await getConfig();
       if (!cfg.orderLookupEnabled) return res.status(403).json({ error: 'Order lookup is turned off right now. Please send us a message instead.' });
+      let conversation = await getOrCreateConversation(identifier, 'Guest');
+      if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      if (isClosedConversation(conversation)) {
+        return res.status(409).json({ ...closedRefusal(), conversationId: conversation.id });
+      }
       // Per-identifier 5/10min is the anti-enumeration line; the IP
       // cap is generous because BD carriers share one NAT IP across
       // many real customers.
@@ -1429,10 +1839,6 @@ function createApp(db, options) {
       const orderNumber = String((req.body && (req.body.orderNumber || req.body.order_number)) || '').replace(/\D/g, '');
       const phone = String((req.body && req.body.phone) || '').trim();
       if (!orderNumber || !phone) return res.status(400).json({ error: generic });
-      let conversation = await getOrCreateConversation(identifier, 'Guest');
-      if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
-        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
-      }
       const shopFetch = opts.shopFetch || fetch;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5000);
@@ -1458,7 +1864,7 @@ function createApp(db, options) {
         placedAt: chatConfig.cleanText(data.order && data.order.placedAt, 30) || null,
       };
       // Leave a system note in the thread so the admin sees what the
-      // customer already checked (never reopens a resolved chat).
+      // customer already checked (closed chats are refused above).
       const noteText = 'Order #' + order.id + ' status: ' + order.status
         + (order.estimate ? ' — ' + order.estimate : '');
       let messageId = null;
@@ -1518,6 +1924,9 @@ function createApp(db, options) {
       if (!check.ok) return res.status(400).json({ error: check.error });
       const [convRows] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       if (convRows.length === 0) return res.status(404).json({ error: 'Conversation not found' });
+      if (isClosedConversation(convRows[0])) {
+        return res.status(409).json({ ...closedRefusal(), conversationId: convRows[0].id });
+      }
       const cfg = await getConfig();
       const identity = {
         agentId: null, name: cfg.shopName || 'Goince', email: '', source: 'shop',
@@ -1534,7 +1943,6 @@ function createApp(db, options) {
       if (!gate.ok) return res.status(gate.status || 409).json(gateErrorBody(gate));
       await insertChatMessage(req.params.id, 'admin', check.text, identity, null);
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
-      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
       res.json({ success: true, joinedBy: gate.joined });
     } catch (err) {
       console.error('Chat service: admin reply error:', err);
@@ -1555,7 +1963,7 @@ function createApp(db, options) {
   // Lightweight unread total for the shop admin's bell badge.
   app.get('/api/admin/unread-count', requireServiceSecret, async (req, res) => {
     try {
-      const [[row]] = await db.query('SELECT COALESCE(SUM(unread_admin), 0) AS c FROM chat_conversations');
+      const [[row]] = await db.query("SELECT COALESCE(SUM(unread_admin), 0) AS c FROM chat_conversations WHERE status = 'open'");
       res.json({ unread: Number((row && row.c) || 0) });
     } catch (err) {
       console.error('Chat service: unread-count error:', err);
@@ -1627,9 +2035,9 @@ function createApp(db, options) {
     try {
       const identifier = String((req.body && req.body.identifier) || '').toLowerCase();
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
-      const [rows] = await db.query(
-        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
-      if (rows.length === 0) return res.status(404).json({ error: 'Conversation not found' });
+      const current = await findCurrentConversation(identifier);
+      if (!current) return res.status(404).json({ error: 'Conversation not found' });
+      const rows = [current];
       const shop = phase2.cleanShopContext(req.body || {});
       await db.query(
         `UPDATE chat_conversations SET
@@ -1728,14 +2136,15 @@ function createApp(db, options) {
       const all = await listConversations();
       const identity = currentIdentity(req);
       const filter = {
-        status: ['open', 'resolved', 'all'].includes(req.query.status) ? req.query.status : 'open',
+        status: req.query.status === 'all' ? 'all' : (req.query.status === 'closed' || req.query.status === 'resolved') ? 'closed' : 'open',
         unreadOnly: req.query.unread === '1',
         assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
         agentKey: identity.key,
         q: String(req.query.q || ''),
       };
-      // Default view is Open conversations (resolved ones stay out of
-      // the way until the admin asks for them); the counts are always
+      // Default view is Open conversations (closed ones stay out of
+      // the way until the admin asks for them; ?status=resolved is
+      // accepted as the old name for Closed); the counts are always
       // over the whole inbox so the header stays honest.
       const filtered = await listConversations(filter);
       const pageSize = 20;
@@ -1747,6 +2156,7 @@ function createApp(db, options) {
       const presence = await presenceState();
       res.render('conversations', {
         conversations, filter, openCount, unreadCount, totalCount: all.length,
+        closedCount: all.filter((c) => isClosedConversation(c)).length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
         unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
         page, pageCount, filteredCount: filtered.length,
@@ -1767,7 +2177,7 @@ function createApp(db, options) {
     try {
       const identity = currentIdentity(req);
       const filter = {
-        status: ['open', 'resolved', 'all'].includes(req.query.status) ? req.query.status : 'open',
+        status: req.query.status === 'all' ? 'all' : (req.query.status === 'closed' || req.query.status === 'resolved') ? 'closed' : 'open',
         unreadOnly: req.query.unread === '1',
         assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
         agentKey: identity.key,
@@ -1786,6 +2196,7 @@ function createApp(db, options) {
       res.json({
         conversations, page, pageCount, filteredCount: filtered.length,
         openCount: all.filter((c) => (c.status || 'open') === 'open').length,
+        closedCount: all.filter((c) => isClosedConversation(c)).length,
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         totalCount: all.length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
@@ -1830,8 +2241,19 @@ function createApp(db, options) {
           })
           : null;
       } catch (e) { shopContext = null; }
+      // Earlier chats from this same visitor (history/context for
+      // the agent; each closed chat stays its own thread).
+      let previousChats = [];
+      try {
+        const visitorId = visitorKeyOf(conversation);
+        if (visitorId) {
+          previousChats = (await findVisitorConversations(visitorId))
+            .filter((c) => Number(c.id) !== Number(conversation.id))
+            .slice(0, 20);
+        }
+      } catch (e) { previousChats = []; }
       res.render('conversation', {
-        conversation, messages, conversations, openCount, canned, shopContext,
+        conversation, messages, conversations, openCount, canned, shopContext, previousChats,
         uploadsEnabled: !!cfg.uploadsEnabled, uploadMaxMb: cfg.uploadMaxMb,
         videoUploadEnabled: cfg.videoUploadEnabled !== false, videoMaxMb: cfg.videoMaxMb || 20,
         joined: joinedState(conversation),
@@ -1849,8 +2271,8 @@ function createApp(db, options) {
   });
 
   // JSON messages for the reply view's 10s auto-refresh. The status
-  // rides along so the thread can show "Reopened" when a customer
-  // writes back into a resolved conversation.
+  // rides along so the thread shows Closed (and locks) within one
+  // poll when the customer closes the chat from the widget.
   app.get('/admin/conversations/:id/messages', requireAdminUi, async (req, res) => {
     try {
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
@@ -1859,7 +2281,9 @@ function createApp(db, options) {
       const identity = currentIdentity(req);
       res.json({
         messages: messages.map(publicMessage),
-        status: (conversation && conversation.status) || 'open',
+        status: conversation ? publicStatus(conversation) : 'open',
+        closedBy: (conversation && conversation.closed_by) || null,
+        closedByName: (conversation && conversation.closed_by_name) || null,
         customerSeenAt: (conversation && conversation.customer_seen_at) || null,
         blocked: !!(conversation && Number(conversation.blocked || 0)),
         joined: joinedState(conversation),
@@ -1870,10 +2294,12 @@ function createApp(db, options) {
     }
   });
 
-  // Open / Resolve a conversation. Resolving only hides it from the
-  // default Open list — the customer writing back reopens it
-  // automatically (as unjoined, so the ring sounds again). Locked
-  // until joined, like every other action.
+  // Close a conversation (the old Resolve, renamed to match the
+  // owner's words). Only the joined agent — or the owner — can
+  // close. Closed is final from both sides: there is NO reopen
+  // (status=open on a closed chat is refused plainly); the
+  // customer starts a new chat instead. The legacy status value
+  // 'resolved' is still accepted as "close" for old clients.
   app.post('/admin/conversations/:id/status', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     const fail = (status, body) => {
@@ -1882,32 +2308,40 @@ function createApp(db, options) {
         + '?error=' + encodeURIComponent(body.error || 'That could not be done. Please try again.'));
     };
     try {
-      const status = req.body && req.body.status === 'resolved' ? 'resolved' : 'open';
+      const wanted = req.body && (req.body.status === 'closed' || req.body.status === 'resolved')
+        ? 'closed' : 'open';
       const conversation = await getConversationById(req.params.id);
       if (!conversation) {
         if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
         return res.redirect('/admin');
       }
-      const gate = requireJoined(conversation, currentIdentity(req));
+      const identity = currentIdentity(req);
+      if (wanted === 'open') {
+        if (isClosedConversation(conversation)) {
+          return fail(409, {
+            ok: false, closed: true, status: 'closed',
+            error: 'This chat has been closed and cannot be reopened. The customer can start a new chat.',
+            joinedBy: joinedState(conversation),
+          });
+        }
+        if (wantsJson) return res.json({ ok: true, status: 'open', joinedBy: joinedState(conversation) });
+        return res.redirect('/admin/conversations/' + req.params.id);
+      }
+      const gate = requireJoinedOrOwner(conversation, identity);
       if (!gate.ok) return fail(409, gateErrorBody(gate));
-      try {
-        await db.query(
-          status === 'resolved'
-            ? 'UPDATE chat_conversations SET status = ?, resolved_at = NOW() WHERE id = ?'
-            : 'UPDATE chat_conversations SET status = ? WHERE id = ?',
-          [status, req.params.id]);
-      } catch (e) {
-        await db.query('UPDATE chat_conversations SET status = ? WHERE id = ?', [status, req.params.id]);
+      const result = await closeConversation(
+        conversation, 'agent', identity.name || identity.email || 'An agent', identity);
+      if (wantsJson) {
+        return res.json({
+          ok: true, status: 'closed', closedBy: conversation.closed_by || 'agent',
+          alreadyClosed: !!result.alreadyClosed, joinedBy: gate.joined,
+          unjoinedCount: await unjoinedOpenCount(),
+        });
       }
-      if (status === 'resolved' && (conversation.status || 'open') !== 'resolved') {
-        // Fire-and-forget: resolve never waits on (or fails with) email.
-        maybeSendTranscript(conversation).catch(() => { /* logged inside */ });
-      }
-      if (wantsJson) return res.json({ ok: true, status, joinedBy: gate.joined });
       return res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
       console.error('Chat service: admin status error:', err);
-      return fail(500, { ok: false, error: 'Could not change the chat status. Please try again.' });
+      return fail(500, { ok: false, error: 'Could not close the chat. Please try again.' });
     }
   });
 
@@ -1916,7 +2350,8 @@ function createApp(db, options) {
   app.post('/admin/conversations/:id/typing', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const conversation = await getConversationById(req.params.id);
-      if (conversation && requireJoined(conversation, currentIdentity(req)).ok) {
+      if (conversation && !isClosedConversation(conversation)
+        && requireJoined(conversation, currentIdentity(req)).ok) {
         markAdminTyping(req.params.id);
       }
     } catch (e) { /* typing is best-effort */ }
@@ -1940,6 +2375,13 @@ function createApp(db, options) {
       if (!conversation) {
         if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
         return res.redirect('/admin');
+      }
+      if (isClosedConversation(conversation)) {
+        return fail(409, {
+          ok: false, closed: true, status: 'closed',
+          error: 'This chat has been closed and cannot be joined. The customer can start a new chat.',
+          joinedBy: joinedState(conversation),
+        });
       }
       const identity = currentIdentity(req);
       const takeover = !!(req.body && (req.body.takeover === '1' || req.body.takeover === true));
@@ -2040,7 +2482,20 @@ function createApp(db, options) {
         if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
         return res.redirect('/admin');
       }
-      const gate = requireJoined(conversation, identity);
+      // Closed is final: no customer-visible reply into a closed
+      // chat (the composer is locked in the UI; this is the server
+      // saying the same). An internal note is still allowed for
+      // the joined agent / owner — it never reaches the customer
+      // and never reopens anything.
+      if (isClosedConversation(conversation) && !isNote) {
+        const body = { ...closedRefusal(), joinedBy: joinedState(conversation) };
+        if (wantsJson) return res.status(409).json(body);
+        return res.redirect('/admin/conversations/' + req.params.id
+          + '?error=' + encodeURIComponent(body.error));
+      }
+      const gate = isNote
+        ? requireJoinedOrClosedOwner(conversation, identity)
+        : requireJoined(conversation, identity);
       if (!gate.ok) {
         const body = gateErrorBody(gate);
         if (wantsJson) return res.status(409).json(body);
@@ -2051,8 +2506,6 @@ function createApp(db, options) {
         await insertChatMessage(req.params.id, isNote ? 'note' : 'admin', check.text, identity, null);
         if (!isNote) {
           await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
-          // Replying reopens a resolved conversation (best effort).
-          try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
         }
       }
       // The thread's JS sends this as fetch and reads the JSON; a
@@ -2086,6 +2539,9 @@ function createApp(db, options) {
       if (!cfg.uploadsEnabled) return res.status(403).json({ ok: false, error: 'File sending is turned off in Settings.' });
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      if (isClosedConversation(conversation)) {
+        return res.status(409).json({ ...closedRefusal(), joinedBy: joinedState(conversation) });
+      }
       const identity = currentIdentity(req);
       const gate = requireJoined(conversation, identity);
       if (!gate.ok) return res.status(409).json(gateErrorBody(gate));
@@ -2093,7 +2549,6 @@ function createApp(db, options) {
       const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
       const id = await insertAttachmentMessage(req.params.id, 'admin', caption, attachment, identity);
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
-      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
       res.json({
         ok: true,
         message: publicMessage({
@@ -2111,7 +2566,8 @@ function createApp(db, options) {
     }
   });
 
-  // Tags editor (context panel). Locked until joined.
+  // Tags editor (context panel). Locked until joined (on a closed
+  // chat the owner may still tag — housekeeping, not reopening).
   app.post('/admin/conversations/:id/tags', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     const fail = (status, body) => {
@@ -2125,7 +2581,7 @@ function createApp(db, options) {
         if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
         return res.redirect('/admin');
       }
-      const gate = requireJoined(conversation, currentIdentity(req));
+      const gate = requireJoinedOrClosedOwner(conversation, currentIdentity(req));
       if (!gate.ok) return fail(409, gateErrorBody(gate));
       const tags = chatConfig.cleanTags(req.body && req.body.tags);
       await db.query('UPDATE chat_conversations SET tags = ? WHERE id = ?', [tags.join(', '), req.params.id]);
@@ -2145,6 +2601,21 @@ function createApp(db, options) {
     try {
       const blocked = req.body && req.body.blocked === '0' ? 0 : 1;
       const [result] = await db.query('UPDATE chat_conversations SET blocked = ? WHERE id = ?', [blocked, req.params.id]);
+      // Block/unblock the VISITOR, not just this thread: every past
+      // and future conversation of theirs follows (new chats also
+      // inherit the flag at creation).
+      try {
+        const conversation = await getConversationById(req.params.id);
+        const visitorId = visitorKeyOf(conversation);
+        if (visitorId) {
+          try {
+            await db.query('UPDATE chat_conversations SET blocked = ? WHERE visitor_key = ?',
+              [blocked, visitorId]);
+          } catch (e) { /* column not migrated yet */ }
+          await db.query('UPDATE chat_conversations SET blocked = ? WHERE chat_identifier = ?',
+            [blocked, visitorId]);
+        }
+      } catch (e) { /* the row itself already updated */ }
       if (wantsJson) {
         if (Number(result.affectedRows || 0) === 0) {
           const conversation = await getConversationById(req.params.id).catch(() => null);
@@ -2162,7 +2633,8 @@ function createApp(db, options) {
   });
 
   // Delete a conversation and its messages (confirm in the UI).
-  // Locked until joined — block spam instead of deleting unjoined.
+  // Locked until joined — block spam instead of deleting unjoined
+  // (on a closed chat the owner may delete: nobody can join it).
   app.post('/admin/conversations/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     const fail = (status, body) => {
@@ -2176,7 +2648,7 @@ function createApp(db, options) {
         if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
         return res.redirect('/admin');
       }
-      const gate = requireJoined(conversation, currentIdentity(req));
+      const gate = requireJoinedOrClosedOwner(conversation, currentIdentity(req));
       if (!gate.ok) return fail(409, gateErrorBody(gate));
       // Remove attachment files with the conversation (best effort).
       try {
@@ -2211,6 +2683,11 @@ function createApp(db, options) {
           + (conversation.customer_phone ? ' · ' + conversation.customer_phone : '')
           + (conversation.customer_email ? ' · ' + conversation.customer_email : ''),
         'Started: ' + (conversation.created_at ? new Date(conversation.created_at).toISOString() : ''),
+        'Status: ' + (isClosedConversation(conversation)
+          ? 'Closed' + (conversation.closed_by === 'customer'
+            ? ' by the customer'
+            : conversation.closed_by_name ? ' by ' + conversation.closed_by_name : '')
+          : 'Open'),
         '',
       ];
       for (const m of messages) {

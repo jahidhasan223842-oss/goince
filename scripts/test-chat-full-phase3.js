@@ -192,8 +192,10 @@ function makeDb() {
       return [st.conversations.map((c) => ({ ...c, last_message: null }))];
     }
     if (s.includes('FROM chat_conversations WHERE chat_identifier = ?')) {
-      const c = st.conversations.find((x) => x.chat_identifier === p[0]);
-      return [c ? [{ ...c }] : []];
+      const rows = st.conversations
+        .filter((x) => x.chat_identifier === p[0] || (p[1] && x.visitor_key === p[1]))
+        .sort((a, b) => b.id - a.id);
+      return [rows.map((c) => ({ ...c }))];
     }
     if (s.startsWith('SELECT') && s.includes('FROM chat_conversations WHERE id = ?')) {
       const c = st.conversations.find((x) => String(x.id) === String(p[0]));
@@ -227,6 +229,9 @@ function makeDb() {
           c.joined_agent_id = null; c.joined_agent_key = null; c.joined_by_name = null; c.joined_at = null;
           if (c.status === 'resolved') c.status = 'open';
         }
+      } else if (s.includes('SET visitor_key = ?')) {
+        c.visitor_key = p[0];
+        if (p.length > 2) { c.customer_phone = p[1]; c.customer_email = p[2]; c.blocked = p[3]; }
       } else if (s.includes('SET customer_name = COALESCE')) {
         if (p[0]) c.customer_name = p[0];
         if (p[1]) c.customer_phone = p[1];
@@ -496,10 +501,10 @@ function settingsForm(csrf, extra) {
     await client.postForm(`/admin/conversations/${conv.id}/reply`,
       { _csrf: csrf, message: 'INTERNAL: check his old order', note: '1' });
     let r = await client.postForm(`/admin/conversations/${conv.id}/status`,
-      { _csrf: csrf, status: 'resolved' });
+      { _csrf: csrf, status: 'closed' });
     await waitFor(() => webhooks.length === 1);
     const t1 = webhooks[0] || {};
-    check('transcript: sent on resolve to captured customer email',
+    check('transcript: sent on close to captured customer email',
       r.status === 302 && t1.type === 'transcript' && t1.to === 'rahim@example.com',
       JSON.stringify(t1).slice(0, 200));
     const t1Text = (t1.messages || []).map((m) => m.label + ': ' + m.text).join('\n');
@@ -511,27 +516,33 @@ function settingsForm(csrf, extra) {
       && !JSON.stringify(t1).includes('secret-tag')
       && !JSON.stringify(t1).includes('damage.png'),
       t1Text);
-    // Resolving an already-resolved chat sends nothing more
-    await client.postForm(`/admin/conversations/${conv.id}/status`, { _csrf: csrf, status: 'resolved' });
-    await sleep(150);
-    check('transcript: re-resolve without reopen sends nothing', webhooks.length === 1);
-    // Reopen + resolve again -> fresh transcript (documented)
+    // Closing an already-closed chat sends nothing more, and a
+    // reopen attempt is refused (closed is final from both sides).
+    await client.postForm(`/admin/conversations/${conv.id}/status`, { _csrf: csrf, status: 'closed' });
     await client.postForm(`/admin/conversations/${conv.id}/status`, { _csrf: csrf, status: 'open' });
-    await client.postForm(`/admin/conversations/${conv.id}/status`, { _csrf: csrf, status: 'resolved' });
+    await sleep(150);
+    check('transcript: re-close / reopen attempt sends nothing, stays closed',
+      webhooks.length === 1 && conv.status === 'closed');
+    // A NEW chat that is closed sends its own fresh transcript.
+    await client.postJson(`/api/conversations/${ident}/new`, {});
+    await client.postJson(`/api/conversations/${ident}/messages`, { message: 'Second question' });
+    const convNew = db.state.conversations[db.state.conversations.length - 1];
+    await client.postForm(`/admin/conversations/${convNew.id}/join`, { _csrf: csrf, takeover: '0' });
+    await client.postForm(`/admin/conversations/${convNew.id}/status`, { _csrf: csrf, status: 'closed' });
     await waitFor(() => webhooks.length === 2);
-    check('transcript: reopen + resolve sends a fresh transcript', webhooks.length === 2);
+    check('transcript: closing the new chat sends a fresh transcript', webhooks.length === 2);
     // No customer email -> no transcript
     const ident2 = 'f'.repeat(32);
     await client.postJson(`/api/conversations/${ident2}/messages`, { message: 'No email here' });
     const conv2 = db.state.conversations.find((c) => c.chat_identifier === ident2);
     await client.postForm(`/admin/conversations/${conv2.id}/join`, { _csrf: csrf, takeover: '0' });
-    await client.postForm(`/admin/conversations/${conv2.id}/status`, { _csrf: csrf, status: 'resolved' });
+    await client.postForm(`/admin/conversations/${conv2.id}/status`, { _csrf: csrf, status: 'closed' });
     await sleep(150);
     check('transcript: none without a customer email', webhooks.length === 2);
     client.server.close();
   }
   {
-    // Control off -> no transcript, resolve unaffected
+    // Control off -> no transcript, close unaffected
     const webhooks = [];
     const shopFetch = async (url, opts) => { webhooks.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
     const db = makeDb();
@@ -544,10 +555,10 @@ function settingsForm(csrf, extra) {
     const { csrf } = await client.csrfFrom(`/admin/conversations/${conv.id}`);
     await client.postForm(`/admin/conversations/${conv.id}/join`, { _csrf: csrf, takeover: '0' });
     const r = await client.postForm(`/admin/conversations/${conv.id}/status`,
-      { _csrf: csrf, status: 'resolved' });
+      { _csrf: csrf, status: 'closed' });
     await sleep(150);
-    check('transcript: control off sends none, resolve still works',
-      r.status === 302 && conv.status === 'resolved' && webhooks.length === 0);
+    check('transcript: control off sends none, close still works',
+      r.status === 302 && conv.status === 'closed' && webhooks.length === 0);
     client.server.close();
   }
 

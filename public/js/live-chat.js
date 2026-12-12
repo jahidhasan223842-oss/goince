@@ -68,7 +68,16 @@
       orderNumber: 'Order number (e.g. 1234)',
       checkStatus: 'Check status', cancel: 'Cancel',
       attachLabel: 'Send a photo, video or PDF', emojiLabel: 'Emoji',
-      sendLabel: 'Send message', closeLabel: 'Close chat',
+      sendLabel: 'Send message', closeLabel: 'Minimize chat',
+      endChat: 'End chat',
+      closeConfirm: 'Close this chat? It will be closed for us too, and you will need to start a new chat to message us again.',
+      closedTitle: 'This chat has been closed',
+      closedText: 'To message us again, please start a new chat.',
+      startNewChat: 'Start new chat',
+      chattingAs: 'Chatting as', edit: 'Edit',
+      editDetails: 'Your details — we will remember these for your next chats.',
+      couldNotClose: 'The chat could not be closed. Please check your connection and try again.',
+      couldNotStartNew: 'A new chat could not be started. Please check your connection and try again.',
       chatWithUs: 'Chat with us', liveChat: 'Live chat',
       dismiss: 'Dismiss', dismissRating: 'Dismiss rating',
       thumbsUp: 'Thumbs up', thumbsDown: 'Thumbs down',
@@ -105,7 +114,16 @@
       orderNumber: 'অর্ডার নম্বর (যেমন 1234)',
       checkStatus: 'স্ট্যাটাস দেখুন', cancel: 'বাতিল',
       attachLabel: 'ছবি, ভিডিও বা PDF পাঠান', emojiLabel: 'ইমোজি',
-      sendLabel: 'বার্তা পাঠান', closeLabel: 'চ্যাট বন্ধ করুন',
+      sendLabel: 'বার্তা পাঠান', closeLabel: 'চ্যাট ছোট করুন',
+      endChat: 'চ্যাট শেষ করুন',
+      closeConfirm: 'এই চ্যাটটি বন্ধ করবেন? আমাদের দিক থেকেও এটি বন্ধ হয়ে যাবে, আবার বার্তা পাঠাতে নতুন চ্যাট শুরু করতে হবে।',
+      closedTitle: 'এই চ্যাটটি বন্ধ করা হয়েছে',
+      closedText: 'আবার বার্তা পাঠাতে অনুগ্রহ করে নতুন চ্যাট শুরু করুন।',
+      startNewChat: 'নতুন চ্যাট শুরু করুন',
+      chattingAs: 'আপনি চ্যাট করছেন', edit: 'পরিবর্তন করুন',
+      editDetails: 'আপনার তথ্য — পরের চ্যাটগুলোর জন্য আমরা এগুলো মনে রাখব।',
+      couldNotClose: 'চ্যাটটি বন্ধ করা যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
+      couldNotStartNew: 'নতুন চ্যাট শুরু করা যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
       chatWithUs: 'আমাদের সাথে চ্যাট করুন', liveChat: 'লাইভ চ্যাট',
       dismiss: 'বন্ধ করুন', dismissRating: 'রেটিং বন্ধ করুন',
       thumbsUp: 'ভালো লেগেছে', thumbsDown: 'ভালো লাগেনি',
@@ -155,8 +173,16 @@
   var hasOpened = false;
   var csatEnabled = true;
   var csatRating = null;
-  var csatDismissed = false;
-  try { csatDismissed = localStorage.getItem('glc-csat-dismissed') === '1'; } catch (e) { /* ignore */ }
+  // CSAT dismissal is per conversation: dismissing one chat's
+  // rating must not silence every future chat's.
+  var csatDismissedFor = null;
+  try { csatDismissedFor = localStorage.getItem('glc-csat-dismissed-id'); } catch (e) { /* ignore */ }
+  // Close-from-both-sides state: once closed (by customer or
+  // agent) the composer is replaced by Start new chat.
+  var chatClosed = false;
+  var conversationId = null;
+  var editingProfile = false;
+  var profileSyncDone = false;
   var uploadsEnabled = false;
   var uploadMaxMb = 5;
   var videoUploadEnabled = true;
@@ -350,6 +376,12 @@
     setAttr('glc-toggle', 'aria-label', 'chatWithUs');
     setAttr('glc-panel', 'aria-label', 'liveChat');
     setAttr('glc-close', 'aria-label', 'closeLabel');
+    setText('glc-end-chat', 'endChat');
+    setText('glc-identity-edit', 'edit');
+    setText('glc-closed-title', 'closedTitle');
+    setText('glc-closed-text', 'closedText');
+    setText('glc-start-new', 'startNewChat');
+    updateIdentity();
     setAttr('glc-proactive-close', 'aria-label', 'dismiss');
     setText('glc-faq-title', 'faqTitle');
     var orderBtnEl = document.getElementById('glc-order-btn');
@@ -570,7 +602,32 @@
         if (loadFailedShown) { loadFailedShown = false; hideNotice(); }
         if (data && data.blocked) showNotice(t('blocked'));
         if (data && data.csatRating) csatRating = data.csatRating;
-        maybeShowCsat(data && data.status, knownCount);
+        if (data && data.profile) applyServerProfile(data.profile);
+        // Agent closed it (or another tab started a new chat):
+        // reflect within one poll, composer locked / fresh thread.
+        var statusClosed = data && (data.status === 'closed' || data.status === 'resolved');
+        if (data && data.conversationId && conversationId
+          && data.conversationId !== conversationId) {
+          // A different conversation than the one on screen (new
+          // chat started in another tab): fresh thread, full reload
+          // of its messages, never a mix of two chats.
+          conversationId = data.conversationId;
+          resetThreadForNewChat();
+          setClosed(statusClosed);
+          setTimeout(refresh, 100);
+        } else {
+          if (data && data.conversationId) conversationId = data.conversationId;
+          if (statusClosed && !chatClosed) {
+            if (open && !inThread) showThread();
+            setClosed(true);
+          } else if (!statusClosed && chatClosed && data && data.status === 'open'
+            && data.conversationId && conversationId === data.conversationId) {
+            // Same conversation reported open again should not
+            // happen (closed is final); trust the server anyway.
+            setClosed(false);
+          }
+        }
+        maybeShowCsat(data && data.status, Object.keys(renderedIds).length);
         updateSeen(data && data.adminSeenAt);
         setBadge();
         if (open) {
@@ -613,6 +670,10 @@
       showNotice(t('tooLong'));
       return Promise.resolve(false);
     }
+    if (chatClosed) {
+      showNotice(t('closedTitle') + '. ' + t('closedText'));
+      return Promise.resolve(false);
+    }
     if (!contextToken && !contextPromise && typeof fetch === 'function') {
       return loadContext().then(function () { return sendNow(text); });
     }
@@ -634,7 +695,8 @@
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           if (!res.ok) {
-            showNotice(((res.status === 400 || res.status === 403 || res.status === 413 || res.status === 429) && data && data.error) || t('couldNotSend'));
+            if (data && data.closed) setClosed(true);
+            showNotice(((res.status === 400 || res.status === 403 || res.status === 409 || res.status === 413 || res.status === 429) && data && data.error) || t('couldNotSend'));
             return false;
           }
           var saved = (data && data.message) || null;
@@ -656,39 +718,227 @@
       });
   }
 
+  function profileHasDetails() {
+    return !!(profile && (profile.name || profile.phone || profile.email));
+  }
+  // "Chatting as <name>" + Edit: details are remembered, so this
+  // is how the customer corrects them without being asked again.
+  function updateIdentity() {
+    var bar = document.getElementById('glc-identity');
+    var text = document.getElementById('glc-identity-text');
+    if (!bar || !text) return;
+    var who = profile && (profile.name || profile.email || profile.phone);
+    if (!who || !inThread) { bar.hidden = true; return; }
+    text.textContent = t('chattingAs') + ' ' + who;
+    bar.hidden = false;
+  }
+  // Server-remembered profile wins over local blanks: once name /
+  // email / phone were given (on any device with this visitor
+  // cookie, or derived from an old conversation), never ask again.
+  function applyServerProfile(serverProfile) {
+    if (!serverProfile) return;
+    var merged = {
+      name: serverProfile.name || (profile && profile.name) || '',
+      phone: serverProfile.phone || (profile && profile.phone) || '',
+      email: serverProfile.email || (profile && profile.email) || '',
+    };
+    if (merged.name || merged.phone || merged.email) {
+      profile = merged;
+      try { localStorage.setItem('glc-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
+    }
+    if (serverProfile.asked || serverProfile.hasDetails) {
+      profileAsked = true;
+      try { localStorage.setItem('glc-profile-asked', '1'); } catch (e) { /* ignore */ }
+    } else if (profileAsked && !profileSyncDone && serviceUrl && typeof fetch === 'function') {
+      // Asked/skipped before this feature (local flag only): tell
+      // the server once so the skip is remembered everywhere.
+      profileSyncDone = true;
+      fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/profile', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ skipped: true }),
+      }).catch(function () { /* local flag still protects this browser */ });
+    }
+    updateIdentity();
+    if (inThread && !editingProfile) maybeAskProfile();
+  }
   function maybeAskProfile() {
     var boxEl = document.getElementById('glc-profile');
     if (!boxEl) return;
-    if (profile || profileAsked) { boxEl.hidden = true; return; }
+    if (editingProfile) { boxEl.hidden = false; return; }
+    // Asked at most once per visitor, ever: saved details, a skip,
+    // or a closed chat all mean no form. Edit is the only way back.
+    if (chatClosed || profileHasDetails() || profileAsked) { boxEl.hidden = true; return; }
     boxEl.hidden = false;
     var text = document.getElementById('glc-profile-text');
     if (text) text.textContent = t('profile');
+    var skip = document.getElementById('glc-profile-skip');
+    if (skip) skip.textContent = t('skip');
+  }
+  function postProfile(payload) {
+    if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve(false);
+    return fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/profile', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then(function (res) {
+      if (!res.ok) return false;
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (data && data.profile) applyServerProfile(data.profile);
+        return true;
+      });
+    }).catch(function () { return false; });
   }
   function dismissProfile(save) {
     var boxEl = document.getElementById('glc-profile');
+    var wasEditing = editingProfile;
+    editingProfile = false;
     if (save) {
-      profile = {
-        name: (document.getElementById('glc-profile-name') || {}).value || '',
-        phone: (document.getElementById('glc-profile-phone') || {}).value || '',
-        email: (document.getElementById('glc-profile-email') || {}).value || '',
+      var entered = {
+        name: ((document.getElementById('glc-profile-name') || {}).value || '').trim(),
+        phone: ((document.getElementById('glc-profile-phone') || {}).value || '').trim(),
+        email: ((document.getElementById('glc-profile-email') || {}).value || '').trim(),
       };
-      try { localStorage.setItem('glc-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
-      if (serviceUrl && typeof fetch === 'function') {
-        fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/profile', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(profile),
-        }).catch(function () { /* sent again with next message */ });
+      if (entered.name || entered.phone || entered.email) {
+        // Blank fields keep the remembered value (never overwrite
+        // a known name/email with nothing).
+        profile = {
+          name: entered.name || (profile && profile.name) || '',
+          phone: entered.phone || (profile && profile.phone) || '',
+          email: entered.email || (profile && profile.email) || '',
+        };
+        try { localStorage.setItem('glc-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
+        postProfile(profile).then(function (ok) {
+          if (!ok) showNotice(t('couldNotSend'));
+        });
+      } else if (!wasEditing) {
+        postProfile({ skipped: true });
       }
+    } else if (!wasEditing) {
+      // Skip is remembered on the server too — never nag again.
+      postProfile({ skipped: true });
     }
     profileAsked = true;
     try { localStorage.setItem('glc-profile-asked', '1'); } catch (e) { /* ignore */ }
     if (boxEl) boxEl.hidden = true;
+    updateIdentity();
+  }
+  function openProfileEditor() {
+    editingProfile = true;
+    var boxEl = document.getElementById('glc-profile');
+    if (!boxEl) return;
+    var nameEl = document.getElementById('glc-profile-name');
+    var phoneEl = document.getElementById('glc-profile-phone');
+    var emailEl = document.getElementById('glc-profile-email');
+    if (nameEl) nameEl.value = (profile && profile.name) || '';
+    if (phoneEl) phoneEl.value = (profile && profile.phone) || '';
+    if (emailEl) emailEl.value = (profile && profile.email) || '';
+    var text = document.getElementById('glc-profile-text');
+    if (text) text.textContent = t('editDetails');
+    var skip = document.getElementById('glc-profile-skip');
+    if (skip) skip.textContent = t('cancel');
+    boxEl.hidden = false;
+    if (nameEl && nameEl.focus) nameEl.focus();
+  }
+  // Closed view: read-only thread, composer replaced by a
+  // prominent Start new chat. CSAT (existing setting) may still
+  // show — skippable, never blocks closing or starting again.
+  function setClosed(closed) {
+    chatClosed = !!closed;
+    var panelEl = document.getElementById('glc-closed');
+    if (panelEl) panelEl.hidden = !chatClosed;
+    if (form) form.hidden = chatClosed;
+    var endBtn = document.getElementById('glc-end-chat');
+    if (endBtn) endBtn.hidden = chatClosed || !inThread;
+    if (chatClosed) {
+      setTypingVisible(false);
+      var orderFormEl = document.getElementById('glc-order-form');
+      if (orderFormEl) orderFormEl.hidden = true;
+      var emojiMenuEl = document.getElementById('glc-emoji-menu');
+      if (emojiMenuEl) emojiMenuEl.hidden = true;
+      if (!editingProfile) {
+        var profileEl = document.getElementById('glc-profile');
+        if (profileEl) profileEl.hidden = true;
+      }
+    }
+    updateIdentity();
+    maybeShowCsat(chatClosed ? 'closed' : 'open', Object.keys(renderedIds).length);
+  }
+  function resetThreadForNewChat() {
+    box.innerHTML = '';
+    renderedIds = {};
+    lastSeenId = 0;
+    lastSender = null;
+    lastTs = 0;
+    csatRating = null;
+    noticeEl = null;
+    greeted = true;
+    greetingBubble = addBubble('admin', greetingText, null);
+    hideNotice();
+  }
+  function endChat() {
+    if (chatClosed) return;
+    if (typeof window.confirm === 'function' && !window.confirm(t('closeConfirm'))) return;
+    var endBtn = document.getElementById('glc-end-chat');
+    if (endBtn) endBtn.disabled = true;
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/close', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: '{}',
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (endBtn) endBtn.disabled = false;
+        if (!res.ok) { showNotice(t('couldNotClose')); return; }
+        if (data.conversationId) conversationId = data.conversationId;
+        if (data.csatRating) csatRating = data.csatRating;
+        if (data.profile) applyServerProfile(data.profile);
+        setClosed(true);
+        box.scrollTop = box.scrollHeight;
+      });
+    }).catch(function () {
+      if (endBtn) endBtn.disabled = false;
+      showNotice(t('couldNotClose'));
+    });
+  }
+  function startNewChat() {
+    var btn = document.getElementById('glc-start-new');
+    if (btn) btn.disabled = true;
+    var payload = Object.assign({}, contextFields());
+    if (profile) {
+      if (profile.name) payload.name = profile.name;
+      if (profile.phone) payload.phone = profile.phone;
+      if (profile.email) payload.email = profile.email;
+    }
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/new', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (btn) btn.disabled = false;
+        if (!res.ok) {
+          showNotice((data && data.error) || t('couldNotStartNew'));
+          return;
+        }
+        if (data.profile) applyServerProfile(data.profile);
+        if (data.created) {
+          conversationId = data.conversationId || null;
+          resetThreadForNewChat();
+        }
+        setClosed(false);
+        showThread();
+        if (input.focus) input.focus();
+        refresh();
+      });
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      showNotice(t('couldNotStartNew'));
+    });
   }
 
   function showThread() {
     inThread = true;
     if (home) home.hidden = true;
     if (thread) thread.hidden = false;
+    var endBtn = document.getElementById('glc-end-chat');
+    if (endBtn) endBtn.hidden = chatClosed;
+    updateIdentity();
     maybeAskProfile();
     if (!greeted) {
       greeted = true;
@@ -736,6 +986,12 @@
   if (saveBtn) saveBtn.addEventListener('click', function () { dismissProfile(true); });
   var skipBtn = document.getElementById('glc-profile-skip');
   if (skipBtn) skipBtn.addEventListener('click', function () { dismissProfile(false); });
+  var endChatBtn = document.getElementById('glc-end-chat');
+  if (endChatBtn) endChatBtn.addEventListener('click', endChat);
+  var startNewBtn = document.getElementById('glc-start-new');
+  if (startNewBtn) startNewBtn.addEventListener('click', startNewChat);
+  var identityEditBtn = document.getElementById('glc-identity-edit');
+  if (identityEditBtn) identityEditBtn.addEventListener('click', openProfileEditor);
 
   function autoGrow() {
     input.style.height = 'auto';
@@ -770,12 +1026,13 @@
     });
   });
 
-  // ---- Phase 2: CSAT prompt (once, after resolve, dismissible) ----
+  // ---- CSAT prompt (once per chat, after close, dismissible) ----
   function maybeShowCsat(status, messageCount) {
     var el = document.getElementById('glc-csat');
     if (!el) return;
-    var show = csatEnabled && status === 'resolved' && !csatRating
-      && !csatDismissed && messageCount > 0;
+    var show = csatEnabled && (status === 'closed' || status === 'resolved') && !csatRating
+      && String(csatDismissedFor || '') !== String(conversationId || '')
+      && messageCount > 0;
     el.hidden = !show;
     if (show) {
       var text = document.getElementById('glc-csat-text');
@@ -792,9 +1049,9 @@
     fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/csat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ rating: rating }),
+      body: JSON.stringify({ rating: rating, conversationId: conversationId }),
     }).then(function (res) {
-      // 409 = already rated / not resolved yet: the first rating
+      // 409 = already rated / not closed yet: the first rating
       // stands, thanking the customer is still honest.
       if (res.ok || res.status === 409) {
         csatRating = rating;
@@ -816,8 +1073,8 @@
   if (csatUp) csatUp.addEventListener('click', function () { sendCsat(1); });
   if (csatDown) csatDown.addEventListener('click', function () { sendCsat(-1); });
   if (csatDismiss) csatDismiss.addEventListener('click', function () {
-    csatDismissed = true;
-    try { localStorage.setItem('glc-csat-dismissed', '1'); } catch (e) { /* ignore */ }
+    csatDismissedFor = conversationId ? String(conversationId) : 'unknown';
+    try { localStorage.setItem('glc-csat-dismissed-id', csatDismissedFor); } catch (e) { /* ignore */ }
     var el = document.getElementById('glc-csat');
     if (el) el.hidden = true;
   });
@@ -882,6 +1139,7 @@
           return res.json().catch(function () { return {}; }).then(function (resp) {
             attachBtn.disabled = false;
             if (!res.ok) {
+              if (resp && resp.closed) setClosed(true);
               // Caption text stays in the box so nothing is lost.
               showNotice((resp && resp.error) || t('couldNotSend'));
               return;
@@ -934,6 +1192,7 @@
         return res.json().catch(function () { return {}; }).then(function (data) {
           orderCheck.disabled = false;
           if (!res.ok || !data.ok || !data.order) {
+            if (data && data.closed) setClosed(true);
             showNotice((data && data.error) || t('orderGeneric'));
             return;
           }
@@ -1005,5 +1264,5 @@
   loadConfig();
   refresh();
 
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, endChat: endChat, startNewChat: startNewChat };
 })();

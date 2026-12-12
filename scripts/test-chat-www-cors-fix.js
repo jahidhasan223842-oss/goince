@@ -444,7 +444,7 @@ const ID2 = 'b'.repeat(32);
       return { ok: true, status: 201, json: async () => ({ message: { id: 41, sender: 'customer', message: 'hello there', created_at: new Date().toISOString() } }) };
     }
     if (u.includes('/messages')) {
-      return { ok: true, status: 200, json: async () => ({ messages: [], status: 'resolved', csatRating: null }) };
+      return { ok: true, status: 200, json: async () => ({ messages: [], status: 'open', csatRating: null }) };
     }
     return { ok: true, status: 200, json: async () => ({}) };
   };
