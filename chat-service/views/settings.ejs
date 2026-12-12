@@ -90,14 +90,21 @@
     </section>
 
     <section>
-      <h2>Photos, FAQ, ratings &amp; order lookup</h2>
-      <p class="hint">Turn each chat feature on or off. Customers can send product or damage photos; you can send product photos and price lists from the composer Attach button. Only JPG, PNG, GIF, WebP and PDF files are accepted.</p>
+      <h2>Photos, video, FAQ, ratings &amp; order lookup</h2>
+      <p class="hint">Turn each chat feature on or off. Customers can send product or damage photos and videos; you can send product photos, videos and price lists from the composer Attach button. Photos JPG, PNG, GIF, WebP; videos MP4 or WebM (MOV cannot be played in chat); PDF files too.</p>
       <label class="chat-check">
         <input type="checkbox" name="uploads_enabled" value="1" <%= cfg.uploadsEnabled ? 'checked' : '' %>>
-        <span>Allow photo / PDF sending<small>Both ways: customer to you, and you to the customer.</small></span>
+        <span>Allow photo / video / PDF sending<small>Both ways: customer to you, and you to the customer.</small></span>
       </label>
-      <label class="chat-field">Maximum file size (MB, 1–10)
+      <label class="chat-field">Maximum photo / PDF size (MB, 1–10)
         <input type="number" name="upload_max_mb" value="<%= cfg.uploadMaxMb %>" min="1" max="10">
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="video_upload_enabled" value="1" <%= cfg.videoUploadEnabled !== false ? 'checked' : '' %>>
+        <span>Allow video sending (MP4 / WebM)<small>Videos play inside the chat. Turn off to allow photos and PDF only.</small></span>
+      </label>
+      <label class="chat-field">Maximum video size (MB, 1–50)
+        <input type="number" name="video_max_mb" value="<%= cfg.videoMaxMb || 20 %>" min="1" max="50">
       </label>
       <label class="chat-check">
         <input type="checkbox" name="faq_enabled" value="1" <%= cfg.faqEnabled ? 'checked' : '' %>>
@@ -133,6 +140,46 @@
       </label>
     </section>
 
+    <% if (typeof isOwner !== 'undefined' && isOwner && typeof soundCfg !== 'undefined' && soundCfg) { %>
+    <section id="sounds">
+      <h2>Sounds</h2>
+      <p class="hint">A new customer chat rings again and again until an agent joins it. Later messages in a joined chat play the message sound once. Each agent turns sound on in their own browser with the Sound button at the top (browsers need that tap before any sound can play). Upload your own sounds below, then pick them here.</p>
+      <label class="chat-check">
+        <input type="checkbox" name="sounds_enabled" value="1" <%= cfg.soundsEnabled !== false ? 'checked' : '' %>>
+        <span>Enable alert sounds<small>Turns the ring and message sound off for every agent.</small></span>
+      </label>
+      <div class="chat-sound-row">
+        <label class="chat-field">New chat ring (until someone joins)
+          <select name="ring_sound" id="chat-ring-sound">
+            <% soundCfg.builtin.forEach(function (snd) { %>
+            <option value="builtin:<%= snd.id %>" <%= soundCfg.ringSound === 'builtin:' + snd.id ? 'selected' : '' %>><%= snd.name %></option>
+            <% }) %>
+            <% soundCfg.uploaded.forEach(function (snd) { %>
+            <option value="<%= snd.selection %>" <%= soundCfg.ringSound === snd.selection ? 'selected' : '' %>>My sound: <%= snd.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="chat-ring-sound">Preview</button>
+      </div>
+      <div class="chat-sound-row">
+        <label class="chat-field">New message sound (joined chats)
+          <select name="message_sound" id="chat-message-sound">
+            <% soundCfg.builtin.forEach(function (snd) { %>
+            <option value="builtin:<%= snd.id %>" <%= soundCfg.messageSound === 'builtin:' + snd.id ? 'selected' : '' %>><%= snd.name %></option>
+            <% }) %>
+            <% soundCfg.uploaded.forEach(function (snd) { %>
+            <option value="<%= snd.selection %>" <%= soundCfg.messageSound === snd.selection ? 'selected' : '' %>>My sound: <%= snd.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="chat-message-sound">Preview</button>
+      </div>
+      <label class="chat-field">Ring repeats every (seconds, 2–30)
+        <input type="number" name="ring_interval_seconds" value="<%= cfg.ringIntervalSeconds || 4 %>" min="2" max="30">
+      </label>
+    </section>
+    <% } %>
+
     <section>
       <h2>Delivery charges in chat</h2>
       <p class="hint">
@@ -145,6 +192,112 @@
       <button type="submit" class="chat-btn">Save chat settings</button>
     </section>
   </form>
+
+  <% if (typeof isOwner !== 'undefined' && isOwner) { %>
+  <section id="agents">
+    <h2>Agents</h2>
+    <p class="hint">People who can sign in to this chat console with their own email and password. When an agent joins a chat, other agents see who joined it. Only you (the owner) can add, disable or remove agents. The Chat Login set from the shop admin panel is the owner agent below — change or remove that one in shop Settings &gt; Messages &gt; Chat Login.</p>
+    <% (typeof agents !== 'undefined' ? agents : []).forEach(function (a) { %>
+    <div class="chat-agent-row">
+      <div class="chat-agent-head">
+        <strong><%= a.name %></strong>
+        <span class="chat-agent-email"><%= a.email %></span>
+        <% if (a.isOwner) { %><span class="chat-pill chat-pill-joined">Owner</span><% } %>
+        <% if (a.shopManaged) { %><span class="chat-pill chat-pill-resolved">Chat Login (shop panel)</span><% } %>
+        <% if (!a.isActive) { %><span class="chat-pill chat-pill-blocked">Disabled</span><% } %>
+      </div>
+      <div class="chat-agent-forms">
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/rename">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Name <input type="text" name="name" value="<%= a.name %>" maxlength="120" required></label>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save name</button>
+        </form>
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/password">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>New password <input type="password" name="password" minlength="8" autocomplete="new-password" required></label>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Reset password</button>
+        </form>
+        <% if (!a.shopManaged) { %>
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/active">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="active" value="<%= a.isActive ? '0' : '1' %>">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= a.isActive ? 'Disable' : 'Enable' %></button>
+        </form>
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/delete" onsubmit="return confirm('Delete agent <%= a.name %>? Their past messages stay, with their name on them.');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+        </form>
+        <% } %>
+      </div>
+    </div>
+    <% }) %>
+    <div class="chat-agent-row">
+      <h3 style="margin:0 0 10px;font-size:15px;">Add an agent</h3>
+      <form method="POST" action="/admin/settings/agents">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">Name
+          <input type="text" name="name" maxlength="120" placeholder="e.g. Rahim" required>
+        </label>
+        <label class="chat-field">Email (used to sign in)
+          <input type="email" name="email" maxlength="254" placeholder="agent@example.com" required>
+        </label>
+        <label class="chat-field">Password (at least 8 characters)
+          <input type="password" name="password" minlength="8" autocomplete="new-password" required>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm">Add agent</button>
+      </form>
+    </div>
+  </section>
+
+  <section>
+    <h2>My sounds</h2>
+    <p class="hint">Upload your own ring or message sound (MP3, WAV or OGG, maximum 2 MB). It appears in the Sounds pickers above as “My sound”, and you can switch between built-in and uploaded sounds any time. Deleting a sound that is in use switches back to a built-in default.</p>
+    <% if (typeof soundCfg !== 'undefined' && soundCfg && soundCfg.uploaded.length) { %>
+      <% soundCfg.uploaded.forEach(function (snd) { %>
+      <div class="chat-agent-row">
+        <div class="chat-agent-head"><strong><%= snd.name %></strong></div>
+        <div class="chat-agent-forms">
+          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-selection="<%= snd.selection %>">Preview</button>
+          <form method="POST" action="/admin/settings/sounds/<%= snd.id %>/delete" onsubmit="return confirm('Delete this sound?');">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+          </form>
+        </div>
+      </div>
+      <% }) %>
+    <% } else { %>
+      <p class="hint">No uploaded sounds yet — the built-in sounds above are ready to use.</p>
+    <% } %>
+    <form method="POST" action="/admin/settings/sounds/upload?_csrf=<%= csrfToken %>" enctype="multipart/form-data">
+      <label class="chat-field">Sound name
+        <input type="text" name="name" maxlength="80" placeholder="e.g. My ringtone">
+      </label>
+      <label class="chat-field">Sound file (MP3, WAV or OGG, max 2 MB)
+        <input type="file" name="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/ogg,.mp3,.wav,.ogg" required>
+      </label>
+      <button type="submit" class="chat-btn chat-btn-sm">Upload sound</button>
+    </form>
+  </section>
+  <% } else { %>
+  <section>
+    <h2>Agents &amp; sounds</h2>
+    <p class="hint">Only the owner can add agents and change the alert sounds. You are signed in as <%= (typeof adminName !== 'undefined' && adminName) ? adminName : adminEmail %> — ask the owner if you need an agent added or a sound changed. Turn sound on for this browser with the Sound button at the top.</p>
+  </section>
+  <% } %>
+
+<script>
+  document.querySelectorAll('[data-preview-sound]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var select = document.getElementById(btn.getAttribute('data-preview-sound'));
+      if (select && window.glcAdminAlerts) window.glcAdminAlerts.preview(select.value);
+    });
+  });
+  document.querySelectorAll('[data-preview-selection]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (window.glcAdminAlerts) window.glcAdminAlerts.preview(btn.getAttribute('data-preview-selection'));
+    });
+  });
+</script>
 
   <section>
     <h2>Canned replies</h2>

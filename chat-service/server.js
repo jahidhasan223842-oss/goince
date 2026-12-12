@@ -50,6 +50,8 @@ const session = require('express-session');
 const path = require('path');
 const { verifyShopAdminLogin } = require('./lib/shop-auth');
 const chatLogin = require('./lib/chat-login');
+const chatAgents = require('./lib/chat-agents');
+const chatSounds = require('./lib/chat-sounds');
 const { ensureChatSchema } = require('./lib/schema');
 const chatConfig = require('./lib/chat-config');
 const phase2 = require('./lib/chat-phase2');
@@ -192,16 +194,35 @@ function createApp(db, options) {
     // status / unread / search filters are applied in plain JS on the
     // (small) result set — there are only a handful of conversations,
     // and this keeps one query for every view instead of four.
-    const [rows] = await db.query(
-      `SELECT chat_conversations.*,
-         (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message
-       FROM chat_conversations
-       ORDER BY last_message_at DESC`);
+    let rows;
+    try {
+      [rows] = await db.query(
+        `SELECT chat_conversations.*,
+           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message,
+           (SELECT sender FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_sender,
+           (SELECT MAX(id) FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender = 'customer') AS last_customer_message_id
+         FROM chat_conversations
+         ORDER BY last_message_at DESC`);
+    } catch (e) {
+      // DB the boot migration has not reached yet (no event_type).
+      [rows] = await db.query(
+        `SELECT chat_conversations.*,
+           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message
+         FROM chat_conversations
+         ORDER BY last_message_at DESC`);
+    }
     let out = rows;
     if (f.status === 'open' || f.status === 'resolved') {
       out = out.filter((c) => (c.status || 'open') === f.status);
     }
     if (f.unreadOnly) out = out.filter((c) => Number(c.unread_admin || 0) > 0);
+    // Join/claim filter: Mine / Unjoined / All joined states. It
+    // composes with status/unread/search instead of replacing them.
+    if (f.assign === 'mine' && f.agentKey) {
+      out = out.filter((c) => c.joined_agent_key === f.agentKey);
+    } else if (f.assign === 'unjoined') {
+      out = out.filter((c) => !c.joined_agent_key && !c.joined_by_name);
+    }
     if (f.q) {
       const q = String(f.q).trim().toLowerCase();
       if (q) {
@@ -236,29 +257,55 @@ function createApp(db, options) {
   async function getMessages(conversationId) {
     try {
       const [rows] = await db.query(
-        'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
+        'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original, sender_agent_id, sender_name, event_type FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
         [conversationId]);
       return rows;
     } catch (e) {
-      // DB the boot migration has not reached yet: plain messages
-      // must still load.
-      const [rows] = await db.query(
-        'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
-        [conversationId]);
-      return rows;
+      try {
+        const [rows] = await db.query(
+          'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
+          [conversationId]);
+        return rows;
+      } catch (e2) {
+        // DB the boot migration has not reached yet: plain messages
+        // must still load.
+        const [rows] = await db.query(
+          'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
+          [conversationId]);
+        return rows;
+      }
     }
+  }
+  // Internal rows the customer must never see: internal notes and
+  // join/leave/takeover system events. (Order-status system notes
+  // have no event_type and DO show in the widget, as before.)
+  function isInternalMessage(m) {
+    return m.sender === 'note' || !!m.event_type;
   }
   function publicMessage(m) {
     const out = { id: m.id, sender: m.sender, message: m.message, created_at: m.created_at };
+    if (m.sender_name) out.senderName = m.sender_name;
+    if (m.event_type) out.eventType = m.event_type;
     if (m.attachment_name && phase2.STORED_NAME_RE.test(m.attachment_name)) {
+      const type = m.attachment_type || phase2.MIME_BY_EXT[m.attachment_name.split('.').pop()] || 'application/octet-stream';
       out.attachment = {
         url: '/uploads/' + m.attachment_name,
         name: m.attachment_original || 'file',
-        type: m.attachment_type || phase2.MIME_BY_EXT[m.attachment_name.split('.').pop()] || 'application/octet-stream',
+        type,
+        kind: phase2.attachmentKind(type),
         size: Number(m.attachment_size) || null,
       };
     }
     return out;
+  }
+  function joinedState(conversation) {
+    if (!conversation || (!conversation.joined_agent_key && !conversation.joined_by_name)) return null;
+    return {
+      agentId: conversation.joined_agent_id ? Number(conversation.joined_agent_id) : null,
+      key: conversation.joined_agent_key || null,
+      name: conversation.joined_by_name || 'An agent',
+      joinedAt: conversation.joined_at || null,
+    };
   }
   function secretsMatch(provided, expected) {
     if (!expected || typeof provided !== 'string') return false;
@@ -388,13 +435,16 @@ function createApp(db, options) {
       if (!cfg.transcriptEnabled) return;
       const to = chatConfig.cleanEmail(conversation.customer_email);
       if (!to) return;
-      const all = (await getMessages(conversation.id)).filter((m) => m.sender !== 'note');
+      const all = (await getMessages(conversation.id)).filter((m) => !isInternalMessage(m));
       const messages = all.slice(-100).map((m) => {
         let text = String(m.message || '').slice(0, 500);
-        if (m.attachment_name) text = (text ? text + ' ' : '') + '[Photo/file sent]';
+        if (m.attachment_name) {
+          const kind = phase2.attachmentKind(m.attachment_type || String(m.attachment_name).split('.').pop());
+          text = (text ? text + ' ' : '') + (kind === 'video' ? '[Video sent]' : kind === 'image' ? '[Photo sent]' : '[File sent]');
+        }
         return {
           sender: m.sender,
-          label: m.sender === 'admin' ? (cfg.shopName || 'Goince')
+          label: m.sender === 'admin' ? (m.sender_name || cfg.shopName || 'Goince')
             : m.sender === 'system' ? 'System'
               : (conversation.customer_name || 'Guest'),
           text,
@@ -453,6 +503,8 @@ function createApp(db, options) {
       csatEnabled: !!cfg.csatEnabled,
       uploadsEnabled: !!cfg.uploadsEnabled,
       uploadMaxMb: cfg.uploadMaxMb,
+      videoUploadEnabled: cfg.videoUploadEnabled !== false,
+      videoMaxMb: cfg.videoMaxMb || 20,
       orderLookupEnabled: !!cfg.orderLookupEnabled,
     };
   }
@@ -571,24 +623,53 @@ function createApp(db, options) {
   // attachment metadata, or throws {status, message} for the route
   // to render as a plain notice. Type comes from magic bytes only.
   async function receiveUpload(req, cfg) {
-    const maxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
-    // Multipart overhead (boundaries/headers/caption) rides on top
-    // of the file cap; the file itself is checked exactly below.
-    const parsed = await phase2.parseMultipart(req, maxBytes + 64 * 1024);
-    if (!parsed.file || !parsed.file.data.length) {
-      const err = new Error('Please choose a photo or PDF to send.');
-      err.status = 400;
-      throw err;
+    const photoMaxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
+    const videoMaxBytes = (cfg.videoMaxMb || 20) * 1024 * 1024;
+    const videoEnabled = cfg.videoUploadEnabled !== false;
+    // The multipart cap must fit the largest allowed kind; each
+    // kind's own cap is enforced exactly after sniffing, so a big
+    // photo cannot ride in under the video cap (or vice versa).
+    // The parser buffers in memory up to this cap and stops storing
+    // beyond it — with the default 20 MB video cap that is the
+    // documented memory bound per upload.
+    const parseCap = Math.max(photoMaxBytes, videoEnabled ? videoMaxBytes : 0);
+    let parsed;
+    try {
+      parsed = await phase2.parseMultipart(req, parseCap + 64 * 1024);
+    } catch (e) {
+      if (e && e.status === 413) {
+        e.message = 'That file is too large. Maximum size is ' + (cfg.uploadMaxMb || 5)
+          + ' MB for photos/PDF and ' + (cfg.videoMaxMb || 20) + ' MB for video.';
+      }
+      throw e;
     }
-    if (parsed.file.data.length > maxBytes) {
-      const err = new Error('That file is too large. Maximum size is ' + cfg.uploadMaxMb + ' MB.');
-      err.status = 413;
+    if (!parsed.file || !parsed.file.data.length) {
+      const err = new Error('Please choose a photo, video or PDF to send.');
+      err.status = 400;
       throw err;
     }
     const type = phase2.sniffFileType(parsed.file.data);
     if (!type) {
-      const err = new Error('Only photos (JPG, PNG, GIF, WebP) and PDF files can be sent.');
+      const unsupported = phase2.unsupportedVideoKind(parsed.file.data);
+      const err = new Error(unsupported === 'mov'
+        ? 'MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.'
+        : unsupported === 'mkv'
+          ? 'MKV videos cannot be played in chat. Please send the video as MP4 or WebM instead.'
+          : 'Only photos (JPG, PNG, GIF, WebP), videos (MP4, WebM) and PDF files can be sent.');
       err.status = 400;
+      throw err;
+    }
+    if (type.kind === 'video' && !videoEnabled) {
+      const err = new Error('Video sending is turned off right now. Photos and PDF files can still be sent.');
+      err.status = 403;
+      throw err;
+    }
+    const maxBytes = type.kind === 'video' ? videoMaxBytes : photoMaxBytes;
+    const maxMb = type.kind === 'video' ? (cfg.videoMaxMb || 20) : cfg.uploadMaxMb;
+    if (parsed.file.data.length > maxBytes) {
+      const err = new Error('That ' + (type.kind === 'video' ? 'video' : 'file')
+        + ' is too large. Maximum size is ' + maxMb + ' MB.');
+      err.status = 413;
       throw err;
     }
     const storedName = phase2.newStoredName(type.ext);
@@ -599,19 +680,135 @@ function createApp(db, options) {
       attachment: {
         name: storedName,
         type: type.mime,
+        kind: type.kind,
         size: parsed.file.data.length,
         original: phase2.cleanOriginalName(parsed.file.filename),
       },
     };
   }
-  async function insertAttachmentMessage(conversationId, sender, caption, attachment) {
-    const [result] = await db.query(
-      `INSERT INTO chat_messages
-         (conversation_id, sender, message, attachment_name, attachment_type, attachment_size, attachment_original)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [conversationId, sender, caption || '', attachment.name, attachment.type,
-        attachment.size, attachment.original]);
-    return result.insertId;
+  // One insert path for every message so the sender snapshot
+  // (agent id + name) and join-event type are never forgotten.
+  // Falls back to the pre-agent column list on a DB the boot
+  // migration has not reached yet.
+  async function insertChatMessage(conversationId, sender, text, identity, eventType) {
+    try {
+      const [result] = await db.query(
+        'INSERT INTO chat_messages (conversation_id, sender, message, sender_agent_id, sender_name, event_type) VALUES (?, ?, ?, ?, ?, ?)',
+        [conversationId, sender, text || '',
+          identity && identity.agentId ? identity.agentId : null,
+          identity ? (identity.name || identity.email || null) : null,
+          eventType || null]);
+      return result.insertId;
+    } catch (e) {
+      // Join/leave events must NEVER fall back to a plain system
+      // message: without event_type they would leak to the widget
+      // and transcripts. On an unmigrated DB the event is skipped.
+      if (eventType) return null;
+      const [result] = await db.query(
+        'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
+        [conversationId, sender, text || '']);
+      return result.insertId;
+    }
+  }
+  async function insertAttachmentMessage(conversationId, sender, caption, attachment, identity) {
+    try {
+      const [result] = await db.query(
+        `INSERT INTO chat_messages
+           (conversation_id, sender, message, attachment_name, attachment_type, attachment_size, attachment_original, sender_agent_id, sender_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [conversationId, sender, caption || '', attachment.name, attachment.type,
+          attachment.size, attachment.original,
+          identity && identity.agentId ? identity.agentId : null,
+          identity ? (identity.name || identity.email || null) : null]);
+      return result.insertId;
+    } catch (e) {
+      const [result] = await db.query(
+        `INSERT INTO chat_messages
+           (conversation_id, sender, message, attachment_name, attachment_type, attachment_size, attachment_original)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [conversationId, sender, caption || '', attachment.name, attachment.type,
+          attachment.size, attachment.original]);
+      return result.insertId;
+    }
+  }
+  async function getConversationById(id) {
+    const [[row]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [id]);
+    return row || null;
+  }
+  // Join/claim. The claim UPDATE is conditional (only while
+  // unjoined, or only from the exact agent being taken over from),
+  // so two agents joining at the same moment cannot both win: one
+  // update lands, the other affects 0 rows and gets the reminder.
+  async function tryClaimConversation(conversationId, identity, takeoverFromKey) {
+    try {
+      const [result] = takeoverFromKey
+        ? await db.query(
+          'UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ? AND joined_agent_key = ?',
+          [identity.agentId || null, identity.key, identity.name || identity.email, conversationId, takeoverFromKey])
+        : await db.query(
+          'UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ? AND joined_agent_key IS NULL',
+          [identity.agentId || null, identity.key, identity.name || identity.email, conversationId]);
+      return { claimed: Number(result.affectedRows || 0) > 0, unmigrated: false };
+    } catch (e) {
+      // Join columns not migrated yet: never block the reply itself.
+      return { claimed: false, unmigrated: true };
+    }
+  }
+  async function insertJoinEvent(conversationId, identity, eventType, text) {
+    try {
+      await insertChatMessage(conversationId, 'system', text, identity, eventType);
+    } catch (e) { /* the claim itself already landed */ }
+  }
+  // Gate for an admin reply (text or attachment): unjoined chats
+  // auto-join the replier; a chat joined by someone else refuses
+  // with 409 + who joined, unless the replier explicitly chose
+  // Join anyway (takeover). Internal notes never call this.
+  async function ensureJoinedForReply(conversation, identity, takeover) {
+    const joined = joinedState(conversation);
+    if (joined && joined.key === identity.key) return { ok: true, joined, alreadyJoined: true };
+    if (joined && !takeover) return { ok: false, status: 409, joined };
+    const attempt = await tryClaimConversation(
+      conversation.id, identity, joined ? joined.key : null);
+    if (attempt.unmigrated) return { ok: true, joined: null, unmigrated: true };
+    if (!attempt.claimed) {
+      // Lost the race (or the assignment changed under us).
+      const fresh = await getConversationById(conversation.id).catch(() => null);
+      const nowJoined = joinedState(fresh);
+      if (nowJoined && nowJoined.key === identity.key) return { ok: true, joined: nowJoined, alreadyJoined: true };
+      if (nowJoined) return { ok: false, status: 409, joined: nowJoined };
+      return { ok: true, joined: null };
+    }
+    const name = identity.name || identity.email;
+    if (joined) {
+      await insertJoinEvent(conversation.id, identity, 'takeover',
+        name + ' joined the chat (took over from ' + joined.name + ')');
+    } else {
+      await insertJoinEvent(conversation.id, identity, 'join', name + ' joined the chat');
+    }
+    return {
+      ok: true,
+      joined: { agentId: identity.agentId || null, key: identity.key, name, joinedAt: new Date() },
+      tookOver: !!joined,
+    };
+  }
+  // When an agent is deleted/disabled (or the shop-managed login
+  // cleared), their open chats return to unjoined so the ring
+  // sounds again instead of staying claimed by a former agent.
+  async function unassignAgentChats(agentKey) {
+    if (!agentKey) return;
+    try {
+      await db.query(
+        "UPDATE chat_conversations SET joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE joined_agent_key = ? AND status = 'open'",
+        [agentKey]);
+    } catch (e) { /* join columns not migrated yet */ }
+  }
+  function joinConflictBody(joined) {
+    return {
+      ok: false,
+      error: (joined ? joined.name : 'Another agent') + ' has already joined this chat.',
+      joinedBy: joined,
+      needsTakeover: true,
+    };
   }
   async function isBlockedVisitor(conversation, ipHash) {
     if (Number(conversation.blocked || 0)) return true;
@@ -715,12 +912,124 @@ function createApp(db, options) {
     if (req.session.csrfToken && sent && sent === req.session.csrfToken) return next();
     return res.status(403).send('Invalid form token. Please go back and try again.');
   }
+  // Who is signed in to the console. New sessions carry agent id +
+  // name + owner flag + source ('agent' local row | 'shop' shop
+  // admin). Sessions from before agents existed carry only email +
+  // role: they resolve gracefully (shop Owner stays owner; a legacy
+  // Chat login resolves to the migrated owner agent by email, or
+  // must sign in again — never a crash).
+  function currentIdentity(req) {
+    const sess = (req && req.session) || {};
+    if (req && req.chatIdentity) return req.chatIdentity;
+    const email = String(sess.chatAdminEmail || '').trim().toLowerCase();
+    const role = sess.chatAdminRole || null;
+    const source = sess.chatSource || (role === 'Chat login' ? 'agent' : 'shop');
+    const identity = {
+      agentId: sess.chatAgentId ? Number(sess.chatAgentId) : null,
+      name: sess.chatAgentName || email || 'Agent',
+      email,
+      roleName: role,
+      source,
+      isOwner: typeof sess.chatIsOwner === 'boolean' ? sess.chatIsOwner : role === 'Owner',
+      key: sess.chatAgentKey || null,
+    };
+    if (!identity.key) identity.key = chatAgents.identityKey(identity);
+    return identity;
+  }
+  function storeIdentityInSession(req, identity) {
+    req.session.chatAdmin = true;
+    req.session.chatAdminEmail = identity.email;
+    req.session.chatAdminRole = identity.roleName || null;
+    req.session.chatAgentId = identity.agentId || null;
+    req.session.chatAgentName = identity.name || identity.email;
+    req.session.chatAgentKey = identity.key || chatAgents.identityKey(identity);
+    req.session.chatIsOwner = !!identity.isOwner;
+    req.session.chatSource = identity.source || 'shop';
+    req.chatIdentity = { ...identity, key: req.session.chatAgentKey };
+  }
+  async function resolveSessionIdentity(req) {
+    const identity = currentIdentity(req);
+    if (identity.source !== 'agent' && !identity.agentId) return identity;
+    let agents;
+    try {
+      agents = await chatAgents.listAgents(db);
+    } catch (e) {
+      return identity; // DB hiccup: last-known session stands
+    }
+    const found = agents.find((a) => (identity.agentId && a.id === identity.agentId)
+      || (!identity.agentId && a.email === identity.email));
+    if (!found || !found.isActive) return null; // deleted/disabled: sign out
+    const resolved = {
+      agentId: found.id, name: found.name, email: found.email,
+      roleName: found.isOwner ? 'Owner' : 'Agent', source: 'agent',
+      isOwner: found.isOwner, key: found.key,
+    };
+    storeIdentityInSession(req, resolved);
+    return resolved;
+  }
   function requireAdminUi(req, res, next) {
-    if (req.session && req.session.chatAdmin) {
+    if (!(req.session && req.session.chatAdmin)) return res.redirect('/admin/login');
+    resolveSessionIdentity(req).then((identity) => {
+      if (!identity) {
+        return req.session.destroy(() => res.redirect('/admin/login'));
+      }
+      req.chatIdentity = identity;
       recordAdminSeen();
       return next();
+    }).catch(() => {
+      req.chatIdentity = currentIdentity(req);
+      recordAdminSeen();
+      next();
+    });
+  }
+  function requireOwnerUi(req, res, next) {
+    const identity = currentIdentity(req);
+    if (identity.isOwner) return next();
+    if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+      return res.status(403).json({ ok: false, error: 'Only the owner can do that.' });
     }
-    return res.redirect('/admin/login');
+    return res.status(403).send('Only the owner can do that. Please ask the owner.');
+  }
+
+  // ---------- alert sound library ----------
+  // Uploaded sounds live in <uploadDir>/sounds (beside the app, like
+  // chat uploads) so deploy copy-over never wipes them. Metadata in
+  // chat_sounds; files served only to signed-in console users under
+  // unguessable stored names.
+  const soundDir = path.join(uploadDir, 'sounds');
+  async function listUploadedSounds() {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, name, stored_name, mime, size, created_at FROM chat_sounds ORDER BY id ASC');
+      return (rows || []).filter((r) => chatSounds.STORED_SOUND_RE.test(r.stored_name || ''))
+        .map((r) => ({
+          id: Number(r.id), name: r.name || 'My sound', storedName: r.stored_name,
+          mime: r.mime, size: Number(r.size) || null,
+          url: '/admin/sounds/file/' + r.stored_name,
+          selection: 'upload:' + r.id,
+        }));
+    } catch (e) {
+      return [];
+    }
+  }
+  async function soundConfigPayload() {
+    const cfg = await getConfig();
+    const uploaded = await listUploadedSounds();
+    const known = new Set([
+      ...chatSounds.BUILTIN_SOUNDS.map((s) => 'builtin:' + s.id),
+      ...uploaded.map((s) => s.selection),
+    ]);
+    // A selection pointing at a deleted upload falls back to the
+    // default instead of silently playing nothing.
+    const ringSound = known.has(cfg.ringSound) ? cfg.ringSound : chatSounds.DEFAULT_RING_SOUND;
+    const messageSound = known.has(cfg.messageSound) ? cfg.messageSound : chatSounds.DEFAULT_MESSAGE_SOUND;
+    return {
+      soundsEnabled: cfg.soundsEnabled !== false,
+      ringSound, messageSound,
+      ringIntervalSeconds: cfg.ringIntervalSeconds || 4,
+      builtin: chatSounds.BUILTIN_SOUNDS,
+      uploaded,
+    };
   }
   function requireServiceSecret(req, res, next) {
     if (secretsMatch(req.headers['x-chat-service-secret'], opts.serviceSecret)) return next();
@@ -827,7 +1136,7 @@ function createApp(db, options) {
       const [rows] = await db.query(
         'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
       if (rows.length === 0) return res.json({ messages: [] });
-      let messages = (await getMessages(rows[0].id)).filter((m) => m.sender !== 'note');
+      let messages = (await getMessages(rows[0].id)).filter((m) => !isInternalMessage(m));
       const sinceId = parseInt(req.query.since_id, 10);
       if (Number.isFinite(sinceId)) messages = messages.filter((m) => m.id > sinceId);
       res.json({
@@ -875,9 +1184,8 @@ function createApp(db, options) {
       if (!sendAllowed(identifier, ipHash)) return res.status(429).json({ error: 'Too many messages. Please wait a minute and try again.' });
       sendCommit(identifier, ipHash);
       try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
-      const [result] = await db.query(
-        'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
-        [conversation.id, 'customer', check.text]);
+      const insertId = await insertChatMessage(conversation.id, 'customer', check.text, null, null);
+      const result = { insertId };
       try {
         await db.query(
           'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1 WHERE id = ?',
@@ -889,7 +1197,13 @@ function createApp(db, options) {
       // (Freshchat-style: resolved is a state, not a grave), and the
       // page they are on is recorded for the admin context panel.
       // Both are best-effort — the chat must not fail on an old DB.
-      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e) { /* column missing — ignore */ }
+      try {
+        // Reopening a resolved chat returns it to UNJOINED so the
+        // new-chat ring sounds again until someone joins.
+        await db.query("UPDATE chat_conversations SET status = 'open', joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND status = 'resolved'", [conversation.id]);
+      } catch (e) {
+        try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e2) { /* ignore */ }
+      }
       const page = cleanPage(req.body && req.body.page);
       if (page) {
         try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
@@ -944,9 +1258,15 @@ function createApp(db, options) {
           'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1, ip_hash = ? WHERE id = ?',
           [chatConfig.hashIp(req.ip), conversation.id]);
       } catch (e) { /* best effort */ }
-      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e) { /* ignore */ }
+      try {
+        // Reopening a resolved chat returns it to UNJOINED so the
+        // new-chat ring sounds again until someone joins.
+        await db.query("UPDATE chat_conversations SET status = 'open', joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND status = 'resolved'", [conversation.id]);
+      } catch (e) {
+        try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e2) { /* ignore */ }
+      }
       // A photo/PDF is a customer message too — same away alert.
-      maybeSendAwayAlert(conversation, caption || '[Photo/file sent]').catch(() => { /* logged inside */ });
+      maybeSendAwayAlert(conversation, caption || (attachment.kind === 'video' ? '[Video sent]' : attachment.kind === 'image' ? '[Photo sent]' : '[File sent]')).catch(() => { /* logged inside */ });
       res.status(201).json({
         message: publicMessage({
           id, sender: 'customer', message: caption, created_at: new Date(),
@@ -1050,10 +1370,7 @@ function createApp(db, options) {
         + (order.estimate ? ' — ' + order.estimate : '');
       let messageId = null;
       try {
-        const [result] = await db.query(
-          'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
-          [conversation.id, 'system', noteText]);
-        messageId = result.insertId;
+        messageId = await insertChatMessage(conversation.id, 'system', noteText, null, null);
         await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [conversation.id]);
       } catch (e) { /* the card still shows */ }
       res.json({
@@ -1094,7 +1411,7 @@ function createApp(db, options) {
 
   app.get('/api/admin/conversations/:id/messages', requireServiceSecret, async (req, res) => {
     try {
-      const messages = (await getMessages(req.params.id)).filter((m) => m.sender !== 'note');
+      const messages = (await getMessages(req.params.id)).filter((m) => !isInternalMessage(m));
       res.json({ messages: messages.map(publicMessage) });
     } catch (err) {
       console.error('Chat service: admin messages error:', err);
@@ -1108,11 +1425,18 @@ function createApp(db, options) {
       if (!check.ok) return res.status(400).json({ error: check.error });
       const [convRows] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       if (convRows.length === 0) return res.status(404).json({ error: 'Conversation not found' });
-      await db.query(
-        'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
-        [req.params.id, 'admin', check.text]);
+      const cfg = await getConfig();
+      const identity = {
+        agentId: null, name: cfg.shopName || 'Goince', email: '', source: 'shop',
+        isOwner: true, key: 'shop-api',
+      };
+      const gate = await ensureJoinedForReply(
+        convRows[0], identity, !!(req.body && (req.body.takeover === true || req.body.takeover === '1')));
+      if (!gate.ok) return res.status(409).json(joinConflictBody(gate.joined));
+      await insertChatMessage(req.params.id, 'admin', check.text, identity, null);
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
-      res.json({ success: true });
+      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
+      res.json({ success: true, joinedBy: gate.joined });
     } catch (err) {
       console.error('Chat service: admin reply error:', err);
       res.status(500).json({ error: 'The reply could not be sent. Please try again.' });
@@ -1152,7 +1476,8 @@ function createApp(db, options) {
     try {
       const body = req.body || {};
       if (body.email === null) {
-        await chatLogin.clearChatLogin(db);
+        const cleared = await chatLogin.clearChatLogin(db);
+        if (cleared && cleared.key) await unassignAgentChats(cleared.key);
         return res.json({ success: true, chatLoginEmail: null });
       }
       const email = String(body.email || '').trim().toLowerCase();
@@ -1165,6 +1490,9 @@ function createApp(db, options) {
       await chatLogin.setChatLogin(db, email, body.passwordHash);
       return res.json({ success: true, chatLoginEmail: email });
     } catch (err) {
+      if (err && err.status === 409) {
+        return res.status(409).json({ error: err.message });
+      }
       console.error('Chat service: set chat login error:', err);
       return res.status(500).json({ error: 'The chat login could not be saved. Please try again.' });
     }
@@ -1275,9 +1603,15 @@ function createApp(db, options) {
         return res.render('login', { error: 'Email or password is incorrect.', lockoutSeconds: loginLockoutSecondsLeft(ip), csrfToken: csrfToken(req) });
       }
       loginAttempts.delete(ip);
-      req.session.chatAdmin = true;
-      req.session.chatAdminEmail = result.email;
-      req.session.chatAdminRole = result.roleName || null;
+      storeIdentityInSession(req, {
+        agentId: result.agentId || null,
+        name: result.name || result.email,
+        email: result.email,
+        roleName: result.roleName || null,
+        source: result.source || 'shop',
+        isOwner: !!result.isOwner,
+        key: result.key || null,
+      });
       recordAdminSeen(); // signing in is console activity (presence + away alerts)
       return res.redirect('/admin');
     } catch (err) {
@@ -1293,9 +1627,12 @@ function createApp(db, options) {
   app.get('/admin', requireAdminUi, async (req, res) => {
     try {
       const all = await listConversations();
+      const identity = currentIdentity(req);
       const filter = {
         status: ['open', 'resolved', 'all'].includes(req.query.status) ? req.query.status : 'open',
         unreadOnly: req.query.unread === '1',
+        assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
+        agentKey: identity.key,
         q: String(req.query.q || ''),
       };
       // Default view is Open conversations (resolved ones stay out of
@@ -1311,9 +1648,11 @@ function createApp(db, options) {
       const presence = await presenceState();
       res.render('conversations', {
         conversations, filter, openCount, unreadCount, totalCount: all.length,
+        mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
+        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && !c.joined_agent_key && !c.joined_by_name && !Number(c.blocked || 0)).length,
         page, pageCount, filteredCount: filtered.length,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
-        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+        adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
     } catch (err) {
       console.error('Chat service: admin list page error:', err);
@@ -1327,9 +1666,12 @@ function createApp(db, options) {
   // appeared until the admin reloaded the page by hand.
   app.get('/admin/conversations.json', requireAdminUi, async (req, res) => {
     try {
+      const identity = currentIdentity(req);
       const filter = {
         status: ['open', 'resolved', 'all'].includes(req.query.status) ? req.query.status : 'open',
         unreadOnly: req.query.unread === '1',
+        assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
+        agentKey: identity.key,
         q: String(req.query.q || ''),
       };
       const all = await listConversations();
@@ -1337,12 +1679,19 @@ function createApp(db, options) {
       const pageSize = 20;
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       const page = Math.min(pageCount, Math.max(1, parseInt(req.query.page, 10) || 1));
-      const conversations = filtered.slice((page - 1) * pageSize, page * pageSize);
+      // The alert script polls with all=1 so an unjoined chat past
+      // page 1 still rings (capped; this inbox is small).
+      const conversations = req.query.all === '1'
+        ? filtered.slice(0, 200)
+        : filtered.slice((page - 1) * pageSize, page * pageSize);
       res.json({
         conversations, page, pageCount, filteredCount: filtered.length,
         openCount: all.filter((c) => (c.status || 'open') === 'open').length,
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         totalCount: all.length,
+        mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
+        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && !c.joined_agent_key && !c.joined_by_name && !Number(c.blocked || 0)).length,
+        currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
       });
     } catch (err) {
       res.status(500).json({ conversations: [] });
@@ -1384,11 +1733,13 @@ function createApp(db, options) {
       res.render('conversation', {
         conversation, messages, conversations, openCount, canned, shopContext,
         uploadsEnabled: !!cfg.uploadsEnabled, uploadMaxMb: cfg.uploadMaxMb,
+        videoUploadEnabled: cfg.videoUploadEnabled !== false, videoMaxMb: cfg.videoMaxMb || 20,
+        joined: joinedState(conversation),
         tags: chatConfig.cleanTags(conversation.tags || ''),
         notes: messages.filter((m) => m.sender === 'note'),
         presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
-        messageCount: messages.filter((m) => m.sender !== 'note').length,
-        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+        messageCount: messages.filter((m) => !isInternalMessage(m)).length,
+        adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
     } catch (err) {
       console.error('Chat service: admin conversation page error:', err);
@@ -1404,11 +1755,14 @@ function createApp(db, options) {
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       const messages = await getMessages(req.params.id);
       try { await db.query('UPDATE chat_conversations SET admin_seen_at = NOW(), unread_admin = 0 WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
+      const identity = currentIdentity(req);
       res.json({
         messages: messages.map(publicMessage),
         status: (conversation && conversation.status) || 'open',
         customerSeenAt: (conversation && conversation.customer_seen_at) || null,
         blocked: !!(conversation && Number(conversation.blocked || 0)),
+        joined: joinedState(conversation),
+        currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
       });
     } catch (err) {
       res.status(500).json({ messages: [] });
@@ -1457,14 +1811,106 @@ function createApp(db, options) {
     res.json({ ok: true });
   });
 
+  // Join this chat (claim it; stops the new-chat ring). Joining a
+  // chat someone else already joined needs an explicit takeover —
+  // the reminder banner's "Join anyway" — never a silent steal.
+  app.post('/admin/conversations/:id/join', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const identity = currentIdentity(req);
+      const takeover = !!(req.body && (req.body.takeover === '1' || req.body.takeover === true));
+      const gate = await ensureJoinedForReply(conversation, identity, takeover);
+      if (!gate.ok) {
+        if (wantsJson) return res.status(409).json(joinConflictBody(gate.joined));
+        return res.redirect('/admin/conversations/' + req.params.id);
+      }
+      if (wantsJson) return res.json({ ok: true, joinedBy: gate.joined });
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: join error:', err);
+      if (wantsJson) return res.status(500).json({ ok: false, error: 'Could not join this chat. Please try again.' });
+      return res.redirect('/admin/conversations/' + req.params.id);
+    }
+  });
+
+  // Leave a chat (back to unjoined; the ring sounds again while it
+  // stays open). You can leave your own chat; only the owner may
+  // unassign someone else's.
+  app.post('/admin/conversations/:id/leave', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const identity = currentIdentity(req);
+      const joined = joinedState(conversation);
+      if (!joined) {
+        if (wantsJson) return res.json({ ok: true, joinedBy: null });
+        return res.redirect('/admin/conversations/' + req.params.id);
+      }
+      if (joined.key !== identity.key && !identity.isOwner) {
+        const body = {
+          ok: false,
+          error: joined.name + ' has joined this chat. Only ' + joined.name + ' or the owner can unassign it.',
+          joinedBy: joined,
+        };
+        if (wantsJson) return res.status(403).json(body);
+        return res.redirect('/admin/conversations/' + req.params.id);
+      }
+      const [result] = await db.query(
+        'UPDATE chat_conversations SET joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND joined_agent_key = ?',
+        [req.params.id, joined.key]);
+      if (Number(result.affectedRows || 0) > 0) {
+        const who = identity.name || identity.email;
+        await insertJoinEvent(req.params.id, identity, 'leave',
+          joined.key === identity.key
+            ? who + ' left the chat'
+            : who + ' unassigned ' + joined.name + ' from the chat');
+      }
+      if (wantsJson) return res.json({ ok: true, joinedBy: null });
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: leave error:', err);
+      if (wantsJson) return res.status(500).json({ ok: false, error: 'Could not leave this chat. Please try again.' });
+      return res.redirect('/admin/conversations/' + req.params.id);
+    }
+  });
+
   app.post('/admin/conversations/:id/reply', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const check = validMessage(req.body && req.body.message);
       const isNote = !!(req.body && (req.body.note === '1' || req.body.note === true));
+      const identity = currentIdentity(req);
+      let gate = null;
+      if (check.ok && !isNote) {
+        // Replying auto-joins an unjoined chat; replying to a chat
+        // joined by someone else needs explicit Join anyway.
+        // Internal notes do neither (they are not a reply).
+        const conversation = await getConversationById(req.params.id);
+        if (!conversation) {
+          if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+            return res.status(404).json({ ok: false, error: 'Conversation not found' });
+          }
+          return res.redirect('/admin');
+        }
+        const takeover = !!(req.body && (req.body.takeover === '1' || req.body.takeover === true));
+        gate = await ensureJoinedForReply(conversation, identity, takeover);
+        if (!gate.ok) {
+          if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+            return res.status(409).json(joinConflictBody(gate.joined));
+          }
+          return res.redirect('/admin/conversations/' + req.params.id);
+        }
+      }
       if (check.ok) {
-        await db.query(
-          'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
-          [req.params.id, isNote ? 'note' : 'admin', check.text]);
+        await insertChatMessage(req.params.id, isNote ? 'note' : 'admin', check.text, identity, null);
         if (!isNote) {
           await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
           // Replying reopens a resolved conversation (best effort).
@@ -1474,7 +1920,7 @@ function createApp(db, options) {
       // The thread's JS sends this as fetch and reads the JSON; a
       // plain form post (no JS) still gets the redirect, as before.
       if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
-        return res.json({ ok: !!check.ok, error: check.ok ? null : check.error });
+        return res.json({ ok: !!check.ok, error: check.ok ? null : check.error, joinedBy: gate ? gate.joined : undefined });
       }
       res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
@@ -1497,7 +1943,14 @@ function createApp(db, options) {
       if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
       const { fields, attachment } = await receiveUpload(req, cfg);
       const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
-      const id = await insertAttachmentMessage(req.params.id, 'admin', caption, attachment);
+      const identity = currentIdentity(req);
+      const gate = await ensureJoinedForReply(
+        conversation, identity, fields.takeover === '1' || fields.takeover === 'true');
+      if (!gate.ok) {
+        try { await fs.promises.unlink(path.join(uploadDir, attachment.name)); } catch (e) { /* ignore */ }
+        return res.status(409).json(joinConflictBody(gate.joined));
+      }
+      const id = await insertAttachmentMessage(req.params.id, 'admin', caption, attachment, identity);
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
       try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
       res.json({
@@ -1506,7 +1959,9 @@ function createApp(db, options) {
           id, sender: 'admin', message: caption, created_at: new Date(),
           attachment_name: attachment.name, attachment_type: attachment.type,
           attachment_size: attachment.size, attachment_original: attachment.original,
+          sender_name: identity.name,
         }),
+        joinedBy: gate.joined,
       });
     } catch (err) {
       if (err && err.status) return res.status(err.status).json({ ok: false, error: err.message });
@@ -1568,7 +2023,7 @@ function createApp(db, options) {
         '',
       ];
       for (const m of messages) {
-        const who = m.sender === 'admin' ? 'Goince' : m.sender === 'note' ? '[Internal note]' : m.sender === 'system' ? '[System]' : (conversation.customer_name || 'Guest');
+        const who = m.sender === 'admin' ? (m.sender_name || 'Goince') : m.sender === 'note' ? '[Internal note' + (m.sender_name ? ' by ' + m.sender_name : '') + ']' : m.sender === 'system' ? '[System]' : (conversation.customer_name || 'Guest');
         const attachment = m.attachment_name ? ' [attachment: ' + (m.attachment_original || m.attachment_name) + ']' : '';
         lines.push('[' + (m.created_at ? new Date(m.created_at).toISOString() : '') + '] ' + who + ': ' + m.message + attachment);
       }
@@ -1597,14 +2052,18 @@ function createApp(db, options) {
       const canned = await listCanned();
       const faqs = await listFaqs(false);
       const presence = await presenceState();
+      const identity = currentIdentity(req);
+      const agents = identity.isOwner ? await chatAgents.listAgents(db).catch(() => []) : [];
+      const soundCfg = await soundConfigPayload().catch(() => null);
       res.render('settings', {
         cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
+        agents, soundCfg,
         saved: req.query.saved === '1',
         settingsError: req.query.error === 'alert-email'
           ? 'That alert email address does not look valid — please check it and save again. Nothing was changed.'
-          : null,
+          : (req.query.error ? String(req.query.error).slice(0, 300) : null),
         presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
-        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+        adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
     } catch (err) {
       console.error('Chat service: settings page error:', err);
@@ -1630,7 +2089,8 @@ function createApp(db, options) {
           closed: body['hours_' + d + '_closed'] === '1',
         };
       }
-      await updateConfig({
+      const identity = currentIdentity(req);
+      const patch = {
         greeting: body.greeting,
         awayMessage: body.away_message,
         expectedReply: body.expected_reply,
@@ -1650,7 +2110,18 @@ function createApp(db, options) {
         awayAlertEnabled: body.away_alert_enabled === '1',
         alertEmail: alertEmailRaw,
         transcriptEnabled: body.transcript_enabled === '1',
-      });
+        videoUploadEnabled: body.video_upload_enabled === '1',
+        videoMaxMb: body.video_max_mb,
+      };
+      // Global sound selections are owner-only; a non-owner save
+      // (whose form has no sound fields) leaves them untouched.
+      if (identity.isOwner && body.ring_sound !== undefined) {
+        patch.soundsEnabled = body.sounds_enabled === '1';
+        patch.ringSound = body.ring_sound;
+        patch.messageSound = body.message_sound;
+        patch.ringIntervalSeconds = body.ring_interval_seconds;
+      }
+      await updateConfig(patch);
       res.redirect('/admin/settings?saved=1');
     } catch (err) {
       console.error('Chat service: settings save error:', err);
@@ -1739,6 +2210,145 @@ function createApp(db, options) {
     res.redirect('/admin/settings?saved=1');
   });
 
+  // ---------- agents (owner only) ----------
+  function settingsRedirect(res, err) {
+    if (err) {
+      return res.redirect('/admin/settings?error=' + encodeURIComponent(err.message || 'That could not be saved.'));
+    }
+    return res.redirect('/admin/settings?saved=1#agents');
+  }
+  app.post('/admin/settings/agents', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      await chatAgents.createAgent(db, currentIdentity(req), {
+        name: req.body && req.body.name,
+        email: req.body && req.body.email,
+        password: req.body && req.body.password,
+      });
+      return settingsRedirect(res, null);
+    } catch (err) {
+      return settingsRedirect(res, err);
+    }
+  });
+  app.post('/admin/settings/agents/:id/rename', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      await chatAgents.renameAgent(db, currentIdentity(req), req.params.id, req.body && req.body.name);
+      return settingsRedirect(res, null);
+    } catch (err) { return settingsRedirect(res, err); }
+  });
+  app.post('/admin/settings/agents/:id/password', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      await chatAgents.resetAgentPassword(db, currentIdentity(req), req.params.id, req.body && req.body.password);
+      return settingsRedirect(res, null);
+    } catch (err) { return settingsRedirect(res, err); }
+  });
+  app.post('/admin/settings/agents/:id/active', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const updated = await chatAgents.setAgentActive(
+        db, currentIdentity(req), req.params.id, !!(req.body && req.body.active === '1'));
+      if (!updated.isActive) await unassignAgentChats(updated.key);
+      return settingsRedirect(res, null);
+    } catch (err) { return settingsRedirect(res, err); }
+  });
+  app.post('/admin/settings/agents/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const deleted = await chatAgents.deleteAgent(db, currentIdentity(req), req.params.id);
+      await unassignAgentChats(deleted.key);
+      return settingsRedirect(res, null);
+    } catch (err) { return settingsRedirect(res, err); }
+  });
+
+  // ---------- alert sounds ----------
+  // Config for the console alert script (any signed-in agent: their
+  // browser needs to know what to ring/play). Changing the library
+  // or selections is owner-only (Settings save + upload/delete).
+  app.get('/admin/sound-config.json', requireAdminUi, async (req, res) => {
+    try {
+      const payload = await soundConfigPayload();
+      const identity = currentIdentity(req);
+      res.json({ ...payload, currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner } });
+    } catch (err) {
+      res.status(500).json({ error: 'Could not load sound settings.' });
+    }
+  });
+  app.get('/admin/sounds/file/:name', requireAdminUi, (req, res) => {
+    const name = String(req.params.name || '');
+    if (!chatSounds.STORED_SOUND_RE.test(name)) return res.status(404).send('Not found');
+    const ext = name.split('.').pop();
+    res.setHeader('Content-Type', chatSounds.AUDIO_MIME_BY_EXT[ext] || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.sendFile(path.join(soundDir, name), (err) => {
+      if (err && !res.headersSent) res.status(404).send('Not found');
+    });
+  });
+  app.post('/admin/settings/sounds/upload', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    try {
+      const parsed = await phase2.parseMultipart(req, chatSounds.SOUND_MAX_BYTES + 64 * 1024);
+      if (!parsed.file || !parsed.file.data.length) {
+        const err = new Error('Please choose a sound file (MP3, WAV or OGG) to upload.');
+        err.status = 400;
+        throw err;
+      }
+      if (parsed.file.data.length > chatSounds.SOUND_MAX_BYTES) {
+        const err = new Error('That sound is too large. Maximum size is 2 MB.');
+        err.status = 413;
+        throw err;
+      }
+      const type = chatSounds.sniffAudioType(parsed.file.data);
+      if (!type) {
+        const err = new Error('Only MP3, WAV and OGG sound files can be uploaded.');
+        err.status = 400;
+        throw err;
+      }
+      const storedName = chatSounds.newStoredSoundName(type.ext);
+      await fs.promises.mkdir(soundDir, { recursive: true });
+      await fs.promises.writeFile(path.join(soundDir, storedName), parsed.file.data);
+      const name = chatSounds.cleanSoundName(parsed.fields.name || parsed.file.filename);
+      let insertId = null;
+      try {
+        const [result] = await db.query(
+          'INSERT INTO chat_sounds (name, stored_name, mime, size) VALUES (?, ?, ?, ?)',
+          [name, storedName, type.mime, parsed.file.data.length]);
+        insertId = result.insertId;
+      } catch (e) {
+        try { await fs.promises.unlink(path.join(soundDir, storedName)); } catch (e2) { /* ignore */ }
+        throw e;
+      }
+      if (wantsJson) {
+        return res.json({
+          ok: true,
+          sound: { id: insertId, name, selection: 'upload:' + insertId, url: '/admin/sounds/file/' + storedName },
+        });
+      }
+      return res.redirect('/admin/settings?saved=1#sounds');
+    } catch (err) {
+      if (wantsJson) {
+        return res.status(err.status || 500).json({ ok: false, error: err.message || 'The sound could not be uploaded.' });
+      }
+      return res.redirect('/admin/settings?error=' + encodeURIComponent(err.message || 'The sound could not be uploaded.'));
+    }
+  });
+  app.post('/admin/settings/sounds/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const uploaded = await listUploadedSounds();
+      const target = uploaded.find((s) => s.id === Number(req.params.id));
+      if (target) {
+        await db.query('DELETE FROM chat_sounds WHERE id = ?', [target.id]);
+        try { await fs.promises.unlink(path.join(soundDir, target.storedName)); } catch (e) { /* ignore */ }
+        // If the deleted sound was selected, fall back to a default.
+        const cfg = await getConfig(true);
+        const patch = {};
+        if (cfg.ringSound === target.selection) patch.ringSound = chatSounds.DEFAULT_RING_SOUND;
+        if (cfg.messageSound === target.selection) patch.messageSound = chatSounds.DEFAULT_MESSAGE_SOUND;
+        if (Object.keys(patch).length) await updateConfig(patch);
+      }
+      return res.redirect('/admin/settings?saved=1#sounds');
+    } catch (err) {
+      return res.redirect('/admin/settings?error=' + encodeURIComponent('That sound could not be deleted.'));
+    }
+  });
+
   // Stats (Phase 2): real numbers from this service's own DB,
   // Asia/Dhaka dates. 14 or 30 days.
   app.get('/admin/stats', requireAdminUi, async (req, res) => {
@@ -1775,7 +2385,7 @@ function createApp(db, options) {
         formatDuration: phase2.formatDuration,
         maxPerDay: Math.max(1, ...stats.perDay.map((d) => d.count)),
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
-        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+        adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
     } catch (err) {
       console.error('Chat service: stats page error:', err);

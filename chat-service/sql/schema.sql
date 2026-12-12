@@ -105,3 +105,25 @@ CREATE TABLE IF NOT EXISTS chat_faqs (
 -- feat/chat-full-setup-phase-3 (also added by the guarded boot
 -- migration in lib/schema.js on existing databases).
 -- ALTER TABLE chat_conversations ADD COLUMN last_alert_at DATETIME NULL;
+
+-- feat/chat-agents-join-sounds-video (also added by the guarded boot
+-- migration in lib/schema.js on existing databases).
+-- ALTER TABLE chat_admin_users ADD COLUMN name VARCHAR(120) NULL;
+-- ALTER TABLE chat_admin_users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1;
+-- ALTER TABLE chat_admin_users ADD COLUMN is_owner TINYINT(1) NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_admin_users ADD COLUMN shop_managed TINYINT(1) NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_conversations ADD COLUMN joined_agent_id INT NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN joined_agent_key VARCHAR(190) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN joined_by_name VARCHAR(120) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN joined_at DATETIME NULL;
+-- ALTER TABLE chat_messages ADD COLUMN sender_agent_id INT NULL;
+-- ALTER TABLE chat_messages ADD COLUMN sender_name VARCHAR(120) NULL;
+-- ALTER TABLE chat_messages ADD COLUMN event_type VARCHAR(50) NULL;
+CREATE TABLE IF NOT EXISTS chat_sounds (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  stored_name VARCHAR(80) NOT NULL DEFAULT '',
+  mime VARCHAR(100) NOT NULL DEFAULT '',
+  size INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

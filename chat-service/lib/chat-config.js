@@ -13,6 +13,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const chatSounds = require('./chat-sounds');
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_LABELS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
@@ -51,6 +52,17 @@ const DEFAULT_CONFIG = {
   csatEnabled: true,
   uploadsEnabled: true,
   uploadMaxMb: 5,
+  // Video sending (MP4/WebM) has its own switch + larger cap; the
+  // photo/PDF cap above is unchanged.
+  videoUploadEnabled: true,
+  videoMaxMb: 20,
+  // Alert sounds: master switch + which sound rings for a new
+  // unjoined chat / plays once for a later message in a joined
+  // chat. Selections are 'builtin:<id>' or 'upload:<id>'.
+  soundsEnabled: true,
+  ringSound: chatSounds.DEFAULT_RING_SOUND,
+  messageSound: chatSounds.DEFAULT_MESSAGE_SOUND,
+  ringIntervalSeconds: 4,
   orderLookupEnabled: true,
   // Phase 3 email features. The controls live here (console
   // Settings, with greeting/hours/language); the actual sending is
@@ -136,6 +148,20 @@ function sanitizeConfig(input) {
   if (src.orderLookupEnabled !== undefined) cfg.orderLookupEnabled = bool(src.orderLookupEnabled);
   if (src.uploadMaxMb !== undefined) {
     cfg.uploadMaxMb = Math.min(10, Math.max(1, parseInt(src.uploadMaxMb, 10) || DEFAULT_CONFIG.uploadMaxMb));
+  }
+  if (src.videoUploadEnabled !== undefined) cfg.videoUploadEnabled = bool(src.videoUploadEnabled);
+  if (src.videoMaxMb !== undefined) {
+    cfg.videoMaxMb = Math.min(50, Math.max(1, parseInt(src.videoMaxMb, 10) || DEFAULT_CONFIG.videoMaxMb));
+  }
+  if (src.soundsEnabled !== undefined) cfg.soundsEnabled = bool(src.soundsEnabled);
+  if (src.ringSound !== undefined) {
+    cfg.ringSound = chatSounds.cleanSoundSelection(src.ringSound, DEFAULT_CONFIG.ringSound);
+  }
+  if (src.messageSound !== undefined) {
+    cfg.messageSound = chatSounds.cleanSoundSelection(src.messageSound, DEFAULT_CONFIG.messageSound);
+  }
+  if (src.ringIntervalSeconds !== undefined) {
+    cfg.ringIntervalSeconds = Math.min(30, Math.max(2, parseInt(src.ringIntervalSeconds, 10) || DEFAULT_CONFIG.ringIntervalSeconds));
   }
   if (src.awayAlertEnabled !== undefined) cfg.awayAlertEnabled = bool(src.awayAlertEnabled);
   if (src.transcriptEnabled !== undefined) cfg.transcriptEnabled = bool(src.transcriptEnabled);
