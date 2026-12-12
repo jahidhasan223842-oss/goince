@@ -101,3 +101,7 @@ CREATE TABLE IF NOT EXISTS chat_faqs (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+-- feat/chat-full-setup-phase-3 (also added by the guarded boot
+-- migration in lib/schema.js on existing databases).
+-- ALTER TABLE chat_conversations ADD COLUMN last_alert_at DATETIME NULL;

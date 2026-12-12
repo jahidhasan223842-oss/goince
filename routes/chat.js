@@ -12,6 +12,9 @@ const { createChatShopApi } = require('../lib/chat-shop-api');
 const chatShopApi = createChatShopApi(db);
 router.get('/api/chat/context', chatShopApi.contextHandler);
 router.post('/api/chat/order-status', chatShopApi.orderStatusHandler);
+// Phase 3: away-alert + transcript emails (chat service -> shop,
+// secret-guarded; the shop mailer sends, gated on EMAIL_USER/PASS).
+router.post('/api/chat/email-webhook', chatShopApi.emailWebhookHandler);
 
 // Ekta conversation ber kora, na thakle notun toiri kora
 async function getOrCreateConversation(chatId, req) {

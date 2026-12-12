@@ -33,7 +33,7 @@
         <button type="button" class="glc-chip">Cash on Delivery?</button>
       </div>
       <div class="glc-faq" id="glc-faq" hidden>
-        <p class="glc-faq-title">Frequently asked questions</p>
+        <p class="glc-faq-title" id="glc-faq-title">Frequently asked questions</p>
         <div id="glc-faq-list"></div>
       </div>
       <button type="button" id="glc-order-btn" class="glc-order-btn" hidden>📦 Track my order</button>
@@ -53,7 +53,7 @@
       </div>
 
       <div id="glc-order-form" class="glc-order-form" hidden>
-        <p>Enter your order number and the mobile number you ordered with.</p>
+        <p id="glc-order-intro">Enter your order number and the mobile number you ordered with.</p>
         <input type="text" id="glc-order-number" placeholder="Order number (e.g. 1234)" inputmode="numeric" maxlength="20">
         <input type="tel" id="glc-order-phone" placeholder="Mobile number (01...)" autocomplete="tel" maxlength="20">
         <div class="glc-profile-btns">
@@ -72,7 +72,7 @@
         </div>
       </div>
       <div id="glc-seen" class="glc-seen" hidden></div>
-      <div id="glc-typing" class="glc-typing" hidden><span></span><span></span><span></span></div>
+      <div id="glc-typing" class="glc-typing" aria-label="Agent is typing" hidden><span></span><span></span><span></span></div>
 
       <div class="glc-emoji-menu" id="glc-emoji-menu" hidden></div>
       <form id="glc-form" class="glc-form" autocomplete="off">
@@ -80,7 +80,7 @@
         <input type="file" id="glc-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" hidden>
         <button type="button" id="glc-emoji-btn" class="glc-emoji-btn" aria-label="Emoji" aria-expanded="false">😊</button>
         <textarea id="glc-input" placeholder="Type your message..." aria-label="Type your message" maxlength="2000" rows="1"></textarea>
-        <button type="submit" class="glc-send" aria-label="Send message">➤</button>
+        <button type="submit" class="glc-send" id="glc-send" aria-label="Send message">➤</button>
       </form>
     </div>
   </div>

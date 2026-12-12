@@ -91,7 +91,15 @@ check('scan covers source files (views + public/js + lib + routes + server.js)',
 
 for (const file of files) {
   const rel = path.relative(root, file);
-  const stripped = stripComments(read(file));
+  let stripped = stripComments(read(file));
+  if (rel === 'public/js/live-chat.js') {
+    // feat/chat-full-setup-phase-3 exception: the live-chat widget's
+    // bn: string table is Bangla BY DESIGN — it only shows when the
+    // owner switches the widget language to Bangla in the chat
+    // console Settings (default English). Blank ONLY that table;
+    // the rest of the file is still scanned like everything else.
+    stripped = stripped.replace(/bn: \{[\s\S]*?\n    \},/, (m) => blankOut(m));
+  }
   const hits = [];
   stripped.split('\n').forEach((line, idx) => {
     const bad = [...line].filter((c) => c >= '\u0980' && c <= '\u09ff' && c !== '\u09f3');
@@ -99,6 +107,12 @@ for (const file of files) {
   });
   check(`no Bangla script in ${rel} (comments stripped, ৳ allowed)`, hits.length === 0, hits.slice(0, 3).join(' | '));
 }
+
+// The Phase 3 Bangla exception is narrow: bn table present, and
+// the widget still defaults to English.
+const liveChatJs = read(path.join(root, 'public', 'js', 'live-chat.js'));
+check('live-chat bn table exists behind owner toggle, default English',
+  /bn: \{/.test(liveChatJs) && liveChatJs.includes("var lang = 'en';"));
 
 // The ৳ exception really works: a file known to show taka amounts
 // still contains ৳ after stripping, yet passes the scan above.

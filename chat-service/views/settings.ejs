@@ -12,6 +12,7 @@
 <div class="chat-scroll">
 <div class="chat-settings">
   <% if (saved) { %><div class="chat-saved">Chat settings saved.</div><% } %>
+  <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= settingsError %></div><% } %>
 
   <form method="POST" action="/admin/settings" style="display:contents;">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -57,8 +58,8 @@
 
     <section>
       <h2>Widget language &amp; safety</h2>
-      <p class="hint">The chat box language for customers. English is the default.</p>
-      <label class="chat-field">Widget language
+      <p class="hint">The chat box language for customers. English is the default. Bangla translates the built-in chat box labels (buttons, placeholders, notices) — your own greeting, chips, FAQ and away message always stay exactly as you wrote them.</p>
+      <label class="chat-field">Widget language (customer chat box)
         <select name="widget_language">
           <option value="en" <%= cfg.widgetLanguage === 'en' ? 'selected' : '' %>>English</option>
           <option value="bn" <%= cfg.widgetLanguage === 'bn' ? 'selected' : '' %>>Bangla</option>
@@ -109,6 +110,26 @@
       <label class="chat-check">
         <input type="checkbox" name="order_lookup_enabled" value="1" <%= cfg.orderLookupEnabled ? 'checked' : '' %>>
         <span>Order-status lookup in chat<small>Customers enter their order number + phone and see the real status. Only an exact match is answered.</small></span>
+      </label>
+    </section>
+
+    <section>
+      <h2>Email alerts &amp; transcripts</h2>
+      <% if (!cfg.emailConfigured) { %>
+      <p class="hint"><strong>Email is not configured yet.</strong> Set EMAIL_USER and EMAIL_PASS (Gmail App Password) in the shop .env file — until then no alert or transcript emails will be sent. The chat itself works normally either way.</p>
+      <% } else { %>
+      <p class="hint">Shop email is configured, so the emails below will be sent.</p>
+      <% } %>
+      <label class="chat-check">
+        <input type="checkbox" name="away_alert_enabled" value="1" <%= cfg.awayAlertEnabled ? 'checked' : '' %>>
+        <span>Email me when a customer messages while I am away<small>Sent when nobody has been active in this console for 10 minutes. At most one alert per conversation every 15 minutes, with the customer's name, phone and message preview.</small></span>
+      </label>
+      <label class="chat-field">Alert email address
+        <input type="email" name="alert_email" value="<%= cfg.alertEmail %>" maxlength="254" placeholder="you@example.com">
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="transcript_enabled" value="1" <%= cfg.transcriptEnabled ? 'checked' : '' %>>
+        <span>Email the customer a transcript when a chat is resolved<small>Only when the customer left an email address. Internal notes are never included. Resolving again after a reopen sends a fresh transcript.</small></span>
       </label>
     </section>
 

@@ -127,6 +127,14 @@ these steps are done on the server:
      `public_html/chat-uploads`, so copying a new `chat-service/`
      over the app never wipes uploads; the app creates it on boot
      and it must be writable by the Node app user).
+   - Phase 3 (optional): `CHAT_CONSOLE_URL` — this console's public
+     base for the conversation link in away-alert emails (default
+     `https://expert.goince.com`). Away alerts + email transcripts
+     are sent by the SHOP mailer via a secret-guarded webhook to
+     `CHAT_SHOP_API_URL`; they start working once `EMAIL_USER` /
+     `EMAIL_PASS` (Gmail App Password) are set in the SHOP .env and
+     the alert address is set in console Settings — until then the
+     Settings page shows a not-configured notice and nothing sends.
    The login uses the existing shop admin email + password, and only
    a shop admin whose effective permissions include Live chat
    (`chats.manage`) can sign in that way. If an admin's role has no

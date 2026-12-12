@@ -52,6 +52,19 @@ const DEFAULT_CONFIG = {
   uploadsEnabled: true,
   uploadMaxMb: 5,
   orderLookupEnabled: true,
+  // Phase 3 email features. The controls live here (console
+  // Settings, with greeting/hours/language); the actual sending is
+  // done by the SHOP's mailer via a secret-guarded webhook, because
+  // EMAIL_USER/EMAIL_PASS live in the shop .env. Both default ON:
+  // alerts still need an alert address below, and nothing sends at
+  // all until the shop mailer is configured (emailConfigured is
+  // pushed by the shop on Settings save, only so this page can show
+  // an honest "not configured" notice — the shop re-checks at send
+  // time, so a stale flag can never cause or block a real send).
+  awayAlertEnabled: true,
+  alertEmail: '',
+  transcriptEnabled: true,
+  emailConfigured: false,
   lastAdminSeenAt: 0,
 };
 
@@ -124,6 +137,10 @@ function sanitizeConfig(input) {
   if (src.uploadMaxMb !== undefined) {
     cfg.uploadMaxMb = Math.min(10, Math.max(1, parseInt(src.uploadMaxMb, 10) || DEFAULT_CONFIG.uploadMaxMb));
   }
+  if (src.awayAlertEnabled !== undefined) cfg.awayAlertEnabled = bool(src.awayAlertEnabled);
+  if (src.transcriptEnabled !== undefined) cfg.transcriptEnabled = bool(src.transcriptEnabled);
+  if (src.emailConfigured !== undefined) cfg.emailConfigured = bool(src.emailConfigured);
+  if (src.alertEmail !== undefined) cfg.alertEmail = cleanEmail(src.alertEmail) || '';
   if (src.lastAdminSeenAt !== undefined) cfg.lastAdminSeenAt = Number(src.lastAdminSeenAt) || 0;
   return cfg;
 }
