@@ -54,7 +54,9 @@ function check(name, ok, detail) {
 // minus checkout_village_mode (removed — dead since PR #108), plus the
 // 10 product_delivery_* names (fix/product-delivery-controls), plus the
 // hidden settings_tab field (fix/settings-save-simplify — the tab a
-// save returns to; a hidden field, so it has no help line of its own).
+// save returns to; a hidden field, so it has no help line of its own),
+// plus the 3 chat_login_* names (feat/chat-login-admin-control — the
+// Chat Login card on Messages, each with its own help line).
 const EXPECTED_NAMES = [
   'abandoned_cart_cooldown_hours',
   'abandoned_cart_email_enabled',
@@ -74,6 +76,9 @@ const EXPECTED_NAMES = [
   'checkout_show_order_summary',
   'checkout_show_prefill_note',
   'checkout_show_reassurance',
+  'chat_login_email',
+  'chat_login_password',
+  'chat_login_password_confirm',
   'checkout_show_review',
   'confirm_password',
   'courier_enabled',
@@ -421,6 +426,10 @@ function fieldHint(html, field, positions) {
     const allowedClasses = new Set(['field-hint', 'success-msg', 'admin-form', 'admin-form--wide',
       'settings-tabs', 'settings-tablist', 'settings-tab', 'settings-panel', 'is-active',
       'settings-panel-title', 'table-responsive', 'admin-table', 'btn-primary', 'settings-link-card',
+      // feat/chat-login-admin-control: btn-secondary is the existing
+      // admin secondary-button class (public/css/style.css), used by
+      // the Chat Login card's Remove action — not a new class.
+      'btn-secondary',
       'sticky-save-bar', 'error-msg']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: no new CSS class was invented (existing admin classes only)',

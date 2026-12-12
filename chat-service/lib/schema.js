@@ -17,11 +17,26 @@
 //     window.location.pathname); shown in the admin context panel.
 //     Device / browser / country are NOT stored anywhere, so the
 //     panel says so honestly instead of inventing them.
+//   chat_admin_users (feat/chat-login-admin-control)
+//     — the ONE separate chat-login identity the owner sets from the
+//     shop admin panel (Settings > Messages > Chat Login): email +
+//     bcrypt hash, pushed server-to-server by the shop. The table
+//     may already exist (empty) on the live DB, so it is created IF
+//     NOT EXISTS and the two columns are added the same guarded way;
+//     an existing table with these columns is left untouched.
 'use strict';
 
 const STATEMENTS = [
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'open'",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS last_page VARCHAR(255) NULL DEFAULT NULL",
+  'CREATE TABLE IF NOT EXISTS chat_admin_users ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'email VARCHAR(255) NOT NULL, '
+    + 'password VARCHAR(255) NOT NULL, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS email VARCHAR(255) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS password VARCHAR(255) NOT NULL DEFAULT ''",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

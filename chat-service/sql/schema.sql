@@ -14,6 +14,19 @@ CREATE TABLE IF NOT EXISTS chat_conversations (
   last_message_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- The ONE separate chat-login identity the owner sets from the shop
+-- admin panel (Settings > Messages > Chat Login). Only the bcrypt
+-- hash is stored; the shop pushes it server-to-server. Empty = the
+-- chat accepts shop-admin sign-in only. Also created by the guarded
+-- boot migration (lib/schema.js) on databases that predate it.
+CREATE TABLE IF NOT EXISTS chat_admin_users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(255) NOT NULL,
+  password VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS chat_messages (
   id INT AUTO_INCREMENT PRIMARY KEY,
   conversation_id INT NOT NULL,

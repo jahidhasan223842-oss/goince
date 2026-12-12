@@ -26,6 +26,7 @@ const twofa = require('../lib/admin-two-factor');
 const callLog = require('../lib/call-log');
 const richText = require('../lib/rich-text');
 const chatService = require('../lib/chat-service');
+const chatLogin = require('../lib/chat-login');
 
 // Rich-text descriptions (fix/product-rich-text-editor): the long
 // Description and the Short Description are edited as HTML and the
@@ -3585,7 +3586,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
   const requestedTab = saveSettings.settingsTabFrom(req.query.tab);
   const firstTab = allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop');
   const [rows] = await db.query(
-    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
   );
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   const get = (key, fallback) => {
@@ -3672,6 +3673,15 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     // fix/chat-subdomain-service: live-chat widget on/off (Messages
     // tab checkbox). Default ON.
     liveChatEnabled: get('live_chat_enabled', '1'),
+    // feat/chat-login-admin-control: Chat Login card (Messages tab).
+    // Only the email is stored in the shop (display); the password
+    // hash lives on the chat service. The flash code comes back on
+    // the redirect from POST /admin/settings/chat-login[/remove].
+    chatLogin: {
+      email: get('chat_login_email', ''),
+      configured: chatService.isChatLoginConfigured(),
+      flash: chatLogin.chatLoginFlash(req.query.chatlogin),
+    },
     // I12 (feat/payments-messaging): how many days of daily
     // backups to keep (older files are deleted automatically).
     backupRetentionDays: get('backup_retention_days', '14'),
@@ -4012,6 +4022,50 @@ router.post('/settings/change-password', requireAdmin, async (req, res) => {
   return done('ok');
 });
 
+// ---------- CHAT LOGIN (feat/chat-login-admin-control) ----------
+// Settings > Messages > Chat Login: the owner sets ONE separate
+// email + password for the chat service, so the chat's login can be
+// changed from the admin panel. The password is bcrypt-hashed here
+// and pushed server-to-server to the chat service (shared secret,
+// lib/chat-service.js postChatLogin); the shop stores ONLY the email
+// (chat_login_email, for display) and only AFTER the chat service
+// confirms — an unreachable/rejecting service leaves the stored
+// email untouched and the flash says it was NOT changed. The
+// password and its hash are never stored in the shop DB and never
+// audit-logged. Shop-admin sign-in to the chat keeps working either
+// way. Gated by the Messages tab permission (the legacy
+// settings.manage all-tabs grant counts too, as for the tab itself).
+// Plain urlencoded forms, so the global CSRF middleware reads the
+// hidden _csrf field normally.
+const chatLoginDone = (res, code) =>
+  res.redirect('/admin/settings?tab=messages&chatlogin=' + code);
+
+router.post('/settings/chat-login', requireAdmin,
+  requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
+    const check = chatLogin.validateChatLoginInput(req.body);
+    if (!check.ok) return chatLoginDone(res, check.code);
+    if (!chatService.isChatLoginConfigured()) return chatLoginDone(res, 'notconfigured');
+    const passwordHash = await bcrypt.hash(String(req.body.chat_login_password || ''), 10);
+    const pushed = await chatService.postChatLogin({ email: check.email, passwordHash });
+    if (!pushed.ok) return chatLoginDone(res, 'unreachable');
+    await db.query(
+      "INSERT INTO settings (setting_key, setting_value) VALUES ('chat_login_email', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [check.email, check.email]);
+    await audit(req, 'settings.chat-login.save', 'settings', null, { email: check.email });
+    return chatLoginDone(res, 'saved');
+  });
+
+router.post('/settings/chat-login/remove', requireAdmin,
+  requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
+    if (!chatService.isChatLoginConfigured()) return chatLoginDone(res, 'notconfigured');
+    const pushed = await chatService.postChatLogin({ email: null });
+    if (!pushed.ok) return chatLoginDone(res, 'unreachable');
+    await db.query(
+      "INSERT INTO settings (setting_key, setting_value) VALUES ('chat_login_email', '') ON DUPLICATE KEY UPDATE setting_value = ''");
+    await audit(req, 'settings.chat-login.remove', 'settings', null, {});
+    return chatLoginDone(res, 'removed');
+  });
+
 router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETTINGS_PERMISSIONS), upload.fields([{ name: 'logo_file', maxCount: 1 }, { name: 'favicon_file', maxCount: 1 }, { name: 'og_file', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
   // fix/settings-save-simplify: which tab this save came from — the
   // hidden settings_tab field the tab JS keeps in sync. The re-render
@@ -4240,6 +4294,16 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     },
     // fix/chat-subdomain-service: re-render the live-chat toggle just saved.
     liveChatEnabled: req.body.live_chat_enabled === '1' ? '1' : '0',
+    // feat/chat-login-admin-control: the Chat Login card re-renders
+    // with the stored email (the main form never changes it).
+    chatLogin: await (async () => {
+      let email = '';
+      try {
+        const [[row]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'chat_login_email'");
+        email = (row && row.setting_value) || '';
+      } catch (e) { email = ''; }
+      return { email, configured: chatService.isChatLoginConfigured(), flash: null };
+    })(),
     backupRetentionDays: String(Math.min(90, Math.max(1, parseInt(req.body.backup_retention_days, 10) || 14))),
     products,
     // fix/settings-save-simplify: a blank phone comes back on the

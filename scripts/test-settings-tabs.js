@@ -54,6 +54,9 @@ function check(name, ok, detail) {
 // Snapshot of EVERY name="…" in views/admin/settings.ejs BEFORE this
 // change (taken with grep on the pre-change file, base 11f50bf). The
 // reorganization must not lose, add or rename a single one.
+// feat/chat-login-admin-control: the 3 chat_login_* names are the
+// Chat Login card on the Messages tab (its own form, pointed at by
+// form="..." from inside the panel — see settings.ejs).
 // fix/settings-clear-professional: checkout_village_mode is GONE on
 // purpose — the village field no longer exists on the checkout page
 // since the address merge (PR #108), so its dead mode row was removed
@@ -81,6 +84,9 @@ const EXPECTED_NAMES = [
   'checkout_show_order_summary',
   'checkout_show_prefill_note',
   'checkout_show_reassurance',
+  'chat_login_email',
+  'chat_login_password',
+  'chat_login_password_confirm',
   'checkout_show_review',
   'confirm_password',
   'courier_enabled',
