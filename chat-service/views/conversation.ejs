@@ -6,6 +6,10 @@
 <% const isResolved = (conversation.status || 'open') === 'resolved'; %>
 <% const isBlocked = !!Number(conversation.blocked || 0); %>
 <% const phoneDigits = String(conversation.customer_phone || '').replace(/\D/g, ''); %>
+<% const _joined = (typeof joined !== 'undefined' && joined) ? joined : null; %>
+<% const _me = (typeof currentAgent !== 'undefined' && currentAgent) ? currentAgent : null; %>
+<% const _mine = !!(_joined && _me && _joined.key && _joined.key === _me.key); %>
+<% const _locked = !_mine; %>
 <% const waNumber = phoneDigits.startsWith('0') ? '880' + phoneDigits.slice(1) : phoneDigits; %>
 <div class="chat-inbox">
   <aside class="chat-inbox-list" aria-label="Conversations">
@@ -30,27 +34,34 @@
       </div>
       <div class="chat-thread-actions">
         <span class="chat-pill <%= isResolved ? 'chat-pill-resolved' : 'chat-pill-open' %>" id="chat-status-pill"><%= isResolved ? 'Resolved' : 'Open' %></span>
+        <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-leave-form"<%= _mine ? '' : ' hidden' %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-leave-btn" title="Leave this chat — it becomes unjoined and locked again">Leave chat</button>
+        </form>
         <form method="POST" action="/admin/conversations/<%= conversation.id %>/status" style="margin: 0;">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <input type="hidden" name="status" id="chat-status-value" value="<%= isResolved ? 'open' : 'resolved' %>">
-          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-status-btn"><%= isResolved ? 'Reopen' : 'Resolve' %></button>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-status-btn"<%= _locked ? ' disabled title="Join this chat first"' : '' %>><%= isResolved ? 'Reopen' : 'Resolve' %></button>
         </form>
       </div>
     </div>
 
-    <div class="chat-join-banner" id="chat-join-banner" role="alert" aria-live="polite" hidden>
-      <span id="chat-join-text"></span>
+    <div class="chat-join-banner" id="chat-join-banner" role="alert" aria-live="polite"<%= _mine ? ' hidden' : '' %>>
+      <span id="chat-join-text"><%= _joined ? _joined.name + ' has already joined this chat. Join anyway to take over — until then you cannot reply or make changes.' : 'No agent has joined this chat yet. Join this chat to reply — until you join, the composer stays locked and the new-chat ring keeps sounding.' %></span>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/join" id="chat-join-form">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="takeover" id="chat-join-takeover" value="0">
-        <button type="submit" class="chat-btn chat-btn-sm" id="chat-join-btn">Join chat</button>
+        <input type="hidden" name="takeover" id="chat-join-takeover" value="<%= _joined ? '1' : '0' %>">
+        <button type="submit" class="chat-btn" id="chat-join-btn"><%= _joined ? 'Join anyway' : 'Join chat' %></button>
       </form>
-      <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-leave-form" hidden>
+      <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-unassign-form"<%= (_joined && !_mine && _me && _me.isOwner) ? '' : ' hidden' %>>
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-leave-btn">Leave chat</button>
+        <button type="submit" class="chat-btn chat-btn-secondary" id="chat-unassign-btn">Unassign</button>
       </form>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-join-dismiss" hidden>View only</button>
+      <div class="chat-join-error" id="chat-join-error" hidden></div>
     </div>
+    <% if (typeof pageError !== 'undefined' && pageError) { %>
+    <div class="chat-notice" id="chat-page-error" role="alert" style="margin:10px 18px 0;"><%= pageError %></div>
+    <% } %>
 
     <div class="chat-box" id="chat-box">
       <div class="chat-box-inner" id="chat-box-inner">
@@ -86,15 +97,16 @@
     </div>
 
     <div class="chat-composer">
-      <div class="chat-composer-inner" id="chat-composer-inner">
+      <div class="chat-composer-inner<%= _locked ? ' is-locked' : '' %>" id="chat-composer-inner">
       <div class="chat-notice" id="chat-send-error" hidden></div>
+      <div class="chat-notice chat-notice-info" id="chat-join-notice" hidden></div>
       <div class="chat-composer-tools">
         <div class="chat-emoji-wrap">
-          <button type="button" class="chat-tool-btn" id="chat-emoji-btn" aria-expanded="false" aria-haspopup="true" title="Emoji">Emoji</button>
+          <button type="button" class="chat-tool-btn" id="chat-emoji-btn"<%= _locked ? ' disabled' : '' %> aria-expanded="false" aria-haspopup="true" title="Emoji">Emoji</button>
           <div class="chat-emoji-menu" id="chat-emoji-menu" hidden></div>
         </div>
         <div class="chat-canned">
-          <button type="button" class="chat-tool-btn" id="chat-canned-btn" aria-expanded="false" aria-haspopup="true">Canned replies</button>
+          <button type="button" class="chat-tool-btn" id="chat-canned-btn"<%= _locked ? ' disabled' : '' %> aria-expanded="false" aria-haspopup="true">Canned replies</button>
           <div class="chat-canned-menu" id="chat-canned-menu" hidden>
             <% (typeof canned !== 'undefined' ? canned : []).forEach(function (c) { %>
             <button type="button" class="chat-canned-item" data-reply="<%= c.body %>"><b><%= c.title %></b><span><%= c.body %></span></button>
@@ -103,17 +115,17 @@
           </div>
         </div>
         <% if (typeof uploadsEnabled === 'undefined' || uploadsEnabled) { %>
-        <button type="button" class="chat-tool-btn" id="chat-attach-btn" title="Send a photo, video or PDF (photo/PDF max <%= typeof uploadMaxMb !== 'undefined' ? uploadMaxMb : 5 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 20 %> MB<% } %>)">📎 Attach photo/video</button>
+        <button type="button" class="chat-tool-btn" id="chat-attach-btn"<%= _locked ? ' disabled' : '' %> title="Send a photo, video or PDF (photo/PDF max <%= typeof uploadMaxMb !== 'undefined' ? uploadMaxMb : 5 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 20 %> MB<% } %>)">📎 Attach photo/video</button>
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>,video/mp4,video/webm<% } %>" hidden>
         <% } %>
-        <button type="button" class="chat-tool-btn" id="chat-note-toggle" aria-pressed="false" title="Internal note — the customer never sees it">Internal note</button>
+        <button type="button" class="chat-tool-btn" id="chat-note-toggle"<%= _locked ? ' disabled' : '' %> aria-pressed="false" title="Internal note — the customer never sees it">Internal note</button>
         <span class="chat-char-count" id="chat-char-count" hidden></span>
       </div>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/reply" class="chat-reply" id="chat-reply-form">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="note" id="chat-note-value" value="0">
-        <textarea name="message" id="chat-reply-input" placeholder="Type your reply... (Enter to send, Shift+Enter for a new line)" rows="1" maxlength="2000" required autocomplete="off" autofocus></textarea>
-        <button type="submit" class="chat-btn" id="chat-send-btn">Send</button>
+        <textarea name="message" id="chat-reply-input" placeholder="<%= _locked ? 'Join this chat to reply' : 'Type your reply... (Enter to send, Shift+Enter for a new line)' %>" rows="1" maxlength="2000" required autocomplete="off"<%= _locked ? ' disabled' : ' autofocus' %>></textarea>
+        <button type="submit" class="chat-btn" id="chat-send-btn"<%= _locked ? ' disabled' : '' %>>Send</button>
       </form>
       </div>
     </div>
@@ -139,8 +151,8 @@
     </div>
     <form method="POST" action="/admin/conversations/<%= conversation.id %>/tags" class="chat-tags-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <input type="text" name="tags" value="<%= (typeof tags !== 'undefined' ? tags : []).join(', ') %>" placeholder="e.g. vip, order-issue" aria-label="Tags, comma separated">
-      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save</button>
+      <input type="text" name="tags" id="chat-tags-input" value="<%= (typeof tags !== 'undefined' ? tags : []).join(', ') %>" placeholder="e.g. vip, order-issue" aria-label="Tags, comma separated"<%= _locked ? ' disabled' : '' %>>
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-tags-save"<%= _locked ? ' disabled' : '' %>>Save</button>
     </form>
 
     <h4>Internal notes</h4>
@@ -195,7 +207,7 @@
       </form>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/delete" onsubmit="return confirm('Delete this conversation and all its messages? This cannot be undone.');">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete conversation</button>
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm" id="chat-delete-btn"<%= _locked ? ' disabled title="Join this chat first"' : '' %>>Delete conversation</button>
       </form>
     </div>
   </aside>
@@ -300,90 +312,155 @@
       if (val) val.value = resolved ? 'open' : 'resolved';
       if (ctx) ctx.textContent = resolved ? 'Resolved' : 'Open';
     }
-    // Join / claim banner. Unjoined: "Join chat" (replying also
-    // auto-joins). Joined by me: Leave. Joined by someone else:
-    // prominent reminder + Join anyway (explicit takeover) or
-    // View only. The server enforces the same rule with 409, so a
-    // race or a dismissed banner cannot silently steal the chat.
+    // Join / lock-until-joined. Unjoined or joined by someone
+    // else: the join prompt (popup banner) stays and the composer
+    // is locked — no typing, canned, attach, notes, resolve, tags
+    // or delete (the server enforces the same rule with 409).
+    // Joined by me: the popup disappears at once, the composer
+    // unlocks, Leave moves to the header, and the ring stops this
+    // moment. A failed join shows a plain error IN the banner and
+    // the button works again — never a silent stuck button.
     var joinedState = <%- JSON.stringify(typeof joined !== 'undefined' ? joined : null).replace(/</g, '\\u003c') %>;
     var currentAgent = <%- JSON.stringify(typeof currentAgent !== 'undefined' ? { key: currentAgent.key, name: currentAgent.name, isOwner: currentAgent.isOwner } : null).replace(/</g, '\\u003c') %>;
-    var bannerDismissedFor = null;
     var joinBanner = document.getElementById('chat-join-banner');
     var joinText = document.getElementById('chat-join-text');
     var joinForm = document.getElementById('chat-join-form');
     var joinBtn = document.getElementById('chat-join-btn');
     var joinTakeover = document.getElementById('chat-join-takeover');
+    var joinError = document.getElementById('chat-join-error');
+    var joinNotice = document.getElementById('chat-join-notice');
     var leaveForm = document.getElementById('chat-leave-form');
-    var joinDismiss = document.getElementById('chat-join-dismiss');
+    var unassignForm = document.getElementById('chat-unassign-form');
+    var joinBusy = false;
+    function isMine() {
+      return !!(joinedState && currentAgent && joinedState.key
+        && joinedState.key === currentAgent.key);
+    }
+    function setLocked(locked) {
+      var innerEl = document.getElementById('chat-composer-inner');
+      if (innerEl) innerEl.classList.toggle('is-locked', locked);
+      ['chat-emoji-btn', 'chat-canned-btn', 'chat-attach-btn', 'chat-note-toggle',
+        'chat-send-btn', 'chat-status-btn', 'chat-tags-input', 'chat-tags-save',
+        'chat-delete-btn'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.disabled = locked;
+      });
+      if (input) {
+        input.disabled = locked;
+        if (locked) input.placeholder = 'Join this chat to reply';
+        else if (input.placeholder === 'Join this chat to reply') {
+          input.placeholder = 'Type your reply... (Enter to send, Shift+Enter for a new line)';
+        }
+      }
+      var emojiMenuEl = document.getElementById('chat-emoji-menu');
+      var cannedMenuEl = document.getElementById('chat-canned-menu');
+      if (locked && emojiMenuEl) emojiMenuEl.hidden = true;
+      if (locked && cannedMenuEl) cannedMenuEl.hidden = true;
+    }
+    function showJoinError(message) {
+      if (joinError) { joinError.textContent = message; joinError.hidden = false; }
+      if (sendError) { sendError.textContent = message; sendError.hidden = false; }
+    }
+    function clearJoinError() {
+      if (joinError) { joinError.textContent = ''; joinError.hidden = true; }
+    }
     function updateJoinBanner() {
       if (!joinBanner) return;
       var ctxJoined = document.getElementById('chat-context-joined');
       if (ctxJoined) ctxJoined.textContent = joinedState ? joinedState.name : 'Unjoined';
-      var mine = joinedState && currentAgent && joinedState.key === currentAgent.key;
-      if (!joinedState) {
-        joinText.textContent = 'No agent has joined this chat yet. Join it to stop the new-chat ring — replying joins you automatically.';
-        joinBtn.textContent = 'Join chat';
-        if (joinTakeover) joinTakeover.value = '0';
-        joinForm.hidden = false;
-        leaveForm.hidden = true;
-        joinDismiss.hidden = true;
-        joinBanner.hidden = false;
-      } else if (mine) {
-        joinText.textContent = 'You have joined this chat.';
-        joinForm.hidden = true;
-        leaveForm.hidden = false;
-        joinDismiss.hidden = true;
-        joinBanner.hidden = false;
-      } else {
-        joinText.textContent = joinedState.name + ' has already joined this chat.';
-        joinBtn.textContent = 'Join anyway';
-        if (joinTakeover) joinTakeover.value = '1';
-        joinForm.hidden = false;
-        leaveForm.hidden = !(currentAgent && currentAgent.isOwner);
-        joinDismiss.hidden = false;
-        joinBanner.hidden = bannerDismissedFor === joinedState.key;
+      var mine = isMine();
+      setLocked(!mine);
+      if (leaveForm) leaveForm.hidden = !mine;
+      if (mine) {
+        joinBanner.hidden = true;
+        clearJoinError();
+        return;
       }
+      joinBanner.hidden = false;
+      if (!joinedState) {
+        joinText.textContent = 'No agent has joined this chat yet. Join this chat to reply — until you join, the composer stays locked and the new-chat ring keeps sounding.';
+        joinBtn.textContent = joinBusy ? 'Joining...' : 'Join chat';
+        if (joinTakeover) joinTakeover.value = '0';
+        if (unassignForm) unassignForm.hidden = true;
+      } else {
+        joinText.textContent = joinedState.name + ' has already joined this chat. Join anyway to take over — until then you cannot reply or make changes.';
+        joinBtn.textContent = joinBusy ? 'Joining...' : 'Join anyway';
+        if (joinTakeover) joinTakeover.value = '1';
+        if (unassignForm) unassignForm.hidden = !(currentAgent && currentAgent.isOwner);
+      }
+      joinBtn.disabled = joinBusy;
     }
-    function postJoinAction(form, action) {
+    function postJoinAction(action, isJoin) {
+      if (joinBusy) return;
+      joinBusy = true;
+      clearJoinError();
+      if (joinNotice) joinNotice.hidden = true;
+      updateJoinBanner();
       fetch(action, {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
         body: '_csrf=' + encodeURIComponent(csrfToken)
-          + (action.endsWith('/join') ? '&takeover=' + encodeURIComponent(joinTakeover ? joinTakeover.value : '0') : '')
-      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
-        .then(function (res) {
-          if (!res.ok) {
-            if (res.body && res.body.joinedBy) {
-              joinedState = res.body.joinedBy;
-              bannerDismissedFor = null;
-              updateJoinBanner();
-            }
-            if (sendError) {
-              sendError.textContent = (res.body && res.body.error) || 'That could not be done. Please try again.';
-              sendError.hidden = false;
-            }
-            return;
-          }
-          joinedState = res.body.joinedBy || null;
-          bannerDismissedFor = null;
+          + (isJoin ? '&takeover=' + encodeURIComponent(joinTakeover ? joinTakeover.value : '0') : '')
+      }).then(function (r) {
+        return r.json().catch(function () { return null; })
+          .then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+      }).then(function (res) {
+        joinBusy = false;
+        if (!res.ok || !res.body || res.body.ok !== true) {
+          if (res.body && 'joinedBy' in res.body) joinedState = res.body.joinedBy;
           updateJoinBanner();
-          if (window.glcAdminAlerts) window.glcAdminAlerts.refresh();
+          showJoinError((res.body && res.body.error)
+            || (isJoin ? 'Could not join this chat. Please try again.'
+              : 'Could not leave this chat. Please try again.'));
           refresh();
-        }).catch(function () {
-          if (sendError) { sendError.textContent = 'That could not be done. Please check your connection and try again.'; sendError.hidden = false; }
-        });
+          return;
+        }
+        joinedState = res.body.joinedBy || null;
+        if (isJoin && !isMine()) {
+          // Server said ok but the chat is not joined by me: say so
+          // plainly instead of leaving a stuck-looking button.
+          updateJoinBanner();
+          showJoinError('Joining did not complete. Please try again.');
+          refresh();
+          return;
+        }
+        updateJoinBanner();
+        if (sendError) sendError.hidden = true;
+        if (isMine()) {
+          // Popup gone + composer open above; ring off right now.
+          if (window.glcAdminAlerts) {
+            if (window.glcAdminAlerts.stopRingNow) window.glcAdminAlerts.stopRingNow();
+            window.glcAdminAlerts.refresh();
+          }
+          var others = Number(res.body.unjoinedCount || 0);
+          if (others > 0 && joinNotice) {
+            joinNotice.textContent = 'You joined this chat. The ring continues for '
+              + others + ' other unjoined chat' + (others === 1 ? '' : 's') + ' still waiting.';
+            joinNotice.hidden = false;
+          }
+          if (input) input.focus();
+        } else if (window.glcAdminAlerts) {
+          window.glcAdminAlerts.refresh();
+        }
+        refresh();
+      }).catch(function () {
+        joinBusy = false;
+        updateJoinBanner();
+        showJoinError(isJoin
+          ? 'Could not join this chat. Please check your connection and try again.'
+          : 'Could not leave this chat. Please check your connection and try again.');
+      });
     }
     if (joinForm) joinForm.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      postJoinAction(joinForm, '/admin/conversations/' + conversationId + '/join');
+      postJoinAction('/admin/conversations/' + conversationId + '/join', true);
     });
-    if (leaveForm) leaveForm.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      postJoinAction(leaveForm, '/admin/conversations/' + conversationId + '/leave');
-    });
-    if (joinDismiss) joinDismiss.addEventListener('click', function () {
-      bannerDismissedFor = joinedState ? joinedState.key : null;
-      updateJoinBanner();
+    [leaveForm, unassignForm].forEach(function (f) {
+      if (!f) return;
+      f.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        postJoinAction('/admin/conversations/' + conversationId + '/leave', false);
+      });
     });
     updateJoinBanner();
     // Emoji picker (small hand-rolled set, no library).
@@ -465,6 +542,13 @@
         ev.preventDefault();
         var text = input.value.trim();
         if (!text || sendingReply) return;
+        if (!isMine()) {
+          updateJoinBanner();
+          showJoinError(joinedState
+            ? joinedState.name + ' has already joined this chat. Choose Join anyway above to take over — your text is still in the box.'
+            : 'Join this chat first — your text is still in the box.');
+          return;
+        }
         // One reply at a time (fix/chat-www-cors): Enter + click /
         // double tap must not send the same reply twice. The text
         // stays in the box until the server confirms, as before.
@@ -479,16 +563,14 @@
         }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
           .then(function (res) {
             sendingReply = false;
-            if (sendBtn) sendBtn.disabled = false;
-            if (!res.ok || !res.body.ok) {
-              if (res.body && res.body.joinedBy) {
-                joinedState = res.body.joinedBy;
-                bannerDismissedFor = null;
-                updateJoinBanner();
-              }
+            if (sendBtn) sendBtn.disabled = !isMine();
+            if (!res.ok || !res.body || !res.body.ok) {
+              if (res.body && 'joinedBy' in res.body) joinedState = res.body.joinedBy;
+              updateJoinBanner();
               if (sendError) {
                 sendError.textContent = ((res.body && res.body.error) || 'The reply could not be sent. Please try again.')
-                  + (res.body && res.body.needsTakeover ? ' Your reply was not sent — choose Join anyway above if you want to take over.' : '');
+                  + (res.body && res.body.needsTakeover ? ' Your reply was not sent — choose Join anyway above if you want to take over. Your text is still in the box.' : '')
+                  + (res.body && res.body.needsJoin ? ' Your reply was not sent — your text is still in the box.' : '');
                 sendError.hidden = false;
               }
               return;
@@ -497,7 +579,7 @@
             input.value = ''; autoGrow(); input.focus(); refresh();
           }).catch(function () {
             sendingReply = false;
-            if (sendBtn) sendBtn.disabled = false;
+            if (sendBtn) sendBtn.disabled = !isMine();
             if (sendError) { sendError.textContent = 'The reply could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
           });
       });
@@ -523,6 +605,13 @@
         var file = attachInput.files && attachInput.files[0];
         attachInput.value = '';
         if (!file) return;
+        if (!isMine()) {
+          updateJoinBanner();
+          showJoinError(joinedState
+            ? joinedState.name + ' has already joined this chat. Choose Join anyway above to take over — the file was not sent.'
+            : 'Join this chat first — the file was not sent.');
+          return;
+        }
         if (sendError) sendError.hidden = true;
         var isVideo = file.type === 'video/mp4' || file.type === 'video/webm'
           || /\.(mp4|webm)$/i.test(file.name || '');
@@ -544,17 +633,15 @@
           method: 'POST', credentials: 'same-origin', body: data
         }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
           .then(function (res) {
-            attachBtn.disabled = false;
+            attachBtn.disabled = !isMine();
             attachBtn.textContent = '📎 Attach photo/video';
-            if (!res.ok || !res.body.ok) {
-              if (res.body && res.body.joinedBy) {
-                joinedState = res.body.joinedBy;
-                bannerDismissedFor = null;
-                updateJoinBanner();
-              }
+            if (!res.ok || !res.body || !res.body.ok) {
+              if (res.body && 'joinedBy' in res.body) joinedState = res.body.joinedBy;
+              updateJoinBanner();
               if (sendError) {
                 sendError.textContent = ((res.body && res.body.error) || 'The file could not be sent. Please try again.')
-                  + (res.body && res.body.needsTakeover ? ' The file was not sent — choose Join anyway above if you want to take over. Your caption text is still in the box.' : '');
+                  + (res.body && res.body.needsTakeover ? ' The file was not sent — choose Join anyway above if you want to take over. Your caption text is still in the box.' : '')
+                  + (res.body && res.body.needsJoin ? ' The file was not sent. Your caption text is still in the box.' : '');
                 sendError.hidden = false;
               }
               return;
@@ -563,7 +650,7 @@
             if (input) { input.value = ''; autoGrow(); }
             refresh();
           }).catch(function () {
-            attachBtn.disabled = false;
+            attachBtn.disabled = !isMine();
             attachBtn.textContent = '📎 Attach photo/video';
             if (sendError) { sendError.textContent = 'The file could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
           });
@@ -621,6 +708,7 @@
         fetch('/admin/conversations.json?status=open', { credentials: 'same-origin' })
           .then(function (r) { return r.json(); })
           .then(function (data) {
+            if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
             // Rebuild rows with textContent-safe construction via the
             // server-rendered shape kept simple: name + preview only.
             sideList.innerHTML = (data.conversations || []).map(function (c) {
@@ -632,8 +720,8 @@
                 + '<span class="chat-conv-main"><span class="chat-conv-top"><span class="chat-conv-name">' + escapeHtml(name) + '</span></span>'
                 + '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '">' + escapeHtml(c.last_message || '') + '</span>'
                 + (unread > 0 ? '<span class="chat-unread">' + unread + '</span>' : '') + '</span>'
-                + '<span class="chat-conv-meta">' + (c.joined_by_name
-                  ? '<span class="chat-pill chat-pill-joined">' + escapeHtml(c.joined_by_name) + '</span>'
+                + '<span class="chat-conv-meta">' + ((c.joined_by_name || c.joined_agent_key)
+                  ? '<span class="chat-pill chat-pill-joined">' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
                   : '<span class="chat-pill chat-pill-unjoined">Unjoined</span>') + '</span></span></a></li>';
             }).join('');
             applySideFilter();

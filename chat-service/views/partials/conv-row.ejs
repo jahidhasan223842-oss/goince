@@ -23,7 +23,7 @@
         <% if (Number(c.unread_admin || 0) > 0) { %><span class="chat-unread" data-unread-badge><%= Number(c.unread_admin) %></span><% } %>
       </span>
       <span class="chat-conv-meta">
-        <% if (c.joined_by_name) { %><span class="chat-pill chat-pill-joined" title="Joined by <%= c.joined_by_name %>"><%= c.joined_by_name %></span><% } else if ((c.status || 'open') === 'open') { %><span class="chat-pill chat-pill-unjoined">Unjoined</span><% } %>
+        <% const _joinedName = String(c.joined_by_name || '').trim(); %><% if (_joinedName || String(c.joined_agent_key || '').trim()) { %><span class="chat-pill chat-pill-joined" title="Joined by <%= _joinedName || 'an agent' %>"><%= _joinedName || 'Agent' %></span><% } else if ((c.status || 'open') === 'open') { %><span class="chat-pill chat-pill-unjoined">Unjoined</span><% } %>
         <% if (c.customer_phone) { %><span class="chat-tag"><%= c.customer_phone %></span><% } %>
         <% _tags.forEach(function (t) { %><span class="chat-tag"><%= t %></span><% }) %>
       </span>
