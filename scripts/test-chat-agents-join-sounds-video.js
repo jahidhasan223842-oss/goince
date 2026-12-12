@@ -589,22 +589,22 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
       && race.filter((x) => x.status === 409).length === 1,
       race.map((x) => x.status).join(','));
 
-    // Resolve + customer writes back -> unjoined again; transcript excludes events
+    // Close + customer writes back -> refused (closed is final); transcript excludes events
     db.state.conversations[0].customer_email = 'karim@example.com';
     ({ csrf } = await owner.csrf(`/admin/conversations/${convId}`));
-    // Resolve is locked until joined (fix/chat-join-lock): join first.
+    // Close is locked until joined for non-owners: join first anyway.
     await owner.postForm(`/admin/conversations/${convId}/join`,
       { _csrf: csrf, takeover: '0' }, { headers: { Accept: 'application/json' } });
-    await owner.postForm(`/admin/conversations/${convId}/status`, { _csrf: csrf, status: 'resolved' });
+    await owner.postForm(`/admin/conversations/${convId}/status`, { _csrf: csrf, status: 'closed' });
     await new Promise((res) => setTimeout(res, 50));
     const transcript = emailWebhooks.find((w) => w.type === 'transcript');
     check('transcript: join events and notes excluded, agent named',
       !!transcript && transcript.messages.every((m) => !/joined the chat|internal note/.test(m.text))
       && transcript.messages.some((m) => m.label === 'Rahim'),
       JSON.stringify(transcript && transcript.messages));
-    await anon.postJson(`/api/conversations/${ident}/messages`, { message: 'I am back' });
-    check('reopen: customer message reopens resolved chat as unjoined',
-      db.state.conversations[0].status === 'open' && !db.state.conversations[0].joined_agent_key);
+    const back = await anon.postJson(`/api/conversations/${ident}/messages`, { message: 'I am back' });
+    check('closed: customer message does not reopen a closed chat',
+      back.status === 409 && db.state.conversations[0].status === 'closed');
 
     // ---------- sounds ----------
     let soundCfg = await owner.get('/admin/sound-config.json');

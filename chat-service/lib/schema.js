@@ -19,8 +19,9 @@
 // Columns added here (also present in sql/schema.sql for fresh
 // installs):
 //   chat_conversations.status    VARCHAR(20) NOT NULL DEFAULT 'open'
-//     — 'open' | 'resolved'; a customer message reopens a resolved
-//     conversation, an admin reply reopens it too.
+//     — 'open' | 'closed' (legacy 'resolved' rows count as closed).
+//     Closed is final from both sides; nothing reopens it — the
+//     customer starts a new conversation (visitor_key links them).
 //   chat_conversations.last_page VARCHAR(255) NULL DEFAULT NULL
 //     — the last shop page path the customer was on (the widget sends
 //     window.location.pathname); shown in the admin context panel.
@@ -160,6 +161,31 @@ const STATEMENTS = [
   "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS stored_name VARCHAR(80) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS mime VARCHAR(100) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS size INT NOT NULL DEFAULT 0",
+  // feat/chat-close-both-sides: close from both sides + remembered
+  // visitor profile. visitor_key links every conversation of one
+  // visitor (the goince_chat_id cookie value); each conversation
+  // keeps its own unique chat_identifier. closed_by/closed_at/
+  // closed_by_name record who closed it. chat_visitor_profiles is
+  // the remembered name/phone/email + profile_asked (asked at most
+  // once per visitor, skip included). May already exist with
+  // unknown columns on a live DB, so create IF NOT EXISTS + guarded
+  // column adds, like chat_quick_replies.
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visitor_key VARCHAR(64) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS closed_by VARCHAR(20) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS closed_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(120) NULL DEFAULT NULL",
+  'CREATE TABLE IF NOT EXISTS chat_visitor_profiles ('
+    + 'visitor_key VARCHAR(64) NOT NULL PRIMARY KEY, '
+    + 'customer_name VARCHAR(255) NULL DEFAULT NULL, '
+    + 'customer_phone VARCHAR(32) NULL DEFAULT NULL, '
+    + 'customer_email VARCHAR(254) NULL DEFAULT NULL, '
+    + 'profile_asked TINYINT(1) NOT NULL DEFAULT 0, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+  "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(32) NULL DEFAULT NULL",
+  "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_email VARCHAR(254) NULL DEFAULT NULL",
+  "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS profile_asked TINYINT(1) NOT NULL DEFAULT 0",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

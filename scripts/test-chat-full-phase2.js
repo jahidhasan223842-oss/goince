@@ -329,7 +329,7 @@ function makeDb() {
       else if (s.includes('SET tags = ?')) c.tags = p[0];
       else if (s.includes('SET blocked = ?')) c.blocked = p[0];
       else if (s.includes('SET status = ?, resolved_at')) { c.status = p[0]; c.resolved_at = new Date(); }
-      else if (s.includes('SET status = ?')) c.status = p[0];
+      else if (s.includes('SET status = ?')) { c.status = p[0]; if (s.includes('resolved_at = NOW()')) c.resolved_at = new Date(); if (s.includes('closed_by = ?')) { c.closed_by = p[1]; c.closed_by_name = p[2]; } }
       else if (s.includes("SET status = 'open'")) { if (c.status === 'resolved') c.status = 'open'; }
       else if (s.includes('customer_seen_at = NOW()')) c.customer_seen_at = new Date();
       else if (s.includes('admin_seen_at = NOW(), unread_admin = 0')) { c.admin_seen_at = new Date(); c.unread_admin = 0; }
@@ -655,16 +655,17 @@ function uploadBody(filename, bytes, caption) {
     { orderNumber: '101', phone: '01814697896' });
   check('order-status: rate-limited after 5 tries', r.status === 429, String(r.status));
 
-  // CSAT: only after resolve, once
+  // CSAT: only after close, once
   r = await client.postJson(`/api/conversations/${ident}/csat`, { rating: 1 });
   check('csat: refused while open', r.status === 409, String(r.status));
   const { csrf: statusCsrf } = await client.csrfFrom(`/admin/conversations/${conv.id}`);
-  await client.postForm(`/admin/conversations/${conv.id}/status`, { _csrf: statusCsrf, status: 'resolved' });
-  check('resolve: resolved_at stamped', !!db.state.conversations[0].resolved_at);
+  await client.postForm(`/admin/conversations/${conv.id}/status`, { _csrf: statusCsrf, status: 'closed' });
+  check('close: resolved_at stamped (stats keep counting)', !!db.state.conversations[0].resolved_at
+    && db.state.conversations[0].status === 'closed');
   r = await client.get(`/api/conversations/${ident}/messages`);
-  check('csat: widget poll sees resolved + unrated', r.json.status === 'resolved' && !r.json.csatRating);
+  check('csat: widget poll sees closed + unrated', r.json.status === 'closed' && !r.json.csatRating);
   r = await client.postJson(`/api/conversations/${ident}/csat`, { rating: 1 });
-  check('csat: thumbs up saved after resolve', r.status === 200 && db.state.conversations[0].csat_rating === 1);
+  check('csat: thumbs up saved after close', r.status === 200 && db.state.conversations[0].csat_rating === 1);
   r = await client.postJson(`/api/conversations/${ident}/csat`, { rating: -1 });
   check('csat: second vote refused, first stands',
     r.status === 409 && db.state.conversations[0].csat_rating === 1);

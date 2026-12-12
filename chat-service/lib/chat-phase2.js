@@ -297,7 +297,9 @@ function computeStats(conversations, messages, days, now) {
     perDay.set(key, perDay.get(key) + 1);
     totalChats += 1;
     inWindow.add(Number(c.id));
-    if ((c.status || 'open') === 'resolved') resolvedCount += 1;
+    // Closed chats (legacy 'resolved' included) — the stats label
+    // is Closed; resolvedCount stays as the field name.
+    if ((c.status || 'open') === 'closed' || (c.status || 'open') === 'resolved') resolvedCount += 1;
     if (Number(c.csat_rating) === 1) csatUp += 1;
     else if (Number(c.csat_rating) === -1) csatDown += 1;
   }
@@ -334,6 +336,7 @@ function computeStats(conversations, messages, days, now) {
     perDay: dayKeys.map((date) => ({ date, count: perDay.get(date) })),
     totalChats,
     resolvedCount,
+    closedCount: resolvedCount,
     csatUp,
     csatDown,
     csatPercent: csatTotal ? Math.round((csatUp / csatTotal) * 100) : null,

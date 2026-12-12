@@ -96,8 +96,18 @@ async function fakeQuery(sql, params) {
   const p = params || [];
   // --- conversations ---
   if (s.includes('FROM chat_conversations WHERE chat_identifier = ?')) {
-    const c = store.conversations.find((x) => x.chat_identifier === p[0]);
-    return [c ? [convRow(c)] : []];
+    const rows = store.conversations
+      .filter((x) => x.chat_identifier === p[0] || (p[1] && x.visitor_key === p[1]))
+      .sort((a, b) => b.id - a.id);
+    return [rows.map(convRow)];
+  }
+  if (s.includes('SET visitor_key = ?')) {
+    const c = store.conversations.find((x) => String(x.id) === String(p[p.length - 1]));
+    if (c) {
+      c.visitor_key = p[0];
+      if (p.length > 2) { c.customer_phone = p[1]; c.customer_email = p[2]; c.blocked = p[3]; }
+    }
+    return [{ affectedRows: c ? 1 : 0 }];
   }
   if (s.includes('FROM chat_conversations WHERE id = ?')) {
     const c = store.conversations.find((x) => String(x.id) === String(p[0]));
@@ -815,7 +825,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // (CREATE IF NOT EXISTS + guarded email/password columns) to the
     // same boot migration — 5 statements now, all guarded.
     check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
-      SCHEMA_STATEMENTS.length === 63
+      SCHEMA_STATEMENTS.length === 72
       && SCHEMA_STATEMENTS.every((st) => /IF NOT EXISTS/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_settings/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_quick_replies/.test(st))
@@ -833,13 +843,13 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB (one INFORMATION_SCHEMA probe + plain ADD COLUMN, MySQL 8-safe)',
-      applied.length === 63 && appliedLog.length === 64
+      applied.length === 72 && appliedLog.length === 73
       && appliedLog[0].includes('INFORMATION_SCHEMA.COLUMNS')
       && !appliedLog.some((sql) => /ADD COLUMN IF NOT EXISTS/i.test(sql)),
       JSON.stringify(appliedLog.slice(0, 3)));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
-      appliedAgain.length === 63, JSON.stringify(appliedAgain));
+      appliedAgain.length === 72, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',
@@ -952,10 +962,10 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const listPage4 = await c4.req('GET', '/admin');
     const convC = store.conversations.find((x) => x.chat_identifier === IDENT_C);
     const convD = store.conversations.find((x) => x.chat_identifier === IDENT_D);
-    check('list: renders search + All/Open/Unread/Resolved tabs + alerts toggle + stats',
+    check('list: renders search + All/Open/Unread/Closed tabs + alerts toggle + stats',
       listPage4.status === 200 && listPage4.text.includes('id="chat-search"')
       && listPage4.text.includes('status=all') && listPage4.text.includes('status=open')
-      && listPage4.text.includes('unread=1') && listPage4.text.includes('status=resolved')
+      && listPage4.text.includes('unread=1') && listPage4.text.includes('status=closed')
       && listPage4.text.includes('id="chat-alert-toggle"')
       && /open/.test(listPage4.text) && /unread/.test(listPage4.text),
       listPage4.status + ' ' + listPage4.text.slice(0, 160));
@@ -963,7 +973,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       listPage4.text.includes('Is the food chopper in stock?') && listPage4.text.includes('What is the delivery charge?')
       && listPage4.text.includes('chat-pill-open'),
       listPage4.text.slice(0, 200));
-    // Status: resolve D, then the filters split the inbox.
+    // Status: close D, then the filters split the inbox.
     const threadD = await c4.req('GET', '/admin/conversations/' + convD.id);
     const csrfD = c4.csrfOf(threadD.text);
     await c4.req('POST', '/admin/conversations/' + convD.id + '/join', {
@@ -972,15 +982,15 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     });
     const resolved = await c4.req('POST', '/admin/conversations/' + convD.id + '/status', {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ status: 'resolved', _csrf: csrfD }).toString(),
+      body: new URLSearchParams({ status: 'closed', _csrf: csrfD }).toString(),
     });
-    check('status: resolving a conversation redirects back to its thread',
+    check('status: closing a conversation redirects back to its thread',
       (resolved.status === 302 || resolved.status === 301) && (resolved.headers.get('location') || '').includes('/admin/conversations/' + convD.id),
       resolved.status + ' ' + String(resolved.headers.get('location')));
     const openList = await c4.req('GET', '/admin?status=open');
     const resolvedList = await c4.req('GET', '/admin?status=resolved');
     const allList = await c4.req('GET', '/admin?status=all');
-    check('status: Open filter hides the resolved conversation, Resolved shows it, All shows both',
+    check('status: Open filter hides the closed conversation, Closed (legacy resolved alias) shows it, All shows both',
       openList.text.includes('Is the food chopper in stock?') && !openList.text.includes('What is the delivery charge?')
       && resolvedList.text.includes('What is the delivery charge?') && !resolvedList.text.includes('Is the food chopper in stock?')
       && allList.text.includes('Is the food chopper in stock?') && allList.text.includes('What is the delivery charge?'),
@@ -990,21 +1000,23 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       openJson.status === 200 && openJson.json && openJson.json.conversations.length === 1
       && openJson.json.conversations[0].chat_identifier === IDENT_C,
       openJson.status + ' ' + openJson.text.slice(0, 120));
-    // A customer writing back reopens the resolved conversation
-    // (its last message is now the new one, and it is back in Open).
+    // Closed is final: writing into the closed chat is refused;
+    // the customer explicitly starts a NEW chat instead.
+    const refused = await postJson('/api/conversations/' + IDENT_D + '/messages', { message: 'Hello? Still there?' });
+    await postJson('/api/conversations/' + IDENT_D + '/new', {});
     await postJson('/api/conversations/' + IDENT_D + '/messages', { message: 'Hello? Still there?' });
     const openAgain = await c4.req('GET', '/admin?status=open');
-    check('status: a customer message reopens a resolved conversation',
-      openAgain.text.includes('Hello? Still there?'),
-      openAgain.text.slice(0, 160));
+    check('status: closed chat refuses messages; new chat is back in Open',
+      refused.status === 409 && openAgain.text.includes('Hello? Still there?'),
+      refused.status + ' ' + openAgain.text.slice(0, 160));
     // Thread page: context, canned replies, resolve, separators.
     const threadC = await c4.req('GET', '/admin/conversations/' + convC.id);
     const csrfC = c4.csrfOf(threadC.text);
-    check('thread: renders date separator + sender label + canned picker (5 replies) + Resolve button',
+    check('thread: renders date separator + sender label + canned picker (5 replies) + Close chat button',
       threadC.status === 200 && threadC.text.includes('chat-date-sep')
       && threadC.text.includes('chat-sender') && threadC.text.includes('id="chat-canned-btn"')
       && threadC.text.includes('Order status') && threadC.text.includes('Thank you for shopping with Goince!')
-      && threadC.text.includes('id="chat-status-btn"') && threadC.text.includes('>Resolve<'),
+      && threadC.text.includes('id="chat-status-btn"') && threadC.text.includes('>Close chat<'),
       threadC.status + ' ' + threadC.text.slice(0, 200));
     check('thread: context panel shows the real Chat ID + last page, and honestly says device/browser/country are Not available',
       threadC.text.includes(IDENT_C) && threadC.text.includes('/product/3')
@@ -1030,22 +1042,19 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('thread: the customer poll sees the AJAX admin reply',
       customerSeesC.status === 200 && customerSeesC.json && customerSeesC.json.messages.some((m) => m.sender === 'admin' && /chopper is in stock/.test(m.message)),
       customerSeesC.status + ' ' + customerSeesC.text.slice(0, 160));
-    // The admin reply also reopens a resolved conversation: resolve C,
-    // reply via the UI, and C is open again.
-    await c4.req('POST', '/admin/conversations/' + convC.id + '/status', {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ status: 'resolved', _csrf: csrfC }).toString(),
-    });
+    // An admin reply into a CLOSED conversation (D) is refused and
+    // never reopens it. C stays open for the typing checks below.
     const threadC2 = await c4.req('GET', '/admin/conversations/' + convC.id);
     const csrfC2 = c4.csrfOf(threadC2.text);
-    await c4.req('POST', '/admin/conversations/' + convC.id + '/reply', {
+    const closedReply = await c4.req('POST', '/admin/conversations/' + convD.id + '/reply', {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({ message: 'Back in stock now.', _csrf: csrfC2 }).toString(),
     });
     const openAfterReply = await c4.req('GET', '/admin/conversations.json?status=open');
-    check('status: an admin reply reopens a resolved conversation',
-      openAfterReply.json && openAfterReply.json.conversations.some((c) => c.chat_identifier === IDENT_C),
-      openAfterReply.text.slice(0, 160));
+    check('status: an admin reply into a closed conversation is refused, no reopen',
+      closedReply.status === 409
+      && openAfterReply.json && !openAfterReply.json.conversations.some((c) => c.id === convD.id),
+      closedReply.status + ' ' + openAfterReply.text.slice(0, 160));
     // Real typing indicator: ping, it shows; wait past the TTL, gone.
     // (Checked on THIS app instance — typing state lives in memory
     // per instance, so the module-level client would see nothing.)
@@ -1069,7 +1078,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('typing: the indicator expires (typing: false after the TTL, no stuck dots)',
       typingAfter.status === 200 && typingAfter.json && typingAfter.json.typing === false,
       typingAfter.status + ' ' + typingAfter.text.slice(0, 80));
-    // Thread JSON carries the status, so the page can notice a reopen.
+    // Thread JSON carries the status, so the page can notice a close.
     const threadJson = await c4.req('GET', '/admin/conversations/' + convC.id + '/messages');
     check('thread JSON: messages + current status travel together',
       threadJson.status === 200 && threadJson.json && Array.isArray(threadJson.json.messages)
@@ -1091,12 +1100,12 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('list (jsdom): typing in search filters the rows live (only the matching conversation stays visible)',
       visibleRows.length === 1 && visibleRows[0].textContent.includes('Hello? Still there?'),
       'visible=' + visibleRows.length + ' rows=' + listRows.length);
-    const resolvedTab = listDoc.querySelector('[data-filter-tab="resolved"]');
+    const resolvedTab = listDoc.querySelector('[data-filter-tab="closed"]');
     let tabClicked = false;
     resolvedTab.addEventListener('click', () => { tabClicked = true; });
     resolvedTab.click();
-    check('list (jsdom): clicking the Resolved tab is a real link to ?status=resolved',
-      tabClicked && resolvedTab.getAttribute('href') === '/admin?status=resolved',
+    check('list (jsdom): clicking the Closed tab is a real link to ?status=closed',
+      tabClicked && resolvedTab.getAttribute('href') === '/admin?status=closed',
       'href=' + resolvedTab.getAttribute('href'));
     const alertToggle = listDoc.getElementById('chat-alert-toggle');
     alertToggle.click();
@@ -1166,14 +1175,15 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('thread (jsdom): typing in the composer pings the typing endpoint',
       threadFetchCalls.some((c) => c.method === 'POST' && c.url.includes('/typing')),
       JSON.stringify(threadFetchCalls.map((c) => c.method + ' ' + c.url)));
-    // Resolve button: the click really submits the status form.
+    // Close chat button: confirm, then the click submits the form.
+    threadDom.window.confirm = () => true;
     const statusForm = threadDoc.querySelector('form[action$="/status"]');
     let statusSubmitted = false;
     statusForm.addEventListener('submit', (ev) => { statusSubmitted = true; ev.preventDefault(); });
     threadDoc.getElementById('chat-status-btn').click();
-    check('thread (jsdom): clicking Resolve submits the status form (action + next status are correct)',
+    check('thread (jsdom): clicking Close chat submits the status form (action + next status are correct)',
       statusSubmitted && /\/status$/.test(statusForm.getAttribute('action'))
-      && threadDoc.getElementById('chat-status-value').value === 'resolved',
+      && threadDoc.getElementById('chat-status-value').value === 'closed',
       'action=' + statusForm.getAttribute('action') + ' next=' + threadDoc.getElementById('chat-status-value').value);
     // AJAX reply: submit the form, the stubbed service answers, and
     // the new admin bubble appears in the thread.
