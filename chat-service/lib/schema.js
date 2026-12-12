@@ -72,6 +72,48 @@ const STATEMENTS = [
     + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS email VARCHAR(255) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS password VARCHAR(255) NOT NULL DEFAULT ''",
+  // feat/chat-full-setup-phase-2: attachments on messages (stored
+  // file name is unguessable; original name/type/size for display).
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_name VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_type VARCHAR(100) NULL DEFAULT NULL",
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_size INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_original VARCHAR(255) NULL DEFAULT NULL",
+  // Customer context (device/browser from the UA the widget request
+  // carries; country/city + signed-in customer + recent orders only
+  // from a shop-signed token — see lib/chat-phase2.js).
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS user_agent VARCHAR(500) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS device VARCHAR(100) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS browser VARCHAR(100) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS country VARCHAR(100) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS city VARCHAR(100) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS page_title VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS referrer VARCHAR(500) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visit_count INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS first_seen_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS shop_user_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS shop_customer_name VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS shop_context_json TEXT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS shop_context_at DATETIME NULL DEFAULT NULL",
+  // CSAT (one thumbs up/down per conversation, after resolve) and
+  // the resolve stamp the stats page counts from.
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS csat_rating TINYINT NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS csat_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS resolved_at DATETIME NULL DEFAULT NULL",
+  // Owner-written FAQ shown on the widget home. May already exist
+  // with unknown columns on a live DB (the chat_quick_replies
+  // lesson), so create IF NOT EXISTS + guarded column adds.
+  'CREATE TABLE IF NOT EXISTS chat_faqs ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'question VARCHAR(255) NOT NULL DEFAULT \'\', '
+    + 'answer TEXT NULL, '
+    + 'sort_order INT NOT NULL DEFAULT 0, '
+    + 'enabled TINYINT(1) NOT NULL DEFAULT 1, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+  "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS question VARCHAR(255) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS answer TEXT NULL",
+  "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

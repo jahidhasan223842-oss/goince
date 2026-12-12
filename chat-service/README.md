@@ -120,6 +120,13 @@ these steps are done on the server:
      be set as `CHAT_SERVICE_SECRET` in the SHOP app's environment
    - `CHAT_SESSION_SECRET` — long random string
    - `PORT` — set by cPanel itself
+   - Phase 2 (optional): `CHAT_SHOP_API_URL` — the shop's HTTPS base
+     for the order-status webhook (default `https://goince.com`);
+     `CHAT_UPLOAD_DIR` — where chat photos/PDFs are stored (default:
+     a `chat-uploads` folder BESIDE the app folder, e.g.
+     `public_html/chat-uploads`, so copying a new `chat-service/`
+     over the app never wipes uploads; the app creates it on boot
+     and it must be writable by the Node app user).
    The login uses the existing shop admin email + password, and only
    a shop admin whose effective permissions include Live chat
    (`chats.manage`) can sign in that way. If an admin's role has no

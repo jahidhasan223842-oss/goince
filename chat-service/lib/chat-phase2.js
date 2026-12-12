@@ -1,0 +1,327 @@
+// Chat Phase 2 helpers (feat/chat-full-setup-phase-2): uploads,
+// customer context, CSAT/stats, proactive bubble, FAQ, order status.
+//
+// No new dependency anywhere: the multipart parser below handles the
+// one shape the widget/console send (a single file field plus small
+// text fields), file types are sniffed from magic bytes (the
+// client-supplied name/type are never trusted), and the shop-signed
+// context token is plain HMAC-SHA256 with the shared service secret.
+'use strict';
+
+const crypto = require('crypto');
+
+// ---------- user-agent parsing (device / browser for the panel) ----------
+// Deliberately small and honest: anything unrecognised stays null and
+// the panel shows "Not available" rather than a guess.
+function parseUserAgent(ua) {
+  const s = String(ua || '');
+  if (!s) return { device: null, browser: null };
+  let device = null;
+  if (/iPad|Tablet|PlayBook|Silk/i.test(s)) device = 'Tablet';
+  else if (/Mobi|Android|iPhone|iPod|Windows Phone/i.test(s)) device = 'Mobile';
+  else if (/Windows|Macintosh|Linux|X11|CrOS/i.test(s)) device = 'Desktop';
+  let browser = null;
+  const pick = (re, name) => {
+    const m = s.match(re);
+    return m ? name + (m[1] ? ' ' + m[1].split('.')[0] : '') : null;
+  };
+  browser = pick(/Edg(?:e|A|iOS)?\/([\d.]+)/, 'Edge')
+    || pick(/OPR\/([\d.]+)/, 'Opera')
+    || pick(/SamsungBrowser\/([\d.]+)/, 'Samsung Internet')
+    || pick(/Firefox\/([\d.]+)/, 'Firefox')
+    || pick(/CriOS\/([\d.]+)/, 'Chrome')
+    || pick(/Chrome\/([\d.]+)/, 'Chrome')
+    || pick(/Version\/([\d.]+).*Safari\//, 'Safari')
+    || null;
+  // Operating system rides along with the device when recognisable.
+  let os = null;
+  if (/Android/i.test(s)) os = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(s)) os = 'iOS';
+  else if (/Windows/i.test(s)) os = 'Windows';
+  else if (/Macintosh|Mac OS X/i.test(s)) os = 'macOS';
+  else if (/CrOS/i.test(s)) os = 'ChromeOS';
+  else if (/Linux/i.test(s)) os = 'Linux';
+  if (device && os) device = device + ' · ' + os;
+  return { device, browser };
+}
+
+// ---------- upload type sniffing (magic bytes only) ----------
+// Images + PDF only. The stored extension and served Content-Type
+// come from THIS table, never from the upload's filename or the
+// multipart Content-Type, so a renamed script can never be stored
+// or served as one.
+const FILE_TYPES = [
+  { ext: 'jpg', mime: 'image/jpeg', test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { ext: 'png', mime: 'image/png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
+  { ext: 'gif', mime: 'image/gif', test: (b) => b.length > 6 && b.toString('ascii', 0, 6).match(/^GIF8[79]a$/) !== null },
+  { ext: 'webp', mime: 'image/webp', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' },
+  { ext: 'pdf', mime: 'application/pdf', test: (b) => b.length > 5 && b.toString('ascii', 0, 5) === '%PDF-' },
+];
+function sniffFileType(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
+  for (const t of FILE_TYPES) {
+    try { if (t.test(buffer)) return { ext: t.ext, mime: t.mime }; } catch (e) { /* keep looking */ }
+  }
+  return null;
+}
+const MIME_BY_EXT = Object.fromEntries(FILE_TYPES.map((t) => [t.ext, t.mime]));
+// Stored names are 32 hex chars + a sniffed extension — unguessable
+// and the ONLY shape the download route will ever serve.
+const STORED_NAME_RE = /^[a-f0-9]{32}\.(jpg|png|gif|webp|pdf)$/;
+function newStoredName(ext) {
+  return crypto.randomBytes(16).toString('hex') + '.' + ext;
+}
+function cleanOriginalName(name) {
+  const base = String(name || 'file').split(/[\\/]/).pop().trim().slice(0, 120);
+  return base || 'file';
+}
+
+// ---------- minimal multipart/form-data parser ----------
+// Reads the request body with a hard byte cap (aborts as soon as the
+// cap is crossed, so a huge upload never fills memory/disk), then
+// splits on the boundary. Returns { fields, file } where file is
+// { filename, data:Buffer } for the first part carrying a filename,
+// or throws an Error with .status set (400/413).
+function parseMultipart(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const contentType = String(req.headers['content-type'] || '');
+    const m = contentType.match(/multipart\/form-data\s*;\s*boundary=(?:"([^"]+)"|([^;]+))/i);
+    if (!m) {
+      const err = new Error('Expected a file upload.');
+      err.status = 400;
+      return reject(err);
+    }
+    const boundary = Buffer.from('--' + (m[1] || m[2]).trim());
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+    let tooLarge = false;
+    req.on('data', (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        // Stop storing (memory stays capped) but keep draining so
+        // the client gets a clean 413 instead of a reset socket.
+        // A body far beyond the cap is cut off outright.
+        tooLarge = true;
+        chunks.length = 0;
+        if (total > maxBytes + 8 * 1024 * 1024) {
+          settled = true;
+          const err = new Error('That file is too large.');
+          err.status = 413;
+          try { req.destroy(); } catch (e) { /* already gone */ }
+          return reject(err);
+        }
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      if (tooLarge) {
+        const err = new Error('That file is too large.');
+        err.status = 413;
+        return reject(err);
+      }
+      try {
+        resolve(splitMultipart(Buffer.concat(chunks), boundary));
+      } catch (e) {
+        e.status = e.status || 400;
+        reject(e);
+      }
+    });
+    req.on('error', (e) => {
+      if (settled) return;
+      settled = true;
+      e.status = e.status || 400;
+      reject(e);
+    });
+  });
+}
+
+function splitMultipart(body, boundary) {
+  const fields = {};
+  let file = null;
+  let pos = body.indexOf(boundary);
+  if (pos === -1) throw new Error('Malformed upload.');
+  pos += boundary.length;
+  while (pos < body.length) {
+    // End marker "--" right after a boundary.
+    if (body[pos] === 0x2d && body[pos + 1] === 0x2d) break;
+    // Skip the CRLF after the boundary.
+    if (body[pos] === 0x0d && body[pos + 1] === 0x0a) pos += 2;
+    else if (body[pos] === 0x0a) pos += 1;
+    const headerEnd = body.indexOf('\r\n\r\n', pos);
+    if (headerEnd === -1) break;
+    const headers = body.toString('utf8', pos, headerEnd);
+    const dataStart = headerEnd + 4;
+    const next = body.indexOf(boundary, dataStart);
+    if (next === -1) break;
+    // Part data ends just before the CRLF preceding the boundary.
+    let dataEnd = next;
+    if (body[dataEnd - 2] === 0x0d && body[dataEnd - 1] === 0x0a) dataEnd -= 2;
+    else if (body[dataEnd - 1] === 0x0a) dataEnd -= 1;
+    const disp = headers.match(/content-disposition:\s*form-data;([^\r\n]*)/i);
+    const params = disp ? disp[1] : '';
+    const nameM = params.match(/name="([^"]*)"/);
+    const fileM = params.match(/filename="([^"]*)"/);
+    const fieldName = nameM ? nameM[1] : '';
+    if (fileM && fileM[1]) {
+      if (!file) file = { field: fieldName, filename: fileM[1], data: body.slice(dataStart, dataEnd) };
+    } else if (fieldName) {
+      fields[fieldName] = body.toString('utf8', dataStart, dataEnd).slice(0, 4000);
+    }
+    pos = next + boundary.length;
+  }
+  return { fields, file };
+}
+
+// ---------- shop-signed customer-context token ----------
+// The shop (which owns the session, the GeoIP database and the
+// orders table) signs a short-lived payload with the shared service
+// secret; the widget carries it here and this service verifies it
+// before trusting ANY of it (country, signed-in customer, recent
+// orders). Format: base64url(JSON) + '.' + hex(HMAC-SHA256).
+// The shop side signs with the identical scheme
+// (lib/chat-shop-api.js in the shop root).
+function verifyContextToken(token, secret, nowMs) {
+  if (!secret || typeof token !== 'string' || token.length > 8192) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const payloadPart = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', secret).update(payloadPart).digest('hex');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8'));
+  } catch (e) { return null; }
+  if (!payload || typeof payload !== 'object') return null;
+  const now = nowMs || Date.now();
+  if (!payload.exp || Number(payload.exp) < now) return null;
+  return payload;
+}
+
+// Sanitise a verified token payload (or a secret-guarded push body)
+// into the exact context shape the panel renders. Orders are capped
+// at 5 and reduced to number/date/total/status — nothing else about
+// the customer ever reaches this service.
+function cleanShopContext(payload) {
+  const p = payload || {};
+  const text = (v, max) => {
+    const s = String(v == null ? '' : v).trim().slice(0, max);
+    return s || null;
+  };
+  const orders = (Array.isArray(p.orders) ? p.orders : []).slice(0, 5).map((o) => ({
+    id: Number(o && o.id) || null,
+    date: text(o && o.date, 30),
+    total: Number.isFinite(Number(o && o.total)) ? Number(o.total) : null,
+    status: text(o && o.status, 50),
+  })).filter((o) => o.id);
+  return {
+    userId: Number(p.userId) || null,
+    customerName: text(p.customerName, 120),
+    country: text(p.country, 100),
+    city: text(p.city, 100),
+    orders,
+  };
+}
+
+// ---------- stats (real numbers only, Asia/Dhaka dates) ----------
+function dhakaDateKey(date) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date instanceof Date ? date : new Date(date));
+}
+// conversations: [{created_at, status, csat_rating, resolved_at}]
+// messages: [{conversation_id, sender, created_at}] (customer/admin)
+// Returns per-day counts for the last `days` Dhaka days (oldest
+// first, zero-filled), first-response median/average in seconds
+// (first admin reply after the first customer message, per
+// conversation started in the window), resolved count and CSAT.
+function computeStats(conversations, messages, days, now) {
+  const nowDate = now instanceof Date ? now : new Date(now || Date.now());
+  const dayKeys = [];
+  for (let i = days - 1; i >= 0; i--) {
+    dayKeys.push(dhakaDateKey(new Date(nowDate.getTime() - i * 24 * 60 * 60 * 1000)));
+  }
+  const windowStart = dayKeys[0];
+  const perDay = new Map(dayKeys.map((k) => [k, 0]));
+  let totalChats = 0;
+  let resolvedCount = 0;
+  let csatUp = 0;
+  let csatDown = 0;
+  const inWindow = new Set();
+  for (const c of conversations || []) {
+    if (!c || !c.created_at) continue;
+    const key = dhakaDateKey(c.created_at);
+    if (key < windowStart || !perDay.has(key)) continue;
+    perDay.set(key, perDay.get(key) + 1);
+    totalChats += 1;
+    inWindow.add(Number(c.id));
+    if ((c.status || 'open') === 'resolved') resolvedCount += 1;
+    if (Number(c.csat_rating) === 1) csatUp += 1;
+    else if (Number(c.csat_rating) === -1) csatDown += 1;
+  }
+  // First response per conversation in the window.
+  const byConv = new Map();
+  for (const m of messages || []) {
+    const cid = Number(m && m.conversation_id);
+    if (!inWindow.has(cid)) continue;
+    if (!byConv.has(cid)) byConv.set(cid, []);
+    byConv.get(cid).push(m);
+  }
+  const responses = [];
+  for (const list of byConv.values()) {
+    const sorted = [...list].sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
+    const firstCustomer = sorted.find((m) => m.sender === 'customer');
+    if (!firstCustomer) continue;
+    const firstAdmin = sorted.find(
+      (m) => m.sender === 'admin' && new Date(m.created_at) >= new Date(firstCustomer.created_at));
+    if (!firstAdmin) continue;
+    responses.push((new Date(firstAdmin.created_at) - new Date(firstCustomer.created_at)) / 1000);
+  }
+  responses.sort((a, b) => a - b);
+  const median = responses.length
+    ? (responses.length % 2
+      ? responses[(responses.length - 1) / 2]
+      : (responses[responses.length / 2 - 1] + responses[responses.length / 2]) / 2)
+    : null;
+  const average = responses.length
+    ? responses.reduce((n, v) => n + v, 0) / responses.length
+    : null;
+  const csatTotal = csatUp + csatDown;
+  return {
+    days,
+    perDay: dayKeys.map((date) => ({ date, count: perDay.get(date) })),
+    totalChats,
+    resolvedCount,
+    csatUp,
+    csatDown,
+    csatPercent: csatTotal ? Math.round((csatUp / csatTotal) * 100) : null,
+    firstResponseCount: responses.length,
+    firstResponseMedianSeconds: median,
+    firstResponseAverageSeconds: average,
+  };
+}
+
+function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return 'Not available yet';
+  const s = Math.round(seconds);
+  if (s < 60) return s + ' sec';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + ' min' + (s % 60 ? ' ' + (s % 60) + ' sec' : '');
+  const h = Math.floor(m / 60);
+  return h + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+}
+
+module.exports = {
+  parseUserAgent,
+  sniffFileType, MIME_BY_EXT, STORED_NAME_RE, newStoredName, cleanOriginalName,
+  parseMultipart,
+  verifyContextToken, cleanShopContext,
+  dhakaDateKey, computeStats, formatDuration,
+};

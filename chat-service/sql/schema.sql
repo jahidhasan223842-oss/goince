@@ -67,3 +67,37 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   data TEXT NULL,
   expires_at DATETIME NULL DEFAULT NULL
 );
+
+-- feat/chat-full-setup-phase-2 (also added by the guarded boot
+-- migration in lib/schema.js on existing databases; the ALTERs are
+-- listed here for reference — fresh installs get the table below).
+-- ALTER TABLE chat_messages ADD COLUMN attachment_name VARCHAR(255) NULL;
+-- ALTER TABLE chat_messages ADD COLUMN attachment_type VARCHAR(100) NULL;
+-- ALTER TABLE chat_messages ADD COLUMN attachment_size INT NULL;
+-- ALTER TABLE chat_messages ADD COLUMN attachment_original VARCHAR(255) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN user_agent VARCHAR(500) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN device VARCHAR(100) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN browser VARCHAR(100) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN country VARCHAR(100) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN city VARCHAR(100) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN page_title VARCHAR(255) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN referrer VARCHAR(500) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN visit_count INT NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_conversations ADD COLUMN first_seen_at DATETIME NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN shop_user_id INT NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN shop_customer_name VARCHAR(255) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN shop_context_json TEXT NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN shop_context_at DATETIME NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN csat_rating TINYINT NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN csat_at DATETIME NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN resolved_at DATETIME NULL;
+
+CREATE TABLE IF NOT EXISTS chat_faqs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  question VARCHAR(255) NOT NULL DEFAULT '',
+  answer TEXT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);

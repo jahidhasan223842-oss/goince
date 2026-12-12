@@ -38,11 +38,20 @@ const DEFAULT_CONFIG = {
   deliveryInside: null,
   deliveryOutside: null,
   shopName: 'Goince',
-  // Phase 2 proactive bubble: the settings exist and are editable
-  // now; the widget behaviour lands in Phase 2.
+  // Proactive bubble (Phase 2 widget behaviour): per-page-type text
+  // — the product-page wording wins on /product/... pages.
   proactiveEnabled: false,
   proactiveMessage: 'Need help choosing? Chat with us!',
+  proactiveProductMessage: 'Questions about this product?',
   proactiveDelaySeconds: 20,
+  // Phase 2 feature switches + upload size cap (owner-changeable in
+  // the console Settings; limits are clamped server-side whatever
+  // the form sends).
+  faqEnabled: true,
+  csatEnabled: true,
+  uploadsEnabled: true,
+  uploadMaxMb: 5,
+  orderLookupEnabled: true,
   lastAdminSeenAt: 0,
 };
 
@@ -101,8 +110,19 @@ function sanitizeConfig(input) {
   if (src.shopName !== undefined) cfg.shopName = cleanText(src.shopName, 80) || 'Goince';
   if (src.proactiveEnabled !== undefined) cfg.proactiveEnabled = src.proactiveEnabled === true || src.proactiveEnabled === '1' || src.proactiveEnabled === 'on';
   if (src.proactiveMessage !== undefined) cfg.proactiveMessage = cleanText(src.proactiveMessage, 200);
+  if (src.proactiveProductMessage !== undefined) {
+    cfg.proactiveProductMessage = cleanText(src.proactiveProductMessage, 200) || DEFAULT_CONFIG.proactiveProductMessage;
+  }
   if (src.proactiveDelaySeconds !== undefined) {
     cfg.proactiveDelaySeconds = Math.min(600, Math.max(0, parseInt(src.proactiveDelaySeconds, 10) || 0));
+  }
+  const bool = (v) => v === true || v === '1' || v === 'on';
+  if (src.faqEnabled !== undefined) cfg.faqEnabled = bool(src.faqEnabled);
+  if (src.csatEnabled !== undefined) cfg.csatEnabled = bool(src.csatEnabled);
+  if (src.uploadsEnabled !== undefined) cfg.uploadsEnabled = bool(src.uploadsEnabled);
+  if (src.orderLookupEnabled !== undefined) cfg.orderLookupEnabled = bool(src.orderLookupEnabled);
+  if (src.uploadMaxMb !== undefined) {
+    cfg.uploadMaxMb = Math.min(10, Math.max(1, parseInt(src.uploadMaxMb, 10) || DEFAULT_CONFIG.uploadMaxMb));
   }
   if (src.lastAdminSeenAt !== undefined) cfg.lastAdminSeenAt = Number(src.lastAdminSeenAt) || 0;
   return cfg;

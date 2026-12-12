@@ -44,6 +44,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const fs = require('fs');
 const express = require('express');
 const session = require('express-session');
 const path = require('path');
@@ -51,6 +52,7 @@ const { verifyShopAdminLogin } = require('./lib/shop-auth');
 const chatLogin = require('./lib/chat-login');
 const { ensureChatSchema } = require('./lib/schema');
 const chatConfig = require('./lib/chat-config');
+const phase2 = require('./lib/chat-phase2');
 const { MysqlSessionStore } = require('./lib/session-store');
 
 const DEFAULT_ALLOWED_ORIGINS = ['https://goince.com', 'https://chat.goince.com'];
@@ -64,6 +66,15 @@ function configFromEnv() {
     serviceSecret: process.env.CHAT_SERVICE_SECRET || '',
     sessionSecret: process.env.CHAT_SESSION_SECRET || '',
     allowedOrigins: DEFAULT_ALLOWED_ORIGINS,
+    // Phase 2: the shop's HTTPS base for the order-status webhook
+    // (chat -> shop, shared secret). Never a shop-DB connection —
+    // delta -> shop MySQL is firewall-blocked.
+    shopApiUrl: String(process.env.CHAT_SHOP_API_URL || 'https://goince.com').replace(/\/+$/, ''),
+    // Uploads live BESIDE the app folder by default
+    // (public_html/chat-uploads on delta) so the deploy copy-over of
+    // chat-service/ can never wipe customer photos. Override with
+    // CHAT_UPLOAD_DIR when the host layout differs.
+    uploadDir: process.env.CHAT_UPLOAD_DIR || path.join(__dirname, '..', 'chat-uploads'),
   };
 }
 
@@ -189,13 +200,31 @@ function createApp(db, options) {
     return p || null;
   }
   async function getMessages(conversationId) {
-    const [rows] = await db.query(
-      'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
-      [conversationId]);
-    return rows;
+    try {
+      const [rows] = await db.query(
+        'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
+        [conversationId]);
+      return rows;
+    } catch (e) {
+      // DB the boot migration has not reached yet: plain messages
+      // must still load.
+      const [rows] = await db.query(
+        'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
+        [conversationId]);
+      return rows;
+    }
   }
   function publicMessage(m) {
-    return { id: m.id, sender: m.sender, message: m.message, created_at: m.created_at };
+    const out = { id: m.id, sender: m.sender, message: m.message, created_at: m.created_at };
+    if (m.attachment_name && phase2.STORED_NAME_RE.test(m.attachment_name)) {
+      out.attachment = {
+        url: '/uploads/' + m.attachment_name,
+        name: m.attachment_original || 'file',
+        type: m.attachment_type || phase2.MIME_BY_EXT[m.attachment_name.split('.').pop()] || 'application/octet-stream',
+        size: Number(m.attachment_size) || null,
+      };
+    }
+    return out;
   }
   function secretsMatch(provided, expected) {
     if (!expected || typeof provided !== 'string') return false;
@@ -251,7 +280,25 @@ function createApp(db, options) {
     const online = cfg.presenceOverride !== 'away' && (withinHours || consoleActive);
     return { online, withinHours, consoleActive, cfg };
   }
-  function publicConfig(cfg, presence) {
+  // Owner-written FAQ (widget home). Best-effort: a DB without the
+  // table yet simply shows no FAQ.
+  async function listFaqs(onlyEnabled) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, question, answer, sort_order, enabled FROM chat_faqs ORDER BY sort_order ASC, id ASC');
+      const clean = (rows || []).map((r) => ({
+        id: r.id,
+        question: chatConfig.cleanText(r.question, 255),
+        answer: chatConfig.cleanText(r.answer, 2000),
+        sort_order: Number(r.sort_order) || 0,
+        enabled: r.enabled === undefined ? true : !!Number(r.enabled),
+      })).filter((r) => r.question && r.answer);
+      return onlyEnabled ? clean.filter((r) => r.enabled) : clean;
+    } catch (e) {
+      return [];
+    }
+  }
+  async function publicConfig(cfg, presence) {
     return {
       shopName: cfg.shopName,
       greeting: chatConfig.substituteVariables(cfg.greeting, cfg, {}),
@@ -261,7 +308,71 @@ function createApp(db, options) {
       widgetLanguage: cfg.widgetLanguage,
       online: presence.online,
       withinHours: presence.withinHours,
+      // Phase 2 widget features (all owner-controlled in Settings).
+      proactive: {
+        enabled: !!cfg.proactiveEnabled,
+        message: chatConfig.substituteVariables(cfg.proactiveMessage, cfg, {}),
+        productMessage: chatConfig.substituteVariables(cfg.proactiveProductMessage, cfg, {}),
+        delaySeconds: cfg.proactiveDelaySeconds,
+      },
+      faqs: cfg.faqEnabled ? (await listFaqs(true)).map((f) => ({ id: f.id, question: f.question, answer: f.answer })) : [],
+      csatEnabled: !!cfg.csatEnabled,
+      uploadsEnabled: !!cfg.uploadsEnabled,
+      uploadMaxMb: cfg.uploadMaxMb,
+      orderLookupEnabled: !!cfg.orderLookupEnabled,
     };
+  }
+  // Customer context (Phase 2): device/browser parsed HERE from the
+  // request UA; page title/referrer/visit count reported by the
+  // widget (display-only); country/city + signed-in customer +
+  // recent orders ONLY from a shop-signed token verified with the
+  // shared secret — a visitor can never inject another customer's
+  // orders. Everything is best-effort so an unmigrated DB still
+  // chats.
+  async function saveContext(conversation, req, body) {
+    const b = body || {};
+    const ua = String(req.headers['user-agent'] || '').slice(0, 500);
+    const parsed = phase2.parseUserAgent(ua);
+    const pageTitle = chatConfig.cleanText(b.pageTitle || b.page_title, 255) || null;
+    let referrer = chatConfig.cleanText(b.referrer, 500) || null;
+    if (referrer) referrer = referrer.split(/[?#]/)[0].slice(0, 500) || null;
+    const visitCount = Math.min(100000, Math.max(0, parseInt(b.visitCount, 10) || 0));
+    let firstSeenAt = null;
+    const firstSeenMs = Number(b.firstSeenAt);
+    if (Number.isFinite(firstSeenMs) && firstSeenMs > 0 && firstSeenMs <= Date.now()) {
+      firstSeenAt = new Date(firstSeenMs);
+    }
+    let shop = null;
+    const tokenPayload = phase2.verifyContextToken(b.contextToken, opts.serviceSecret);
+    if (tokenPayload) shop = phase2.cleanShopContext(tokenPayload);
+    try {
+      await db.query(
+        `UPDATE chat_conversations SET
+           user_agent = COALESCE(?, user_agent), device = COALESCE(?, device),
+           browser = COALESCE(?, browser), page_title = COALESCE(?, page_title),
+           referrer = COALESCE(?, referrer),
+           visit_count = GREATEST(COALESCE(visit_count, 0), ?),
+           first_seen_at = COALESCE(first_seen_at, ?)
+         WHERE id = ?`,
+        [ua || null, parsed.device, parsed.browser, pageTitle, referrer,
+          visitCount, firstSeenAt, conversation.id]);
+    } catch (e) { /* columns not migrated yet */ }
+    if (shop) {
+      try {
+        await db.query(
+          `UPDATE chat_conversations SET
+             country = COALESCE(?, country), city = COALESCE(?, city),
+             shop_user_id = COALESCE(?, shop_user_id),
+             shop_customer_name = COALESCE(?, shop_customer_name),
+             shop_context_json = ?, shop_context_at = NOW(),
+             user_id = COALESCE(?, user_id)
+           WHERE id = ?`,
+          [shop.country, shop.city, shop.userId, shop.customerName,
+            JSON.stringify({ customerName: shop.customerName, orders: shop.orders }),
+            shop.userId, conversation.id]);
+      } catch (e) { /* columns not migrated yet */ }
+    }
+    return shop;
   }
   async function saveProfile(conversation, body) {
     const name = chatConfig.cleanName(body && (body.customer_name || body.name));
@@ -303,6 +414,79 @@ function createApp(db, options) {
     if (entry.count >= CUSTOMER_SEND_LIMIT) return false;
     entry.count += 1;
     return true;
+  }
+  // Generic fixed-window limiter for Phase 2 actions (uploads,
+  // order-status lookups) — separate buckets per action + key.
+  const actionCounts = new Map();
+  function actionAllowed(bucket, key, limit, windowMs) {
+    const mapKey = bucket + ':' + key;
+    const now = Date.now();
+    const entry = actionCounts.get(mapKey);
+    if (!entry || now >= entry.resetAt) {
+      actionCounts.set(mapKey, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (entry.count >= limit) return false;
+    entry.count += 1;
+    return true;
+  }
+
+  // ---------- uploads (Phase 2, no new dependency) ----------
+  const uploadDir = opts.uploadDir || path.join(__dirname, '..', 'chat-uploads');
+  try { fs.mkdirSync(uploadDir, { recursive: true }); } catch (e) { /* surfaced on first upload */ }
+  // Parse + validate + store one uploaded file; returns the message
+  // attachment metadata, or throws {status, message} for the route
+  // to render as a plain notice. Type comes from magic bytes only.
+  async function receiveUpload(req, cfg) {
+    const maxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
+    // Multipart overhead (boundaries/headers/caption) rides on top
+    // of the file cap; the file itself is checked exactly below.
+    const parsed = await phase2.parseMultipart(req, maxBytes + 64 * 1024);
+    if (!parsed.file || !parsed.file.data.length) {
+      const err = new Error('Please choose a photo or PDF to send.');
+      err.status = 400;
+      throw err;
+    }
+    if (parsed.file.data.length > maxBytes) {
+      const err = new Error('That file is too large. Maximum size is ' + cfg.uploadMaxMb + ' MB.');
+      err.status = 413;
+      throw err;
+    }
+    const type = phase2.sniffFileType(parsed.file.data);
+    if (!type) {
+      const err = new Error('Only photos (JPG, PNG, GIF, WebP) and PDF files can be sent.');
+      err.status = 400;
+      throw err;
+    }
+    const storedName = phase2.newStoredName(type.ext);
+    await fs.promises.mkdir(uploadDir, { recursive: true });
+    await fs.promises.writeFile(path.join(uploadDir, storedName), parsed.file.data);
+    return {
+      fields: parsed.fields,
+      attachment: {
+        name: storedName,
+        type: type.mime,
+        size: parsed.file.data.length,
+        original: phase2.cleanOriginalName(parsed.file.filename),
+      },
+    };
+  }
+  async function insertAttachmentMessage(conversationId, sender, caption, attachment) {
+    const [result] = await db.query(
+      `INSERT INTO chat_messages
+         (conversation_id, sender, message, attachment_name, attachment_type, attachment_size, attachment_original)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [conversationId, sender, caption || '', attachment.name, attachment.type,
+        attachment.size, attachment.original]);
+    return result.insertId;
+  }
+  async function isBlockedVisitor(conversation, ipHash) {
+    if (Number(conversation.blocked || 0)) return true;
+    try {
+      const [hit] = await db.query(
+        'SELECT id FROM chat_conversations WHERE ip_hash = ? AND blocked = 1 LIMIT 1', [ipHash]);
+      return hit.length > 0;
+    } catch (e) { return false; }
   }
 
   // Admin login rate limit (in-memory, per IP): 5 wrong passwords in
@@ -381,7 +565,11 @@ function createApp(db, options) {
     return req.session.csrfToken;
   }
   function requireCsrf(req, res, next) {
-    if (req.body && req.session.csrfToken && req.body._csrf === req.session.csrfToken) return next();
+    // Body token normally; multipart uploads cannot be read before
+    // the route runs, so those carry the token in the query string
+    // or the x-csrf-token header (same pattern as the shop).
+    const sent = (req.body && req.body._csrf) || req.query._csrf || req.headers['x-csrf-token'];
+    if (req.session.csrfToken && sent && sent === req.session.csrfToken) return next();
     return res.status(403).send('Invalid form token. Please go back and try again.');
   }
   function requireAdminUi(req, res, next) {
@@ -418,10 +606,17 @@ function createApp(db, options) {
       if (page) {
         try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* column missing — ignore */ }
       }
+      await saveContext(conversation, req, req.body || {});
       const presence = await presenceState();
       res.json({
-        conversation: { id: conversation.id, chat_identifier: conversation.chat_identifier, customer_name: conversation.customer_name, blocked: !!Number(conversation.blocked || 0) },
-        identifier, config: publicConfig(presence.cfg, presence),
+        conversation: {
+          id: conversation.id, chat_identifier: conversation.chat_identifier,
+          customer_name: conversation.customer_name,
+          blocked: !!Number(conversation.blocked || 0),
+          status: conversation.status || 'open',
+          csatRating: conversation.csat_rating ? Number(conversation.csat_rating) : null,
+        },
+        identifier, config: await publicConfig(presence.cfg, presence),
       });
     } catch (err) {
       console.error('Chat service: create conversation error:', err);
@@ -441,7 +636,7 @@ function createApp(db, options) {
   // everything owner-editable, no secret, no customer data.
   app.get('/api/config', async (req, res) => {
     const presence = await presenceState();
-    res.json({ config: publicConfig(presence.cfg, presence) });
+    res.json({ config: await publicConfig(presence.cfg, presence) });
   });
 
   // Gentle name/phone/email capture (skippable in the widget).
@@ -496,6 +691,8 @@ function createApp(db, options) {
         messages: messages.map(publicMessage),
         adminSeenAt: rows[0].admin_seen_at || null,
         blocked: !!Number(rows[0].blocked || 0),
+        status: rows[0].status || 'open',
+        csatRating: rows[0].csat_rating ? Number(rows[0].csat_rating) : null,
       });
     } catch (err) {
       console.error('Chat service: fetch messages error:', err);
@@ -550,6 +747,7 @@ function createApp(db, options) {
       if (page) {
         try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
       }
+      await saveContext(conversation, req, req.body || {});
       const [[saved]] = await db.query(
         'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
         [conversation.id]).catch(() => [[null]]);
@@ -558,6 +756,166 @@ function createApp(db, options) {
       console.error('Chat service: send message error:', err);
       res.status(500).json({ error: 'The message could not be sent. Please try again.' });
     }
+  });
+
+  // Customer sends a photo/PDF (Phase 2). Multipart, one file field
+  // named "file" plus an optional caption in "message". Blocked
+  // visitors cannot upload; type is sniffed from magic bytes; size
+  // is capped by the owner setting (default 5 MB).
+  app.post('/api/conversations/:identifier/upload', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const cfg = await getConfig();
+      if (!cfg.uploadsEnabled) return res.status(403).json({ error: 'File sending is turned off right now.' });
+      if (!actionAllowed('upload', identifier, 10, 60 * 1000)
+        || !actionAllowed('upload-ip', chatConfig.hashIp(req.ip), 30, 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many files. Please wait a minute and try again.' });
+      }
+      let conversation = await getOrCreateConversation(identifier, 'Guest');
+      if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      const { fields, attachment } = await receiveUpload(req, cfg);
+      const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
+      if (cfg.linkFilter && caption && chatConfig.containsLink(caption)) {
+        try { await fs.promises.unlink(path.join(uploadDir, attachment.name)); } catch (e) { /* ignore */ }
+        return res.status(400).json({ error: 'Links are not allowed in chat messages. Please remove the link and try again.' });
+      }
+      const id = await insertAttachmentMessage(conversation.id, 'customer', caption, attachment);
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1, ip_hash = ? WHERE id = ?',
+          [chatConfig.hashIp(req.ip), conversation.id]);
+      } catch (e) { /* best effort */ }
+      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e) { /* ignore */ }
+      res.status(201).json({
+        message: publicMessage({
+          id, sender: 'customer', message: caption, created_at: new Date(),
+          attachment_name: attachment.name, attachment_type: attachment.type,
+          attachment_size: attachment.size, attachment_original: attachment.original,
+        }),
+      });
+    } catch (err) {
+      if (err && err.status) return res.status(err.status).json({ error: err.message });
+      console.error('Chat service: customer upload error:', err);
+      res.status(500).json({ error: 'The file could not be sent. Please try again.' });
+    }
+  });
+
+  // CSAT: one thumbs up/down after the conversation is resolved.
+  // A second vote, or a vote on an open conversation, is refused —
+  // the first rating stands.
+  app.post('/api/conversations/:identifier/csat', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const rating = Number(req.body && req.body.rating);
+      if (rating !== 1 && rating !== -1) return res.status(400).json({ error: 'Please choose thumbs up or thumbs down.' });
+      const cfg = await getConfig();
+      if (!cfg.csatEnabled) return res.status(403).json({ error: 'Rating is turned off right now.' });
+      const [rows] = await db.query(
+        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
+      if (rows.length === 0) return res.status(404).json({ error: 'Conversation not found.' });
+      const conversation = rows[0];
+      if ((conversation.status || 'open') !== 'resolved') {
+        return res.status(409).json({ error: 'You can rate this chat after it is resolved.' });
+      }
+      if (conversation.csat_rating) {
+        return res.status(409).json({ error: 'Thanks — you have already rated this chat.', csatRating: Number(conversation.csat_rating) });
+      }
+      await db.query(
+        'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW() WHERE id = ? AND csat_rating IS NULL',
+        [rating, conversation.id]);
+      res.json({ ok: true, csatRating: rating });
+    } catch (err) {
+      console.error('Chat service: csat error:', err);
+      res.status(500).json({ error: 'The rating could not be saved. Please try again.' });
+    }
+  });
+
+  // Order-status lookup (Phase 2): the customer gives order number
+  // + phone in the widget; this service asks the SHOP over HTTPS
+  // (shared secret) — never the shop DB. The shop answers only an
+  // exact order+phone match; every other outcome gets the same
+  // generic message, so order numbers cannot be enumerated.
+  app.post('/api/conversations/:identifier/order-status', async (req, res) => {
+    const generic = 'We could not find an order with that number and phone. Please check both and try again.';
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const cfg = await getConfig();
+      if (!cfg.orderLookupEnabled) return res.status(403).json({ error: 'Order lookup is turned off right now. Please send us a message instead.' });
+      if (!actionAllowed('order-status', identifier, 5, 10 * 60 * 1000)
+        || !actionAllowed('order-status-ip', chatConfig.hashIp(req.ip), 15, 10 * 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many tries. Please wait a few minutes and try again.' });
+      }
+      const orderNumber = String((req.body && (req.body.orderNumber || req.body.order_number)) || '').replace(/\D/g, '');
+      const phone = String((req.body && req.body.phone) || '').trim();
+      if (!orderNumber || !phone) return res.status(400).json({ error: generic });
+      let conversation = await getOrCreateConversation(identifier, 'Guest');
+      if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      const shopFetch = opts.shopFetch || fetch;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      let data = null;
+      try {
+        const shopRes = await shopFetch((opts.shopApiUrl || 'https://goince.com') + '/api/chat/order-status', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Chat-Service-Secret': opts.serviceSecret || '',
+          },
+          body: JSON.stringify({ orderNumber, phone }),
+          signal: controller.signal,
+        });
+        if (shopRes && shopRes.ok) data = await shopRes.json().catch(() => null);
+      } catch (e) { data = null; } finally { clearTimeout(timer); }
+      if (!data || !data.found) return res.status(404).json({ error: generic });
+      const order = {
+        id: Number(data.order && data.order.id) || Number(orderNumber),
+        status: chatConfig.cleanText(data.order && data.order.status, 50) || 'Pending',
+        estimate: chatConfig.cleanText(data.order && data.order.estimate, 200) || null,
+        placedAt: chatConfig.cleanText(data.order && data.order.placedAt, 30) || null,
+      };
+      // Leave a system note in the thread so the admin sees what the
+      // customer already checked (never reopens a resolved chat).
+      const noteText = 'Order #' + order.id + ' status: ' + order.status
+        + (order.estimate ? ' — ' + order.estimate : '');
+      let messageId = null;
+      try {
+        const [result] = await db.query(
+          'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
+          [conversation.id, 'system', noteText]);
+        messageId = result.insertId;
+        await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [conversation.id]);
+      } catch (e) { /* the card still shows */ }
+      res.json({
+        ok: true, order,
+        message: messageId ? { id: messageId, sender: 'system', message: noteText, created_at: new Date() } : null,
+      });
+    } catch (err) {
+      console.error('Chat service: order-status error:', err);
+      res.status(500).json({ error: 'Order status could not be checked right now. Please try again.' });
+    }
+  });
+
+  // Serve an uploaded file. Only the unguessable stored-name shape
+  // is served, with the sniffed type and nosniff — never a path the
+  // caller controls.
+  app.get('/uploads/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!phase2.STORED_NAME_RE.test(name)) return res.status(404).send('Not found');
+    const ext = name.split('.').pop();
+    res.setHeader('Content-Type', phase2.MIME_BY_EXT[ext] || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.sendFile(path.join(uploadDir, name), (err) => {
+      if (err && !res.headersSent) res.status(404).send('Not found');
+    });
   });
 
   // ---------- admin JSON API (shared secret, server-to-server) ----------
@@ -664,6 +1022,37 @@ function createApp(db, options) {
     } catch (err) {
       console.error('Chat service: shop-config error:', err);
       res.status(500).json({ error: 'Could not save shop config.' });
+    }
+  });
+
+  // Shop-pushed customer context (Phase 2): the shop may also push
+  // the signed-in customer + recent orders + country server-to-
+  // server for a known chat identifier (same payload the signed
+  // widget token carries). Secret-guarded; unknown identifier is a
+  // plain 404 and nothing is stored.
+  app.post('/api/admin/customer-context', requireServiceSecret, async (req, res) => {
+    try {
+      const identifier = String((req.body && req.body.identifier) || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const [rows] = await db.query(
+        'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
+      if (rows.length === 0) return res.status(404).json({ error: 'Conversation not found' });
+      const shop = phase2.cleanShopContext(req.body || {});
+      await db.query(
+        `UPDATE chat_conversations SET
+           country = COALESCE(?, country), city = COALESCE(?, city),
+           shop_user_id = COALESCE(?, shop_user_id),
+           shop_customer_name = COALESCE(?, shop_customer_name),
+           shop_context_json = ?, shop_context_at = NOW(),
+           user_id = COALESCE(?, user_id)
+         WHERE id = ?`,
+        [shop.country, shop.city, shop.userId, shop.customerName,
+          JSON.stringify({ customerName: shop.customerName, orders: shop.orders }),
+          shop.userId, rows[0].id]);
+      res.json({ success: true });
+    } catch (err) {
+      console.error('Chat service: customer-context error:', err);
+      res.status(500).json({ error: 'Could not save customer context.' });
     }
   });
 
@@ -802,8 +1191,23 @@ function createApp(db, options) {
         body: chatConfig.substituteVariables(c.body, cfg, { name: conversation.customer_name }),
       }));
       const presence = await presenceState();
+      // Shop context snapshot (signed token / secret push): recent
+      // orders for the panel. Bad JSON renders as "no orders", never
+      // as invented data.
+      let shopContext = null;
+      try {
+        shopContext = conversation.shop_context_json
+          ? phase2.cleanShopContext({
+            userId: conversation.shop_user_id,
+            customerName: conversation.shop_customer_name,
+            country: conversation.country, city: conversation.city,
+            orders: (JSON.parse(conversation.shop_context_json) || {}).orders,
+          })
+          : null;
+      } catch (e) { shopContext = null; }
       res.render('conversation', {
-        conversation, messages, conversations, openCount, canned,
+        conversation, messages, conversations, openCount, canned, shopContext,
+        uploadsEnabled: !!cfg.uploadsEnabled, uploadMaxMb: cfg.uploadMaxMb,
         tags: chatConfig.cleanTags(conversation.tags || ''),
         notes: messages.filter((m) => m.sender === 'note'),
         presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
@@ -841,7 +1245,15 @@ function createApp(db, options) {
   app.post('/admin/conversations/:id/status', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const status = req.body && req.body.status === 'resolved' ? 'resolved' : 'open';
-      try { await db.query('UPDATE chat_conversations SET status = ? WHERE id = ?', [status, req.params.id]); } catch (e) { /* column missing — ignore */ }
+      try {
+        await db.query(
+          status === 'resolved'
+            ? 'UPDATE chat_conversations SET status = ?, resolved_at = NOW() WHERE id = ?'
+            : 'UPDATE chat_conversations SET status = ? WHERE id = ?',
+          [status, req.params.id]);
+      } catch (e) {
+        try { await db.query('UPDATE chat_conversations SET status = ? WHERE id = ?', [status, req.params.id]); } catch (e2) { /* column missing — ignore */ }
+      }
       res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
       console.error('Chat service: admin status error:', err);
@@ -885,6 +1297,35 @@ function createApp(db, options) {
     }
   });
 
+  // Admin sends a photo/PDF from the composer (Phase 2). Multipart
+  // body cannot carry the CSRF token where requireCsrf reads it
+  // before parsing, so the console sends ?_csrf=... (shop pattern).
+  app.post('/admin/conversations/:id/upload', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.uploadsEnabled) return res.status(403).json({ ok: false, error: 'File sending is turned off in Settings.' });
+      const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
+      if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      const { fields, attachment } = await receiveUpload(req, cfg);
+      const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
+      const id = await insertAttachmentMessage(req.params.id, 'admin', caption, attachment);
+      await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
+      try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
+      res.json({
+        ok: true,
+        message: publicMessage({
+          id, sender: 'admin', message: caption, created_at: new Date(),
+          attachment_name: attachment.name, attachment_type: attachment.type,
+          attachment_size: attachment.size, attachment_original: attachment.original,
+        }),
+      });
+    } catch (err) {
+      if (err && err.status) return res.status(err.status).json({ ok: false, error: err.message });
+      console.error('Chat service: admin upload error:', err);
+      res.status(500).json({ ok: false, error: 'The file could not be sent. Please try again.' });
+    }
+  });
+
   // Tags editor (context panel).
   app.post('/admin/conversations/:id/tags', requireAdminUi, requireCsrf, async (req, res) => {
     try {
@@ -906,6 +1347,17 @@ function createApp(db, options) {
   // Delete a conversation and its messages (confirm in the UI).
   app.post('/admin/conversations/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
     try {
+      // Remove attachment files with the conversation (best effort).
+      try {
+        const [files] = await db.query(
+          'SELECT attachment_name FROM chat_messages WHERE conversation_id = ? AND attachment_name IS NOT NULL',
+          [req.params.id]);
+        for (const f of files || []) {
+          if (phase2.STORED_NAME_RE.test(f.attachment_name || '')) {
+            await fs.promises.unlink(path.join(uploadDir, f.attachment_name)).catch(() => {});
+          }
+        }
+      } catch (e) { /* unmigrated DB — nothing to remove */ }
       await db.query('DELETE FROM chat_messages WHERE conversation_id = ?', [req.params.id]);
       await db.query('DELETE FROM chat_conversations WHERE id = ?', [req.params.id]);
     } catch (err) { console.error('Chat service: delete error:', err); }
@@ -927,8 +1379,9 @@ function createApp(db, options) {
         '',
       ];
       for (const m of messages) {
-        const who = m.sender === 'admin' ? 'Goince' : m.sender === 'note' ? '[Internal note]' : (conversation.customer_name || 'Guest');
-        lines.push('[' + (m.created_at ? new Date(m.created_at).toISOString() : '') + '] ' + who + ': ' + m.message);
+        const who = m.sender === 'admin' ? 'Goince' : m.sender === 'note' ? '[Internal note]' : m.sender === 'system' ? '[System]' : (conversation.customer_name || 'Guest');
+        const attachment = m.attachment_name ? ' [attachment: ' + (m.attachment_original || m.attachment_name) + ']' : '';
+        lines.push('[' + (m.created_at ? new Date(m.created_at).toISOString() : '') + '] ' + who + ': ' + m.message + attachment);
       }
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="chat-' + conversation.id + '.txt"');
@@ -953,9 +1406,10 @@ function createApp(db, options) {
     try {
       const cfg = await getConfig(true);
       const canned = await listCanned();
+      const faqs = await listFaqs(false);
       const presence = await presenceState();
       res.render('settings', {
-        cfg, canned, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
+        cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
         saved: req.query.saved === '1',
         presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
         adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
@@ -987,7 +1441,13 @@ function createApp(db, options) {
         linkFilter: body.link_filter === '1',
         proactiveEnabled: body.proactive_enabled === '1',
         proactiveMessage: body.proactive_message,
+        proactiveProductMessage: body.proactive_product_message,
         proactiveDelaySeconds: body.proactive_delay_seconds,
+        faqEnabled: body.faq_enabled === '1',
+        csatEnabled: body.csat_enabled === '1',
+        uploadsEnabled: body.uploads_enabled === '1',
+        uploadMaxMb: body.upload_max_mb,
+        orderLookupEnabled: body.order_lookup_enabled === '1',
       });
       res.redirect('/admin/settings?saved=1');
     } catch (err) {
@@ -1019,6 +1479,106 @@ function createApp(db, options) {
       await db.query('DELETE FROM chat_quick_replies WHERE id = ?', [req.params.id]);
     } catch (err) { console.error('Chat service: canned delete error:', err); }
     res.redirect('/admin/settings?saved=1');
+  });
+
+  // FAQ CRUD + reorder (Phase 2): shown on the widget home in
+  // sort_order; Move up/down swaps with the neighbour.
+  app.post('/admin/settings/faq', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const question = chatConfig.cleanText(req.body && req.body.question, 255);
+      const answer = chatConfig.cleanText(req.body && req.body.answer, 2000);
+      const id = parseInt(req.body && req.body.id, 10);
+      // Edit form carries a Show checkbox (absent = hidden); the
+      // add form has none and new FAQs start visible.
+      const enabled = Number.isFinite(id) && id > 0
+        ? !!(req.body && req.body.enabled === '1')
+        : true;
+      if (question && answer) {
+        if (Number.isFinite(id) && id > 0) {
+          await db.query(
+            'UPDATE chat_faqs SET question = ?, answer = ?, enabled = ? WHERE id = ?',
+            [question, answer, enabled ? 1 : 0, id]);
+        } else {
+          const [[row]] = await db.query('SELECT COALESCE(MAX(sort_order), -1) AS m FROM chat_faqs').catch(() => [[{ m: 0 }]]);
+          await db.query(
+            'INSERT INTO chat_faqs (question, answer, sort_order, enabled) VALUES (?, ?, ?, ?)',
+            [question, answer, Number(row.m) + 1, enabled ? 1 : 0]);
+        }
+      }
+    } catch (err) { console.error('Chat service: faq save error:', err); }
+    res.redirect('/admin/settings?saved=1');
+  });
+  app.post('/admin/settings/faq/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      await db.query('DELETE FROM chat_faqs WHERE id = ?', [req.params.id]);
+    } catch (err) { console.error('Chat service: faq delete error:', err); }
+    res.redirect('/admin/settings?saved=1');
+  });
+  app.post('/admin/settings/faq/:id/move', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const dir = req.body && req.body.dir === 'up' ? -1 : 1;
+      const faqs = await listFaqs(false);
+      const idx = faqs.findIndex((f) => String(f.id) === String(req.params.id));
+      const swap = idx + dir;
+      if (idx >= 0 && swap >= 0 && swap < faqs.length) {
+        await db.query('UPDATE chat_faqs SET sort_order = ? WHERE id = ?', [faqs[swap].sort_order, faqs[idx].id]);
+        await db.query('UPDATE chat_faqs SET sort_order = ? WHERE id = ?', [faqs[idx].sort_order, faqs[swap].id]);
+        // Equal sort_orders (legacy rows) would make the swap a
+        // no-op; renumber when that happens.
+        if (faqs[swap].sort_order === faqs[idx].sort_order) {
+          const reordered = [...faqs];
+          [reordered[idx], reordered[swap]] = [reordered[swap], reordered[idx]];
+          for (let i = 0; i < reordered.length; i++) {
+            await db.query('UPDATE chat_faqs SET sort_order = ? WHERE id = ?', [i, reordered[i].id]);
+          }
+        }
+      }
+    } catch (err) { console.error('Chat service: faq move error:', err); }
+    res.redirect('/admin/settings?saved=1');
+  });
+
+  // Stats (Phase 2): real numbers from this service's own DB,
+  // Asia/Dhaka dates. 14 or 30 days.
+  app.get('/admin/stats', requireAdminUi, async (req, res) => {
+    try {
+      const days = req.query.days === '14' ? 14 : 30;
+      let conversations = [];
+      let messages = [];
+      try {
+        [conversations] = await db.query(
+          `SELECT id, created_at, status, csat_rating, resolved_at
+             FROM chat_conversations
+            WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days + 1]);
+      } catch (e) {
+        // Unmigrated DB (no csat columns yet): count what exists.
+        try {
+          [conversations] = await db.query(
+            'SELECT id, created_at, status FROM chat_conversations WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)',
+            [days + 1]);
+        } catch (e2) { conversations = []; }
+      }
+      try {
+        [messages] = await db.query(
+          `SELECT conversation_id, sender, created_at FROM chat_messages
+            WHERE sender IN ('customer', 'admin')
+              AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+            ORDER BY conversation_id ASC, created_at ASC, id ASC`,
+          [days + 1]);
+      } catch (e) { messages = []; }
+      const stats = phase2.computeStats(conversations, messages, days, new Date());
+      const presence = await presenceState();
+      res.render('stats', {
+        stats, days,
+        formatDuration: phase2.formatDuration,
+        maxPerDay: Math.max(1, ...stats.perDay.map((d) => d.count)),
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: stats page error:', err);
+      res.status(500).send('Could not load chat stats. Please try again.');
+    }
   });
 
   // ---------- error handler ----------

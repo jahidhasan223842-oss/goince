@@ -15,3 +15,7 @@ routes/*.before-*
 views/**/*.before-*
 views/**/*.backup-*
 backups/
+
+# Chat uploads (Phase 2) — customer/admin photos live beside the
+# chat-service folder on the host, never in git.
+chat-uploads/
