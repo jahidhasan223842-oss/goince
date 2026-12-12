@@ -16,6 +16,7 @@ class MysqlSessionStore extends session.Store {
     super();
     this.db = db;
     this.memory = new Map(); // fallback: sid -> { data, expiresAt }
+    this._lastPruneAt = 0;
   }
 
   _memoryGet(sid) {
@@ -52,6 +53,17 @@ class MysqlSessionStore extends session.Store {
     this.memory.set(sid, { data: JSON.parse(data), expiresAt });
     (async () => {
       try {
+        // Opportunistic cleanup (audit): expired rows used to pile
+        // up forever; prune at most once an hour, best-effort.
+        if (Date.now() - this._lastPruneAt > 60 * 60 * 1000) {
+          this._lastPruneAt = Date.now();
+          await this.db.query(
+            'DELETE FROM chat_sessions WHERE expires_at IS NOT NULL AND expires_at < NOW()')
+            .catch(() => {});
+          for (const [sid2, row] of this.memory) {
+            if (row.expiresAt && row.expiresAt < Date.now()) this.memory.delete(sid2);
+          }
+        }
         await this.db.query(
           'INSERT INTO chat_sessions (session_id, data, expires_at) VALUES (?, ?, FROM_UNIXTIME(?)) '
           + 'ON DUPLICATE KEY UPDATE data = VALUES(data), expires_at = VALUES(expires_at)',

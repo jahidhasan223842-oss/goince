@@ -277,7 +277,7 @@ function dhakaDateKey(date) {
 // first, zero-filled), first-response median/average in seconds
 // (first admin reply after the first customer message, per
 // conversation started in the window), resolved count and CSAT.
-function computeStats(conversations, messages, days, now) {
+function computeStats(conversations, messages, days, now, targetMinutes) {
   const nowDate = now instanceof Date ? now : new Date(now || Date.now());
   const dayKeys = [];
   for (let i = days - 1; i >= 0; i--) {
@@ -312,13 +312,14 @@ function computeStats(conversations, messages, days, now) {
     byConv.get(cid).push(m);
   }
   const responses = [];
+  let unansweredCount = 0;
   for (const list of byConv.values()) {
     const sorted = [...list].sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
     const firstCustomer = sorted.find((m) => m.sender === 'customer');
     if (!firstCustomer) continue;
     const firstAdmin = sorted.find(
       (m) => m.sender === 'admin' && new Date(m.created_at) >= new Date(firstCustomer.created_at));
-    if (!firstAdmin) continue;
+    if (!firstAdmin) { unansweredCount += 1; continue; }
     responses.push((new Date(firstAdmin.created_at) - new Date(firstCustomer.created_at)) / 1000);
   }
   responses.sort((a, b) => a - b);
@@ -330,6 +331,25 @@ function computeStats(conversations, messages, days, now) {
   const average = responses.length
     ? responses.reduce((n, v) => n + v, 0) / responses.length
     : null;
+  // Resolution time: created -> closed (closed_at, else the
+  // legacy resolved_at stamp), for chats started in the window.
+  const resolutions = [];
+  for (const c of conversations || []) {
+    if (!c || !inWindow.has(Number(c.id))) continue;
+    const closedAt = c.closed_at || c.resolved_at;
+    if (!closedAt || !c.created_at) continue;
+    const secs = (new Date(closedAt) - new Date(c.created_at)) / 1000;
+    if (Number.isFinite(secs) && secs >= 0) resolutions.push(secs);
+  }
+  resolutions.sort((a, b) => a - b);
+  const medianOf = (arr) => (arr.length
+    ? (arr.length % 2 ? arr[(arr.length - 1) / 2]
+      : (arr[arr.length / 2 - 1] + arr[arr.length / 2]) / 2)
+    : null);
+  const avgOf = (arr) => (arr.length
+    ? arr.reduce((n, v) => n + v, 0) / arr.length : null);
+  const targetSecs = Math.max(60, (Number(targetMinutes) || 5) * 60);
+  const withinTarget = responses.filter((v) => v <= targetSecs).length;
   const csatTotal = csatUp + csatDown;
   return {
     days,
@@ -343,6 +363,13 @@ function computeStats(conversations, messages, days, now) {
     firstResponseCount: responses.length,
     firstResponseMedianSeconds: median,
     firstResponseAverageSeconds: average,
+    firstResponseTargetMinutes: Math.round(targetSecs / 60),
+    firstResponseWithinTargetPercent: responses.length
+      ? Math.round((withinTarget / responses.length) * 100) : null,
+    unansweredCount,
+    resolutionCount: resolutions.length,
+    resolutionMedianSeconds: medianOf(resolutions),
+    resolutionAverageSeconds: avgOf(resolutions),
   };
 }
 

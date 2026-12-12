@@ -241,5 +241,45 @@
     }
   };
   render();
+
+  // Keyboard shortcuts (completion build): / focuses search,
+  // j/k move through the conversation list, Enter opens the
+  // highlighted chat. Never while typing in a field.
+  var shortcutIndex = -1;
+  document.addEventListener('keydown', function (ev) {
+    var tag = (ev.target && ev.target.tagName) || '';
+    var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      || (ev.target && ev.target.isContentEditable);
+    if (ev.key === '/' && !typing) {
+      var search = document.getElementById('chat-search')
+        || document.getElementById('chat-side-search');
+      if (search) { ev.preventDefault(); search.focus(); }
+      return;
+    }
+    if (typing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key !== 'j' && ev.key !== 'k' && ev.key !== 'Enter') return;
+    var rows = Array.prototype.filter.call(
+      document.querySelectorAll('.chat-conv-list li[data-conversation-id]'),
+      function (row) { return !row.hidden; });
+    if (!rows.length) return;
+    if (ev.key === 'Enter') {
+      if (shortcutIndex >= 0 && rows[shortcutIndex]) {
+        var link = rows[shortcutIndex].querySelector('a');
+        if (link) { ev.preventDefault(); window.location.href = link.href; }
+      }
+      return;
+    }
+    ev.preventDefault();
+    shortcutIndex = ev.key === 'j'
+      ? Math.min(rows.length - 1, shortcutIndex + 1)
+      : Math.max(0, shortcutIndex - 1);
+    rows.forEach(function (row, i) {
+      row.style.outline = i === shortcutIndex ? '2px solid var(--accent)' : '';
+      row.style.outlineOffset = i === shortcutIndex ? '-2px' : '';
+    });
+    if (rows[shortcutIndex] && rows[shortcutIndex].scrollIntoView) {
+      rows[shortcutIndex].scrollIntoView({ block: 'nearest' });
+    }
+  });
 })();
 </script>

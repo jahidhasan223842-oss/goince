@@ -401,7 +401,10 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const secretH = { 'x-chat-service-secret': SERVICE_SECRET };
     const list = await get('/api/admin/conversations', { headers: secretH });
     check('admin API: with secret the list sees the customer conversation',
-      list.status === 200 && list.json && list.json.conversations.length === 1 && list.json.conversations[0].chat_identifier === IDENT_A,
+      list.status === 200 && list.json && list.json.conversations.length === 1
+      && list.json.conversations[0].id === 1
+      && !('chat_identifier' in list.json.conversations[0])
+      && !list.text.includes(IDENT_A),
       list.status + ' ' + list.text.slice(0, 120));
     const unread = await get('/api/admin/unread-count', { headers: secretH });
     check('admin API: unread-count is 1 after the customer message',
@@ -825,7 +828,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // (CREATE IF NOT EXISTS + guarded email/password columns) to the
     // same boot migration — 5 statements now, all guarded.
     check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
-      SCHEMA_STATEMENTS.length === 72
+      SCHEMA_STATEMENTS.length === 75
       && SCHEMA_STATEMENTS.every((st) => /IF NOT EXISTS/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_settings/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_quick_replies/.test(st))
@@ -843,13 +846,13 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB (one INFORMATION_SCHEMA probe + plain ADD COLUMN, MySQL 8-safe)',
-      applied.length === 72 && appliedLog.length === 73
+      applied.length === 75 && appliedLog.length === 76
       && appliedLog[0].includes('INFORMATION_SCHEMA.COLUMNS')
       && !appliedLog.some((sql) => /ADD COLUMN IF NOT EXISTS/i.test(sql)),
       JSON.stringify(appliedLog.slice(0, 3)));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
-      appliedAgain.length === 72, JSON.stringify(appliedAgain));
+      appliedAgain.length === 75, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',
@@ -998,7 +1001,8 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const openJson = await c4.req('GET', '/admin/conversations.json?status=open');
     check('status: the list JSON (poll) respects the same filter',
       openJson.status === 200 && openJson.json && openJson.json.conversations.length === 1
-      && openJson.json.conversations[0].chat_identifier === IDENT_C,
+      && !('chat_identifier' in openJson.json.conversations[0])
+      && !openJson.text.includes(IDENT_C),
       openJson.status + ' ' + openJson.text.slice(0, 120));
     // Closed is final: writing into the closed chat is refused;
     // the customer explicitly starts a NEW chat instead.
@@ -1018,8 +1022,8 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       && threadC.text.includes('Order status') && threadC.text.includes('Thank you for shopping with Goince!')
       && threadC.text.includes('id="chat-status-btn"') && threadC.text.includes('>Close chat<'),
       threadC.status + ' ' + threadC.text.slice(0, 200));
-    check('thread: context panel shows the real Chat ID + last page, and honestly says device/browser/country are Not available',
-      threadC.text.includes(IDENT_C) && threadC.text.includes('/product/3')
+    check('thread: context panel shows last page but never the customer chat identifier, and honestly says device/browser/country are Not available',
+      !threadC.text.includes(IDENT_C) && threadC.text.includes('/product/3')
       && (threadC.text.match(/Not available/g) || []).length >= 3,
       threadC.text.slice(0, 200));
     check('thread: last_page was stored from the widget page the customer was on',

@@ -47,7 +47,7 @@ retiring it is a follow-up after the subdomain is live and verified.
     (Settings > Messages > Chat Login) also signs in here — same
     generic error, same lockout counting failures from both paths.
   - `/admin` — conversation list (auto-refreshes every 10s, paused while hidden). Search + All / Open / Unread / Closed filters (server-side, so they work without JavaScript); the poll re-renders the whole list, so a brand-new conversation appears without a manual reload. A sound + desktop-notification toggle in the top bar alerts on new messages (off by default, remembered per browser).
-  - `/admin/conversations/:id` — three-pane console: conversation list on the left, message thread in the centre (date separators, sender labels, relative times), customer context on the right. Replies send by AJAX without a reload (plain form post still works with JavaScript off); the poll appends only new messages and never yanks the scroll away from history. A canned-replies picker drops a ready reply into the composer. Open / Closed is a real status (`chat_conversations.status`, default `open`). Either side can close the chat (widget End chat, or the joined agent / owner in the console); closed is final from both sides — nothing reopens it, the customer explicitly starts a new chat (a fresh unjoined thread linked to the same visitor by `visitor_key`, with remembered name/phone/email from `chat_visitor_profiles`, asked at most once per visitor, skip included). Legacy `resolved` rows count as closed. While the admin types, the widget shows a real typing indicator. The context panel shows only data the service really stores (name, chat ID, status, started, message counts, last shop page); device / browser / country are honestly "Not available" — the service does not store them.
+  - `/admin/conversations/:id` — three-pane console: conversation list on the left, message thread in the centre (date separators, sender labels, relative times), customer context on the right. Replies send by AJAX without a reload (plain form post still works with JavaScript off); the poll appends only new messages and never yanks the scroll away from history. A canned-replies picker drops a ready reply into the composer. Open / Closed is a real status (`chat_conversations.status`, default `open`). Either side can close the chat (widget End chat, or the joined agent / owner in the console); closed is final from both sides — nothing reopens it, the customer explicitly starts a new chat (a fresh unjoined thread linked to the same visitor by `visitor_key`, with remembered name/phone/email from `chat_visitor_profiles`, asked at most once per visitor, skip included). Legacy `resolved` rows count as closed. While the admin types, the widget shows a real typing indicator. The context panel shows only data the service really stores (name, status, started, message counts, last shop page, device/browser, country/city and visitor language/timezone when known, recent orders for signed-in customers); the customer's chat identifier is never shown or sent to the console (audit leak fix).
   - 5 wrong passwords in 5 minutes locks the login out for 5 minutes (with a live ticking countdown on the login page)
 - **Widget presence + typing** (customer API): `GET /api/presence` returns `{ online }` — true only while an admin has used the console in the last 10 minutes, so the widget's "Online" line is honest; `GET /api/conversations/:identifier/typing` returns `{ typing }` while the admin is typing in that thread. The widget also sends the shop page it is on (`page` in the send body) so the console can show it.
 - **Schema upgrades on boot**: `lib/schema.js` (`ensureChatSchema`) adds `chat_conversations.status` and `chat_conversations.last_page` with guarded `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, and creates `chat_admin_users` (the separate chat login) `IF NOT EXISTS`, before the service listens; a failure is logged and the service still starts. `sql/schema.sql` carries the same for fresh installs.
@@ -221,3 +221,32 @@ node scripts/test-chat-widget.js              # widget jsdom sim + shop wiring
   Express `sendFile`. The multipart parser buffers up to the
   largest enabled cap in memory (default 20 MB) and stops storing
   beyond it.
+
+
+## Audit + completion build (feat/chat-audit-completion)
+
+Fixes: empty-inbox poll, identifier/ip_hash/shop-context leak strip
+from list payloads, honest Seen, blocked composer, profile
+validation, internal-note typing leak, mobile Details drawer,
+non-owner settings read-only (owner-only saves; agents set only
+their own Online/Away), rolling sessions, security headers,
+overnight operating-hours tail, order-status quota, upload orphan
+cleanup, session-fixation regeneration, conversation-creation
+rate limit.
+
+Built features (all owner-controlled in console Settings where
+applicable): customer typing indicator, paste/drag-drop upload
+(widget + console), per-agent online/away status, resolution +
+unanswered + first-response-target stats, auto-close inactive
+chats (hours, 0 = off), console keyboard shortcuts (/ search,
+j/k move, Enter open), bulk close/tag respecting join rules,
+customer transcript download, CSAT comment, holiday away dates,
+per-page greetings (product/cart/checkout), visitor
+language/timezone context.
+
+Not built (need credentials/cost/decisions): AI replies,
+WhatsApp/Messenger omnichannel, auto-translate, cobrowsing,
+voice/video calls, mobile SDK/apps, SMS alerts, departments/
+routing/round-robin (join model fits the current team size).
+Away email alerts already exist and wait on the shop Gmail App
+Password (EMAIL_USER/EMAIL_PASS).
