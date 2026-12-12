@@ -12,6 +12,7 @@
 <div class="chat-scroll">
 <div class="chat-settings">
   <% if (saved) { %><div class="chat-saved">Chat settings saved.</div><% } %>
+  <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own Online/Away status is the button at the top.</div><% } %>
   <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= settingsError %></div><% } %>
 
   <form method="POST" action="/admin/settings" style="display:contents;">
@@ -30,6 +31,15 @@
         <input type="text" name="expected_reply" value="<%= cfg.expectedReply %>" maxlength="120">
       </label>
       <p class="hint" style="margin-top:-6px;">Shown after “Online —”, e.g. “typically replies within a few minutes”.</p>
+      <label class="chat-field">Greeting on product pages (optional)
+        <input type="text" name="greeting_product" value="<%= cfg.greetingProduct || '' %>" maxlength="500" placeholder="Leave blank to use the main greeting">
+      </label>
+      <label class="chat-field">Greeting on the cart page (optional)
+        <input type="text" name="greeting_cart" value="<%= cfg.greetingCart || '' %>" maxlength="500" placeholder="Leave blank to use the main greeting">
+      </label>
+      <label class="chat-field">Greeting on the checkout page (optional)
+        <input type="text" name="greeting_checkout" value="<%= cfg.greetingCheckout || '' %>" maxlength="500" placeholder="Leave blank to use the main greeting">
+      </label>
     </section>
 
     <section>
@@ -54,6 +64,24 @@
         </tr>
         <% }) %>
       </table>
+    </section>
+
+    <section>
+      <h2>Holidays &amp; auto-close</h2>
+      <p class="hint">Holiday dates show “Away” all day (Asia/Dhaka), even inside operating hours — unless an agent is active in this console. One date per line, like 2026-12-25.</p>
+      <label class="chat-field">Holiday / away dates (one per line)
+        <textarea name="holiday_dates" rows="3" placeholder="2026-12-25"><%= (cfg.holidayDates || []).join('\n') %></textarea>
+      </label>
+      <label class="chat-field">Holiday message (optional)
+        <input type="text" name="holiday_message" value="<%= cfg.holidayMessage || '' %>" maxlength="500" placeholder="Leave blank to use the away message">
+      </label>
+      <label class="chat-field">Auto-close inactive chats after (hours, 0 = off)
+        <input type="number" name="auto_close_hours" value="<%= cfg.autoCloseHours || 0 %>" min="0" max="720">
+      </label>
+      <p class="hint" style="margin-top:-6px;">0 keeps every chat open until someone closes it. With a number, a chat with no message for that many hours closes itself and the customer sees a plain notice and can start a new chat.</p>
+      <label class="chat-field">First-response target (minutes, for Stats)
+        <input type="number" name="first_response_target_minutes" value="<%= cfg.firstResponseTargetMinutes || 5 %>" min="1" max="1440">
+      </label>
     </section>
 
     <section>
@@ -205,6 +233,7 @@
         <% if (a.isOwner) { %><span class="chat-pill chat-pill-joined">Owner</span><% } %>
         <% if (a.shopManaged) { %><span class="chat-pill chat-pill-resolved">Chat Login (shop panel)</span><% } %>
         <% if (!a.isActive) { %><span class="chat-pill chat-pill-blocked">Disabled</span><% } %>
+        <span class="chat-pill <%= a.presenceStatus === 'online' ? 'chat-pill-open' : a.presenceStatus === 'away' ? 'chat-pill-unjoined' : 'chat-pill-closed' %>"><%= a.presenceStatus === 'online' ? 'Online now' : a.presenceStatus === 'away' ? 'Away now' : 'Offline' %></span>
       </div>
       <div class="chat-agent-forms">
         <form method="POST" action="/admin/settings/agents/<%= a.id %>/rename">
@@ -389,4 +418,12 @@
 </div>
 </div>
 
+<% if (!(typeof isOwner !== 'undefined' && isOwner)) { %>
+<script>
+  // Read-only for agents (server also refuses the saves): disable
+  // every settings control so nothing looks editable-but-fails.
+  document.querySelectorAll('.chat-settings input, .chat-settings textarea, .chat-settings select, .chat-settings button')
+    .forEach(function (el) { el.disabled = true; });
+</script>
+<% } %>
 <%- include('partials/foot') %>

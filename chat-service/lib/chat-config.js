@@ -76,6 +76,18 @@ const DEFAULT_CONFIG = {
   awayAlertEnabled: true,
   alertEmail: '',
   transcriptEnabled: true,
+  // Audit/completion build: holiday away dates (Asia/Dhaka
+  // YYYY-MM-DD, one per line in Settings), optional per-page
+  // greetings (blank = main greeting), auto-close inactive chats
+  // (0 = off, the default — never a surprise close), and the
+  // first-response target the Stats page measures against.
+  holidayDates: [],
+  holidayMessage: '',
+  greetingProduct: '',
+  greetingCart: '',
+  greetingCheckout: '',
+  autoCloseHours: 0,
+  firstResponseTargetMinutes: 5,
   emailConfigured: false,
   lastAdminSeenAt: 0,
 };
@@ -168,6 +180,19 @@ function sanitizeConfig(input) {
   if (src.emailConfigured !== undefined) cfg.emailConfigured = bool(src.emailConfigured);
   if (src.alertEmail !== undefined) cfg.alertEmail = cleanEmail(src.alertEmail) || '';
   if (src.lastAdminSeenAt !== undefined) cfg.lastAdminSeenAt = Number(src.lastAdminSeenAt) || 0;
+  if (src.holidayDates !== undefined) cfg.holidayDates = sanitizeHolidayDates(src.holidayDates);
+  if (src.holidayMessage !== undefined) cfg.holidayMessage = cleanText(src.holidayMessage, 500);
+  if (src.greetingProduct !== undefined) cfg.greetingProduct = cleanText(src.greetingProduct, 500);
+  if (src.greetingCart !== undefined) cfg.greetingCart = cleanText(src.greetingCart, 500);
+  if (src.greetingCheckout !== undefined) cfg.greetingCheckout = cleanText(src.greetingCheckout, 500);
+  if (src.autoCloseHours !== undefined) {
+    const n = parseInt(src.autoCloseHours, 10);
+    cfg.autoCloseHours = Number.isFinite(n) ? Math.min(720, Math.max(0, n)) : 0;
+  }
+  if (src.firstResponseTargetMinutes !== undefined) {
+    cfg.firstResponseTargetMinutes = Math.min(1440, Math.max(1,
+      parseInt(src.firstResponseTargetMinutes, 10) || DEFAULT_CONFIG.firstResponseTargetMinutes));
+  }
   return cfg;
 }
 
@@ -196,6 +221,31 @@ async function saveConfig(db, cfg) {
   }
 }
 
+// Holiday away dates: real calendar dates only, de-duplicated,
+// capped so a pasted essay can never bloat the config.
+function sanitizeHolidayDates(input) {
+  const list = Array.isArray(input) ? input : String(input || '').split(/[\s,]+/);
+  const out = [];
+  for (const raw of list) {
+    const v = String(raw || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
+    const d = new Date(v + 'T00:00:00Z');
+    if (isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) continue;
+    if (!out.includes(v)) out.push(v);
+    if (out.length >= 60) break;
+  }
+  return out.sort();
+}
+function dhakaDateKey(date) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date || new Date());
+}
+function isHoliday(cfg, date) {
+  return Array.isArray(cfg && cfg.holidayDates)
+    && cfg.holidayDates.includes(dhakaDateKey(date));
+}
+
 // Operating hours in Asia/Dhaka, whatever timezone the host uses.
 function dhakaNow(date) {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -214,12 +264,26 @@ function timeToMinutes(t) {
 function isWithinHours(cfg, date) {
   const now = dhakaNow(date);
   const row = (cfg.hours || {})[now.day];
-  if (!row || row.closed) return false;
-  const open = timeToMinutes(row.open);
-  const close = timeToMinutes(row.close);
-  if (close > open) return now.minutes >= open && now.minutes < close;
-  // Overnight window (e.g. 20:00-02:00).
-  return now.minutes >= open || now.minutes < close;
+  if (row && !row.closed) {
+    const open = timeToMinutes(row.open);
+    const close = timeToMinutes(row.close);
+    if (close > open && now.minutes >= open && now.minutes < close) return true;
+    // Overnight window starting today (e.g. 20:00-02:00); equal
+    // open/close means open 24 hours that day.
+    if (close <= open && now.minutes >= open) return true;
+  }
+  // After-midnight tail of YESTERDAY's overnight window: Friday
+  // 20:00-02:00 is still open Saturday 01:00 even when Saturday's
+  // own row says closed (audit fix — this used to read today's
+  // row only and drop the tail).
+  const prevDay = DAYS[(DAYS.indexOf(now.day) + DAYS.length - 1) % DAYS.length];
+  const prev = (cfg.hours || {})[prevDay];
+  if (prev && !prev.closed) {
+    const open = timeToMinutes(prev.open);
+    const close = timeToMinutes(prev.close);
+    if (close < open && now.minutes < close) return true;
+  }
+  return false;
 }
 
 // {name}, {delivery_inside}, {delivery_outside}, {shop} substitution
@@ -277,4 +341,5 @@ module.exports = {
   loadConfig, saveConfig, isWithinHours, dhakaNow,
   substituteVariables, normalizeBdPhone, cleanPhone, cleanEmail,
   cleanName, containsLink, hashIp, cleanTags, cleanText,
+  sanitizeHolidayDates, dhakaDateKey, isHoliday,
 };

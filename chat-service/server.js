@@ -148,6 +148,15 @@ function createApp(db, options) {
     next();
   });
 
+  // Baseline security headers (audit): the console must never be
+  // framed (clickjacking the Join/Close buttons), and no response
+  // may be MIME-sniffed into something else.
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+  });
   app.use(express.json({ limit: '64kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(session({
@@ -158,6 +167,10 @@ function createApp(db, options) {
     secret: opts.sessionSecret || crypto.randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
+    // Rolling expiry (audit): an agent actively working a long
+    // shift was signed out 12h after LOGIN even mid-chat; activity
+    // now extends the session, inactivity still ends it.
+    rolling: true,
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
@@ -388,7 +401,9 @@ function createApp(db, options) {
     conversation.unread_admin = 0;
     const eventText = closedBy === 'customer'
       ? 'Customer closed the chat'
-      : (closedByName || 'An agent') + ' closed the chat';
+      : closedBy === 'auto'
+        ? 'Chat auto-closed after inactivity'
+        : (closedByName || 'An agent') + ' closed the chat';
     try {
       await insertChatMessage(conversation.id, 'system', eventText, identity || null, 'close');
     } catch (e) { /* the close itself already landed */ }
@@ -404,6 +419,48 @@ function createApp(db, options) {
     }
     maybeSendTranscript(forTranscript).catch(() => { /* logged inside */ });
     return { closed: true, alreadyClosed: false };
+  }
+  // Auto-close inactive chats (owner-set hours, 0 = off). Lazy
+  // sweep, throttled to once a minute, triggered by ordinary
+  // traffic (widget poll / console list / presence) — no timer
+  // that a Passenger/LiteSpeed host can kill. The customer gets a
+  // plain system line in the thread BEFORE the close (visible in
+  // widget + transcript), then the normal close path runs
+  // (transcript email included). Only chats idle past the limit
+  // close; a chat with no messages uses its creation time.
+  let lastAutoCloseSweepAt = 0;
+  async function maybeAutoCloseInactive() {
+    try {
+      const cfg = await getConfig();
+      const hours = Number(cfg.autoCloseHours) || 0;
+      if (!hours) return 0;
+      if (Date.now() - lastAutoCloseSweepAt < 60 * 1000) return 0;
+      lastAutoCloseSweepAt = Date.now();
+      const cutoff = Date.now() - hours * 60 * 60 * 1000;
+      const all = await listConversations({ status: 'open' });
+      let closed = 0;
+      for (const c of all) {
+        const last = new Date(c.last_message_at || c.created_at || 0).getTime();
+        if (!last || last > cutoff) continue;
+        try {
+          await insertChatMessage(c.id, 'system',
+            'This chat was closed automatically after ' + hours
+            + (hours === 1 ? ' hour' : ' hours')
+            + ' without a message. Please start a new chat if you still need help.',
+            null, null);
+        } catch (e) { /* close still proceeds */ }
+        const fresh = await getConversationById(c.id).catch(() => c);
+        if (fresh && !isClosedConversation(fresh)) {
+          await closeConversation(fresh, 'auto', 'Auto-close', null);
+          closed += 1;
+        }
+        if (closed >= 50) break; // one sweep never runs away
+      }
+      return closed;
+    } catch (e) {
+      console.error('Chat service: auto-close sweep failed:', e && e.message);
+      return 0;
+    }
   }
   function closedRefusal() {
     return {
@@ -525,6 +582,26 @@ function createApp(db, options) {
     }
     return out;
   }
+  // What a conversation row may look like outside the server
+  // (audit data-leak fix): the raw row carries chat_identifier +
+  // visitor_key (the customer's own key — anyone holding it can
+  // read/post as that customer), ip_hash and the shop-context
+  // JSON. Console/secret list payloads go through this stripper;
+  // the avatar colour seed becomes a plain hue number.
+  function publicConversationRow(c) {
+    if (!c) return c;
+    const out = { ...c };
+    const seed = String(c.chat_identifier || c.visitor_key || c.id || '');
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) % 360;
+    out.avatarHue = hash;
+    delete out.chat_identifier;
+    delete out.visitor_key;
+    delete out.ip_hash;
+    delete out.shop_context_json;
+    delete out.user_agent;
+    return out;
+  }
   function joinedState(conversation) {
     if (!conversation) return null;
     const key = String(conversation.joined_agent_key || '').trim() || null;
@@ -589,11 +666,19 @@ function createApp(db, options) {
   }
   async function presenceState() {
     const cfg = await getConfig();
-    const withinHours = chatConfig.isWithinHours(cfg);
+    const holiday = chatConfig.isHoliday(cfg);
+    // A holiday date is away even inside operating hours; an agent
+    // actually active in the console still counts as online.
+    const withinHours = !holiday && chatConfig.isWithinHours(cfg);
     const recentConsole = Math.max(lastAdminSeenAt, Number(cfg.lastAdminSeenAt) || 0);
-    const consoleActive = recentConsole > 0 && Date.now() - recentConsole <= PRESENCE_WINDOW_MS;
+    const anyAgentOnline = [...agentPresence.values()].some(
+      (a) => a.status !== 'away' && Date.now() - a.seenAt <= PRESENCE_WINDOW_MS);
+    const consoleActive = anyAgentOnline
+      || (recentConsole > 0 && Date.now() - recentConsole <= PRESENCE_WINDOW_MS
+        && ![...agentPresence.values()].some((a) => a.status === 'away'
+          && Date.now() - a.seenAt <= PRESENCE_WINDOW_MS));
     const online = cfg.presenceOverride !== 'away' && (withinHours || consoleActive);
-    return { online, withinHours, consoleActive, cfg };
+    return { online, withinHours, consoleActive, holiday, cfg };
   }
   // ---------- Phase 3 email webhook (chat -> shop) ----------
   // Away alerts + email transcripts are SENT BY THE SHOP (its
@@ -721,7 +806,18 @@ function createApp(db, options) {
     return {
       shopName: cfg.shopName,
       greeting: chatConfig.substituteVariables(cfg.greeting, cfg, {}),
-      awayMessage: cfg.awayMessage,
+      // Optional per-page greetings (blank falls back to greeting).
+      greetings: {
+        product: cfg.greetingProduct
+          ? chatConfig.substituteVariables(cfg.greetingProduct, cfg, {}) : null,
+        cart: cfg.greetingCart
+          ? chatConfig.substituteVariables(cfg.greetingCart, cfg, {}) : null,
+        checkout: cfg.greetingCheckout
+          ? chatConfig.substituteVariables(cfg.greetingCheckout, cfg, {}) : null,
+      },
+      awayMessage: presence.holiday && cfg.holidayMessage
+        ? cfg.holidayMessage : cfg.awayMessage,
+      holiday: !!presence.holiday,
       expectedReply: cfg.expectedReply,
       quickChips: (cfg.quickChips || []).map((c) => chatConfig.substituteVariables(c, cfg, {})),
       widgetLanguage: cfg.widgetLanguage,
@@ -758,6 +854,19 @@ function createApp(db, options) {
     let referrer = chatConfig.cleanText(b.referrer, 500) || null;
     if (referrer) referrer = referrer.split(/[?#]/)[0].slice(0, 500) || null;
     const visitCount = Math.min(100000, Math.max(0, parseInt(b.visitCount, 10) || 0));
+    // Visitor language/timezone (display-only context, validated
+    // to plain shapes — never trusted for anything else).
+    const visitorLanguage = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(String(b.language || ''))
+      ? String(b.language).slice(0, 35) : null;
+    const visitorTimezone = /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(String(b.timezone || ''))
+      ? String(b.timezone).slice(0, 64) : null;
+    if (visitorLanguage || visitorTimezone) {
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET visitor_language = COALESCE(?, visitor_language), visitor_timezone = COALESCE(?, visitor_timezone) WHERE id = ?',
+          [visitorLanguage, visitorTimezone, conversation.id]);
+      } catch (e) { /* columns not migrated yet */ }
+    }
     let firstSeenAt = null;
     const firstSeenMs = Number(b.firstSeenAt);
     if (Number.isFinite(firstSeenMs) && firstSeenMs > 0 && firstSeenMs <= Date.now()) {
@@ -1242,6 +1351,22 @@ function createApp(db, options) {
   function markAdminTyping(conversationId) {
     typingByConversation.set(String(conversationId), { at: Date.now() });
   }
+  // Customer typing (completion build — the console had a dead
+  // typing bubble with nothing feeding it): the widget pings while
+  // the customer types; same TTL honesty as admin typing.
+  const customerTypingByConversation = new Map();
+  function markCustomerTyping(conversationId) {
+    customerTypingByConversation.set(String(conversationId), { at: Date.now() });
+  }
+  function isCustomerTyping(conversationId) {
+    const entry = customerTypingByConversation.get(String(conversationId));
+    if (!entry) return false;
+    if (Date.now() - entry.at > TYPING_TTL_MS) {
+      customerTypingByConversation.delete(String(conversationId));
+      return false;
+    }
+    return true;
+  }
   function isAdminTyping(conversationId) {
     const entry = typingByConversation.get(String(conversationId));
     if (!entry) return false;
@@ -1260,6 +1385,33 @@ function createApp(db, options) {
   // console does.
   const PRESENCE_WINDOW_MS = 10 * 60 * 1000;
   let lastAdminSeenAt = 0;
+  // Per-agent online/away status (completion build): heartbeat from
+  // any signed-in console request; an agent may set THEMSELVES away
+  // (top-bar toggle for non-owners) without forcing the whole shop
+  // away. The owner's toggle keeps the global override meaning.
+  const agentPresence = new Map(); // key -> { name, status, seenAt }
+  function recordAgentPresence(identity) {
+    if (!identity || !identity.key) return;
+    const prev = agentPresence.get(identity.key);
+    agentPresence.set(identity.key, {
+      name: identity.name || identity.email || 'Agent',
+      isOwner: !!identity.isOwner,
+      status: prev && prev.status === 'away' ? 'away' : 'online',
+      seenAt: Date.now(),
+    });
+    if (agentPresence.size > 200) {
+      for (const [k, v] of agentPresence) {
+        if (Date.now() - v.seenAt > 24 * 60 * 60 * 1000) agentPresence.delete(k);
+      }
+    }
+  }
+  function agentStatusList() {
+    return [...agentPresence.entries()].map(([key, a]) => ({
+      key, name: a.name, isOwner: !!a.isOwner,
+      status: Date.now() - a.seenAt > PRESENCE_WINDOW_MS ? 'offline' : a.status,
+      seenAt: a.seenAt,
+    })).sort((x, y) => x.name.localeCompare(y.name));
+  }
   let lastPresenceWriteAt = 0;
   function isAdminOnline() {
     return lastAdminSeenAt > 0 && Date.now() - lastAdminSeenAt <= PRESENCE_WINDOW_MS;
@@ -1367,10 +1519,12 @@ function createApp(db, options) {
       }
       req.chatIdentity = identity;
       recordAdminSeen();
+      recordAgentPresence(identity);
       return next();
     }).catch(() => {
       req.chatIdentity = currentIdentity(req);
       recordAdminSeen();
+      recordAgentPresence(req.chatIdentity);
       next();
     });
   }
@@ -1440,6 +1594,18 @@ function createApp(db, options) {
     try {
       const identifier = validIdentifier(req.body && req.body.identifier)
         ? req.body.identifier.toLowerCase() : newIdentifier();
+      // Conversation-creation spam guard (audit): minting random
+      // identifiers must not fill the inbox/DB. Existing visitors
+      // (the normal widget open) are never limited; only a brand
+      // new conversation counts, per IP, generous for shared NAT.
+      const existingConv = await findCurrentConversation(identifier).catch(() => null);
+      if (!existingConv) {
+        const createIpHash = chatConfig.hashIp(req.ip);
+        if (!actionAllowed('create-conv-ip', createIpHash, 60)) {
+          return res.status(429).json({ error: 'Too many new chats. Please wait a while and try again.' });
+        }
+        actionCommit('create-conv-ip', createIpHash, 60 * 60 * 1000);
+      }
       let conversation = await getOrCreateConversation(identifier, chatConfig.cleanName(req.body && (req.body.customer_name || req.body.name)) || 'Guest');
       conversation = await saveProfile(conversation, req.body || {});
       try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [chatConfig.hashIp(req.ip), conversation.id]); } catch (e) { /* ignore */ }
@@ -1475,8 +1641,9 @@ function createApp(db, options) {
   // widget shows "Online" only while this is true — it never claims
   // an admin is around when nobody is signed in.
   app.get('/api/presence', async (req, res) => {
+    maybeAutoCloseInactive().catch(() => {});
     const presence = await presenceState();
-    res.json({ online: presence.online, withinHours: presence.withinHours, expectedReply: presence.cfg.expectedReply, awayMessage: presence.cfg.awayMessage });
+    res.json({ online: presence.online, withinHours: presence.withinHours, holiday: !!presence.holiday, expectedReply: presence.cfg.expectedReply, awayMessage: presence.holiday && presence.cfg.holidayMessage ? presence.cfg.holidayMessage : presence.cfg.awayMessage });
   });
 
   // Public widget config: greeting, chips, language, presence —
@@ -1495,6 +1662,17 @@ function createApp(db, options) {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      // Plain validation (audit): an invalid email/phone used to be
+      // silently dropped while the widget said "saved".
+      const rawEmail = String((req.body && req.body.email) || '').trim();
+      if (rawEmail && !chatConfig.cleanEmail(rawEmail)) {
+        return res.status(400).json({ error: 'That email address does not look valid. Please check it and try again.' });
+      }
+      const rawPhone = String((req.body && req.body.phone) || '').trim();
+      if (rawPhone && !chatConfig.normalizeBdPhone(rawPhone)
+        && rawPhone.replace(/\D/g, '').length < 7) {
+        return res.status(400).json({ error: 'That mobile number does not look valid. Please check it and try again.' });
+      }
       let conversation = await getOrCreateConversation(identifier, 'Guest');
       conversation = await saveProfile(conversation, req.body || {});
       res.json({
@@ -1611,6 +1789,70 @@ function createApp(db, options) {
       res.json({ typing: isAdminTyping(current.id) });
     } catch (err) {
       res.json({ typing: false });
+    }
+  });
+
+  // Customer is typing (widget pings while composing; console
+  // thread + inbox show the dots). Blocked/closed chats never
+  // report typing.
+  app.post('/api/conversations/:identifier/typing', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.json({ ok: true });
+      const current = await findCurrentConversation(identifier);
+      if (current && !isClosedConversation(current)
+        && !Number(current.blocked || 0)) {
+        markCustomerTyping(current.id);
+      }
+    } catch (e) { /* typing is best-effort */ }
+    res.json({ ok: true });
+  });
+
+  // Customer transcript download (completion build): their OWN
+  // current (or just-closed) chat as a .txt — public messages
+  // only, internal notes/events never included. The identifier
+  // is the key, exactly like polling.
+  app.get('/api/conversations/:identifier/transcript', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const wantedId = parseInt(req.query.conversationId, 10);
+      let conversation = null;
+      if (Number.isFinite(wantedId) && wantedId > 0) {
+        const rows = await findVisitorConversations(identifier);
+        conversation = rows.find((c) => Number(c.id) === wantedId) || null;
+      } else {
+        conversation = await findCurrentConversation(identifier);
+      }
+      if (!conversation) return res.status(404).json({ error: 'Conversation not found.' });
+      const cfg = await getConfig();
+      const messages = (await getMessages(conversation.id))
+        .filter((m) => !isInternalMessage(m));
+      const lines = [
+        (cfg.shopName || 'Goince') + ' live chat transcript — conversation #' + conversation.id,
+        'Customer: ' + (conversation.customer_name || 'Guest'),
+        'Started: ' + (conversation.created_at
+          ? new Date(conversation.created_at).toISOString() : ''),
+        '',
+      ];
+      for (const m of messages) {
+        const who = m.sender === 'admin' ? (m.sender_name || cfg.shopName || 'Goince')
+          : m.sender === 'system' ? 'System'
+            : (conversation.customer_name || 'Guest');
+        const attachment = m.attachment_name
+          ? ' [' + (phase2.attachmentKind(m.attachment_type || '') === 'video'
+            ? 'Video sent' : phase2.attachmentKind(m.attachment_type || '') === 'image'
+              ? 'Photo sent' : 'File sent') + ']' : '';
+        lines.push('[' + (m.created_at ? new Date(m.created_at).toISOString() : '')
+          + '] ' + who + ': ' + m.message + attachment);
+      }
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition',
+        'attachment; filename="goince-chat-' + conversation.id + '.txt"');
+      res.send(lines.join('\n') + '\n');
+    } catch (err) {
+      console.error('Chat service: transcript download error:', err);
+      res.status(500).json({ error: 'The transcript could not be downloaded. Please try again.' });
     }
   });
 
@@ -1748,7 +1990,13 @@ function createApp(db, options) {
         try { await fs.promises.unlink(path.join(uploadDir, attachment.name)); } catch (e) { /* ignore */ }
         return res.status(400).json({ error: 'Links are not allowed in chat messages. Please remove the link and try again.' });
       }
-      const id = await insertAttachmentMessage(conversation.id, 'customer', caption, attachment);
+      let id;
+      try {
+        id = await insertAttachmentMessage(conversation.id, 'customer', caption, attachment);
+      } catch (e) {
+        try { await fs.promises.unlink(path.join(uploadDir, attachment.name)); } catch (e2) { /* ignore */ }
+        throw e;
+      }
       try {
         await db.query(
           'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1, ip_hash = ? WHERE id = ?',
@@ -1795,13 +2043,31 @@ function createApp(db, options) {
       if (!isClosedConversation(conversation)) {
         return res.status(409).json({ error: 'You can rate this chat after it is closed.' });
       }
+      const comment = chatConfig.cleanText(req.body && req.body.comment, 500) || null;
       if (conversation.csat_rating) {
+        // Same rating + a comment that was not saved yet: accept
+        // the words (the widget sends rating first, comment after).
+        if (Number(conversation.csat_rating) === rating && comment
+          && !conversation.csat_comment) {
+          try {
+            await db.query(
+              'UPDATE chat_conversations SET csat_comment = ? WHERE id = ? AND csat_comment IS NULL',
+              [comment, conversation.id]);
+          } catch (e) { /* column not migrated yet */ }
+          return res.json({ ok: true, csatRating: rating, csatComment: comment });
+        }
         return res.status(409).json({ error: 'Thanks — you have already rated this chat.', csatRating: Number(conversation.csat_rating) });
       }
-      await db.query(
-        'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW() WHERE id = ? AND csat_rating IS NULL',
-        [rating, conversation.id]);
-      res.json({ ok: true, csatRating: rating });
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW(), csat_comment = ? WHERE id = ? AND csat_rating IS NULL',
+          [rating, comment, conversation.id]);
+      } catch (e) {
+        await db.query(
+          'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW() WHERE id = ? AND csat_rating IS NULL',
+          [rating, conversation.id]);
+      }
+      res.json({ ok: true, csatRating: rating, csatComment: comment });
     } catch (err) {
       console.error('Chat service: csat error:', err);
       res.status(500).json({ error: 'The rating could not be saved. Please try again.' });
@@ -1834,11 +2100,12 @@ function createApp(db, options) {
         || !actionAllowed('order-status-ip', chatConfig.hashIp(req.ip), 45)) {
         return res.status(429).json({ error: 'Too many tries. Please wait a few minutes and try again.' });
       }
-      actionCommit('order-status', identifier, 10 * 60 * 1000);
-      actionCommit('order-status-ip', chatConfig.hashIp(req.ip), 10 * 60 * 1000);
       const orderNumber = String((req.body && (req.body.orderNumber || req.body.order_number)) || '').replace(/\D/g, '');
       const phone = String((req.body && req.body.phone) || '').trim();
+      // Empty fields do not eat the anti-enumeration quota (audit).
       if (!orderNumber || !phone) return res.status(400).json({ error: generic });
+      actionCommit('order-status', identifier, 10 * 60 * 1000);
+      actionCommit('order-status-ip', chatConfig.hashIp(req.ip), 10 * 60 * 1000);
       const shopFetch = opts.shopFetch || fetch;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5000);
@@ -1901,7 +2168,7 @@ function createApp(db, options) {
   app.get('/api/admin/conversations', requireServiceSecret, async (req, res) => {
     try {
       const rows = await listConversations();
-      res.json({ conversations: rows });
+      res.json({ conversations: rows.map(publicConversationRow) });
     } catch (err) {
       console.error('Chat service: admin list error:', err);
       res.status(500).json({ error: 'Could not load conversations.' });
@@ -2110,6 +2377,13 @@ function createApp(db, options) {
         return res.render('login', { error: 'Email or password is incorrect.', lockoutSeconds: loginLockoutSecondsLeft(ip), csrfToken: csrfToken(req) });
       }
       loginAttempts.delete(ip);
+      // Session-fixation guard (audit): a fresh session id on
+      // sign-in, so an id planted before login cannot be reused.
+      await new Promise((resolve) => {
+        if (req.session && req.session.regenerate) {
+          req.session.regenerate(() => resolve());
+        } else resolve();
+      });
       storeIdentityInSession(req, {
         agentId: result.agentId || null,
         name: result.name || result.email,
@@ -2175,6 +2449,7 @@ function createApp(db, options) {
   // appeared until the admin reloaded the page by hand.
   app.get('/admin/conversations.json', requireAdminUi, async (req, res) => {
     try {
+      maybeAutoCloseInactive().catch(() => {});
       const identity = currentIdentity(req);
       const filter = {
         status: req.query.status === 'all' ? 'all' : (req.query.status === 'closed' || req.query.status === 'resolved') ? 'closed' : 'open',
@@ -2193,8 +2468,13 @@ function createApp(db, options) {
       const conversations = req.query.all === '1'
         ? filtered.slice(0, 200)
         : filtered.slice((page - 1) * pageSize, page * pageSize);
+      const withTyping = conversations.map((c) => ({
+        ...publicConversationRow(c),
+        customerTyping: isCustomerTyping(c.id),
+      }));
       res.json({
-        conversations, page, pageCount, filteredCount: filtered.length,
+        conversations: withTyping, page, pageCount, filteredCount: filtered.length,
+        agents: agentStatusList(),
         openCount: all.filter((c) => (c.status || 'open') === 'open').length,
         closedCount: all.filter((c) => isClosedConversation(c)).length,
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
@@ -2276,11 +2556,18 @@ function createApp(db, options) {
   app.get('/admin/conversations/:id/messages', requireAdminUi, async (req, res) => {
     try {
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
-      const messages = await getMessages(req.params.id);
+      let messages = await getMessages(req.params.id);
+      // since_id (audit poll payload): the thread poll used to
+      // re-download the whole history every 10 seconds.
+      const sinceId = parseInt(req.query.since_id, 10);
+      if (Number.isFinite(sinceId) && sinceId > 0) {
+        messages = messages.filter((m) => Number(m.id) > sinceId);
+      }
       try { await db.query('UPDATE chat_conversations SET admin_seen_at = NOW(), unread_admin = 0 WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
       const identity = currentIdentity(req);
       res.json({
         messages: messages.map(publicMessage),
+        customerTyping: conversation ? isCustomerTyping(conversation.id) : false,
         status: conversation ? publicStatus(conversation) : 'open',
         closedBy: (conversation && conversation.closed_by) || null,
         closedByName: (conversation && conversation.closed_by_name) || null,
@@ -2291,6 +2578,58 @@ function createApp(db, options) {
       });
     } catch (err) {
       res.status(500).json({ messages: [] });
+    }
+  });
+
+  // Bulk close / tag from the inbox (completion build). Join
+  // rules are respected per chat: close needs joined-by-me or
+  // owner; tag needs joined-by-me (or owner on a closed chat).
+  // Chats the agent may not touch are skipped and counted in the
+  // answer — never silently claimed.
+  app.post('/admin/conversations/bulk', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const action = String((req.body && req.body.action) || '');
+      const ids = [...new Set((Array.isArray(req.body && req.body.ids)
+        ? req.body.ids : []).map((v) => parseInt(v, 10))
+        .filter((v) => Number.isFinite(v) && v > 0))].slice(0, 100);
+      if (!['close', 'tag'].includes(action) || !ids.length) {
+        return res.status(400).json({ ok: false, error: 'Choose at least one conversation and an action.' });
+      }
+      const tagList = action === 'tag'
+        ? chatConfig.cleanTags(req.body && req.body.tag) : [];
+      if (action === 'tag' && !tagList.length) {
+        return res.status(400).json({ ok: false, error: 'Type a tag first.' });
+      }
+      let done = 0;
+      let skipped = 0;
+      for (const id of ids) {
+        const conversation = await getConversationById(id).catch(() => null);
+        if (!conversation) { skipped += 1; continue; }
+        if (action === 'close') {
+          if (isClosedConversation(conversation)) { skipped += 1; continue; }
+          const gate = requireJoinedOrOwner(conversation, identity);
+          if (!gate.ok) { skipped += 1; continue; }
+          await closeConversation(conversation, 'agent',
+            identity.name || identity.email || 'An agent', identity);
+          done += 1;
+        } else {
+          const gate = requireJoinedOrClosedOwner(conversation, identity);
+          if (!gate.ok) { skipped += 1; continue; }
+          const merged = chatConfig.cleanTags(
+            [...chatConfig.cleanTags(conversation.tags || ''), ...tagList].join(', '));
+          await db.query('UPDATE chat_conversations SET tags = ? WHERE id = ?',
+            [merged.join(', '), id]);
+          done += 1;
+        }
+      }
+      res.json({
+        ok: true, action, done, skipped,
+        unjoinedCount: await unjoinedOpenCount(),
+      });
+    } catch (err) {
+      console.error('Chat service: bulk action error:', err);
+      res.status(500).json({ ok: false, error: 'The bulk action could not be done. Please try again.' });
     }
   });
 
@@ -2547,7 +2886,13 @@ function createApp(db, options) {
       if (!gate.ok) return res.status(409).json(gateErrorBody(gate));
       const { fields, attachment } = await receiveUpload(req, cfg);
       const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
-      const id = await insertAttachmentMessage(req.params.id, 'admin', caption, attachment, identity);
+      let id;
+      try {
+        id = await insertAttachmentMessage(req.params.id, 'admin', caption, attachment, identity);
+      } catch (e) {
+        try { await fs.promises.unlink(path.join(uploadDir, attachment.name)); } catch (e2) { /* ignore */ }
+        throw e;
+      }
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
       res.json({
         ok: true,
@@ -2706,8 +3051,18 @@ function createApp(db, options) {
   // Presence toggle in the top bar: Auto (hours/console) or Away.
   app.post('/admin/presence', requireAdminUi, requireCsrf, async (req, res) => {
     try {
-      const cfg = await getConfig(true);
-      await updateConfig({ presenceOverride: cfg.presenceOverride === 'away' ? 'auto' : 'away' });
+      const identity = currentIdentity(req);
+      if (identity.isOwner) {
+        // Owner toggle = the global override, as before.
+        const cfg = await getConfig(true);
+        await updateConfig({ presenceOverride: cfg.presenceOverride === 'away' ? 'auto' : 'away' });
+      } else {
+        // A non-owner agent sets only THEIR OWN status (audit:
+        // one agent used to force the whole shop away).
+        recordAgentPresence(identity);
+        const entry = agentPresence.get(identity.key);
+        if (entry) entry.status = entry.status === 'away' ? 'online' : 'away';
+      }
     } catch (err) { console.error('Chat service: presence toggle error:', err); }
     const back = String(req.headers.referer || '/admin');
     res.redirect(back.startsWith('http') ? new URL(back).pathname + new URL(back).search : '/admin');
@@ -2722,6 +3077,8 @@ function createApp(db, options) {
       const presence = await presenceState();
       const identity = currentIdentity(req);
       const agents = identity.isOwner ? await chatAgents.listAgents(db).catch(() => []) : [];
+      const statusByKey = new Map(agentStatusList().map((a) => [a.key, a.status]));
+      agents.forEach((a) => { a.presenceStatus = statusByKey.get(a.key) || 'offline'; });
       const soundCfg = await soundConfigPayload().catch(() => null);
       res.render('settings', {
         cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
@@ -2739,7 +3096,7 @@ function createApp(db, options) {
     }
   });
 
-  app.post('/admin/settings', requireAdminUi, requireCsrf, async (req, res) => {
+  app.post('/admin/settings', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
       const body = req.body || {};
       // Phase 3: a non-empty alert email must be a real address —
@@ -2780,6 +3137,13 @@ function createApp(db, options) {
         transcriptEnabled: body.transcript_enabled === '1',
         videoUploadEnabled: body.video_upload_enabled === '1',
         videoMaxMb: body.video_max_mb,
+        holidayDates: body.holiday_dates,
+        holidayMessage: body.holiday_message,
+        greetingProduct: body.greeting_product,
+        greetingCart: body.greeting_cart,
+        greetingCheckout: body.greeting_checkout,
+        autoCloseHours: body.auto_close_hours,
+        firstResponseTargetMinutes: body.first_response_target_minutes,
       };
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
@@ -2798,7 +3162,7 @@ function createApp(db, options) {
   });
 
   // Canned replies CRUD.
-  app.post('/admin/settings/canned', requireAdminUi, requireCsrf, async (req, res) => {
+  app.post('/admin/settings/canned', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
       const title = chatConfig.cleanText(req.body && req.body.title, 120);
       const bodyText = chatConfig.cleanText(req.body && req.body.body, 1000);
@@ -2815,7 +3179,7 @@ function createApp(db, options) {
     } catch (err) { console.error('Chat service: canned save error:', err); }
     res.redirect('/admin/settings?saved=1');
   });
-  app.post('/admin/settings/canned/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+  app.post('/admin/settings/canned/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
       await db.query('DELETE FROM chat_quick_replies WHERE id = ?', [req.params.id]);
     } catch (err) { console.error('Chat service: canned delete error:', err); }
@@ -2824,7 +3188,7 @@ function createApp(db, options) {
 
   // FAQ CRUD + reorder (Phase 2): shown on the widget home in
   // sort_order; Move up/down swaps with the neighbour.
-  app.post('/admin/settings/faq', requireAdminUi, requireCsrf, async (req, res) => {
+  app.post('/admin/settings/faq', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
       const question = chatConfig.cleanText(req.body && req.body.question, 255);
       const answer = chatConfig.cleanText(req.body && req.body.answer, 2000);
@@ -2849,13 +3213,13 @@ function createApp(db, options) {
     } catch (err) { console.error('Chat service: faq save error:', err); }
     res.redirect('/admin/settings?saved=1');
   });
-  app.post('/admin/settings/faq/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+  app.post('/admin/settings/faq/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
       await db.query('DELETE FROM chat_faqs WHERE id = ?', [req.params.id]);
     } catch (err) { console.error('Chat service: faq delete error:', err); }
     res.redirect('/admin/settings?saved=1');
   });
-  app.post('/admin/settings/faq/:id/move', requireAdminUi, requireCsrf, async (req, res) => {
+  app.post('/admin/settings/faq/:id/move', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
       const dir = req.body && req.body.dir === 'up' ? -1 : 1;
       const faqs = await listFaqs(false);
@@ -3026,7 +3390,7 @@ function createApp(db, options) {
       let messages = [];
       try {
         [conversations] = await db.query(
-          `SELECT id, created_at, status, csat_rating, resolved_at
+          `SELECT id, created_at, status, csat_rating, csat_comment, customer_name, resolved_at, closed_at
              FROM chat_conversations
             WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
           [days + 1]);
@@ -3046,10 +3410,20 @@ function createApp(db, options) {
             ORDER BY conversation_id ASC, created_at ASC, id ASC`,
           [days + 1]);
       } catch (e) { messages = []; }
-      const stats = phase2.computeStats(conversations, messages, days, new Date());
+      const cfg = await getConfig();
+      const stats = phase2.computeStats(conversations, messages, days, new Date(),
+        cfg.firstResponseTargetMinutes);
+      const csatComments = conversations
+        .filter((c) => c.csat_comment)
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .slice(0, 20)
+        .map((c) => ({
+          id: c.id, name: c.customer_name || 'Guest',
+          rating: Number(c.csat_rating) || 0, comment: c.csat_comment,
+        }));
       const presence = await presenceState();
       res.render('stats', {
-        stats, days,
+        stats, days, csatComments,
         formatDuration: phase2.formatDuration,
         maxPerDay: Math.max(1, ...stats.perDay.map((d) => d.count)),
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,

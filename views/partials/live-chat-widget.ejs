@@ -77,11 +77,16 @@
           <button type="button" id="glc-csat-down" aria-label="Thumbs down">👎</button>
           <button type="button" id="glc-csat-dismiss" class="glc-csat-dismiss" aria-label="Dismiss rating">✕</button>
         </div>
+        <div id="glc-csat-comment-wrap" class="glc-csat-comment-wrap" hidden>
+          <textarea id="glc-csat-comment" rows="2" maxlength="500" placeholder="Tell us more (optional)"></textarea>
+          <button type="button" id="glc-csat-send" class="glc-profile-save">Send feedback</button>
+        </div>
       </div>
       <div id="glc-closed" class="glc-closed-panel" hidden>
         <p id="glc-closed-title" class="glc-closed-title">This chat has been closed</p>
         <p id="glc-closed-text" class="glc-closed-text">To message us again, please start a new chat.</p>
         <button type="button" id="glc-start-new" class="glc-start-new">Start new chat</button>
+        <a id="glc-download-transcript" class="glc-download-transcript" href="#" download>Download transcript</a>
       </div>
       <div id="glc-seen" class="glc-seen" hidden></div>
       <div id="glc-typing" class="glc-typing" aria-label="Agent is typing" hidden><span></span><span></span><span></span></div>

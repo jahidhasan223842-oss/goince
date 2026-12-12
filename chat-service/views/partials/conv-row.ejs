@@ -8,9 +8,10 @@
 <% const _when = c.last_message_at ? new Date(c.last_message_at) : null; %>
 <% let _rel = ''; if (_when && !isNaN(_when.getTime())) { const _s = Math.max(0, Math.floor((Date.now() - _when.getTime()) / 1000)); _rel = _s < 60 ? 'now' : _s < 3600 ? Math.floor(_s / 60) + 'm' : _s < 86400 ? Math.floor(_s / 3600) + 'h' : _s < 7 * 86400 ? _when.toLocaleDateString('en-GB', { weekday: 'short' }) : _when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); } %>
 <li data-conversation-id="<%= c.id %>"
-    data-search="<%= (_name + ' ' + (c.customer_phone || '') + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase() %>"
+    data-search="<%= (_name + ' ' + (c.customer_phone || '') + ' ' + (c.customer_email || '') + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase() %>"
     data-unread="<%= Number(c.unread_admin || 0) > 0 ? '1' : '0' %>"
     data-status="<%= c.status || 'open' %>">
+  <% if (typeof activeId === 'undefined' || activeId === null) { %><label class="chat-bulk-check"><input type="checkbox" data-bulk-id="<%= c.id %>" aria-label="Select chat with <%= _name %>"></label><% } %>
   <a href="/admin/conversations/<%= c.id %>" class="<%= (typeof activeId !== 'undefined' && activeId === c.id) ? 'is-active' : '' %>">
     <span class="chat-avatar" style="background: hsl(<%= _hash %>, 45%, 42%)" aria-hidden="true"><%= _initials %><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span>
     <span class="chat-conv-main">

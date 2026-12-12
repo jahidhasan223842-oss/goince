@@ -186,6 +186,12 @@ const STATEMENTS = [
   "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(32) NULL DEFAULT NULL",
   "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_email VARCHAR(254) NULL DEFAULT NULL",
   "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS profile_asked TINYINT(1) NOT NULL DEFAULT 0",
+  // Audit/completion build: CSAT comment (optional words with the
+  // thumbs rating) + visitor language/timezone context reported by
+  // the widget (display-only, like device/browser).
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS csat_comment VARCHAR(500) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visitor_language VARCHAR(35) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visitor_timezone VARCHAR(64) NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

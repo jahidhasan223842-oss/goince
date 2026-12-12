@@ -37,6 +37,7 @@
         <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="false">Details</button>
         <span class="chat-pill <%= isClosed ? 'chat-pill-closed' : 'chat-pill-open' %>" id="chat-status-pill"><%= isClosed ? 'Closed' : 'Open' %></span>
         <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-leave-form"<%= _mine ? '' : ' hidden' %>>
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -123,7 +124,7 @@
         <button type="button" class="chat-tool-btn" id="chat-attach-btn"<%= _composerLocked ? ' disabled' : '' %> title="Send a photo, video or PDF (photo/PDF max <%= typeof uploadMaxMb !== 'undefined' ? uploadMaxMb : 5 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 20 %> MB<% } %>)">📎 Attach photo/video</button>
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>,video/mp4,video/webm<% } %>" hidden>
         <% } %>
-        <button type="button" class="chat-tool-btn" id="chat-note-toggle"<%= _composerLocked ? ' disabled' : '' %> aria-pressed="false" title="Internal note — the customer never sees it">Internal note</button>
+        <button type="button" class="chat-tool-btn" id="chat-note-toggle"<%= _housekeepingLocked ? ' disabled' : '' %> aria-pressed="false" title="Internal note — the customer never sees it">Internal note</button>
         <span class="chat-char-count" id="chat-char-count" hidden></span>
       </div>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/reply" class="chat-reply" id="chat-reply-form">
@@ -136,7 +137,8 @@
     </div>
   </section>
 
-  <aside class="chat-context" aria-label="Customer details">
+  <aside class="chat-context" id="chat-context" aria-label="Customer details">
+    <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-context-close" id="chat-context-close">Close ✕</button>
     <div class="chat-context-who">
       <span class="chat-avatar chat-avatar-lg" aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span>
       <h3><%= conversation.customer_name || 'Guest' %></h3>
@@ -173,7 +175,6 @@
       <% if (isClosed) { %><div class="chat-fact"><span>Closed by</span><span id="chat-context-closed-by"><%= closedByText || '—' %></span></div><% } %>
       <div class="chat-fact"><span>Joined by</span><span id="chat-context-joined"><%= (typeof joined !== 'undefined' && joined) ? joined.name : 'Unjoined' %></span></div>
       <div class="chat-fact"><span>Conversation</span><span>#<%= conversation.id %></span></div>
-      <div class="chat-fact"><span>Chat ID</span><span class="chat-mono"><%= conversation.chat_identifier %></span></div>
       <div class="chat-fact"><span>Channel</span><span>Live chat</span></div>
       <div class="chat-fact"><span>Started</span><span><%= conversation.created_at ? new Date(conversation.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
       <div class="chat-fact"><span>Messages</span><span><%= messageCount %></span></div>
@@ -188,7 +189,10 @@
       <div class="chat-fact"><span>First seen</span><span><%= conversation.first_seen_at ? new Date(conversation.first_seen_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not available' %></span></div>
       <div class="chat-fact"><span>Visits</span><span><%= Number(conversation.visit_count || 0) || 'Not available' %></span></div>
       <div class="chat-fact"><span>Customer account</span><span><%= conversation.shop_customer_name || (conversation.user_id ? 'Signed-in customer' : 'Guest (not signed in)') %></span></div>
+      <div class="chat-fact"><span>Language</span><span><%= conversation.visitor_language || 'Not available' %></span></div>
+      <div class="chat-fact"><span>Timezone</span><span><%= conversation.visitor_timezone || 'Not available' %></span></div>
       <div class="chat-fact"><span>Rating</span><span><%= Number(conversation.csat_rating) === 1 ? '👍 Happy' : Number(conversation.csat_rating) === -1 ? '👎 Not happy' : 'Not rated yet' %></span></div>
+      <% if (conversation.csat_comment) { %><div class="chat-fact"><span>Rating comment</span><span><%= conversation.csat_comment %></span></div><% } %>
     </div>
 
     <h4>Recent orders</h4>
@@ -370,7 +374,7 @@
       var innerEl = document.getElementById('chat-composer-inner');
       var composerLocked = locked || closedState;
       if (innerEl) innerEl.classList.toggle('is-locked', composerLocked);
-      ['chat-emoji-btn', 'chat-canned-btn', 'chat-attach-btn', 'chat-note-toggle',
+      ['chat-emoji-btn', 'chat-canned-btn', 'chat-attach-btn',
         'chat-send-btn'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.disabled = composerLocked;
@@ -382,7 +386,7 @@
       }
       // Tags/delete housekeeping: joined, or owner on a closed chat.
       var housekeepingLocked = locked && !(closedState && currentAgent && currentAgent.isOwner);
-      ['chat-tags-input', 'chat-tags-save', 'chat-delete-btn'].forEach(function (id) {
+      ['chat-tags-input', 'chat-tags-save', 'chat-delete-btn', 'chat-note-toggle'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.disabled = housekeepingLocked;
       });
@@ -513,6 +517,17 @@
       });
     });
     updateJoinBanner();
+    // Insert at the cursor (audit: emoji/canned used to append to
+    // the end / replace the whole draft, losing typed text).
+    function insertAtCursor(text) {
+      if (!input) return;
+      var start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+      var end = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
+      input.value = input.value.slice(0, start) + text + input.value.slice(end);
+      var pos = start + text.length;
+      if (input.setSelectionRange) input.setSelectionRange(pos, pos);
+      input.focus(); autoGrow();
+    }
     // Emoji picker (small hand-rolled set, no library).
     var EMOJIS = ['😊','👍','🙏','❤️','😂','😍','🎉','✅','📦','🚚','💰','📞','👋','🤔','😢','🔥','⭐','🛒','✔️','⏰','📍','💬','😀','🥰'];
     var emojiBtn = document.getElementById('chat-emoji-btn');
@@ -522,7 +537,7 @@
         var b = document.createElement('button');
         b.type = 'button'; b.textContent = e;
         b.addEventListener('click', function () {
-          input.value += e; emojiMenu.hidden = true; input.focus(); autoGrow();
+          emojiMenu.hidden = true; insertAtCursor(e);
         });
         emojiMenu.appendChild(b);
       });
@@ -547,8 +562,9 @@
       cannedMenu.addEventListener('click', function (ev) {
         var item = ev.target.closest('button[data-reply]');
         if (!item) return;
-        input.value = item.getAttribute('data-reply');
-        cannedMenu.hidden = true; input.focus(); autoGrow();
+        cannedMenu.hidden = true;
+        insertAtCursor((input.value && !/\s$/.test(input.value) ? ' ' : '')
+          + item.getAttribute('data-reply'));
       });
       document.addEventListener('click', function (ev) {
         if (!cannedMenu.hidden && !ev.target.closest('.chat-canned')) cannedMenu.hidden = true;
@@ -565,7 +581,17 @@
       if (noteValue) noteValue.value = on ? '1' : '0';
       if (composerInner) composerInner.classList.toggle('is-note', on);
       if (sendBtn) sendBtn.textContent = on ? 'Add note' : 'Send';
-      input.placeholder = on ? 'Internal note — the customer never sees this' : 'Type your reply... (Enter to send, Shift+Enter for a new line)';
+      // Closed chat: an internal note is still allowed for the
+      // joined agent/owner (server rule) — unlock ONLY note mode.
+      if (closedState) {
+        input.disabled = !on;
+        if (sendBtn) sendBtn.disabled = !on;
+        input.placeholder = on
+          ? 'Internal note — the customer never sees this'
+          : 'This chat has been closed';
+      } else {
+        input.placeholder = on ? 'Internal note — the customer never sees this' : 'Type your reply... (Enter to send, Shift+Enter for a new line)';
+      }
       input.focus();
     });
     function autoGrow() {
@@ -592,7 +618,7 @@
         ev.preventDefault();
         var text = input.value.trim();
         if (!text || sendingReply) return;
-        if (closedState) {
+        if (closedState && !(noteValue && noteValue.value === '1')) {
           showJoinError('This chat has been closed and cannot be reopened. Your text was not sent.');
           return;
         }
@@ -617,7 +643,9 @@
         }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
           .then(function (res) {
             sendingReply = false;
-            if (sendBtn) sendBtn.disabled = !isMine() || closedState;
+            if (sendBtn) sendBtn.disabled = closedState
+              ? !(noteValue && noteValue.value === '1')
+              : !isMine();
             if (!res.ok || !res.body || !res.body.ok) {
               if (res.body && 'joinedBy' in res.body) joinedState = res.body.joinedBy;
               if (res.body && res.body.closed) setStatus('closed');
@@ -640,6 +668,8 @@
       });
       var lastPing = 0;
       input.addEventListener('input', function () {
+        // Never show "agent is typing" for an internal note.
+        if (noteValue && noteValue.value === '1') return;
         var now = Date.now();
         if (now - lastPing < 2000) return;
         lastPing = now;
@@ -654,12 +684,8 @@
     // because the body is not parsed before the route runs).
     var attachBtn = document.getElementById('chat-attach-btn');
     var attachInput = document.getElementById('chat-attach-input');
-    if (attachBtn && attachInput) {
-      attachBtn.addEventListener('click', function () { attachInput.click(); });
-      attachInput.addEventListener('change', function () {
-        var file = attachInput.files && attachInput.files[0];
-        attachInput.value = '';
-        if (!file) return;
+    function sendChatFile(file) {
+        if (!file || !attachBtn) return;
         if (closedState) {
           showJoinError('This chat has been closed and cannot be reopened. The file was not sent.');
           return;
@@ -714,7 +740,37 @@
             attachBtn.textContent = '📎 Attach photo/video';
             if (sendError) { sendError.textContent = 'The file could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
           });
+    }
+    if (attachBtn && attachInput) {
+      attachBtn.addEventListener('click', function () { attachInput.click(); });
+      attachInput.addEventListener('change', function () {
+        var file = attachInput.files && attachInput.files[0];
+        attachInput.value = '';
+        sendChatFile(file);
       });
+      // Paste a screenshot / drag a file onto the composer
+      // (completion build) — same validation + join gate.
+      if (input) input.addEventListener('paste', function (ev) {
+        var items = (ev.clipboardData && ev.clipboardData.files) || [];
+        if (items.length) { ev.preventDefault(); sendChatFile(items[0]); }
+      });
+      var composerEl = document.getElementById('chat-composer-inner');
+      if (composerEl) {
+        ['dragenter', 'dragover'].forEach(function (name) {
+          composerEl.addEventListener(name, function (ev) {
+            ev.preventDefault(); composerEl.classList.add('is-dragover');
+          });
+        });
+        ['dragleave', 'drop'].forEach(function (name) {
+          composerEl.addEventListener(name, function (ev) {
+            ev.preventDefault(); composerEl.classList.remove('is-dragover');
+          });
+        });
+        composerEl.addEventListener('drop', function (ev) {
+          var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
+          if (files.length) sendChatFile(files[0]);
+        });
+      }
     }
     // Image lightbox (click a photo in the thread).
     var lightbox = document.getElementById('chat-lightbox');
@@ -743,14 +799,21 @@
       if (sideNoMatch) sideNoMatch.hidden = visible !== 0;
     }
     if (sideSearch) sideSearch.addEventListener('input', applySideFilter);
+    var lastMessageId = 0;
+    Array.prototype.forEach.call(inner.querySelectorAll('[data-message-id]'), function (el) {
+      lastMessageId = Math.max(lastMessageId, Number(el.getAttribute('data-message-id')) || 0);
+    });
     function refresh() {
       if (document.visibilityState === 'hidden') return;
       var stick = nearBottom();
-      fetch('/admin/conversations/' + conversationId + '/messages', { credentials: 'same-origin' })
+      fetch('/admin/conversations/' + conversationId + '/messages'
+        + (lastMessageId ? '?since_id=' + lastMessageId : ''),
+        { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           var added = false; var newCustomer = null;
           (data.messages || []).forEach(function (m) {
+            if (Number(m.id) > lastMessageId) lastMessageId = Number(m.id);
             if (knownIds[m.id]) return;
             knownIds[m.id] = true;
             if (seenEl) seenEl.hidden = true;
@@ -763,6 +826,11 @@
           if ('joined' in data) { joinedState = data.joined; updateJoinBanner(); }
           if (data.status) setStatus(data.status, data.closedBy, data.closedByName);
           updateSeen(data.customerSeenAt);
+          var typingEl = document.getElementById('chat-customer-typing');
+          if (typingEl) {
+            typingEl.hidden = !data.customerTyping || closedState;
+            if (!typingEl.hidden) inner.appendChild(typingEl);
+          }
         }).catch(function () {});
       if (sideList) {
         fetch('/admin/conversations.json?status=open', { credentials: 'same-origin' })
@@ -782,11 +850,28 @@
                 + (unread > 0 ? '<span class="chat-unread">' + unread + '</span>' : '') + '</span>'
                 + '<span class="chat-conv-meta">' + ((c.joined_by_name || c.joined_agent_key)
                   ? '<span class="chat-pill chat-pill-joined">' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
-                  : '<span class="chat-pill chat-pill-unjoined">Unjoined</span>') + '</span></span></a></li>';
+                  : '<span class="chat-pill chat-pill-unjoined">Unjoined</span>')
+                + (Number(c.blocked || 0) ? '<span class="chat-pill chat-pill-blocked">Blocked</span>' : '')
+                + (c.customerTyping ? '<span class="chat-pill chat-pill-typing">typing…</span>' : '')
+                + (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '')
+                + '</span></span></a></li>';
             }).join('');
             applySideFilter();
           }).catch(function () {});
       }
+    }
+    var detailsBtn = document.getElementById('chat-details-btn');
+    var contextPanel = document.getElementById('chat-context');
+    if (detailsBtn && contextPanel) {
+      detailsBtn.addEventListener('click', function () {
+        var openNow = contextPanel.classList.toggle('is-open');
+        detailsBtn.setAttribute('aria-expanded', openNow ? 'true' : 'false');
+      });
+      var contextClose = document.getElementById('chat-context-close');
+      if (contextClose) contextClose.addEventListener('click', function () {
+        contextPanel.classList.remove('is-open');
+        detailsBtn.setAttribute('aria-expanded', 'false');
+      });
     }
     setInterval(refresh, 10000);
     document.addEventListener('visibilitychange', function () {

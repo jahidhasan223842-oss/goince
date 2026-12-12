@@ -26,14 +26,27 @@
     </div>
   </div>
 </div>
+<p class="chat-shortcuts-hint">Keyboard: <kbd>/</kbd> search &middot; <kbd>j</kbd>/<kbd>k</kbd> next/previous chat &middot; <kbd>Enter</kbd> open</p>
 
-<div class="chat-scroll"><div class="chat-card">
+<div class="chat-scroll">
+  <p class="chat-agents-strip" id="chat-agents-strip" hidden></p>
+  <div class="chat-bulk-bar" id="chat-bulk-bar" hidden>
+    <span id="chat-bulk-count">0 selected</span>
+    <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-bulk-close">Close selected</button>
+    <input type="text" id="chat-bulk-tag" placeholder="Tag to add, e.g. vip" aria-label="Tag to add to selected chats">
+    <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-bulk-tag-btn">Add tag</button>
+    <span class="chat-bulk-note">Only chats you joined (or, for the owner, any chat) are changed — others are skipped and counted.</span>
+    <span id="chat-bulk-result" role="status"></span>
+  </div>
+<div class="chat-card">
   <% if (!conversations || conversations.length === 0) { %>
-    <div class="chat-empty">
+    <div class="chat-empty" id="chat-empty-state">
       <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
       <h2><%= filter.status === 'closed' ? 'No closed conversations' : (filter.unreadOnly ? 'No unread conversations' : 'No conversations yet') %></h2>
       <p><%= filter.status === 'closed' ? 'Chats closed by you or by the customer will be listed here.' : (filter.unreadOnly ? 'All caught up — no unread customer messages.' : 'New customer messages will appear here as soon as a visitor writes in.') %></p>
     </div>
+    <ul class="chat-conv-list" id="chat-conv-list" hidden></ul>
+    <p class="chat-list-empty-note" id="chat-no-match" hidden>No conversations match your search.</p>
   <% } else { %>
     <ul class="chat-conv-list" id="chat-conv-list">
       <% conversations.forEach(function (c) { %>
@@ -87,19 +100,30 @@
       if (isNaN(d.getTime())) return '';
       return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     }
+    var bulkSelected = {};
     function rowHtml(c) {
       var name = c.customer_name || 'Guest';
-      var initial = name.trim().charAt(0).toUpperCase() || 'G';
+      var initials = name.trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || 'G';
       var unread = Number(c.unread_admin || 0);
       var status = c.status || 'open';
+      var closed = status === 'closed' || status === 'resolved';
+      var tags = String(c.tags || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+      var searchText = (name + ' ' + (c.customer_phone || '') + ' ' + (c.customer_email || '')
+        + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase();
       return '<li data-conversation-id="' + c.id + '"' +
-        ' data-search="' + escapeHtml((name + ' ' + (c.last_message || '')).toLowerCase()) + '"' +
+        ' data-search="' + escapeHtml(searchText) + '"' +
         ' data-unread="' + (unread > 0 ? '1' : '0') + '"' +
         ' data-status="' + status + '">' +
+        '<label class="chat-bulk-check"><input type="checkbox" data-bulk-id="' + c.id + '"'
+        + (bulkSelected[c.id] ? ' checked' : '')
+        + ' aria-label="Select chat with ' + escapeHtml(name) + '"></label>' +
         '<a href="/admin/conversations/' + c.id + '">' +
-        '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
+        '<span class="chat-avatar" style="background: hsl(' + (Number(c.avatarHue) || 0) + ', 45%, 42%)" aria-hidden="true">' + escapeHtml(initials)
+        + '<span class="chat-status-dot' + (closed ? ' is-closed' : '') + '"></span></span>' +
         '<span class="chat-conv-main"><span class="chat-conv-top">' +
-        '<span class="chat-conv-name">' + escapeHtml(name) + ' <span class="chat-pill ' + ((status === 'closed' || status === 'resolved') ? 'chat-pill-closed' : 'chat-pill-open') + '">' + ((status === 'closed' || status === 'resolved') ? 'Closed' : 'Open') + '</span></span>' +
+        '<span class="chat-conv-name">' + escapeHtml(name) + ' <span class="chat-pill ' + (closed ? 'chat-pill-closed' : 'chat-pill-open') + '">' + (closed ? 'Closed' : 'Open') + '</span>'
+        + (Number(c.blocked || 0) ? ' <span class="chat-pill chat-pill-blocked">Blocked</span>' : '')
+        + (c.customerTyping ? ' <span class="chat-pill chat-pill-typing">typing…</span>' : '') + '</span>' +
         '<span class="chat-conv-time" data-conv-time>' + escapeHtml(formatTime(c.last_message_at)) + '</span></span>' +
         '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '" data-last-message>' + escapeHtml(c.last_message || '') + '</span>' +
         (unread > 0 ? '<span class="chat-unread" data-unread-badge>' + unread + '</span>' : '') +
@@ -108,8 +132,49 @@
         ((c.joined_by_name || c.joined_agent_key)
           ? '<span class="chat-pill chat-pill-joined">' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
           : (status === 'open' ? '<span class="chat-pill chat-pill-unjoined">Unjoined</span>' : '')) +
+        (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '') +
+        tags.map(function (t) { return '<span class="chat-tag">' + escapeHtml(t) + '</span>'; }).join('') +
         '</span></span></a></li>';
     }
+    function renderBulkBar() {
+      var bar = document.getElementById('chat-bulk-bar');
+      var count = Object.keys(bulkSelected).filter(function (k) { return bulkSelected[k]; }).length;
+      if (bar) bar.hidden = count === 0;
+      var label = document.getElementById('chat-bulk-count');
+      if (label) label.textContent = count + ' selected';
+    }
+    if (list) list.addEventListener('change', function (ev) {
+      var box = ev.target.closest ? ev.target.closest('[data-bulk-id]') : null;
+      if (!box) return;
+      bulkSelected[box.getAttribute('data-bulk-id')] = box.checked;
+      renderBulkBar();
+    });
+    function bulkAction(action) {
+      var ids = Object.keys(bulkSelected).filter(function (k) { return bulkSelected[k]; })
+        .map(function (k) { return Number(k); });
+      if (!ids.length) return;
+      if (action === 'close' && !window.confirm('Close ' + ids.length + ' selected chat(s)? Chats you have not joined will be skipped.')) return;
+      var tagEl = document.getElementById('chat-bulk-tag');
+      var resultEl = document.getElementById('chat-bulk-result');
+      fetch('/admin/conversations/bulk', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ _csrf: '<%= csrfToken %>', action: action, ids: ids, tag: tagEl ? tagEl.value : '' })
+      }).then(function (r) { return r.json(); }).then(function (data) {
+        if (resultEl) {
+          resultEl.textContent = data && data.ok
+            ? 'Done: ' + data.done + ', skipped: ' + data.skipped + '.'
+            : ((data && data.error) || 'That could not be done.');
+        }
+        if (data && data.ok) { bulkSelected = {}; renderBulkBar(); refresh(); }
+      }).catch(function () {
+        if (resultEl) resultEl.textContent = 'That could not be done. Please check your connection.';
+      });
+    }
+    var bulkCloseBtn = document.getElementById('chat-bulk-close');
+    if (bulkCloseBtn) bulkCloseBtn.addEventListener('click', function () { bulkAction('close'); });
+    var bulkTagBtn = document.getElementById('chat-bulk-tag-btn');
+    if (bulkTagBtn) bulkTagBtn.addEventListener('click', function () { bulkAction('tag'); });
     function setText(sel, value) {
       var el = document.querySelector(sel);
       if (el) el.textContent = String(value);
@@ -123,12 +188,22 @@
           var convs = data.conversations;
           if (list) {
             list.innerHTML = convs.map(rowHtml).join('');
+            list.hidden = convs.length === 0;
+            var emptyState = document.getElementById('chat-empty-state');
+            if (emptyState) emptyState.hidden = convs.length > 0;
             // Sounds are owned by alerts-script (ring until joined
             // + one message sound); this poll only re-renders.
             convs.forEach(function (c) {
               lastUnread[c.id] = Number(c.unread_admin || 0);
             });
             applySearch();
+          }
+          var strip = document.getElementById('chat-agents-strip');
+          if (strip && Array.isArray(data.agents) && data.agents.length) {
+            strip.hidden = false;
+            strip.textContent = 'Agents: ' + data.agents.map(function (a) {
+              return a.name + ' (' + a.status + ')';
+            }).join(' · ');
           }
           setText('[data-open-count]', data.openCount);
           setText('[data-unread-count]', data.unreadCount);
@@ -146,11 +221,15 @@
         var id = row.getAttribute('data-conversation-id');
         lastUnread[id] = row.getAttribute('data-unread') === '1' ? 1 : 0;
       });
-      setInterval(refresh, 10000);
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible') refresh();
-      });
     }
+    // Poll even when the inbox starts EMPTY (audit bug: with no
+    // list element the first new chat never appeared until a
+    // manual reload).
+    setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') refresh();
+    });
+    refresh();
   })();
 </script>
 

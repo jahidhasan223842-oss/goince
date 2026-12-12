@@ -147,3 +147,9 @@ CREATE TABLE IF NOT EXISTS chat_visitor_profiles (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+-- Audit/completion build (also added by the guarded boot migration
+-- in lib/schema.js on existing databases):
+-- ALTER TABLE chat_conversations ADD COLUMN csat_comment VARCHAR(500) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN visitor_language VARCHAR(35) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN visitor_timezone VARCHAR(64) NULL;

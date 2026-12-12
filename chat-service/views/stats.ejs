@@ -31,6 +31,22 @@
       <span class="chat-stat-label">First response (average)</span>
     </div>
     <div class="chat-stat-card">
+      <span class="chat-stat-value"><%= stats.firstResponseWithinTargetPercent === null || stats.firstResponseWithinTargetPercent === undefined ? 'Not available yet' : stats.firstResponseWithinTargetPercent + '%' %></span>
+      <span class="chat-stat-label">First replies within <%= stats.firstResponseTargetMinutes || 5 %> min target (change in Settings)</span>
+    </div>
+    <div class="chat-stat-card">
+      <span class="chat-stat-value"><%= formatDuration(stats.resolutionMedianSeconds) %></span>
+      <span class="chat-stat-label">Time to close (median<% if (stats.resolutionCount) { %>, <%= stats.resolutionCount %> chats<% } %>)</span>
+    </div>
+    <div class="chat-stat-card">
+      <span class="chat-stat-value"><%= formatDuration(stats.resolutionAverageSeconds) %></span>
+      <span class="chat-stat-label">Time to close (average)</span>
+    </div>
+    <div class="chat-stat-card">
+      <span class="chat-stat-value"><%= stats.unansweredCount || 0 %></span>
+      <span class="chat-stat-label">Chats with no agent reply yet</span>
+    </div>
+    <div class="chat-stat-card">
       <span class="chat-stat-value"><%= stats.csatPercent === null ? 'No ratings yet' : stats.csatPercent + '%' %></span>
       <span class="chat-stat-label">Customer satisfaction<% if (stats.csatUp + stats.csatDown) { %> (👍 <%= stats.csatUp %> · 👎 <%= stats.csatDown %>)<% } %></span>
     </div>
@@ -51,6 +67,15 @@
       <% }) %>
     </div>
   </section>
+
+  <% if (typeof csatComments !== 'undefined' && csatComments.length) { %>
+  <section class="chat-card chat-stats-chart" style="margin-top:16px;">
+    <h2>Recent rating comments</h2>
+    <% csatComments.forEach(function (c) { %>
+    <p style="margin:0 0 10px;font-size:14px;"><%= c.rating === 1 ? '👍' : '👎' %> <strong><%= c.name %></strong> (chat #<%= c.id %>): <%= c.comment %></p>
+    <% }) %>
+  </section>
+  <% } %>
 </div>
 
 <%- include('partials/foot') %>

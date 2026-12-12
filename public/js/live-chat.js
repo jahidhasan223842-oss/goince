@@ -85,6 +85,12 @@
       photo: 'Photo', video: 'Video', pdfFile: 'PDF file', orderLabel: 'Order',
       maximum: 'Maximum', typingLabel: 'Agent is typing',
       tooLong: 'That message is too long (maximum 2000 characters). Please shorten it and try again.',
+      downloadTranscript: 'Download transcript',
+      csatComment: 'Tell us more (optional)',
+      csatSend: 'Send feedback',
+      invalidEmail: 'That email address does not look valid. Please check it and try again.',
+      invalidPhone: 'That mobile number does not look valid. Please check it and try again.',
+      dropFile: 'Drop the file to send it',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -131,6 +137,12 @@
       photo: 'ছবি', video: 'ভিডিও', pdfFile: 'PDF ফাইল', orderLabel: 'অর্ডার',
       maximum: 'সর্বোচ্চ', typingLabel: 'টাইপ করছেন...',
       tooLong: 'বার্তাটি অনেক বড় (সর্বোচ্চ 2000 অক্ষর)। অনুগ্রহ করে ছোট করে আবার চেষ্টা করুন।',
+      downloadTranscript: 'ট্রান্সক্রিপ্ট ডাউনলোড করুন',
+      csatComment: 'আরও কিছু বলুন (ঐচ্ছিক)',
+      csatSend: 'মতামত পাঠান',
+      invalidEmail: 'ইমেইল ঠিকানাটি সঠিক মনে হচ্ছে না। অনুগ্রহ করে পরীক্ষা করে আবার চেষ্টা করুন।',
+      invalidPhone: 'মোবাইল নম্বরটি সঠিক মনে হচ্ছে না। অনুগ্রহ করে পরীক্ষা করে আবার চেষ্টা করুন।',
+      dropFile: 'ফাইলটি ছেড়ে দিন পাঠানোর জন্য',
     },
   };
   var lang = 'en';
@@ -211,7 +223,11 @@
         referrer = u.origin + u.pathname;
       }
     } catch (e) { referrer = ''; }
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { tz = ''; }
     return {
+      language: (navigator && navigator.language) || '',
+      timezone: tz,
       page: window.location.pathname,
       pageTitle: document.title || '',
       referrer: referrer,
@@ -381,6 +397,7 @@
     setText('glc-closed-title', 'closedTitle');
     setText('glc-closed-text', 'closedText');
     setText('glc-start-new', 'startNewChat');
+    setText('glc-download-transcript', 'downloadTranscript');
     updateIdentity();
     setAttr('glc-proactive-close', 'aria-label', 'dismiss');
     setText('glc-faq-title', 'faqTitle');
@@ -418,6 +435,14 @@
     if (cfg.awayMessage) awayMessage = cfg.awayMessage;
     if (cfg.greeting) {
       greetingText = cfg.greeting;
+      // Per-page greeting (owner-set, optional): product/cart/
+      // checkout wording wins on those pages only.
+      if (cfg.greetings) {
+        var pathNow = window.location.pathname;
+        if (pathNow.indexOf('/product/') === 0 && cfg.greetings.product) greetingText = cfg.greetings.product;
+        else if (pathNow === '/cart' && cfg.greetings.cart) greetingText = cfg.greetings.cart;
+        else if (pathNow.indexOf('/checkout') === 0 && cfg.greetings.checkout) greetingText = cfg.greetings.checkout;
+      }
       var homeGreeting = document.getElementById('glc-home-greeting');
       if (homeGreeting) homeGreeting.textContent = greetingText;
       if (greetingBubble) {
@@ -482,6 +507,7 @@
       b.className = 'glc-faq-item';
       b.textContent = faq.question;
       b.addEventListener('click', function () {
+        if (chatClosed) { showThread(); showNotice(t('closedTitle') + '. ' + t('closedText')); return; }
         showThread();
         addBubble('customer', faq.question, null);
         addBubble('system', faq.answer, null);
@@ -555,10 +581,16 @@
     else badge.hidden = true;
   }
 
+  var lastCustomerTs = 0;
   function updateSeen(adminSeenAt) {
     if (!seenEl) return;
-    var mine = box.querySelectorAll('.glc-bubble.glc-customer');
-    if (!mine.length || !adminSeenAt) { seenEl.hidden = true; return; }
+    // Seen only when the agent saw AT/AFTER my last message
+    // (audit: an old admin_seen_at showed "Seen" under a brand
+    // new message nobody had read yet).
+    var seenTs = adminSeenAt ? Date.parse(adminSeenAt) : 0;
+    if (!lastCustomerTs || !seenTs || seenTs < lastCustomerTs) {
+      seenEl.hidden = true; return;
+    }
     seenEl.textContent = t('seen') + timeText(adminSeenAt);
     seenEl.hidden = false;
   }
@@ -590,6 +622,9 @@
           renderedIds[m.id] = true;
           if (m.id > lastSeenId) lastSeenId = m.id;
           addBubble(m.sender, m.message, m.created_at, m.attachment);
+          if (m.sender === 'customer' && m.created_at) {
+            lastCustomerTs = Math.max(lastCustomerTs, Date.parse(m.created_at) || 0);
+          }
           if (m.sender === 'admin') {
             sawAdmin = true;
             if (!open) unseenAdmin += 1;
@@ -600,7 +635,7 @@
         if (knownCount > 0 && !inThread && open) showThread();
         if (sawAdmin) { setTypingVisible(false); markSeen(); }
         if (loadFailedShown) { loadFailedShown = false; hideNotice(); }
-        if (data && data.blocked) showNotice(t('blocked'));
+        setBlocked(!!(data && data.blocked));
         if (data && data.csatRating) csatRating = data.csatRating;
         if (data && data.profile) applyServerProfile(data.profile);
         // Agent closed it (or another tab started a new chat):
@@ -704,6 +739,9 @@
             renderedIds[saved.id] = true;
             if (saved.id > lastSeenId) lastSeenId = saved.id;
             addBubble(saved.sender || 'customer', saved.message, saved.created_at, saved.attachment);
+            lastCustomerTs = Math.max(lastCustomerTs,
+              saved.created_at ? (Date.parse(saved.created_at) || Date.now()) : Date.now());
+            updateSeen(null);
           } else if (!saved) {
             addBubble('customer', message, null);
           }
@@ -790,13 +828,18 @@
   function dismissProfile(save) {
     var boxEl = document.getElementById('glc-profile');
     var wasEditing = editingProfile;
-    editingProfile = false;
     if (save) {
       var entered = {
         name: ((document.getElementById('glc-profile-name') || {}).value || '').trim(),
         phone: ((document.getElementById('glc-profile-phone') || {}).value || '').trim(),
         email: ((document.getElementById('glc-profile-email') || {}).value || '').trim(),
       };
+      if (entered.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entered.email)) {
+        showNotice(t('invalidEmail')); return;
+      }
+      if (entered.phone && entered.phone.replace(/\D/g, '').length < 7) {
+        showNotice(t('invalidPhone')); return;
+      }
       if (entered.name || entered.phone || entered.email) {
         // Blank fields keep the remembered value (never overwrite
         // a known name/email with nothing).
@@ -816,6 +859,7 @@
       // Skip is remembered on the server too — never nag again.
       postProfile({ skipped: true });
     }
+    editingProfile = false;
     profileAsked = true;
     try { localStorage.setItem('glc-profile-asked', '1'); } catch (e) { /* ignore */ }
     if (boxEl) boxEl.hidden = true;
@@ -841,8 +885,31 @@
   // Closed view: read-only thread, composer replaced by a
   // prominent Start new chat. CSAT (existing setting) may still
   // show — skippable, never blocks closing or starting again.
+  var chatBlocked = false;
+  function setBlocked(blocked) {
+    if (blocked === chatBlocked) {
+      if (blocked && open && inThread) showNotice(t('blocked'));
+      return;
+    }
+    chatBlocked = blocked;
+    // Blocked: composer disabled with a plain notice (audit: it
+    // stayed enabled and every send failed one by one). Unblock
+    // on a later poll re-enables it.
+    if (form) {
+      Array.prototype.forEach.call(form.querySelectorAll('button, textarea'), function (el) {
+        el.disabled = blocked;
+      });
+    }
+    if (blocked) showNotice(t('blocked'));
+    else hideNotice();
+  }
   function setClosed(closed) {
     chatClosed = !!closed;
+    var dl = document.getElementById('glc-download-transcript');
+    if (dl && serviceUrl) {
+      dl.href = serviceUrl + '/api/conversations/' + encodeURIComponent(identifier)
+        + '/transcript' + (conversationId ? '?conversationId=' + conversationId : '');
+    }
     var panelEl = document.getElementById('glc-closed');
     if (panelEl) panelEl.hidden = !chatClosed;
     if (form) form.hidden = chatClosed;
@@ -997,9 +1064,20 @@
     input.style.height = 'auto';
     input.style.height = Math.min(110, input.scrollHeight) + 'px';
   }
+  var lastTypingPingAt = 0;
   input.addEventListener('input', function () {
     autoGrow();
     if (input.value.length >= 2000) showNotice(t('tooLong'));
+    // Customer typing indicator for the console (throttled).
+    if (input.value.trim() && !chatClosed && serviceUrl
+      && typeof fetch === 'function'
+      && Date.now() - lastTypingPingAt > 2500) {
+      lastTypingPingAt = Date.now();
+      fetchWithTimeout(serviceUrl + '/api/conversations/'
+        + encodeURIComponent(identifier) + '/typing', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      }, 5000).catch(function () { /* best effort */ });
+    }
   });
   input.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) {
@@ -1039,7 +1117,8 @@
       if (text) text.textContent = t('csat');
     }
   }
-  function sendCsat(rating) {
+  var pendingCsatRating = null;
+  function sendCsat(rating, comment) {
     var el = document.getElementById('glc-csat');
     if (!serviceUrl || typeof fetch !== 'function') {
       showNotice(t('unavailable'));
@@ -1049,7 +1128,7 @@
     fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/csat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ rating: rating, conversationId: conversationId }),
+      body: JSON.stringify({ rating: rating, comment: comment || '', conversationId: conversationId }),
     }).then(function (res) {
       // 409 = already rated / not closed yet: the first rating
       // stands, thanking the customer is still honest.
@@ -1070,9 +1149,34 @@
   var csatUp = document.getElementById('glc-csat-up');
   var csatDown = document.getElementById('glc-csat-down');
   var csatDismiss = document.getElementById('glc-csat-dismiss');
-  if (csatUp) csatUp.addEventListener('click', function () { sendCsat(1); });
-  if (csatDown) csatDown.addEventListener('click', function () { sendCsat(-1); });
+  function chooseCsat(rating) {
+    // Rating first, then an optional comment (Send feedback /
+    // dismiss). The rating is only sent with the comment step so
+    // one request carries both; dismissing sends the rating alone.
+    pendingCsatRating = rating;
+    var wrap = document.getElementById('glc-csat-comment-wrap');
+    if (wrap) wrap.hidden = false;
+    ['glc-csat-up', 'glc-csat-down'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) b.hidden = true;
+    });
+    var commentEl = document.getElementById('glc-csat-comment');
+    if (commentEl) {
+      commentEl.placeholder = t('csatComment');
+      if (commentEl.focus) commentEl.focus();
+    }
+    var sendBtn = document.getElementById('glc-csat-send');
+    if (sendBtn) sendBtn.textContent = t('csatSend');
+  }
+  if (csatUp) csatUp.addEventListener('click', function () { chooseCsat(1); });
+  if (csatDown) csatDown.addEventListener('click', function () { chooseCsat(-1); });
+  var csatSendBtn = document.getElementById('glc-csat-send');
+  if (csatSendBtn) csatSendBtn.addEventListener('click', function () {
+    var commentEl = document.getElementById('glc-csat-comment');
+    sendCsat(pendingCsatRating || 1, commentEl ? commentEl.value.trim() : '');
+  });
   if (csatDismiss) csatDismiss.addEventListener('click', function () {
+    if (pendingCsatRating) { sendCsat(pendingCsatRating, ''); return; }
     csatDismissedFor = conversationId ? String(conversationId) : 'unknown';
     try { localStorage.setItem('glc-csat-dismissed-id', csatDismissedFor); } catch (e) { /* ignore */ }
     var el = document.getElementById('glc-csat');
@@ -1093,12 +1197,8 @@
   // ---- Phase 2: photo/PDF attach ----
   var attachBtn = document.getElementById('glc-attach-btn');
   var attachInput = document.getElementById('glc-attach-input');
-  if (attachBtn && attachInput) {
-    attachBtn.addEventListener('click', function () { attachInput.click(); });
-    attachInput.addEventListener('change', function () {
-      var file = attachInput.files && attachInput.files[0];
-      attachInput.value = '';
-      if (!file) return;
+  function sendWidgetFile(file) {
+      if (!file || !attachBtn) return;
       var isVideo = file.type === 'video/mp4' || file.type === 'video/webm'
         || /\.(mp4|webm)$/i.test(file.name || '');
       if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
@@ -1157,6 +1257,34 @@
           });
         })
         .catch(function () { attachBtn.disabled = false; showNotice(t('couldNotSend')); });
+  }
+  if (attachBtn && attachInput) {
+    attachBtn.addEventListener('click', function () { attachInput.click(); });
+    attachInput.addEventListener('change', function () {
+      var file = attachInput.files && attachInput.files[0];
+      attachInput.value = '';
+      sendWidgetFile(file);
+    });
+    // Paste a screenshot / drag a file onto the panel.
+    input.addEventListener('paste', function (ev) {
+      var files = (ev.clipboardData && ev.clipboardData.files) || [];
+      if (files.length && uploadsEnabled && !chatClosed) {
+        ev.preventDefault(); sendWidgetFile(files[0]);
+      }
+    });
+    ['dragenter', 'dragover'].forEach(function (name) {
+      panel.addEventListener(name, function (ev) {
+        ev.preventDefault(); panel.classList.add('glc-dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach(function (name) {
+      panel.addEventListener(name, function (ev) {
+        ev.preventDefault(); panel.classList.remove('glc-dragover');
+      });
+    });
+    panel.addEventListener('drop', function (ev) {
+      var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
+      if (files.length && uploadsEnabled && !chatClosed) sendWidgetFile(files[0]);
     });
   }
 
@@ -1235,7 +1363,12 @@
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = e;
       b.addEventListener('click', function () {
-        input.value += e; emojiMenu.hidden = true; input.focus(); autoGrow();
+        emojiMenu.hidden = true;
+        var start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+        var end = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
+        input.value = input.value.slice(0, start) + e + input.value.slice(end);
+        if (input.setSelectionRange) input.setSelectionRange(start + e.length, start + e.length);
+        input.focus(); autoGrow();
       });
       emojiMenu.appendChild(b);
     });
@@ -1253,6 +1386,30 @@
     });
   }
 
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    var lb = document.getElementById('glc-lightbox');
+    if (lb && !lb.hidden) { lb.hidden = true; return; }
+    var em = document.getElementById('glc-emoji-menu');
+    if (em && !em.hidden) { em.hidden = true; return; }
+    if (open) setOpen(false);
+  });
+  ['glc-order-number', 'glc-order-phone'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        var check = document.getElementById('glc-order-check');
+        if (check) check.click();
+      }
+    });
+  });
+  ['glc-profile-name', 'glc-profile-phone', 'glc-profile-email'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); dismissProfile(true); }
+    });
+  });
   if (pollTimer === null && typeof setInterval === 'function') {
     pollTimer = setInterval(refresh, pollMs);
   }

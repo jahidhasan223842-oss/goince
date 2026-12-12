@@ -294,9 +294,33 @@
     .chat-attachment video { max-width: 100%; }
     .chat-agent-forms form { flex-wrap: wrap; }
   }
+  /* Bulk actions + agents strip + shortcuts hint */
+  .chat-bulk-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+  .chat-bulk-bar input { padding: 7px 10px; border: 1px solid var(--input-border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; }
+  .chat-bulk-note { color: var(--muted); }
+  .chat-bulk-check { display: inline-flex; align-items: center; padding-left: 14px; cursor: pointer; }
+  .chat-conv-list li { display: flex; align-items: stretch; }
+  .chat-conv-list li > a { flex: 1; min-width: 0; }
+  .chat-agents-strip { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .chat-shortcuts-hint { color: var(--faint); font-size: 12px; padding: 0 20px; margin: 0; }
+  .chat-shortcuts-hint kbd { background: var(--surface-2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-family: inherit; }
+  .chat-pill-typing { background: var(--accent-soft); color: var(--accent); }
+  .chat-details-btn { display: none; }
+  .chat-context-close { display: none; }
+  .chat-composer-inner.is-dragover { outline: 2px dashed var(--accent); outline-offset: -6px; }
   @media (max-width: 1180px) {
     .chat-inbox { grid-template-columns: 320px minmax(0, 1fr); }
-    .chat-context { display: none; }
+    /* Customer details become a drawer (audit: tags/notes/block/
+       export/orders were unreachable at tablet/phone widths). */
+    .chat-context { position: fixed; top: 52px; right: 0; bottom: 0; width: min(340px, 92vw); z-index: 60; box-shadow: -12px 0 32px rgba(16,24,40,.25); transform: translateX(105%); transition: transform .2s ease; }
+    .chat-context.is-open { transform: none; }
+    .chat-details-btn { display: inline-block; }
+    .chat-context-close { display: inline-block; float: right; }
+  }
+  @media (max-width: 860px) {
+    .chat-topbar-right { overflow-x: auto; scrollbar-width: none; }
+    .chat-topbar-right::-webkit-scrollbar { display: none; }
+    .chat-shortcuts-hint { display: none; }
   }
   @media (max-width: 860px) {
     .chat-inbox { grid-template-columns: minmax(0, 1fr); }
