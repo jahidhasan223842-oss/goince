@@ -5,8 +5,12 @@ part of the shop app: chat conversations and messages live in its
 **own database**. The one exception is the admin login — it verifies
 the admin against the shop's own admin accounts (read-only SELECT
 on the shop DB's `admins` + `roles` tables), so the admin signs in
-with the **existing shop admin email + password** and no second
-password exists. The service never writes to the shop DB.
+with the **existing shop admin email + password**. On top of that the
+owner may set ONE separate chat login (email + password) from the
+shop admin panel (Settings > Messages > Chat Login) — the shop pushes
+only the bcrypt hash here, stored in this service's own DB
+(`chat_admin_users`, one row); either sign-in works. The service
+never writes to the shop DB.
 
 Donal decided (2026-12-06) the chat system lives separate on
 **chat.goince.com with its own database**, and replies are given
@@ -29,6 +33,9 @@ retiring it is a follow-up after the subdomain is live and verified.
   - `GET /api/admin/conversations`, `GET /api/admin/conversations/:id/messages`
   - `POST /api/admin/conversations/:id/reply`, `POST /api/admin/conversations/:id/read`
   - `GET /api/admin/unread-count` — feeds the shop admin's bell badge
+  - `POST /api/admin/chat-login` — set (`{ email, passwordHash }`) or
+    clear (`{ email: null }`) the separate chat login; the shop admin
+    panel is the only caller
 - **Admin UI** (shop admin login, session cookie on chat.goince.com):
   - `/admin/login` — the admin signs in with their **existing shop
     admin email + password** (verified against the shop DB's `admins`
@@ -36,13 +43,14 @@ retiring it is a follow-up after the subdomain is live and verified.
     that admin's effective shop permissions include **Live chat**
     (`chats.manage`); the Owner always has it, a staff account
     without it is refused with the same generic error as a wrong
-    password. There is no separate chat password and no hash to
-    generate.
+    password. The separate chat login set from the shop admin panel
+    (Settings > Messages > Chat Login) also signs in here — same
+    generic error, same lockout counting failures from both paths.
   - `/admin` — conversation list (auto-refreshes every 10s, paused while hidden). Search + All / Open / Unread / Resolved filters (server-side, so they work without JavaScript); the poll re-renders the whole list, so a brand-new conversation appears without a manual reload. A sound + desktop-notification toggle in the top bar alerts on new messages (off by default, remembered per browser).
   - `/admin/conversations/:id` — three-pane console: conversation list on the left, message thread in the centre (date separators, sender labels, relative times), customer context on the right. Replies send by AJAX without a reload (plain form post still works with JavaScript off); the poll appends only new messages and never yanks the scroll away from history. A canned-replies picker drops a ready reply into the composer. Open / Resolve is a real status (`chat_conversations.status`, default `open`; a customer writing back — or the admin replying — reopens a resolved conversation). While the admin types, the widget shows a real typing indicator. The context panel shows only data the service really stores (name, chat ID, status, started, message counts, last shop page); device / browser / country are honestly "Not available" — the service does not store them.
   - 5 wrong passwords in 5 minutes locks the login out for 5 minutes (with a live ticking countdown on the login page)
 - **Widget presence + typing** (customer API): `GET /api/presence` returns `{ online }` — true only while an admin has used the console in the last 10 minutes, so the widget's "Online" line is honest; `GET /api/conversations/:identifier/typing` returns `{ typing }` while the admin is typing in that thread. The widget also sends the shop page it is on (`page` in the send body) so the console can show it.
-- **Schema upgrades on boot**: `lib/schema.js` (`ensureChatSchema`) adds `chat_conversations.status` and `chat_conversations.last_page` with guarded `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` before the service listens; a failure is logged and the service still starts. `sql/schema.sql` carries the same columns for fresh installs.
+- **Schema upgrades on boot**: `lib/schema.js` (`ensureChatSchema`) adds `chat_conversations.status` and `chat_conversations.last_page` with guarded `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, and creates `chat_admin_users` (the separate chat login) `IF NOT EXISTS`, before the service listens; a failure is logged and the service still starts. `sql/schema.sql` carries the same for fresh installs.
 - **Polling only** — no socket.io, so it stays reliable on cPanel / Passenger.
 - **Health**: `GET /health` returns `{ "ok": true }`.
 
@@ -112,11 +120,15 @@ these steps are done on the server:
      be set as `CHAT_SERVICE_SECRET` in the SHOP app's environment
    - `CHAT_SESSION_SECRET` — long random string
    - `PORT` — set by cPanel itself
-   There is NO separate chat admin password: the login uses the
-   existing shop admin email + password, and only a shop admin whose
-   effective permissions include Live chat (`chats.manage`) can sign
-   in. If an admin's role has no Live chat permission, the login is
-   refused — grant it in the shop's Admin > Staff & Roles.
+   The login uses the existing shop admin email + password, and only
+   a shop admin whose effective permissions include Live chat
+   (`chats.manage`) can sign in that way. If an admin's role has no
+   Live chat permission, that login is refused — grant it in the
+   shop's Admin > Staff & Roles. Separately, the owner can set a
+   chat-only email + password in the shop admin panel (Settings >
+   Messages > Chat Login); it is stored here as a bcrypt hash in
+   `chat_admin_users` (created by the boot migration) and can be
+   changed or removed from the same card.
 5. **Shop app env** (same deploy) — in the SHOP app's environment add:
    - `CHAT_SERVICE_URL=https://chat.goince.com`
    - `CHAT_SERVICE_SECRET` — the same value as step 4

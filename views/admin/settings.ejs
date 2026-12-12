@@ -421,6 +421,38 @@
     <p class="field-hint">Tick to show the chat box on the shop. Untick and the chat box disappears — customers can still reach you on WhatsApp. The chat itself runs on chat.goince.com with its own login.</p>
 
     <hr style="margin:20px 0;">
+    <h3>🔑 Chat Login</h3>
+    <p class="field-hint">Set a separate email and password for signing in to the live chat. You can change them here any time — the new email and password work on the chat sign-in page right away. Signing in to the chat with your shop admin email and password keeps working too.</p>
+    <% /* feat/chat-login-admin-control: this card is its OWN form
+         (POST /admin/settings/chat-login), separate from the big
+         Settings form above — a form cannot nest inside another form,
+         so the inputs and buttons below point at the real form
+         elements rendered after the main form (form="..." attribute).
+         They still sit inside the Messages panel, so the tab shows
+         and hides the card with the rest of the panel. */ %>
+    <% const _chatLogin = (typeof chatLogin !== 'undefined' && chatLogin) ? chatLogin : { email: '', configured: true, flash: null }; %>
+    <% if (_chatLogin.flash) { %><p class="<%= _chatLogin.flash.ok ? 'success-msg' : 'error-msg' %>" style="text-align:left;"><%= _chatLogin.flash.text %></p><% } %>
+    <% if (!_chatLogin.configured) { %>
+    <p class="field-hint">The chat service is not connected yet, so the chat login cannot be changed from here. Once the chat service is connected, this card will let you set the chat email and password.</p>
+    <% } else { %>
+    <% if (_chatLogin.email) { %><p class="field-hint">A chat login is set for <strong><%= _chatLogin.email %></strong>. Save below to change the email, the password, or both.</p><% } else { %><p class="field-hint">No chat login is set yet — the chat accepts shop admin sign-in only. Set one below if you want a separate chat email and password.</p><% } %>
+    <label>Chat Login Email</label>
+    <input type="email" name="chat_login_email" form="chat-login-form" value="<%= _chatLogin.email %>" placeholder="you@example.com" autocomplete="off">
+    <p class="field-hint">The email you will type on the chat sign-in page, e.g. you@example.com.</p>
+    <label>New Chat Password (at least 8 characters)</label>
+    <input type="password" name="chat_login_password" form="chat-login-form" placeholder="type the new chat password" autocomplete="new-password">
+    <p class="field-hint">Type the new chat password — at least 8 characters. It is needed on every save, even if you only change the email. The password itself is never stored in the shop.</p>
+    <label>Confirm New Chat Password</label>
+    <input type="password" name="chat_login_password_confirm" form="chat-login-form" placeholder="type the new chat password again" autocomplete="new-password">
+    <p class="field-hint">Type the new chat password again, exactly the same, so a typing mistake does not lock you out of the chat.</p>
+    <button type="submit" form="chat-login-form" class="btn-primary" style="padding:12px 28px; font-size:15px;">Save Chat Login</button>
+    <% if (_chatLogin.email) { %>
+    <button type="submit" form="chat-login-remove-form" class="btn-secondary" style="padding:12px 28px; font-size:15px; margin-left:8px;" onclick="return confirm('Remove the chat login? The chat will then accept shop admin sign-in only.');">Remove chat login</button>
+    <p class="field-hint">Remove deletes the separate chat email and password. You can still sign in to the chat with your shop admin email and password.</p>
+    <% } %>
+    <% } %>
+
+    <hr style="margin:20px 0;">
     <h3>📱 SMS Notifications</h3>
     <p class="field-hint">Order updates by SMS (for example when an order's status changes). No SMS is sent — and no money is spent — until a provider and API key are saved here. The order page "Send SMS update" button and the order-status SMS both use these settings.</p>
     <% const _sms = (typeof sms !== 'undefined' && sms) ? sms : { provider: 'none', enabled: '0', apiKeySet: false, senderId: '', endpoint: '', orderStatusEnabled: '0' }; %>
@@ -484,6 +516,14 @@
 <% } %>
   </div>
 </form>
+
+<% /* feat/chat-login-admin-control: the Chat Login card's real forms.
+     The card sits inside the Messages panel (inside the main Settings
+     form), and a form cannot nest inside another form — so the forms
+     live here, after the main form, and the card's inputs/buttons
+     point at them with the form="..." attribute. */ %>
+<form id="chat-login-form" action="/admin/settings/chat-login" method="POST"><%- include('../partials/csrf-field') %></form>
+<form id="chat-login-remove-form" action="/admin/settings/chat-login/remove" method="POST"><%- include('../partials/csrf-field') %></form>
 
 <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:20px; margin-top:28px;">
 <h3 style="margin-top:0;">🔑 Change Admin Password</h3>

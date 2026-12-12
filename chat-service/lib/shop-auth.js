@@ -1,7 +1,8 @@
 // Shop-admin login for the chat service (fix/chat-admin-login-shop-accounts).
 //
 // The chat admin signs in with their EXISTING shop admin email +
-// password — there is no separate chat password and no env hash. At
+// password (or the separate chat login the owner may set from the
+// shop admin panel — lib/chat-login.js; there is no env hash). At
 // login time this service READS the shop database (read-only):
 //   admins — email, password (bcrypt hash), role, role_id
 //   roles  — one row per role: name, permissions (JSON array), is_system
@@ -158,4 +159,7 @@ module.exports = {
   canChatShopAdmin,
   parsePermissions,
   LEGACY_ROLE_PERMISSIONS,
+  // Shared with lib/chat-login.js so both login paths refuse unknown
+  // emails in the same time (no timing oracle on either path).
+  DUMMY_HASH,
 };

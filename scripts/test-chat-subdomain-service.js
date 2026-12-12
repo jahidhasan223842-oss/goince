@@ -656,9 +656,12 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       && !/CHAT_ADMIN/.test(readme)
       && /subdomain/i.test(readme) && /migrat/i.test(readme),
       readme.slice(0, 200));
-    check('README says the login uses the existing shop admin password, chats.manage-gated, no new password',
+    // feat/chat-login-admin-control: the README now documents BOTH
+    // sign-ins — shop admin (chats.manage-gated) and the separate
+    // chat login set from the shop admin panel.
+    check('README says the login uses the existing shop admin password, chats.manage-gated, plus the separate chat login',
       /existing shop admin/i.test(readme) && /chats\.manage/.test(readme)
-      && /no separate chat password/i.test(readme),
+      && /separate chat login/i.test(readme) && /chat_admin_users/.test(readme),
       '');
     check('README names the least-privilege shop tables for the read-only user (SELECT on admins + roles)',
       /SELECT/i.test(readme) && /admins/.test(readme) && /roles/.test(readme),
@@ -775,26 +778,33 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     console.log('PR #152 console (status, typing, presence, last page, migration)');
     resetStore();
     const { ensureChatSchema, SCHEMA_STATEMENTS } = require('../chat-service/lib/schema');
-    check('schema: the migration adds exactly the status + last_page columns',
-      SCHEMA_STATEMENTS.length === 2
+    // feat/chat-login-admin-control adds the chat_admin_users table
+    // (CREATE IF NOT EXISTS + guarded email/password columns) to the
+    // same boot migration — 5 statements now, all guarded.
+    check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
+      SCHEMA_STATEMENTS.length === 5
       && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS status/.test(s))
-      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS last_page/.test(s)),
+      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS last_page/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /CREATE TABLE IF NOT EXISTS chat_admin_users/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS email/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS password/.test(s)),
       SCHEMA_STATEMENTS.join(' | '));
     const appliedLog = [];
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
-    check('schema: ensureChatSchema applies both ALTERs on a fresh DB',
-      applied.length === 2 && appliedLog.length === 2, JSON.stringify(applied));
+    check('schema: ensureChatSchema applies every guarded statement on a fresh DB',
+      applied.length === 5 && appliedLog.length === 5, JSON.stringify(applied));
     const appliedAgain = await ensureChatSchema(recordingDb);
-    check('schema: ensureChatSchema is idempotent (runs the same guarded ALTERs again, never throws)',
-      appliedAgain.length === 2, JSON.stringify(appliedAgain));
+    check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
+      appliedAgain.length === 5, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',
       Array.isArray(appliedNone) && appliedNone.length === 0, JSON.stringify(appliedNone));
-    check('schema.sql carries the same status + last_page columns for fresh installs',
+    check('schema.sql carries the same status + last_page columns and chat_admin_users for fresh installs',
       /status VARCHAR\(20\) NOT NULL DEFAULT 'open'/.test(fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'sql', 'schema.sql'), 'utf8'))
-      && /last_page VARCHAR\(255\)/.test(fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'sql', 'schema.sql'), 'utf8')),
+      && /last_page VARCHAR\(255\)/.test(fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'sql', 'schema.sql'), 'utf8'))
+      && /CREATE TABLE IF NOT EXISTS chat_admin_users/.test(fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'sql', 'schema.sql'), 'utf8')),
       '');
 
     // A small client factory for fresh app instances (own session jar

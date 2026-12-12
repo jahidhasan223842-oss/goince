@@ -19,14 +19,22 @@
 //
 // Auth is deliberately separate from the shop's session: the shop's
 // admin session and cookies are NOT reused here; this service stands
-// alone. But the admin LOGIN verifies against the SHOP database's own
+// alone. The admin LOGIN verifies against the SHOP database's own
 // admin accounts (chat-service/lib/shop-auth.js) — the admin signs in
 // with the shop admin email + password they already know, and only
 // when their effective shop permissions include 'chats.manage'
-// (Owner always has every permission, as in the shop). There is no
-// second chat password and no env hash to generate. The shop DB is
+// (Owner always has every permission, as in the shop). The shop DB is
 // read-only for this service (SELECT on admins + roles only), through
 // the SHOP_DB_* env vars (chat-service/lib/shop-db.js).
+//
+// On top of that the owner may set ONE separate chat login (email +
+// password) from the shop admin panel (Settings > Messages > Chat
+// Login): the shop bcrypt-hashes the password and pushes it here
+// (POST /api/admin/chat-login, shared secret); only the hash is
+// stored, in this service's own DB (chat_admin_users, one row —
+// chat-service/lib/chat-login.js). Either sign-in path succeeding
+// logs in, with the same generic error and the same per-IP lockout
+// counting failures from both. No env hash anywhere.
 //
 // Run:  node server.js  (PORT env, default 3001)
 // Tests use createApp(db, options) with a stubbed DB. Requiring this
@@ -40,6 +48,7 @@ const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const { verifyShopAdminLogin } = require('./lib/shop-auth');
+const chatLogin = require('./lib/chat-login');
 const { ensureChatSchema } = require('./lib/schema');
 
 const DEFAULT_ALLOWED_ORIGINS = ['https://goince.com', 'https://chat.goince.com'];
@@ -437,6 +446,36 @@ function createApp(db, options) {
     }
   });
 
+  // Set / clear the separate chat login (feat/chat-login-admin-
+  // control). The shop admin panel (Settings > Messages > Chat
+  // Login) bcrypt-hashes the password the owner typed and pushes
+  // { email, passwordHash } here server-to-server; { email: null }
+  // removes it. Only the hash is stored (chat_admin_users, one row).
+  // Same shared-secret guard as every admin API route; a body that is
+  // not a valid email + bcrypt hash is refused 400 and stores
+  // nothing, so a plain password can never land in the DB.
+  app.post('/api/admin/chat-login', requireServiceSecret, async (req, res) => {
+    try {
+      const body = req.body || {};
+      if (body.email === null) {
+        await chatLogin.clearChatLogin(db);
+        return res.json({ success: true, chatLoginEmail: null });
+      }
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!chatLogin.isValidEmail(email)) {
+        return res.status(400).json({ error: 'A valid email address is needed.' });
+      }
+      if (!chatLogin.isBcryptHash(body.passwordHash)) {
+        return res.status(400).json({ error: 'The password hash is not valid.' });
+      }
+      await chatLogin.setChatLogin(db, email, body.passwordHash);
+      return res.json({ success: true, chatLoginEmail: email });
+    } catch (err) {
+      console.error('Chat service: set chat login error:', err);
+      return res.status(500).json({ error: 'The chat login could not be saved. Please try again.' });
+    }
+  });
+
   // ---------- admin UI (shop admin login, session on chat.goince.com) ----------
   // The login verifies the submitted email + password against the SHOP
   // DB's admins table (see POST /admin/login below) — the admin uses
@@ -459,12 +498,23 @@ function createApp(db, options) {
       }
       const email = String(req.body.email || '').trim().toLowerCase();
       const password = String(req.body.password || '');
-      // The admin signs in with their EXISTING shop admin password.
-      // verifyShopAdminLogin fails closed on every problem — unknown
-      // email, wrong password, no chats.manage permission, shop DB
-      // unreachable — and the caller shows the SAME generic error for
-      // all of them, so the response never reveals which check failed.
-      const result = await verifyShopAdminLogin(shopDb, email, password);
+      // Two sign-in paths, either one succeeding logs in:
+      //   1. The EXISTING shop admin email + password, chats.manage-
+      //      gated (verifyShopAdminLogin, reads the shop DB).
+      //   2. The separate chat login the owner set from the shop
+      //      admin panel (verifyLocalChatLogin, reads only this
+      //      service's DB — so it still works when the shop DB is
+      //      unreachable from here).
+      // Both fail closed on every problem — unknown email, wrong
+      // password, no chats.manage permission, DB unreachable, no
+      // chat login set — and the SAME generic error covers all of
+      // them, so the response never reveals which check failed. The
+      // per-IP lockout counts a failure of BOTH paths as one failed
+      // attempt, exactly as before.
+      let result = await verifyShopAdminLogin(shopDb, email, password);
+      if (!result.ok) {
+        result = await chatLogin.verifyLocalChatLogin(db, email, password);
+      }
       if (!result.ok) {
         recordFailedLogin(ip);
         return res.render('login', { error: 'Email or password is incorrect.', lockoutSeconds: loginLockoutSecondsLeft(ip), csrfToken: csrfToken(req) });
@@ -472,6 +522,7 @@ function createApp(db, options) {
       loginAttempts.delete(ip);
       req.session.chatAdmin = true;
       req.session.chatAdminEmail = result.email;
+      req.session.chatAdminRole = result.roleName || null;
       return res.redirect('/admin');
     } catch (err) {
       console.error('Chat service: login error:', err);
