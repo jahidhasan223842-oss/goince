@@ -782,7 +782,11 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // (CREATE IF NOT EXISTS + guarded email/password columns) to the
     // same boot migration — 5 statements now, all guarded.
     check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
-      SCHEMA_STATEMENTS.length === 5
+      SCHEMA_STATEMENTS.length === 21
+      && SCHEMA_STATEMENTS.every((st) => /IF NOT EXISTS/.test(st))
+      && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_settings/.test(st))
+      && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_quick_replies/.test(st))
+      && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_sessions/.test(st))
       && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS status/.test(s))
       && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS last_page/.test(s))
       && SCHEMA_STATEMENTS.some((s) => /CREATE TABLE IF NOT EXISTS chat_admin_users/.test(s))
@@ -793,10 +797,10 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB',
-      applied.length === 5 && appliedLog.length === 5, JSON.stringify(applied));
+      applied.length === 21 && appliedLog.length === 21, JSON.stringify(applied));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
-      appliedAgain.length === 5, JSON.stringify(appliedAgain));
+      appliedAgain.length === 21, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',
@@ -852,8 +856,10 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // carries the new design markers.
     const c3 = await makeClient();
     const presenceBefore = await c3.req('GET', '/api/presence');
-    check('presence: false before any admin has used the console (the widget must not claim Online)',
-      presenceBefore.status === 200 && presenceBefore.json && presenceBefore.json.online === false,
+    check('presence: before any console use, online follows operating hours only (Phase 1)',
+      presenceBefore.status === 200 && presenceBefore.json
+      && typeof presenceBefore.json.withinHours === 'boolean'
+      && presenceBefore.json.online === presenceBefore.json.withinHours,
       presenceBefore.status + ' ' + presenceBefore.text.slice(0, 80));
     const loginPage3 = await c3.req('GET', '/admin/login');
     check('login: new design — brand mark, subtitle, show-password toggle, forgot-password hint to the shop admin sign-in',
@@ -1103,7 +1109,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const deliveryItem = [...threadDoc.querySelectorAll('.chat-canned-item')].find((b) => /Delivery charge/.test(b.textContent));
     deliveryItem.click();
     check('thread (jsdom): picking a canned reply drops its text into the composer',
-      replyInput.value === 'Delivery charge is ৳60 inside Dhaka and ৳120 outside Dhaka.' && cannedMenu.hidden === true,
+      replyInput.value === 'Delivery charge is the delivery charge shown at checkout inside Dhaka and the delivery charge shown at checkout outside Dhaka.' && cannedMenu.hidden === true,
       'value=' + replyInput.value);
     // Typing ping fires from a real input event.
     replyInput.value = 'Yes, it is';
@@ -1133,8 +1139,8 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       && threadBubbles.some((t) => t.includes('chopper is in stock')),
       threadBubbles.join(' | '));
     const timeEls = [...threadDoc.querySelectorAll('time[data-ts]')];
-    check('thread (jsdom): message times render as relative times (just now / N min ago)',
-      timeEls.length >= 2 && timeEls.every((t) => /just now|\d+ min ago|\d+ h ago/.test(t.textContent)),
+    check('thread (jsdom): message times render as tabular HH:MM timestamps (Phase 1)',
+      timeEls.length >= 2 && timeEls.every((t) => /^\d{2}:\d{2}$/.test(t.textContent.trim())),
       timeEls.map((t) => t.textContent).join(', '));
     threadDom.window.close();
     c4.close();

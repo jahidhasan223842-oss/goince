@@ -1,0 +1,139 @@
+<%- include('partials/head', { title: 'Chat Settings' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Chat Settings</h1>
+    <p>Everything customers see in the chat box — change it here, no code needed.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <% if (saved) { %><div class="chat-saved">Chat settings saved.</div><% } %>
+
+  <form method="POST" action="/admin/settings" style="display:contents;">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+    <section>
+      <h2>Greeting &amp; away message</h2>
+      <p class="hint">The greeting is the first message customers see. The away message shows outside operating hours. You can use {name} and {shop}.</p>
+      <label class="chat-field">Greeting
+        <input type="text" name="greeting" value="<%= cfg.greeting %>" maxlength="500">
+      </label>
+      <label class="chat-field">Away message
+        <textarea name="away_message" rows="2" maxlength="500"><%= cfg.awayMessage %></textarea>
+      </label>
+      <label class="chat-field">Expected reply text
+        <input type="text" name="expected_reply" value="<%= cfg.expectedReply %>" maxlength="120">
+      </label>
+      <p class="hint" style="margin-top:-6px;">Shown after “Online —”, e.g. “typically replies within a few minutes”.</p>
+    </section>
+
+    <section>
+      <h2>Quick-reply chips</h2>
+      <p class="hint">One chip per line (up to 8). Customers tap a chip to send it as their message. {delivery_inside} and {delivery_outside} always show the real delivery charges from the shop settings.</p>
+      <label class="chat-field">Chips
+        <textarea name="quick_chips" rows="4"><%= (cfg.quickChips || []).join('\n') %></textarea>
+      </label>
+    </section>
+
+    <section>
+      <h2>Operating hours (Asia/Dhaka)</h2>
+      <p class="hint">Inside these hours the chat shows “Online”. Outside them it shows “Away” with your away message — unless you are active in this console, which also counts as online. The Go away / Go online button at the top overrides this.</p>
+      <table class="chat-hours-table">
+        <tr><th>Day</th><th>Opens</th><th>Closes</th><th>Closed all day</th></tr>
+        <% days.forEach(function (d) { %>
+        <tr>
+          <td><%= dayLabels[d] %></td>
+          <td><input type="time" name="hours_<%= d %>_open" value="<%= cfg.hours[d].open %>"></td>
+          <td><input type="time" name="hours_<%= d %>_close" value="<%= cfg.hours[d].close %>"></td>
+          <td><label><input type="checkbox" name="hours_<%= d %>_closed" value="1" <%= cfg.hours[d].closed ? 'checked' : '' %>> Closed</label></td>
+        </tr>
+        <% }) %>
+      </table>
+    </section>
+
+    <section>
+      <h2>Widget language &amp; safety</h2>
+      <p class="hint">The chat box language for customers. English is the default.</p>
+      <label class="chat-field">Widget language
+        <select name="widget_language">
+          <option value="en" <%= cfg.widgetLanguage === 'en' ? 'selected' : '' %>>English</option>
+          <option value="bn" <%= cfg.widgetLanguage === 'bn' ? 'selected' : '' %>>Bangla</option>
+        </select>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="link_filter" value="1" <%= cfg.linkFilter ? 'checked' : '' %>>
+        <span>Block links from customers<small>Messages containing a web link are refused with a plain notice. Helps stop spam.</small></span>
+      </label>
+    </section>
+
+    <section>
+      <h2>Proactive message</h2>
+      <p class="hint">A small bubble that invites visitors to chat. Settings are saved now; the bubble itself arrives in the next phase.</p>
+      <label class="chat-check">
+        <input type="checkbox" name="proactive_enabled" value="1" <%= cfg.proactiveEnabled ? 'checked' : '' %>>
+        <span>Enable proactive bubble<small>Show the invitation after the delay below.</small></span>
+      </label>
+      <label class="chat-field">Message
+        <input type="text" name="proactive_message" value="<%= cfg.proactiveMessage %>" maxlength="200">
+      </label>
+      <label class="chat-field">Delay (seconds on the page)
+        <input type="number" name="proactive_delay_seconds" value="<%= cfg.proactiveDelaySeconds %>" min="0" max="600">
+      </label>
+    </section>
+
+    <section>
+      <h2>Delivery charges in chat</h2>
+      <p class="hint">
+        <% if (cfg.deliveryInside !== null && cfg.deliveryOutside !== null) { %>
+          Currently ৳<%= cfg.deliveryInside %> inside Dhaka and ৳<%= cfg.deliveryOutside %> outside Dhaka — pushed automatically from the shop Settings whenever they are saved. {delivery_inside} and {delivery_outside} in canned replies and chips use these amounts.
+        <% } else { %>
+          Not received from the shop yet. Save the shop Settings (Delivery or Messages tab) once and the real charges will appear here; until then {delivery_inside} renders as a plain phrase, never a guessed amount.
+        <% } %>
+      </p>
+      <button type="submit" class="chat-btn">Save chat settings</button>
+    </section>
+  </form>
+
+  <section>
+    <h2>Canned replies</h2>
+    <p class="hint">Ready-made replies in the composer. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges.</p>
+    <% canned.forEach(function (c) { %>
+    <div class="chat-canned-row">
+      <form method="POST" action="/admin/settings/canned">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="id" value="<%= c.id %>">
+        <label class="chat-field">Title
+          <input type="text" name="title" value="<%= c.title %>" maxlength="120" required>
+        </label>
+        <label class="chat-field">Reply text
+          <textarea name="body" rows="2" maxlength="1000" required><%= c.body %></textarea>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save</button>
+      </form>
+      <form method="POST" action="/admin/settings/canned/<%= c.id %>/delete" style="display:inline;" onsubmit="return confirm('Delete this canned reply?');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+      </form>
+    </div>
+    <% }) %>
+    <div class="chat-canned-row">
+      <form method="POST" action="/admin/settings/canned">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">New canned reply — title
+          <input type="text" name="title" maxlength="120" placeholder="e.g. Payment" required>
+        </label>
+        <label class="chat-field">Reply text
+          <textarea name="body" rows="2" maxlength="1000" placeholder="e.g. Hello {name}, you can pay by Cash on Delivery." required></textarea>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm">Add canned reply</button>
+      </form>
+    </div>
+  </section>
+</div>
+</div>
+
+<%- include('partials/foot') %>

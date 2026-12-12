@@ -1,0 +1,214 @@
+// Chat configuration (feat/chat-full-setup-phase-1).
+//
+// ALL owner-changeable chat config lives in the chat service's OWN
+// database and is edited on the console Settings page
+// (/admin/settings) — canned replies in chat_quick_replies, the rest
+// as key/value rows in chat_settings. The shop admin panel keeps the
+// on/off toggle + chat login, and PUSHES only the values the shop
+// owns (delivery charges + shop name) here server-to-server
+// (POST /api/admin/shop-config) whenever Settings are saved, so a
+// canned reply can say {delivery_inside} and always show the real
+// current charge — never a hardcoded amount. The chat service never
+// queries the shop DB (delta -> shop MySQL is firewall-blocked).
+'use strict';
+
+const crypto = require('crypto');
+
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const DAY_LABELS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
+
+function defaultHours() {
+  const hours = {};
+  for (const d of DAYS) hours[d] = { open: '09:00', close: '22:00', closed: false };
+  return hours;
+}
+
+const DEFAULT_CONFIG = {
+  greeting: 'Hello! How can I help you?',
+  awayMessage: 'We are away right now — leave a message and we will get back to you as soon as we can.',
+  expectedReply: 'typically replies within a few minutes',
+  quickChips: ['Order status?', 'Delivery charge?', 'Cash on Delivery?'],
+  hours: defaultHours(),
+  widgetLanguage: 'en', // 'en' | 'bn' — owner toggle, default English
+  linkFilter: false,
+  presenceOverride: 'auto', // 'auto' | 'away' (console presence toggle)
+  // Pushed by the shop (Settings save); null until the first push, in
+  // which case {delivery_inside} etc. render as a plain phrase rather
+  // than a made-up amount.
+  deliveryInside: null,
+  deliveryOutside: null,
+  shopName: 'Goince',
+  // Phase 2 proactive bubble: the settings exist and are editable
+  // now; the widget behaviour lands in Phase 2.
+  proactiveEnabled: false,
+  proactiveMessage: 'Need help choosing? Chat with us!',
+  proactiveDelaySeconds: 20,
+  lastAdminSeenAt: 0,
+};
+
+const DEFAULT_CANNED = [
+  { title: 'Greeting', body: 'Hello {name}! How can I help you?' },
+  { title: 'Delivery charge', body: 'Delivery charge is {delivery_inside} inside Dhaka and {delivery_outside} outside Dhaka.' },
+  { title: 'Cash on Delivery', body: 'Yes, Cash on Delivery is available.' },
+  { title: 'Order status', body: "Could you please share your order number? I'll check the status for you." },
+  { title: 'Closing', body: 'Thank you for shopping with Goince!' },
+];
+
+function cleanText(value, max) {
+  return String(value == null ? '' : value).trim().slice(0, max || 500);
+}
+function validTime(value) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : null;
+}
+
+function sanitizeHours(input) {
+  const out = defaultHours();
+  if (!input || typeof input !== 'object') return out;
+  for (const d of DAYS) {
+    const row = input[d] || {};
+    out[d] = {
+      open: validTime(row.open) || out[d].open,
+      close: validTime(row.close) || out[d].close,
+      closed: row.closed === true || row.closed === '1' || row.closed === 'on',
+    };
+  }
+  return out;
+}
+
+function sanitizeConfig(input) {
+  const src = input || {};
+  const cfg = { ...DEFAULT_CONFIG, hours: defaultHours() };
+  if (src.greeting !== undefined) cfg.greeting = cleanText(src.greeting, 500) || DEFAULT_CONFIG.greeting;
+  if (src.awayMessage !== undefined) cfg.awayMessage = cleanText(src.awayMessage, 500) || DEFAULT_CONFIG.awayMessage;
+  if (src.expectedReply !== undefined) cfg.expectedReply = cleanText(src.expectedReply, 120) || DEFAULT_CONFIG.expectedReply;
+  if (src.quickChips !== undefined) {
+    const chips = (Array.isArray(src.quickChips) ? src.quickChips : String(src.quickChips).split('\n'))
+      .map((c) => cleanText(c, 60)).filter(Boolean).slice(0, 8);
+    cfg.quickChips = chips;
+  }
+  if (src.hours !== undefined) cfg.hours = sanitizeHours(src.hours);
+  if (src.widgetLanguage !== undefined) cfg.widgetLanguage = src.widgetLanguage === 'bn' ? 'bn' : 'en';
+  if (src.linkFilter !== undefined) cfg.linkFilter = src.linkFilter === true || src.linkFilter === '1' || src.linkFilter === 'on';
+  if (src.presenceOverride !== undefined) cfg.presenceOverride = src.presenceOverride === 'away' ? 'away' : 'auto';
+  if (src.deliveryInside !== undefined) {
+    const n = Number(src.deliveryInside);
+    cfg.deliveryInside = Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  if (src.deliveryOutside !== undefined) {
+    const n = Number(src.deliveryOutside);
+    cfg.deliveryOutside = Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  if (src.shopName !== undefined) cfg.shopName = cleanText(src.shopName, 80) || 'Goince';
+  if (src.proactiveEnabled !== undefined) cfg.proactiveEnabled = src.proactiveEnabled === true || src.proactiveEnabled === '1' || src.proactiveEnabled === 'on';
+  if (src.proactiveMessage !== undefined) cfg.proactiveMessage = cleanText(src.proactiveMessage, 200);
+  if (src.proactiveDelaySeconds !== undefined) {
+    cfg.proactiveDelaySeconds = Math.min(600, Math.max(0, parseInt(src.proactiveDelaySeconds, 10) || 0));
+  }
+  if (src.lastAdminSeenAt !== undefined) cfg.lastAdminSeenAt = Number(src.lastAdminSeenAt) || 0;
+  return cfg;
+}
+
+// Config <-> chat_settings rows (one JSON value per key).
+const CONFIG_KEYS = Object.keys(DEFAULT_CONFIG);
+function configToRows(cfg) {
+  return CONFIG_KEYS.map((k) => [k, JSON.stringify(cfg[k] === undefined ? DEFAULT_CONFIG[k] : cfg[k])]);
+}
+function configFromRows(rows) {
+  const raw = {};
+  for (const row of rows || []) {
+    try { raw[row.setting_key] = JSON.parse(row.setting_value); } catch (e) { /* skip bad row */ }
+  }
+  return sanitizeConfig({ ...DEFAULT_CONFIG, ...raw });
+}
+
+async function loadConfig(db) {
+  const [rows] = await db.query('SELECT setting_key, setting_value FROM chat_settings');
+  return configFromRows(rows);
+}
+async function saveConfig(db, cfg) {
+  for (const [key, value] of configToRows(cfg)) {
+    await db.query(
+      'INSERT INTO chat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?',
+      [key, value, value]);
+  }
+}
+
+// Operating hours in Asia/Dhaka, whatever timezone the host uses.
+function dhakaNow(date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(date || new Date());
+  const get = (t) => (parts.find((p) => p.type === t) || {}).value || '';
+  const day = get('weekday').toLowerCase().slice(0, 3);
+  let hour = parseInt(get('hour'), 10);
+  if (hour === 24) hour = 0;
+  return { day, minutes: hour * 60 + (parseInt(get('minute'), 10) || 0) };
+}
+function timeToMinutes(t) {
+  const [h, m] = String(t || '0:0').split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+function isWithinHours(cfg, date) {
+  const now = dhakaNow(date);
+  const row = (cfg.hours || {})[now.day];
+  if (!row || row.closed) return false;
+  const open = timeToMinutes(row.open);
+  const close = timeToMinutes(row.close);
+  if (close > open) return now.minutes >= open && now.minutes < close;
+  // Overnight window (e.g. 20:00-02:00).
+  return now.minutes >= open || now.minutes < close;
+}
+
+// {name}, {delivery_inside}, {delivery_outside}, {shop} substitution
+// for canned replies / greeting / chips. Unknown delivery amounts
+// (shop has not pushed yet) become an honest phrase, never a guess.
+function substituteVariables(text, cfg, vars) {
+  const v = vars || {};
+  const money = (n) => (n === null || n === undefined ? 'the delivery charge shown at checkout' : '৳' + (Number.isInteger(n) ? String(n) : String(n)));
+  return String(text || '')
+    .replace(/\{name\}/gi, v.name && v.name !== 'Guest' ? v.name : 'there')
+    .replace(/\{delivery_inside\}/gi, money(cfg.deliveryInside))
+    .replace(/\{delivery_outside\}/gi, money(cfg.deliveryOutside))
+    .replace(/\{shop\}/gi, cfg.shopName || 'Goince');
+}
+
+// Loose BD mobile check: never blocks chat, only decides whether the
+// number is worth showing as call/WhatsApp links.
+function normalizeBdPhone(value) {
+  let digits = String(value || '').replace(/[^\d+]/g, '');
+  if (digits.startsWith('+880')) digits = '0' + digits.slice(4);
+  else if (digits.startsWith('880')) digits = '0' + digits.slice(3);
+  digits = digits.replace(/\D/g, '');
+  return /^01[3-9]\d{8}$/.test(digits) ? digits : null;
+}
+function cleanPhone(value) {
+  const raw = cleanText(value, 20);
+  if (!raw) return null;
+  return normalizeBdPhone(raw) || raw.replace(/[^\d+]/g, '').slice(0, 15) || null;
+}
+function cleanEmail(value) {
+  const email = cleanText(value, 254).toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+function cleanName(value) {
+  const name = cleanText(value, 80);
+  return name && name !== 'Guest' ? name : null;
+}
+function containsLink(text) {
+  return /(https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+\.(com|net|org|info|xyz|top|shop|site|online|bd)\b/i.test(String(text || ''));
+}
+function hashIp(ip) {
+  return crypto.createHash('sha256').update(String(ip || 'unknown')).digest('hex');
+}
+function cleanTags(value) {
+  const list = Array.isArray(value) ? value : String(value || '').split(',');
+  return [...new Set(list.map((t) => cleanText(t, 30)).filter(Boolean))].slice(0, 10);
+}
+
+module.exports = {
+  DAYS, DAY_LABELS, DEFAULT_CONFIG, DEFAULT_CANNED,
+  sanitizeConfig, sanitizeHours, configFromRows, configToRows,
+  loadConfig, saveConfig, isWithinHours, dhakaNow,
+  substituteVariables, normalizeBdPhone, cleanPhone, cleanEmail,
+  cleanName, containsLink, hashIp, cleanTags, cleanText,
+};
