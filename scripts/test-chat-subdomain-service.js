@@ -782,7 +782,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // (CREATE IF NOT EXISTS + guarded email/password columns) to the
     // same boot migration — 5 statements now, all guarded.
     check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
-      SCHEMA_STATEMENTS.length === 47
+      SCHEMA_STATEMENTS.length === 63
       && SCHEMA_STATEMENTS.every((st) => /IF NOT EXISTS/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_settings/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_quick_replies/.test(st))
@@ -792,16 +792,18 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       && SCHEMA_STATEMENTS.some((s) => /CREATE TABLE IF NOT EXISTS chat_admin_users/.test(s))
       && SCHEMA_STATEMENTS.some((s) => /ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS email/.test(s))
       && SCHEMA_STATEMENTS.some((s) => /ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS password/.test(s))
-      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS last_alert_at/.test(s)),
+      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS last_alert_at/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS joined_agent_key/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /CREATE TABLE IF NOT EXISTS chat_sounds/.test(s)),
       SCHEMA_STATEMENTS.join(' | '));
     const appliedLog = [];
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB',
-      applied.length === 47 && appliedLog.length === 47, JSON.stringify(applied));
+      applied.length === 63 && appliedLog.length === 63, JSON.stringify(applied));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
-      appliedAgain.length === 47, JSON.stringify(appliedAgain));
+      appliedAgain.length === 63, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',
@@ -1053,8 +1055,8 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       'href=' + resolvedTab.getAttribute('href'));
     const alertToggle = listDoc.getElementById('chat-alert-toggle');
     alertToggle.click();
-    check('list (jsdom): clicking the Alerts toggle turns it on (aria-pressed + label)',
-      alertToggle.getAttribute('aria-pressed') === 'true' && /On/.test(alertToggle.textContent),
+    check('list (jsdom): clicking the Sound toggle turns it on (aria-pressed; jsdom has no AudioContext, so it honestly asks for a tap)',
+      alertToggle.getAttribute('aria-pressed') === 'true' && /Sound: (On|Tap to enable)/.test(alertToggle.textContent),
       'pressed=' + alertToggle.getAttribute('aria-pressed') + ' text=' + alertToggle.textContent);
     listDom.window.close();
 

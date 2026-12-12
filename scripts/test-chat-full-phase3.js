@@ -135,7 +135,7 @@ async function shopWebhookTests() {
       messages: [
         { sender: 'customer', label: 'Rahim', text: 'Hello <i>there</i>', createdAt: '2026-12-12T06:00:00Z' },
         { sender: 'note', label: '[Internal note]', text: 'SECRET INTERNAL NOTE', createdAt: '2026-12-12T06:01:00Z' },
-        { sender: 'admin', label: 'Goince', text: 'Hi! [Photo/file sent]', createdAt: '2026-12-12T06:02:00Z' },
+        { sender: 'admin', label: 'Goince', text: 'Hi! [Photo sent]', createdAt: '2026-12-12T06:02:00Z' },
       ],
     },
   }, res);
@@ -147,7 +147,7 @@ async function shopWebhookTests() {
     !(transcript.text || '').includes('SECRET INTERNAL NOTE')
     && !(transcript.html || '').includes('SECRET INTERNAL NOTE')
     && (transcript.text || '').includes('Rahim: Hello')
-    && (transcript.text || '').includes('Goince: Hi! [Photo/file sent]'));
+    && (transcript.text || '').includes('Goince: Hi! [Photo sent]'));
   check('webhook: transcript HTML escaped',
     !(transcript.html || '').includes('<i>there</i>')
     && (transcript.html || '').includes('&lt;i&gt;there&lt;/i&gt;'));
@@ -490,7 +490,7 @@ function settingsForm(csrf, extra) {
     check('transcript: both sides + attachment placeholder, no note/tag/file',
       t1Text.includes('Rahim Uddin: Delivery charge koto?')
       && t1Text.includes('Goince: Inside Dhaka 60 taka.')
-      && t1Text.includes('[Photo/file sent]')
+      && t1Text.includes('[Photo sent]')
       && !t1Text.includes('INTERNAL')
       && !JSON.stringify(t1).includes('secret-tag')
       && !JSON.stringify(t1).includes('damage.png'),

@@ -57,20 +57,23 @@
       orderChecking: 'Checking your order...',
       orderGeneric: 'We could not find an order with that number and phone. Please check both and try again.',
       fileTooLarge: 'That file is too large.',
-      fileType: 'Only photos (JPG, PNG, GIF, WebP) and PDF files can be sent.',
+      fileType: 'Only photos (JPG, PNG, GIF, WebP), videos (MP4, WebM) and PDF files can be sent.',
+      movType: 'MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.',
+      videoTooLarge: 'That video is too large.',
       sendingFile: 'Sending file...',
+      sendingVideo: 'Sending video...',
       faqTitle: 'Frequently asked questions',
       trackOrder: 'Track my order',
       orderFormIntro: 'Enter your order number and the mobile number you ordered with.',
       orderNumber: 'Order number (e.g. 1234)',
       checkStatus: 'Check status', cancel: 'Cancel',
-      attachLabel: 'Send a photo or PDF', emojiLabel: 'Emoji',
+      attachLabel: 'Send a photo, video or PDF', emojiLabel: 'Emoji',
       sendLabel: 'Send message', closeLabel: 'Close chat',
       chatWithUs: 'Chat with us', liveChat: 'Live chat',
       dismiss: 'Dismiss', dismissRating: 'Dismiss rating',
       thumbsUp: 'Thumbs up', thumbsDown: 'Thumbs down',
       closePhoto: 'Close photo', chatPhoto: 'Chat photo',
-      photo: 'Photo', pdfFile: 'PDF file', orderLabel: 'Order',
+      photo: 'Photo', video: 'Video', pdfFile: 'PDF file', orderLabel: 'Order',
       maximum: 'Maximum', typingLabel: 'Agent is typing',
       tooLong: 'That message is too long (maximum 2000 characters). Please shorten it and try again.',
     },
@@ -91,20 +94,23 @@
       orderChecking: 'আপনার অর্ডার পরীক্ষা করা হচ্ছে...',
       orderGeneric: 'ওই নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে দুটোই পরীক্ষা করে আবার চেষ্টা করুন।',
       fileTooLarge: 'ফাইলটি অনেক বড়।',
-      fileType: 'শুধু ছবি (JPG, PNG, GIF, WebP) ও PDF ফাইল পাঠানো যাবে।',
+      fileType: 'শুধু ছবি (JPG, PNG, GIF, WebP), ভিডিও (MP4, WebM) ও PDF ফাইল পাঠানো যাবে।',
+      movType: 'MOV ভিডিও চ্যাটে চালানো যায় না। অনুগ্রহ করে ভিডিওটি MP4 বা WebM হিসেবে পাঠান।',
+      videoTooLarge: 'ভিডিওটি অনেক বড়।',
       sendingFile: 'ফাইল পাঠানো হচ্ছে...',
+      sendingVideo: 'ভিডিও পাঠানো হচ্ছে...',
       faqTitle: 'সাধারণ জিজ্ঞাসা',
       trackOrder: 'আমার অর্ডার ট্র্যাক করুন',
       orderFormIntro: 'আপনার অর্ডার নম্বর ও যে মোবাইল নম্বর দিয়ে অর্ডার করেছেন তা দিন।',
       orderNumber: 'অর্ডার নম্বর (যেমন 1234)',
       checkStatus: 'স্ট্যাটাস দেখুন', cancel: 'বাতিল',
-      attachLabel: 'ছবি বা PDF পাঠান', emojiLabel: 'ইমোজি',
+      attachLabel: 'ছবি, ভিডিও বা PDF পাঠান', emojiLabel: 'ইমোজি',
       sendLabel: 'বার্তা পাঠান', closeLabel: 'চ্যাট বন্ধ করুন',
       chatWithUs: 'আমাদের সাথে চ্যাট করুন', liveChat: 'লাইভ চ্যাট',
       dismiss: 'বন্ধ করুন', dismissRating: 'রেটিং বন্ধ করুন',
       thumbsUp: 'ভালো লেগেছে', thumbsDown: 'ভালো লাগেনি',
       closePhoto: 'ছবি বন্ধ করুন', chatPhoto: 'চ্যাটের ছবি',
-      photo: 'ছবি', pdfFile: 'PDF ফাইল', orderLabel: 'অর্ডার',
+      photo: 'ছবি', video: 'ভিডিও', pdfFile: 'PDF ফাইল', orderLabel: 'অর্ডার',
       maximum: 'সর্বোচ্চ', typingLabel: 'টাইপ করছেন...',
       tooLong: 'বার্তাটি অনেক বড় (সর্বোচ্চ 2000 অক্ষর)। অনুগ্রহ করে ছোট করে আবার চেষ্টা করুন।',
     },
@@ -153,6 +159,8 @@
   try { csatDismissed = localStorage.getItem('glc-csat-dismissed') === '1'; } catch (e) { /* ignore */ }
   var uploadsEnabled = false;
   var uploadMaxMb = 5;
+  var videoUploadEnabled = true;
+  var videoMaxMb = 20;
   // Visit count / first seen (remembered per visitor; a "visit" is
   // one browser session, not every page view).
   var visitCount = 1;
@@ -266,6 +274,21 @@
         img.loading = 'lazy';
         img.setAttribute('data-glc-lightbox', '1');
         wrap.appendChild(img);
+      } else if (String(attachment.type || '').indexOf('video/') === 0) {
+        var video = document.createElement('video');
+        video.controls = true;
+        video.preload = 'metadata';
+        video.playsInline = true;
+        video.src = fileUrl;
+        video.setAttribute('aria-label', attachment.name || t('video'));
+        wrap.appendChild(video);
+        var vlink = document.createElement('a');
+        vlink.className = 'glc-attachment-file';
+        vlink.href = fileUrl;
+        vlink.target = '_blank';
+        vlink.rel = 'noopener';
+        vlink.textContent = '🎬 ' + (attachment.name || t('video'));
+        wrap.appendChild(vlink);
       } else {
         var link = document.createElement('a');
         link.className = 'glc-attachment-file';
@@ -396,6 +419,13 @@
     // Phase 2: attach + order lookup visibility
     uploadsEnabled = !!cfg.uploadsEnabled;
     if (cfg.uploadMaxMb) uploadMaxMb = cfg.uploadMaxMb;
+    videoUploadEnabled = cfg.videoUploadEnabled !== false;
+    if (cfg.videoMaxMb) videoMaxMb = cfg.videoMaxMb;
+    var attachInputEl = document.getElementById('glc-attach-input');
+    if (attachInputEl) {
+      attachInputEl.accept = 'image/jpeg,image/png,image/gif,image/webp,application/pdf'
+        + (videoUploadEnabled ? ',video/mp4,video/webm' : '');
+    }
     var attachBtn = document.getElementById('glc-attach-btn');
     if (attachBtn) attachBtn.hidden = !uploadsEnabled;
     var orderBtn = document.getElementById('glc-order-btn');
@@ -812,15 +842,26 @@
       var file = attachInput.files && attachInput.files[0];
       attachInput.value = '';
       if (!file) return;
-      if (file.size > uploadMaxMb * 1024 * 1024) {
-        showNotice(t('fileTooLarge') + ' ' + t('maximum') + ' ' + uploadMaxMb + ' MB.');
+      var isVideo = file.type === 'video/mp4' || file.type === 'video/webm'
+        || /\.(mp4|webm)$/i.test(file.name || '');
+      if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
+        showNotice(t('movType'));
+        return;
+      }
+      if (isVideo && !videoUploadEnabled) {
+        showNotice(t('fileType'));
+        return;
+      }
+      var maxMb = isVideo ? videoMaxMb : uploadMaxMb;
+      if (file.size > maxMb * 1024 * 1024) {
+        showNotice((isVideo ? t('videoTooLarge') : t('fileTooLarge')) + ' ' + t('maximum') + ' ' + maxMb + ' MB.');
         return;
       }
       // Honest type feedback before uploading megabytes the server
       // would refuse anyway (it still sniffs magic bytes — this is
       // only the early, plain-language check; an empty type from
       // some Android pickers is left for the server to judge).
-      var okTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+      var okTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf', 'video/mp4', 'video/webm'];
       if (file.type && okTypes.indexOf(file.type) === -1) {
         showNotice(t('fileType'));
         return;
@@ -829,16 +870,19 @@
         showNotice(t('unavailable'));
         return;
       }
-      showNotice(t('sendingFile'));
+      showNotice(isVideo ? t('sendingVideo') : t('sendingFile'));
+      attachBtn.disabled = true;
       var data = new FormData();
       data.append('file', file);
       if (input.value.trim()) data.append('message', input.value.trim());
       fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/upload', {
         method: 'POST', headers: { 'Accept': 'application/json' }, body: data,
-      }, 60000)
+      }, isVideo ? 180000 : 60000)
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (resp) {
+            attachBtn.disabled = false;
             if (!res.ok) {
+              // Caption text stays in the box so nothing is lost.
               showNotice((resp && resp.error) || t('couldNotSend'));
               return;
             }
@@ -854,7 +898,7 @@
             setTimeout(refresh, 800);
           });
         })
-        .catch(function () { showNotice(t('couldNotSend')); });
+        .catch(function () { attachBtn.disabled = false; showNotice(t('couldNotSend')); });
     });
   }
 

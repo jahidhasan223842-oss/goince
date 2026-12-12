@@ -22,12 +22,11 @@
         <span class="chat-conv-last <%= Number(c.unread_admin || 0) > 0 ? 'chat-unread-text' : '' %>" data-last-message><%= c.last_message || '' %></span>
         <% if (Number(c.unread_admin || 0) > 0) { %><span class="chat-unread" data-unread-badge><%= Number(c.unread_admin) %></span><% } %>
       </span>
-      <% if (c.customer_phone || _tags.length) { %>
       <span class="chat-conv-meta">
+        <% if (c.joined_by_name) { %><span class="chat-pill chat-pill-joined" title="Joined by <%= c.joined_by_name %>"><%= c.joined_by_name %></span><% } else if ((c.status || 'open') === 'open') { %><span class="chat-pill chat-pill-unjoined">Unjoined</span><% } %>
         <% if (c.customer_phone) { %><span class="chat-tag"><%= c.customer_phone %></span><% } %>
         <% _tags.forEach(function (t) { %><span class="chat-tag"><%= t %></span><% }) %>
       </span>
-      <% } %>
     </span>
   </a>
 </li>

@@ -118,6 +118,39 @@ const STATEMENTS = [
   // alert email per conversation per 15 minutes, persisted so a
   // LiteSpeed restart cannot reset the throttle and spam the owner).
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS last_alert_at DATETIME NULL DEFAULT NULL",
+  // feat/chat-agents-join-sounds-video: multiple agents. The old
+  // single Chat Login row becomes the owner agent (shop_managed) —
+  // flagged in code on first read (lib/chat-agents.js), because a
+  // guarded ALTER cannot tell the legacy row from a new agent.
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS is_owner TINYINT(1) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS shop_managed TINYINT(1) NOT NULL DEFAULT 0",
+  // Join/claim: who joined this chat (agent row id when there is
+  // one, plus a stable key + name snapshot so shop sign-ins and
+  // deleted agents still display honestly).
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_agent_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_agent_key VARCHAR(190) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_by_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_at DATETIME NULL DEFAULT NULL",
+  // Sender snapshot on messages + join/leave/takeover system events
+  // (event_type set only on those internal events; the widget and
+  // email transcript filter them out).
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS sender_agent_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS sender_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS event_type VARCHAR(50) NULL DEFAULT NULL",
+  // Owner-uploaded alert sounds (files live in chat-uploads/sounds/).
+  'CREATE TABLE IF NOT EXISTS chat_sounds ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'name VARCHAR(120) NOT NULL DEFAULT \'\', '
+    + 'stored_name VARCHAR(80) NOT NULL DEFAULT \'\', '
+    + 'mime VARCHAR(100) NOT NULL DEFAULT \'\', '
+    + 'size INT NOT NULL DEFAULT 0, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)',
+  "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS stored_name VARCHAR(80) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS mime VARCHAR(100) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS size INT NOT NULL DEFAULT 0",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

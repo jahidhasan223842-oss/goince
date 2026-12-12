@@ -251,6 +251,28 @@
   .chat-row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .chat-row-actions form { margin: 0; display: inline; }
 
+  /* Agents / join / sounds / video */
+  .chat-pill-joined { background: var(--accent-soft); color: var(--accent); }
+  .chat-pill-unjoined { background: #fef3c7; color: #92400e; }
+  html[data-theme="dark"] .chat-pill-unjoined { background: #3a2f10; color: #fcd34d; }
+  .chat-join-banner { flex: none; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 18px; background: var(--note-bg); border-bottom: 1px solid var(--note-border); color: var(--note-text); font-size: 14px; }
+  .chat-join-banner[hidden] { display: none; }
+  .chat-join-banner form { margin: 0; display: inline-flex; gap: 8px; }
+  .chat-attachment video { display: block; max-width: 320px; max-height: 320px; width: 100%; border-radius: 10px; background: #000; }
+  .chat-agent-row { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .chat-agent-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .chat-agent-head .chat-agent-email { color: var(--muted); font-size: 13px; }
+  .chat-agent-forms { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+  .chat-agent-forms form { display: flex; gap: 6px; align-items: end; margin: 0; }
+  .chat-agent-forms label { font-size: 12px; font-weight: 600; color: var(--muted); display: grid; gap: 4px; }
+  .chat-agent-forms input { padding: 8px 10px; border: 1px solid var(--input-border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 14px; }
+  .chat-sound-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
+  .chat-sound-row .chat-field { flex: 1; min-width: 200px; margin-bottom: 0; }
+  @media (max-width: 860px) {
+    .chat-join-banner { padding: 10px 12px; }
+    .chat-attachment video { max-width: 100%; }
+    .chat-agent-forms form { flex-wrap: wrap; }
+  }
   @media (max-width: 1180px) {
     .chat-inbox { grid-template-columns: 320px minmax(0, 1fr); }
     .chat-context { display: none; }
@@ -281,11 +303,11 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <button type="submit" class="chat-top-btn" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? 'Go online' : 'Go away' %></button>
       </form>
-      <button type="button" class="chat-alert-toggle" id="chat-alert-toggle" aria-pressed="false" title="Sound and desktop notification on new messages">Alerts: Off</button>
+      <button type="button" class="chat-alert-toggle" id="chat-alert-toggle" aria-pressed="false" title="New-chat ring and message sounds. Choose sounds in Settings.">Sound: Off</button>
       <button type="button" class="chat-top-btn" id="chat-theme-toggle" title="Dark mode">Dark</button>
       <a class="chat-top-btn" href="/admin/stats">Stats</a>
       <a class="chat-top-btn" href="/admin/settings">Settings</a>
-      <span class="chat-admin-email"><%= adminEmail %></span>
+      <span class="chat-admin-email" title="<%= adminEmail %>"><%= (typeof adminName !== 'undefined' && adminName) ? adminName : adminEmail %><% if (typeof isOwner !== 'undefined' && isOwner) { %> (Owner)<% } %></span>
       <a class="chat-signout" href="/admin/logout">Sign out</a>
     <% } %>
   </div>

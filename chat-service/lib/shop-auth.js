@@ -128,9 +128,17 @@ async function verifyShopAdminLogin(shopDb, email, password) {
   if (!cleanEmail || !submitted) return fail;
   let rows;
   try {
-    [rows] = await shopDb.query(
-      'SELECT id, email, password, role, role_id FROM admins WHERE email = ? LIMIT 1',
-      [cleanEmail]);
+    // display_name is the shop admin's chosen name (shown as the
+    // agent name in chat); older shop DBs may not have the column.
+    try {
+      [rows] = await shopDb.query(
+        'SELECT id, email, password, role, role_id, display_name FROM admins WHERE email = ? LIMIT 1',
+        [cleanEmail]);
+    } catch (e) {
+      [rows] = await shopDb.query(
+        'SELECT id, email, password, role, role_id FROM admins WHERE email = ? LIMIT 1',
+        [cleanEmail]);
+    }
   } catch (err) {
     // Shop DB unreachable — fail closed, same generic error as a wrong password.
     return fail;
@@ -151,7 +159,16 @@ async function verifyShopAdminLogin(shopDb, email, password) {
   if (!passwordOk) return fail;
   const resolved = await canChatShopAdmin(shopDb, adminRow);
   if (!resolved.canChat) return fail;
-  return { ok: true, email: adminRow.email, roleName: resolved.roleName, isOwner: resolved.isOwner };
+  return {
+    ok: true,
+    email: adminRow.email,
+    name: String(adminRow.display_name || '').trim() || adminRow.email,
+    agentId: null,
+    key: 'shop:' + String(adminRow.email || '').trim().toLowerCase(),
+    source: 'shop',
+    roleName: resolved.roleName,
+    isOwner: resolved.isOwner,
+  };
 }
 
 module.exports = {

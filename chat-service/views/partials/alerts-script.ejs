@@ -1,54 +1,239 @@
 <script>
 (function () {
-  // Sound + desktop notification toggle, shared by the console pages.
-  // Off by default: a notification needs the admin to allow it, and
-  // a sound the admin did not ask for is a nuisance, not a feature.
-  // The choice is remembered on this browser only (localStorage).
-  // Kept out of head.ejs on purpose: the login page includes head.ejs
-  // too, and this script must not appear on the login page.
+  // Alert sounds, shared by every console page:
+  //   - NEW CHAT RING: repeats while any open chat is unjoined,
+  //     stops as soon as someone joins it (or it is resolved /
+  //     blocked / deleted).
+  //   - NEW MESSAGE: one short sound for each later customer
+  //     message in a joined chat (whoever joined it). Messages in
+  //     unjoined chats are covered by the ring — never both.
+  // Which sounds play is the owner's choice in Settings > Sounds
+  // (built-in patterns or their own uploads), fetched from
+  // /admin/sound-config.json. Whether THIS browser makes noise is
+  // the Sound toggle in the top bar (remembered per browser).
+  // Browsers block audio before a user gesture: if sound is on but
+  // the audio context is suspended, the toggle honestly says
+  // "Sound: Tap to enable" instead of pretending to ring.
   var KEY = 'glc-admin-alerts';
   var btn = document.getElementById('chat-alert-toggle');
-  if (!btn) return;
   var enabled = false;
   try { enabled = localStorage.getItem(KEY) === 'on'; } catch (e) { enabled = false; }
+  var cfg = null;
+  var audioCtx = null;
+  var audioReady = false;
+  var ringTimer = null;
+  var ringing = false;
+  var seen = null;
+  var uploadAudio = {};
+  var currentUpload = null;
+
   function render() {
+    if (!btn) return;
     btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    btn.textContent = enabled ? 'Alerts: On' : 'Alerts: Off';
+    if (!enabled) btn.textContent = 'Sound: Off';
+    else if (cfg && cfg.soundsEnabled === false) btn.textContent = 'Sound: Off in Settings';
+    else if (!audioReady) btn.textContent = 'Sound: Tap to enable';
+    else btn.textContent = ringing ? 'Sound: Ringing' : 'Sound: On';
+    btn.title = 'New-chat ring and message sounds. Choose sounds in Settings.';
   }
-  btn.addEventListener('click', function () {
-    enabled = !enabled;
-    if (enabled && 'Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
+  function ensureAudio() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) { audioReady = false; render(); return Promise.resolve(false); }
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended' && audioCtx.resume) {
+        return audioCtx.resume().then(function () {
+          audioReady = audioCtx.state === 'running';
+          render();
+          return audioReady;
+        }).catch(function () { audioReady = false; render(); return false; });
+      }
+      audioReady = audioCtx.state === 'running';
+      render();
+      return Promise.resolve(audioReady);
+    } catch (e) {
+      audioReady = false; render();
+      return Promise.resolve(false);
     }
+  }
+  if (btn) btn.addEventListener('click', function () {
+    if (enabled && !audioReady) {
+      ensureAudio().then(function () { poll(); });
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+      return;
+    }
+    enabled = !enabled;
     try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch (e) { /* storage unavailable */ }
+    if (enabled) {
+      ensureAudio().then(function () { poll(); });
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    } else {
+      stopRing();
+    }
     render();
   });
-  render();
-  // Helpers the page scripts use for new-message alerts.
-  window.glcAdminAlerts = {
-    enabled: function () { return enabled; },
-    beep: function () {
+  document.addEventListener('pointerdown', function () {
+    if (enabled && !audioReady) ensureAudio().then(function () { poll(); });
+  });
+
+  function builtinById(id) {
+    var list = (cfg && cfg.builtin) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  function playBuiltin(sound) {
+    if (!sound || !audioCtx) return;
+    sound.notes.forEach(function (note) {
       try {
-        var Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        var ctx = new Ctx();
-        [0, 0.16].forEach(function (delay) {
-          var osc = ctx.createOscillator();
-          var gain = ctx.createGain();
-          osc.connect(gain); gain.connect(ctx.destination);
-          osc.frequency.value = 880;
-          gain.gain.setValueAtTime(0.12, ctx.currentTime + delay);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.14);
-          osc.start(ctx.currentTime + delay);
-          osc.stop(ctx.currentTime + delay + 0.15);
-        });
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = note[3] || 'sine';
+        osc.frequency.value = note[0];
+        var start = audioCtx.currentTime + note[1];
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + note[2]);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + note[2] + 0.05);
       } catch (e) { /* audio unavailable */ }
+    });
+  }
+  function playUpload(selection) {
+    var list = (cfg && cfg.uploaded) || [];
+    var found = null;
+    for (var i = 0; i < list.length; i++) if (list[i].selection === selection) found = list[i];
+    if (!found) return false;
+    try {
+      if (currentUpload) currentUpload.pause();
+      var audio = uploadAudio[selection] || new Audio(found.url);
+      uploadAudio[selection] = audio;
+      audio.currentTime = 0;
+      currentUpload = audio;
+      var played = audio.play();
+      if (played && played.catch) played.catch(function () {
+        audioReady = false; render();
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+  function playSelection(selection) {
+    if (!selection) return;
+    if (selection.indexOf('upload:') === 0) {
+      if (playUpload(selection)) return;
+      selection = 'builtin:pop';
+    }
+    playBuiltin(builtinById(selection.replace('builtin:', '')) || builtinById('pop'));
+  }
+  function canPlay() {
+    return enabled && audioReady && cfg && cfg.soundsEnabled !== false;
+  }
+  function notify(title, body) {
+    if (!enabled || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    try { new Notification(title, { body: body }); } catch (e) { /* blocked */ }
+  }
+  function startRing() {
+    if (ringTimer !== null || !canPlay()) return;
+    ringing = true; render();
+    playSelection(cfg.ringSound);
+    notify('New chat waiting', 'A customer is waiting — open the chat and join it.');
+    var seconds = Math.max(2, Number(cfg.ringIntervalSeconds) || 4);
+    ringTimer = setInterval(function () {
+      if (!canPlay()) { stopRing(); return; }
+      playSelection(cfg.ringSound);
+    }, seconds * 1000);
+  }
+  function stopRing() {
+    if (ringTimer !== null) { clearInterval(ringTimer); ringTimer = null; }
+    if (currentUpload) { try { currentUpload.pause(); } catch (e) { /* ignore */ } }
+    if (ringing) { ringing = false; render(); }
+  }
+
+  // Mirror of lib/chat-sounds.js decideAlerts: ring for open
+  // unjoined, one message sound for a new customer message in a
+  // joined chat, baseline on first sight.
+  function decide(conversations) {
+    var prev = seen || {};
+    var next = {};
+    var ring = false;
+    var messageFor = [];
+    (conversations || []).forEach(function (c) {
+      var id = String(c.id);
+      var idMarker = Number(c.last_customer_message_id || c.last_message_id || 0);
+      var marker = idMarker || Number(c.unread_admin || 0);
+      next[id] = idMarker ? Math.max(Number(prev[id] || 0), marker) : marker;
+      if ((c.status || 'open') !== 'open' || Number(c.blocked || 0)) return;
+      var joined = !!(c.joined_agent_key || c.joined_by_name);
+      if (!joined) { ring = true; return; }
+      var isNewCustomer = c.last_sender ? c.last_sender === 'customer' : Number(c.unread_admin || 0) > 0;
+      if (isNewCustomer && prev[id] !== undefined && marker > Number(prev[id] || 0)) {
+        messageFor.push(c);
+      }
+    });
+    seen = next;
+    return { ring: ring, messageFor: messageFor };
+  }
+
+  function loadConfig() {
+    if (typeof fetch !== 'function') return Promise.resolve();
+    return fetch('/admin/sound-config.json', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) { cfg = data; render(); })
+      .catch(function () { /* next poll retries */ });
+  }
+  var polling = false;
+  function poll() {
+    if (polling || typeof fetch !== 'function') return;
+    polling = true;
+    var configReady = cfg ? Promise.resolve() : loadConfig();
+    configReady.then(function () {
+      return fetch('/admin/conversations.json?status=all&all=1', { credentials: 'same-origin' });
+    }).then(function (r) { return r.json(); })
+      .then(function (data) {
+        var first = seen === null;
+        var decision = decide(data.conversations || []);
+        if (decision.ring && canPlay()) startRing();
+        else if (!decision.ring) stopRing();
+        else render();
+        if (!first && decision.messageFor.length && canPlay()) {
+          playSelection(cfg.messageSound);
+          var c = decision.messageFor[0];
+          notify('New chat message', (c.customer_name || 'Guest') + ': ' + (c.last_message || ''));
+        }
+      })
+      .catch(function () { /* next poll retries */ })
+      .then(function () { polling = false; });
+  }
+  loadConfig().then(function () {
+    if (enabled) ensureAudio();
+    poll();
+  });
+  setInterval(poll, 5000);
+  setInterval(loadConfig, 30000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') poll();
+  });
+  window.addEventListener('pagehide', stopRing);
+
+  window.glcAdminAlerts = {
+    enabled: function () { return enabled && canPlay(); },
+    beep: function () { if (canPlay()) playSelection(cfg.messageSound); },
+    notify: notify,
+    preview: function (selection) {
+      var ready = cfg ? Promise.resolve() : loadConfig();
+      return ready.then(function () { return ensureAudio(); }).then(function () {
+        if (audioCtx) playSelection(selection);
+      });
     },
-    notify: function (title, body) {
-      if (!enabled || !('Notification' in window)) return;
-      if (Notification.permission !== 'granted') return;
-      try { new Notification(title, { body: body }); } catch (e) { /* blocked */ }
+    refresh: poll,
+    _state: function () {
+      return { enabled: enabled, audioReady: audioReady, ringing: ringing, hasCfg: !!cfg };
     }
   };
+  render();
 })();
 </script>

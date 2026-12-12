@@ -10,6 +10,7 @@
     <form method="get" action="/admin" class="chat-search" role="search">
       <input type="hidden" name="status" value="<%= filter.status %>">
       <% if (filter.unreadOnly) { %><input type="hidden" name="unread" value="1"><% } %>
+      <% if (filter.assign && filter.assign !== 'all') { %><input type="hidden" name="assign" value="<%= filter.assign %>"><% } %>
       <input type="search" name="q" id="chat-search" placeholder="Search conversations..." autocomplete="off" value="<%= filter.q %>">
     </form>
     <div class="chat-filter" role="group" aria-label="Filter conversations">
@@ -17,6 +18,11 @@
       <a href="/admin?status=open" class="chat-tab" data-filter-tab="open" <%= filter.status === 'open' && !filter.unreadOnly ? 'aria-current="true"' : '' %>>Open <span class="chat-count" data-filter-count="open"><%= openCount %></span></a>
       <a href="/admin?status=open&amp;unread=1" class="chat-tab" data-filter-tab="unread" <%= filter.unreadOnly ? 'aria-current="true"' : '' %>>Unread</a>
       <a href="/admin?status=resolved" class="chat-tab" data-filter-tab="resolved" <%= filter.status === 'resolved' ? 'aria-current="true"' : '' %>>Resolved <span class="chat-count" data-filter-count="resolved"><%= totalCount - openCount %></span></a>
+    </div>
+    <div class="chat-filter" role="group" aria-label="Filter by joined agent">
+      <a href="/admin?status=<%= filter.status %><%= filter.unreadOnly ? '&amp;unread=1' : '' %>" class="chat-tab" <%= (!filter.assign || filter.assign === 'all') ? 'aria-current="true"' : '' %>>All agents</a>
+      <a href="/admin?status=open&amp;assign=mine" class="chat-tab" <%= filter.assign === 'mine' ? 'aria-current="true"' : '' %>>Mine <span class="chat-count" data-filter-count="mine"><%= typeof mineCount !== 'undefined' ? mineCount : 0 %></span></a>
+      <a href="/admin?status=open&amp;assign=unjoined" class="chat-tab" <%= filter.assign === 'unjoined' ? 'aria-current="true"' : '' %>>Unjoined <span class="chat-count" data-filter-count="unjoined"><%= typeof unjoinedCount !== 'undefined' ? unjoinedCount : 0 %></span></a>
     </div>
   </div>
 </div>
@@ -37,7 +43,7 @@
     <p class="chat-list-empty-note" id="chat-no-match" hidden>No conversations match your search.</p>
     <% if (typeof pageCount !== 'undefined' && pageCount > 1) { %>
     <nav class="chat-pagination" aria-label="Conversation pages">
-      <% const _qs = function (pg) { return '/admin?status=' + filter.status + (filter.unreadOnly ? '&unread=1' : '') + (filter.q ? '&q=' + encodeURIComponent(filter.q) : '') + '&page=' + pg; }; %>
+      <% const _qs = function (pg) { return '/admin?status=' + filter.status + (filter.unreadOnly ? '&unread=1' : '') + (filter.assign && filter.assign !== 'all' ? '&assign=' + filter.assign : '') + (filter.q ? '&q=' + encodeURIComponent(filter.q) : '') + '&page=' + pg; }; %>
       <% if (page > 1) { %><a href="<%= _qs(page - 1) %>">&larr; Newer</a><% } %>
       <span>Page <%= page %> of <%= pageCount %> (<%= filteredCount %> conversations)</span>
       <% if (page < pageCount) { %><a href="<%= _qs(page + 1) %>">Older &rarr;</a><% } %>
@@ -97,6 +103,11 @@
         '<span class="chat-conv-time" data-conv-time>' + escapeHtml(formatTime(c.last_message_at)) + '</span></span>' +
         '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '" data-last-message>' + escapeHtml(c.last_message || '') + '</span>' +
         (unread > 0 ? '<span class="chat-unread" data-unread-badge>' + unread + '</span>' : '') +
+        '</span>' +
+        '<span class="chat-conv-meta">' +
+        (c.joined_by_name
+          ? '<span class="chat-pill chat-pill-joined">' + escapeHtml(c.joined_by_name) + '</span>'
+          : (status === 'open' ? '<span class="chat-pill chat-pill-unjoined">Unjoined</span>' : '')) +
         '</span></span></a></li>';
     }
     function setText(sel, value) {
@@ -111,15 +122,10 @@
           var convs = data.conversations || [];
           if (list) {
             list.innerHTML = convs.map(rowHtml).join('');
-            // Remember unread counts so only genuinely NEW unread
-            // messages sound an alert (not every poll).
+            // Sounds are owned by alerts-script (ring until joined
+            // + one message sound); this poll only re-renders.
             convs.forEach(function (c) {
-              var unread = Number(c.unread_admin || 0);
-              if (unread > (lastUnread[c.id] || 0) && window.glcAdminAlerts && window.glcAdminAlerts.enabled()) {
-                window.glcAdminAlerts.beep();
-                window.glcAdminAlerts.notify('New chat message', (c.customer_name || 'Guest') + ': ' + (c.last_message || ''));
-              }
-              lastUnread[c.id] = unread;
+              lastUnread[c.id] = Number(c.unread_admin || 0);
             });
             applySearch();
           }
@@ -129,6 +135,8 @@
           setText('[data-filter-count="all"]', data.totalCount);
           setText('[data-filter-count="open"]', data.openCount);
           setText('[data-filter-count="resolved"]', (data.totalCount || 0) - (data.openCount || 0));
+          setText('[data-filter-count="mine"]', data.mineCount || 0);
+          setText('[data-filter-count="unjoined"]', data.unjoinedCount || 0);
         })
         .catch(function () { /* next poll retries */ });
     }

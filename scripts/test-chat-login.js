@@ -61,8 +61,16 @@ function makeChatDb() {
     const s = String(sql).replace(/\s+/g, ' ');
     const p = params || [];
     if (s.startsWith('DELETE FROM chat_admin_users')) { state.chatLogin = null; return [{ affectedRows: 1 }]; }
-    if (s.startsWith('INSERT INTO chat_admin_users (email, password)')) {
-      state.chatLogin = { email: p[0], password: p[1] };
+    if (s.startsWith('UPDATE chat_admin_users')) {
+      // feat/chat-agents: the shop-managed owner agent is updated in
+      // place (flags/name updates carry no email change).
+      if (state.chatLogin && s.includes('email = ?')) {
+        state.chatLogin = { ...state.chatLogin, email: p[0], password: p[1] };
+      }
+      return [{ affectedRows: 1 }];
+    }
+    if (s.startsWith('INSERT INTO chat_admin_users')) {
+      state.chatLogin = { id: 1, email: p[0], password: p[1] };
       return [{ insertId: 1, affectedRows: 1 }];
     }
     if (s.includes('FROM chat_admin_users')) {

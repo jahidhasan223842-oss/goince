@@ -46,28 +46,63 @@ function parseUserAgent(ua) {
 }
 
 // ---------- upload type sniffing (magic bytes only) ----------
-// Images + PDF only. The stored extension and served Content-Type
+// Images, PDF and browser-playable video (MP4/WebM) only. The stored extension and served Content-Type
 // come from THIS table, never from the upload's filename or the
 // multipart Content-Type, so a renamed script can never be stored
 // or served as one.
+// MP4 brands browsers actually play. 'qt  ' (QuickTime MOV) is
+// deliberately NOT here: most browsers cannot play MOV inline, so
+// it gets an honest refusal instead of a broken player. M4A/M4B
+// (audio-only brands) are excluded too.
+const MP4_BRANDS = ['isom', 'iso2', 'iso3', 'iso4', 'iso5', 'iso6', 'avc1', 'mp41', 'mp42', 'dash', 'M4V ', 'mp4v', '3gp4', '3gp5'];
+function mp4Brand(b) {
+  if (!Buffer.isBuffer(b) || b.length < 12) return null;
+  if (b.toString('ascii', 4, 8) !== 'ftyp') return null;
+  return b.toString('ascii', 8, 12);
+}
 const FILE_TYPES = [
-  { ext: 'jpg', mime: 'image/jpeg', test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  { ext: 'png', mime: 'image/png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
-  { ext: 'gif', mime: 'image/gif', test: (b) => b.length > 6 && b.toString('ascii', 0, 6).match(/^GIF8[79]a$/) !== null },
-  { ext: 'webp', mime: 'image/webp', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' },
-  { ext: 'pdf', mime: 'application/pdf', test: (b) => b.length > 5 && b.toString('ascii', 0, 5) === '%PDF-' },
+  { ext: 'jpg', mime: 'image/jpeg', kind: 'image', test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { ext: 'png', mime: 'image/png', kind: 'image', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
+  { ext: 'gif', mime: 'image/gif', kind: 'image', test: (b) => b.length > 6 && b.toString('ascii', 0, 6).match(/^GIF8[79]a$/) !== null },
+  { ext: 'webp', mime: 'image/webp', kind: 'image', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' },
+  { ext: 'pdf', mime: 'application/pdf', kind: 'pdf', test: (b) => b.length > 5 && b.toString('ascii', 0, 5) === '%PDF-' },
+  { ext: 'mp4', mime: 'video/mp4', kind: 'video', test: (b) => MP4_BRANDS.includes(mp4Brand(b)) },
+  {
+    ext: 'webm', mime: 'video/webm', kind: 'video',
+    // EBML header + a 'webm' DocType near the start. A Matroska
+    // (.mkv) file shares the EBML magic but says 'matroska', and
+    // browsers cannot play it inline — refused like MOV.
+    test: (b) => b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3
+      && b.toString('ascii', 0, Math.min(b.length, 128)).includes('webm'),
+  },
 ];
 function sniffFileType(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
   for (const t of FILE_TYPES) {
-    try { if (t.test(buffer)) return { ext: t.ext, mime: t.mime }; } catch (e) { /* keep looking */ }
+    try { if (t.test(buffer)) return { ext: t.ext, mime: t.mime, kind: t.kind }; } catch (e) { /* keep looking */ }
   }
   return null;
+}
+// Recognisable-but-unplayable video, so the refusal can say why
+// instead of a generic type error.
+function unsupportedVideoKind(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
+  if (mp4Brand(buffer) === 'qt  ') return 'mov';
+  if (buffer.length > 4 && buffer[0] === 0x1a && buffer[1] === 0x45
+    && buffer.toString('ascii', 0, Math.min(buffer.length, 128)).includes('matroska')) return 'mkv';
+  return null;
+}
+function attachmentKind(mimeOrExt) {
+  const v = String(mimeOrExt || '').toLowerCase();
+  if (v.startsWith('image/') || ['jpg', 'png', 'gif', 'webp'].includes(v)) return 'image';
+  if (v.startsWith('video/') || ['mp4', 'webm'].includes(v)) return 'video';
+  if (v === 'application/pdf' || v === 'pdf') return 'pdf';
+  return 'file';
 }
 const MIME_BY_EXT = Object.fromEntries(FILE_TYPES.map((t) => [t.ext, t.mime]));
 // Stored names are 32 hex chars + a sniffed extension — unguessable
 // and the ONLY shape the download route will ever serve.
-const STORED_NAME_RE = /^[a-f0-9]{32}\.(jpg|png|gif|webp|pdf)$/;
+const STORED_NAME_RE = /^[a-f0-9]{32}\.(jpg|png|gif|webp|pdf|mp4|webm)$/;
 function newStoredName(ext) {
   return crypto.randomBytes(16).toString('hex') + '.' + ext;
 }
@@ -320,7 +355,7 @@ function formatDuration(seconds) {
 
 module.exports = {
   parseUserAgent,
-  sniffFileType, MIME_BY_EXT, STORED_NAME_RE, newStoredName, cleanOriginalName,
+  sniffFileType, unsupportedVideoKind, attachmentKind, MIME_BY_EXT, STORED_NAME_RE, newStoredName, cleanOriginalName,
   parseMultipart,
   verifyContextToken, cleanShopContext,
   dhakaDateKey, computeStats, formatDuration,

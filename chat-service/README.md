@@ -177,3 +177,46 @@ these steps are done on the server:
 node scripts/test-chat-subdomain-service.js   # boots the service on a stubbed DB, real HTTP
 node scripts/test-chat-widget.js              # widget jsdom sim + shop wiring
 ```
+
+## Agents, join, sounds, video (feat/chat-agents-join-sounds-video)
+
+- **Multiple agents**: `chat_admin_users` is the agent table. The old
+  single Chat Login row becomes the owner agent (`shop_managed`);
+  setting/clearing it from shop Settings > Messages touches only
+  that identity and never deletes other agents (an email already
+  used by another agent is refused 409). The owner adds / renames /
+  resets / disables / deletes agents in console Settings > Agents;
+  only owner-level sessions (the migrated Chat Login or the shop
+  Owner) can manage agents or the global sound library. A shop
+  Manager with `chats.manage` signs in as a non-owner agent.
+- **Join / claim**: a chat is unjoined until an agent joins it
+  (Join chat button, or replying — text or attachment; internal
+  notes do not join). Opening/replying to a chat joined by someone
+  else shows “X has already joined this chat” with Join anyway
+  (explicit takeover) / View only; the server refuses a reply
+  without takeover with 409, and the claim update is conditional so
+  simultaneous joins have one winner. Leave returns a chat to
+  unjoined (owner may unassign another agent). A customer message
+  reopening a resolved chat returns it to unjoined. Join/leave/
+  takeover events are internal system rows (`event_type` set) —
+  never sent to the widget or email transcripts.
+- **Sounds**: the new-chat ring repeats (Settings > Sounds interval)
+  while any open chat is unjoined and stops when someone joins;
+  later customer messages in joined chats play the message sound
+  once. Built-in sounds are WebAudio patterns (Classic ring, Soft
+  chime, Bell, Pop, Gentle ding, Urgent triple); the owner can
+  upload MP3/WAV/OGG (max 2 MB, magic-byte checked) — files live in
+  `chat-uploads/sounds/` beside the app so deploy copy-over cannot
+  wipe them, metadata in `chat_sounds`, served only to signed-in
+  agents. Each browser enables sound with the top-bar Sound toggle;
+  if the browser blocks audio the toggle says “Sound: Tap to
+  enable” instead of pretending to ring.
+- **Video**: customers and agents can send MP4/WebM video (own
+  owner cap, default 20 MB, Settings) alongside photos/PDF (own
+  cap, default 5 MB). Type is sniffed from magic bytes (MP4 `ftyp`
+  brands / WebM EBML+DocType); MOV and MKV get an honest refusal
+  because browsers cannot play them inline. Videos play inline in
+  the widget and console; `/uploads/:name` serves byte ranges via
+  Express `sendFile`. The multipart parser buffers up to the
+  largest enabled cap in memory (default 20 MB) and stops storing
+  beyond it.

@@ -1350,6 +1350,7 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #1e293b; --glc-surface: #0
 .glc-talk-btn { align-self: center; background: var(--glc-navy); color: #fff; border: none; border-radius: 999px; padding: 8px 18px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 8px; }
 .glc-attachment { display: block; margin-top: 6px; }
 .glc-attachment img { display: block; max-width: 220px; max-height: 220px; width: auto; height: auto; border-radius: 10px; cursor: zoom-in; }
+.glc-attachment video { display: block; max-width: 240px; max-height: 240px; width: 100%; border-radius: 10px; background: #000; }
 .glc-attachment-file { display: inline-flex; gap: 6px; align-items: center; background: var(--glc-bg); color: var(--glc-text); border: 1px solid var(--glc-border); border-radius: 9px; padding: 8px 12px; font-size: 13px; font-weight: 600; text-decoration: none; }
 .glc-attach-btn { background: none; border: none; font-size: 19px; cursor: pointer; padding: 6px 2px; flex-shrink: 0; min-width: 40px; min-height: 42px; }
 .glc-attach-btn[hidden] { display: none; }

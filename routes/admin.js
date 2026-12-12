@@ -4047,7 +4047,7 @@ router.post('/settings/chat-login', requireAdmin,
     if (!chatService.isChatLoginConfigured()) return chatLoginDone(res, 'notconfigured');
     const passwordHash = await bcrypt.hash(String(req.body.chat_login_password || ''), 10);
     const pushed = await chatService.postChatLogin({ email: check.email, passwordHash });
-    if (!pushed.ok) return chatLoginDone(res, 'unreachable');
+    if (!pushed.ok) return chatLoginDone(res, pushed.status === 409 ? 'agentexists' : 'unreachable');
     await db.query(
       "INSERT INTO settings (setting_key, setting_value) VALUES ('chat_login_email', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
       [check.email, check.email]);
