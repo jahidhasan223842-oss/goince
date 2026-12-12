@@ -10,8 +10,11 @@
 // dots. All owner text comes from GET /api/config on the chat
 // service; the defaults below only cover the first paint / a service
 // that has not answered yet. Widget strings are structured per
-// language (en default; bn behind the owner toggle — Phase 3 fills
-// in any remaining Bangla strings).
+// language (en default; bn behind the owner toggle — Phase 3
+// filled every built-in chrome string in Bangla. Owner-written
+// texts — greeting, away message, expected-reply, chips, FAQ,
+// proactive, canned replies — always stay exactly as the owner
+// wrote them, in either language; only built-in labels translate).
 (function () {
   var root = document.getElementById('goince-live-chat');
   if (!root) return;
@@ -36,10 +39,53 @@
       fileTooLarge: 'That file is too large.',
       fileType: 'Only photos (JPG, PNG, GIF, WebP) and PDF files can be sent.',
       sendingFile: 'Sending file...',
+      faqTitle: 'Frequently asked questions',
+      trackOrder: 'Track my order',
+      orderFormIntro: 'Enter your order number and the mobile number you ordered with.',
+      orderNumber: 'Order number (e.g. 1234)',
+      checkStatus: 'Check status', cancel: 'Cancel',
+      attachLabel: 'Send a photo or PDF', emojiLabel: 'Emoji',
+      sendLabel: 'Send message', closeLabel: 'Close chat',
+      chatWithUs: 'Chat with us', liveChat: 'Live chat',
+      dismiss: 'Dismiss', dismissRating: 'Dismiss rating',
+      thumbsUp: 'Thumbs up', thumbsDown: 'Thumbs down',
+      closePhoto: 'Close photo', chatPhoto: 'Chat photo',
+      photo: 'Photo', pdfFile: 'PDF file', orderLabel: 'Order',
+      maximum: 'Maximum', typingLabel: 'Agent is typing',
     },
-    // Bangla strings land in Phase 3 (owner toggle already wired,
-    // default English). Until then bn falls back to en per-key.
-    bn: {},
+    // Bangla (Phase 3): every built-in chrome string, behind the
+    // owner toggle in console Settings (default English).
+    bn: {
+      online: 'অনলাইন — ', away: 'এখন আমরা নেই — বার্তা রেখে যান, আমরা যত তাড়াতাড়ি সম্ভব উত্তর দেব',
+      start: 'চ্যাট শুরু করুন', placeholder: 'আপনার বার্তা লিখুন...', seen: 'দেখা হয়েছে ',
+      profile: 'দ্রুত সাহায্য করতে আপনার নাম ও মোবাইল নম্বর দেবেন কি? (ঐচ্ছিক)',
+      name: 'আপনার নাম', phone: 'মোবাইল নম্বর (01...)', email: 'ইমেইল (ঐচ্ছিক)',
+      save: 'সেভ করুন', skip: 'বাদ দিন',
+      couldNotSend: 'পাঠানো যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
+      unavailable: 'এখন চ্যাট পাওয়া যাচ্ছে না। অনুগ্রহ করে পরে আবার চেষ্টা করুন অথবা WhatsApp-এ বার্তা পাঠান।',
+      blocked: 'এই ভিজিটরের জন্য বার্তা পাঠানো যাচ্ছে না।',
+      talkToUs: 'আমাদের সাথে কথা বলুন',
+      csat: 'এই চ্যাটটি কি সহায়ক ছিল?',
+      csatThanks: 'আপনার মতামতের জন্য ধন্যবাদ!',
+      orderChecking: 'আপনার অর্ডার পরীক্ষা করা হচ্ছে...',
+      orderGeneric: 'ওই নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে দুটোই পরীক্ষা করে আবার চেষ্টা করুন।',
+      fileTooLarge: 'ফাইলটি অনেক বড়।',
+      fileType: 'শুধু ছবি (JPG, PNG, GIF, WebP) ও PDF ফাইল পাঠানো যাবে।',
+      sendingFile: 'ফাইল পাঠানো হচ্ছে...',
+      faqTitle: 'সাধারণ জিজ্ঞাসা',
+      trackOrder: 'আমার অর্ডার ট্র্যাক করুন',
+      orderFormIntro: 'আপনার অর্ডার নম্বর ও যে মোবাইল নম্বর দিয়ে অর্ডার করেছেন তা দিন।',
+      orderNumber: 'অর্ডার নম্বর (যেমন 1234)',
+      checkStatus: 'স্ট্যাটাস দেখুন', cancel: 'বাতিল',
+      attachLabel: 'ছবি বা PDF পাঠান', emojiLabel: 'ইমোজি',
+      sendLabel: 'বার্তা পাঠান', closeLabel: 'চ্যাট বন্ধ করুন',
+      chatWithUs: 'আমাদের সাথে চ্যাট করুন', liveChat: 'লাইভ চ্যাট',
+      dismiss: 'বন্ধ করুন', dismissRating: 'রেটিং বন্ধ করুন',
+      thumbsUp: 'ভালো লেগেছে', thumbsDown: 'ভালো লাগেনি',
+      closePhoto: 'ছবি বন্ধ করুন', chatPhoto: 'চ্যাটের ছবি',
+      photo: 'ছবি', pdfFile: 'PDF ফাইল', orderLabel: 'অর্ডার',
+      maximum: 'সর্বোচ্চ', typingLabel: 'টাইপ করছেন...',
+    },
   };
   var lang = 'en';
   function t(key) { return (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key; }
@@ -187,7 +233,7 @@
       if (String(attachment.type || '').indexOf('image/') === 0) {
         var img = document.createElement('img');
         img.src = fileUrl;
-        img.alt = attachment.name || 'Photo';
+        img.alt = attachment.name || t('photo');
         img.loading = 'lazy';
         img.setAttribute('data-glc-lightbox', '1');
         wrap.appendChild(img);
@@ -197,7 +243,7 @@
         link.href = fileUrl;
         link.target = '_blank';
         link.rel = 'noopener';
-        link.textContent = '📄 ' + (attachment.name || 'PDF file');
+        link.textContent = '📄 ' + (attachment.name || t('pdfFile'));
         wrap.appendChild(link);
       }
       bubble.appendChild(wrap);
@@ -233,6 +279,50 @@
       if (presenceDot) presenceDot.classList.add('glc-dot-away');
     }
   }
+  // Built-in chrome labels (Phase 3): every static label in the
+  // widget markup is (re)applied through t() once the owner
+  // language is known. Owner-written texts are NOT touched here.
+  function applyChrome() {
+    function setText(id, key) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = t(key);
+    }
+    function setAttr(id, attr, key) {
+      var el = document.getElementById(id);
+      if (el) el.setAttribute(attr, t(key));
+    }
+    setAttr('glc-toggle', 'aria-label', 'chatWithUs');
+    setAttr('glc-panel', 'aria-label', 'liveChat');
+    setAttr('glc-close', 'aria-label', 'closeLabel');
+    setAttr('glc-proactive-close', 'aria-label', 'dismiss');
+    setText('glc-faq-title', 'faqTitle');
+    var orderBtnEl = document.getElementById('glc-order-btn');
+    if (orderBtnEl) orderBtnEl.textContent = '📦 ' + t('trackOrder');
+    setText('glc-profile-text', 'profile');
+    setAttr('glc-profile-name', 'placeholder', 'name');
+    setAttr('glc-profile-phone', 'placeholder', 'phone');
+    setAttr('glc-profile-email', 'placeholder', 'email');
+    setText('glc-profile-save', 'save');
+    setText('glc-profile-skip', 'skip');
+    setText('glc-order-intro', 'orderFormIntro');
+    setAttr('glc-order-number', 'placeholder', 'orderNumber');
+    setAttr('glc-order-phone', 'placeholder', 'phone');
+    setText('glc-order-check', 'checkStatus');
+    setText('glc-order-cancel', 'cancel');
+    setText('glc-csat-text', 'csat');
+    setAttr('glc-csat-up', 'aria-label', 'thumbsUp');
+    setAttr('glc-csat-down', 'aria-label', 'thumbsDown');
+    setAttr('glc-csat-dismiss', 'aria-label', 'dismissRating');
+    setAttr('glc-typing', 'aria-label', 'typingLabel');
+    setAttr('glc-attach-btn', 'aria-label', 'attachLabel');
+    setAttr('glc-attach-btn', 'title', 'attachLabel');
+    setAttr('glc-emoji-btn', 'aria-label', 'emojiLabel');
+    setAttr('glc-send', 'aria-label', 'sendLabel');
+    setAttr('glc-input', 'aria-label', 'placeholder');
+    setAttr('glc-lightbox-close', 'aria-label', 'closePhoto');
+    var lightboxImgEl = document.getElementById('glc-lightbox-img');
+    if (lightboxImgEl) lightboxImgEl.alt = t('chatPhoto');
+  }
   function applyConfig(cfg) {
     if (!cfg) return;
     if (cfg.widgetLanguage === 'bn' || cfg.widgetLanguage === 'en') lang = cfg.widgetLanguage;
@@ -266,6 +356,7 @@
     var startBtn = document.getElementById('glc-start');
     if (startBtn) startBtn.textContent = t('start');
     input.placeholder = t('placeholder');
+    applyChrome();
     if (typeof cfg.online === 'boolean') setPresence(cfg.online);
     // Phase 2: FAQ on the home state
     if (Array.isArray(cfg.faqs)) renderFaqs(cfg.faqs);
@@ -635,7 +726,7 @@
       attachInput.value = '';
       if (!file) return;
       if (file.size > uploadMaxMb * 1024 * 1024) {
-        showNotice(t('fileTooLarge') + ' Maximum ' + uploadMaxMb + ' MB.');
+        showNotice(t('fileTooLarge') + ' ' + t('maximum') + ' ' + uploadMaxMb + ' MB.');
         return;
       }
       if (!serviceUrl || typeof fetch !== 'function' || typeof FormData === 'undefined') {
@@ -708,7 +799,7 @@
           }
           hideNotice();
           if (orderForm) orderForm.hidden = true;
-          var text = '📦 Order #' + data.order.id + ': ' + data.order.status
+          var text = '📦 ' + t('orderLabel') + ' #' + data.order.id + ': ' + data.order.status
             + (data.order.estimate ? '\n' + data.order.estimate : '');
           if (data.message && data.message.id) {
             renderedIds[data.message.id] = true;

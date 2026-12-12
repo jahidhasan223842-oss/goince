@@ -114,6 +114,10 @@ const STATEMENTS = [
   "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS answer TEXT NULL",
   "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
   "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
+  // feat/chat-full-setup-phase-3: away-alert throttle stamp (one
+  // alert email per conversation per 15 minutes, persisted so a
+  // LiteSpeed restart cannot reset the throttle and spam the owner).
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS last_alert_at DATETIME NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

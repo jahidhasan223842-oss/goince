@@ -4226,6 +4226,10 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
           deliveryInside: insideRow ? Number(insideRow.setting_value) : safeInside,
           deliveryOutside: outsideRow ? Number(outsideRow.setting_value) : safeOutside,
           shopName: 'Goince',
+          // Phase 3: so the chat console Settings can show the
+          // honest "email not configured" notice until EMAIL_USER /
+          // EMAIL_PASS are set in the shop .env.
+          emailConfigured: isEmailConfigured(),
         });
         if (!pushed.ok) console.error('Chat shop-config push failed:', pushed.reason);
       } catch (e) { console.error('Chat shop-config push error:', e && e.message); }

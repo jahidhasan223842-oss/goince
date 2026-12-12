@@ -70,6 +70,9 @@ function configFromEnv() {
     // (chat -> shop, shared secret). Never a shop-DB connection —
     // delta -> shop MySQL is firewall-blocked.
     shopApiUrl: String(process.env.CHAT_SHOP_API_URL || 'https://goince.com').replace(/\/+$/, ''),
+    // Phase 3: this console's own public base, for the "open the
+    // conversation" link in away-alert emails.
+    consoleUrl: String(process.env.CHAT_CONSOLE_URL || 'https://expert.goince.com').replace(/\/+$/, ''),
     // Uploads live BESIDE the app folder by default
     // (public_html/chat-uploads on delta) so the deploy copy-over of
     // chat-service/ can never wipe customer photos. Override with
@@ -279,6 +282,106 @@ function createApp(db, options) {
     const consoleActive = recentConsole > 0 && Date.now() - recentConsole <= PRESENCE_WINDOW_MS;
     const online = cfg.presenceOverride !== 'away' && (withinHours || consoleActive);
     return { online, withinHours, consoleActive, cfg };
+  }
+  // ---------- Phase 3 email webhook (chat -> shop) ----------
+  // Away alerts + email transcripts are SENT BY THE SHOP (its
+  // mailer owns EMAIL_USER/EMAIL_PASS); this service only POSTs a
+  // secret-guarded webhook. Fire-and-forget with catch + log: a
+  // webhook/mail failure must never block or error the chat flow.
+  // The shop re-checks mailer config at send time and answers
+  // { ok: false, reason: 'email-not-configured' } until the owner
+  // sets EMAIL_USER/EMAIL_PASS — nothing sends before then.
+  const ALERT_THROTTLE_MS = (options && options.alertThrottleMs) || 15 * 60 * 1000;
+  function postShopEmailWebhook(payload) {
+    const shopFetch = opts.shopFetch || fetch;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    return Promise.resolve()
+      .then(() => shopFetch((opts.shopApiUrl || 'https://goince.com') + '/api/chat/email-webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Chat-Service-Secret': opts.serviceSecret || '',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      }))
+      .then((res) => { if (res && !res.ok) console.error('Chat service: email webhook answered', res.status); })
+      .catch((e) => { console.error('Chat service: email webhook failed:', e && e.message); })
+      .finally(() => clearTimeout(timer));
+  }
+  // Away alert: a new customer message while nobody has been active
+  // in the console within the presence window (consoleActive — the
+  // same signal the widget presence uses; operating hours do not
+  // suppress it, the point is the owner is not looking). Throttled
+  // to one alert per conversation per 15 minutes via the persisted
+  // last_alert_at stamp (stamped BEFORE the webhook, so a failed
+  // webhook still counts — no retry spam after a restart).
+  async function maybeSendAwayAlert(conversation, previewText) {
+    try {
+      const presence = await presenceState();
+      const cfg = presence.cfg;
+      if (!cfg.awayAlertEnabled || !cfg.alertEmail) return;
+      if (presence.consoleActive) return;
+      const last = conversation.last_alert_at ? new Date(conversation.last_alert_at).getTime() : 0;
+      if (last && Date.now() - last < ALERT_THROTTLE_MS) return;
+      try {
+        await db.query('UPDATE chat_conversations SET last_alert_at = NOW() WHERE id = ?', [conversation.id]);
+        conversation.last_alert_at = new Date();
+      } catch (e) { /* column not migrated yet — still alert once */ }
+      const consoleBase = String(opts.consoleUrl || 'https://expert.goince.com').replace(/\/+$/, '');
+      postShopEmailWebhook({
+        type: 'away-alert',
+        to: cfg.alertEmail,
+        shopName: cfg.shopName,
+        customerName: conversation.customer_name || 'Guest',
+        customerPhone: conversation.customer_phone || null,
+        preview: String(previewText || '').slice(0, 300),
+        conversationId: conversation.id,
+        consoleUrl: consoleBase + '/admin/conversations/' + conversation.id,
+      });
+    } catch (e) {
+      console.error('Chat service: away alert failed:', e && e.message);
+    }
+  }
+  // Email transcript on resolve: only when the customer left an
+  // email and the owner control is on. Internal notes (sender
+  // 'note') and tags are NEVER included; attachments are noted as
+  // "[Photo/file sent]" with no file contents. Sent once per
+  // open->resolved transition — resolving again after a reopen
+  // sends a fresh transcript (documented behaviour).
+  async function maybeSendTranscript(conversation) {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.transcriptEnabled) return;
+      const to = chatConfig.cleanEmail(conversation.customer_email);
+      if (!to) return;
+      const all = (await getMessages(conversation.id)).filter((m) => m.sender !== 'note');
+      const messages = all.slice(-100).map((m) => {
+        let text = String(m.message || '').slice(0, 500);
+        if (m.attachment_name) text = (text ? text + ' ' : '') + '[Photo/file sent]';
+        return {
+          sender: m.sender,
+          label: m.sender === 'admin' ? (cfg.shopName || 'Goince')
+            : m.sender === 'system' ? 'System'
+              : (conversation.customer_name || 'Guest'),
+          text,
+          createdAt: m.created_at ? new Date(m.created_at).toISOString() : null,
+        };
+      });
+      postShopEmailWebhook({
+        type: 'transcript',
+        to,
+        shopName: cfg.shopName,
+        customerName: conversation.customer_name || 'Guest',
+        conversationId: conversation.id,
+        truncated: all.length > messages.length,
+        messages,
+      });
+    } catch (e) {
+      console.error('Chat service: transcript failed:', e && e.message);
+    }
   }
   // Owner-written FAQ (widget home). Best-effort: a DB without the
   // table yet simply shows no FAQ.
@@ -748,6 +851,8 @@ function createApp(db, options) {
         try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
       }
       await saveContext(conversation, req, req.body || {});
+      // Phase 3 away alert (fire-and-forget; never blocks the send).
+      maybeSendAwayAlert(conversation, check.text).catch(() => { /* logged inside */ });
       const [[saved]] = await db.query(
         'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
         [conversation.id]).catch(() => [[null]]);
@@ -789,6 +894,8 @@ function createApp(db, options) {
           [chatConfig.hashIp(req.ip), conversation.id]);
       } catch (e) { /* best effort */ }
       try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [conversation.id]); } catch (e) { /* ignore */ }
+      // A photo/PDF is a customer message too — same away alert.
+      maybeSendAwayAlert(conversation, caption || '[Photo/file sent]').catch(() => { /* logged inside */ });
       res.status(201).json({
         message: publicMessage({
           id, sender: 'customer', message: caption, created_at: new Date(),
@@ -1017,8 +1124,11 @@ function createApp(db, options) {
       if (body.deliveryInside !== undefined) patch.deliveryInside = body.deliveryInside;
       if (body.deliveryOutside !== undefined) patch.deliveryOutside = body.deliveryOutside;
       if (body.shopName !== undefined) patch.shopName = body.shopName;
+      // Phase 3: whether the shop mailer is configured, so the
+      // console Settings page can show the not-configured notice.
+      if (body.emailConfigured !== undefined) patch.emailConfigured = body.emailConfigured;
       const cfg = await updateConfig(patch);
-      res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName });
+      res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName, emailConfigured: cfg.emailConfigured });
     } catch (err) {
       console.error('Chat service: shop-config error:', err);
       res.status(500).json({ error: 'Could not save shop config.' });
@@ -1103,6 +1213,7 @@ function createApp(db, options) {
       req.session.chatAdmin = true;
       req.session.chatAdminEmail = result.email;
       req.session.chatAdminRole = result.roleName || null;
+      recordAdminSeen(); // signing in is console activity (presence + away alerts)
       return res.redirect('/admin');
     } catch (err) {
       console.error('Chat service: login error:', err);
@@ -1245,6 +1356,15 @@ function createApp(db, options) {
   app.post('/admin/conversations/:id/status', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const status = req.body && req.body.status === 'resolved' ? 'resolved' : 'open';
+      // Previous state, for the Phase 3 transcript: it fires only on
+      // an open->resolved transition (re-resolving an already
+      // resolved chat sends nothing; reopen + resolve again sends a
+      // fresh transcript).
+      let conversation = null;
+      try {
+        const [[row]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
+        conversation = row || null;
+      } catch (e) { /* transcript is best-effort */ }
       try {
         await db.query(
           status === 'resolved'
@@ -1253,6 +1373,10 @@ function createApp(db, options) {
           [status, req.params.id]);
       } catch (e) {
         try { await db.query('UPDATE chat_conversations SET status = ? WHERE id = ?', [status, req.params.id]); } catch (e2) { /* column missing — ignore */ }
+      }
+      if (status === 'resolved' && conversation && (conversation.status || 'open') !== 'resolved') {
+        // Fire-and-forget: resolve never waits on (or fails with) email.
+        maybeSendTranscript(conversation).catch(() => { /* logged inside */ });
       }
       res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
@@ -1411,6 +1535,9 @@ function createApp(db, options) {
       res.render('settings', {
         cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
         saved: req.query.saved === '1',
+        settingsError: req.query.error === 'alert-email'
+          ? 'That alert email address does not look valid — please check it and save again. Nothing was changed.'
+          : null,
         presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
         adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
       });
@@ -1423,6 +1550,13 @@ function createApp(db, options) {
   app.post('/admin/settings', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const body = req.body || {};
+      // Phase 3: a non-empty alert email must be a real address —
+      // reject the whole save (nothing half-changed) rather than
+      // silently dropping it and leaving alerts going nowhere.
+      const alertEmailRaw = String(body.alert_email || '').trim();
+      if (alertEmailRaw && !chatConfig.cleanEmail(alertEmailRaw)) {
+        return res.redirect('/admin/settings?error=alert-email');
+      }
       const hours = {};
       for (const d of chatConfig.DAYS) {
         hours[d] = {
@@ -1448,6 +1582,9 @@ function createApp(db, options) {
         uploadsEnabled: body.uploads_enabled === '1',
         uploadMaxMb: body.upload_max_mb,
         orderLookupEnabled: body.order_lookup_enabled === '1',
+        awayAlertEnabled: body.away_alert_enabled === '1',
+        alertEmail: alertEmailRaw,
+        transcriptEnabled: body.transcript_enabled === '1',
       });
       res.redirect('/admin/settings?saved=1');
     } catch (err) {
