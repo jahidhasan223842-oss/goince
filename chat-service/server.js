@@ -55,9 +55,33 @@ const chatConfig = require('./lib/chat-config');
 const phase2 = require('./lib/chat-phase2');
 const { MysqlSessionStore } = require('./lib/session-store');
 
-const DEFAULT_ALLOWED_ORIGINS = ['https://goince.com', 'https://chat.goince.com'];
+// CORS allowlist (fix/chat-www-cors): the shop answers on BOTH the
+// apex and www (www does not redirect to the apex), so the widget's
+// origin is https://www.goince.com for every visitor who arrives
+// there. www was missing here, so every widget API call from www
+// was CORS-blocked and customers could open the panel but never
+// send. expert.goince.com is the console's own origin; the old
+// chat.goince.com stays allowed for any legacy link/embed.
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://goince.com',
+  'https://www.goince.com',
+  'https://expert.goince.com',
+  'https://chat.goince.com',
+];
+// CHAT_ALLOWED_ORIGINS (comma-separated) may only ADD origins on top
+// of the defaults — an env value can never remove www/apex again.
+function allowedOriginsFromEnv() {
+  const extra = String(process.env.CHAT_ALLOWED_ORIGINS || '')
+    .split(',').map((o) => o.trim().replace(/\/+$/, ''))
+    .filter((o) => /^https?:\/\/[^/\s]+$/.test(o));
+  return [...new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra])];
+}
 const MAX_MESSAGE_LENGTH = 2000;
 const CUSTOMER_SEND_LIMIT = 20; // messages per identifier per minute
+// Per-IP send cap: deliberately generous — BD mobile carriers and
+// offices put many real customers behind one NAT IP, and the
+// per-identifier cap above is the real anti-spam line.
+const IP_SEND_LIMIT = 180; // messages per IP per minute
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -65,7 +89,7 @@ function configFromEnv() {
   return {
     serviceSecret: process.env.CHAT_SERVICE_SECRET || '',
     sessionSecret: process.env.CHAT_SESSION_SECRET || '',
-    allowedOrigins: DEFAULT_ALLOWED_ORIGINS,
+    allowedOrigins: allowedOriginsFromEnv(),
     // Phase 2: the shop's HTTPS base for the order-status webhook
     // (chat -> shop, shared secret). Never a shop-DB connection —
     // delta -> shop MySQL is firewall-blocked.
@@ -98,18 +122,25 @@ function createApp(db, options) {
   app.set('views', path.join(__dirname, 'views'));
   app.set('view engine', 'ejs');
 
-  // ---------- CORS: only goince.com + chat.goince.com, exactly ----------
+  // ---------- CORS: apex + www + expert (+ legacy chat), exactly ----------
   // A foreign origin gets NO Access-Control-Allow-Origin header, so
   // the browser refuses the response. No credentials mode is needed:
   // the widget sends its chat identifier in the request body/header,
-  // not in a cross-site cookie.
+  // not in a cross-site cookie. This middleware runs before every
+  // route, so preflight (the widget's JSON POSTs: send, profile,
+  // seen, CSAT, order-status) and simple requests (presence, config,
+  // poll, typing, multipart upload) are all covered the same way.
+  // Note the www failure shape: even the simple GETs were unreadable
+  // without ACAO — the presence line customers saw was the widget's
+  // static default text, not a loaded answer.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
+    if (origin) res.setHeader('Vary', 'Origin');
     if (origin && allowedOrigins.includes(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Chat-Service-Secret');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-Chat-Service-Secret');
+      res.setHeader('Access-Control-Max-Age', '86400');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -493,45 +524,44 @@ function createApp(db, options) {
     return conversation;
   }
 
-  // Customer send rate limit (in-memory, per identifier).
+  // Customer send rate limit (in-memory, per identifier + per IP).
+  // Peek/commit: a refused attempt (blocked, link-filtered, or the
+  // OTHER bucket full) must not eat the customer's quota, so checks
+  // never increment — only a send that actually goes ahead commits.
   const sendCounts = new Map(); // identifier -> { count, resetAt }
   const ipSendCounts = new Map(); // ip hash -> { count, resetAt }
-  function ipSendAllowed(ipHash) {
+  function pruneCounts(map) {
+    if (map.size < 5000) return;
     const now = Date.now();
-    const entry = ipSendCounts.get(ipHash);
-    if (!entry || now >= entry.resetAt) {
-      ipSendCounts.set(ipHash, { count: 1, resetAt: now + 60 * 1000 });
-      return true;
-    }
-    if (entry.count >= CUSTOMER_SEND_LIMIT * 3) return false;
-    entry.count += 1;
-    return true;
+    for (const [k, v] of map) if (now >= v.resetAt) map.delete(k);
   }
-  function sendAllowed(identifier) {
+  function bucketAllows(map, key, limit) {
+    const entry = map.get(key);
+    return !entry || Date.now() >= entry.resetAt || entry.count < limit;
+  }
+  function bucketCommit(map, key, windowMs) {
+    pruneCounts(map);
     const now = Date.now();
-    const entry = sendCounts.get(identifier);
-    if (!entry || now >= entry.resetAt) {
-      sendCounts.set(identifier, { count: 1, resetAt: now + 60 * 1000 });
-      return true;
-    }
-    if (entry.count >= CUSTOMER_SEND_LIMIT) return false;
-    entry.count += 1;
-    return true;
+    const entry = map.get(key);
+    if (!entry || now >= entry.resetAt) map.set(key, { count: 1, resetAt: now + windowMs });
+    else entry.count += 1;
+  }
+  function sendAllowed(identifier, ipHash) {
+    return bucketAllows(sendCounts, identifier, CUSTOMER_SEND_LIMIT)
+      && bucketAllows(ipSendCounts, ipHash, IP_SEND_LIMIT);
+  }
+  function sendCommit(identifier, ipHash) {
+    bucketCommit(sendCounts, identifier, 60 * 1000);
+    bucketCommit(ipSendCounts, ipHash, 60 * 1000);
   }
   // Generic fixed-window limiter for Phase 2 actions (uploads,
   // order-status lookups) — separate buckets per action + key.
   const actionCounts = new Map();
-  function actionAllowed(bucket, key, limit, windowMs) {
-    const mapKey = bucket + ':' + key;
-    const now = Date.now();
-    const entry = actionCounts.get(mapKey);
-    if (!entry || now >= entry.resetAt) {
-      actionCounts.set(mapKey, { count: 1, resetAt: now + windowMs });
-      return true;
-    }
-    if (entry.count >= limit) return false;
-    entry.count += 1;
-    return true;
+  function actionAllowed(bucket, key, limit) {
+    return bucketAllows(actionCounts, bucket + ':' + key, limit);
+  }
+  function actionCommit(bucket, key, windowMs) {
+    bucketCommit(actionCounts, bucket + ':' + key, windowMs);
   }
 
   // ---------- uploads (Phase 2, no new dependency) ----------
@@ -592,11 +622,17 @@ function createApp(db, options) {
     } catch (e) { return false; }
   }
 
-  // Admin login rate limit (in-memory, per IP): 5 wrong passwords in
-  // 5 minutes locks the login out for the rest of the window — the
-  // correct password is refused while locked, like the shop's admin
-  // lockout.
-  const loginAttempts = new Map(); // ip -> { count, firstAt }
+  // Admin login rate limit (in-memory, per IP + email): 5 wrong
+  // passwords in 5 minutes locks that account from that IP out for
+  // the rest of the window — the correct password is refused while
+  // locked, like the shop's admin lockout. Scoped to the email so a
+  // staff member's typos on the shared office IP cannot lock the
+  // owner out of his own chat (fix/chat-www-cors); brute force
+  // against any one account is still capped at 5 per 5 minutes.
+  const loginAttempts = new Map(); // ip|email -> { count, firstAt }
+  function loginKey(ip, email) {
+    return String(ip || 'unknown') + '|' + String(email || '').trim().toLowerCase();
+  }
   function loginLocked(ip) {
     const a = loginAttempts.get(ip);
     if (!a) return false;
@@ -654,6 +690,10 @@ function createApp(db, options) {
     }
   }
   function recordFailedLogin(ip) {
+    if (loginAttempts.size >= 5000) {
+      const now = Date.now();
+      for (const [k, v] of loginAttempts) if (now - v.firstAt > LOGIN_WINDOW_MS) loginAttempts.delete(k);
+    }
     const a = loginAttempts.get(ip);
     if (!a || Date.now() - a.firstAt > LOGIN_WINDOW_MS) {
       loginAttempts.set(ip, { count: 1, firstAt: Date.now() });
@@ -799,7 +839,7 @@ function createApp(db, options) {
       });
     } catch (err) {
       console.error('Chat service: fetch messages error:', err);
-      res.status(500).json({ messages: [] });
+      res.status(500).json({ messages: [], error: 'Could not load messages. Please try again.' });
     }
   });
 
@@ -810,9 +850,7 @@ function createApp(db, options) {
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
       const check = validMessage(req.body && req.body.message);
       if (!check.ok) return res.status(400).json({ error: check.error });
-      if (!sendAllowed(identifier)) return res.status(429).json({ error: 'Too many messages. Please wait a minute and try again.' });
       const ipHash = chatConfig.hashIp(req.ip);
-      if (!ipSendAllowed(ipHash)) return res.status(429).json({ error: 'Too many messages. Please wait a minute and try again.' });
       let conversation = await getOrCreateConversation(identifier, 'Guest');
       conversation = await saveProfile(conversation, req.body || {});
       // Blocked visitor (by identifier or by IP hash): plain notice,
@@ -830,6 +868,12 @@ function createApp(db, options) {
       if (cfg.linkFilter && chatConfig.containsLink(check.text)) {
         return res.status(400).json({ error: 'Links are not allowed in chat messages. Please remove the link and try again.' });
       }
+      // Rate limit AFTER the blocked/link refusals, and only a send
+      // that goes ahead commits quota (fix/chat-www-cors) — a
+      // customer told "remove the link" can retry straight away
+      // instead of also hitting "too many messages".
+      if (!sendAllowed(identifier, ipHash)) return res.status(429).json({ error: 'Too many messages. Please wait a minute and try again.' });
+      sendCommit(identifier, ipHash);
       try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
       const [result] = await db.query(
         'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
@@ -873,15 +917,22 @@ function createApp(db, options) {
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
       const cfg = await getConfig();
       if (!cfg.uploadsEnabled) return res.status(403).json({ error: 'File sending is turned off right now.' });
-      if (!actionAllowed('upload', identifier, 10, 60 * 1000)
-        || !actionAllowed('upload-ip', chatConfig.hashIp(req.ip), 30, 60 * 1000)) {
-        return res.status(429).json({ error: 'Too many files. Please wait a minute and try again.' });
-      }
+      const uploadIpHash = chatConfig.hashIp(req.ip);
       let conversation = await getOrCreateConversation(identifier, 'Guest');
-      if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
+      if (await isBlockedVisitor(conversation, uploadIpHash)) {
         return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
       }
+      // IP cap is generous (shared carrier/office NAT); the
+      // per-identifier cap is the anti-spam line. Quota commits
+      // only once the file itself has validated, so a wrong-type
+      // or too-large pick does not eat the customer's allowance.
+      if (!actionAllowed('upload', identifier, 10)
+        || !actionAllowed('upload-ip', uploadIpHash, 60)) {
+        return res.status(429).json({ error: 'Too many files. Please wait a minute and try again.' });
+      }
       const { fields, attachment } = await receiveUpload(req, cfg);
+      actionCommit('upload', identifier, 60 * 1000);
+      actionCommit('upload-ip', uploadIpHash, 60 * 1000);
       const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
       if (cfg.linkFilter && caption && chatConfig.containsLink(caption)) {
         try { await fs.promises.unlink(path.join(uploadDir, attachment.name)); } catch (e) { /* ignore */ }
@@ -953,10 +1004,15 @@ function createApp(db, options) {
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
       const cfg = await getConfig();
       if (!cfg.orderLookupEnabled) return res.status(403).json({ error: 'Order lookup is turned off right now. Please send us a message instead.' });
-      if (!actionAllowed('order-status', identifier, 5, 10 * 60 * 1000)
-        || !actionAllowed('order-status-ip', chatConfig.hashIp(req.ip), 15, 10 * 60 * 1000)) {
+      // Per-identifier 5/10min is the anti-enumeration line; the IP
+      // cap is generous because BD carriers share one NAT IP across
+      // many real customers.
+      if (!actionAllowed('order-status', identifier, 5)
+        || !actionAllowed('order-status-ip', chatConfig.hashIp(req.ip), 45)) {
         return res.status(429).json({ error: 'Too many tries. Please wait a few minutes and try again.' });
       }
+      actionCommit('order-status', identifier, 10 * 60 * 1000);
+      actionCommit('order-status-ip', chatConfig.hashIp(req.ip), 10 * 60 * 1000);
       const orderNumber = String((req.body && (req.body.orderNumber || req.body.order_number)) || '').replace(/\D/g, '');
       const phone = String((req.body && req.body.phone) || '').trim();
       if (!orderNumber || !phone) return res.status(400).json({ error: generic });
@@ -1173,12 +1229,22 @@ function createApp(db, options) {
   // effective permissions include 'chats.manage' gets a session here.
   app.get('/admin/login', (req, res) => {
     if (req.session && req.session.chatAdmin) return res.redirect('/admin');
-    res.render('login', { error: null, lockoutSeconds: loginLockoutSecondsLeft(req.ip || 'unknown'), csrfToken: csrfToken(req) });
+    // Countdown for THIS browser's last attempted account only
+    // (lockout is per IP+email; a fresh browser on the same office
+    // IP sees a clean form).
+    const attempted = req.session && req.session.chatLoginAttemptEmail;
+    res.render('login', {
+      error: null,
+      lockoutSeconds: attempted ? loginLockoutSecondsLeft(loginKey(req.ip, attempted)) : 0,
+      csrfToken: csrfToken(req),
+    });
   });
 
   app.post('/admin/login', requireCsrf, async (req, res) => {
     try {
-      const ip = req.ip || 'unknown';
+      const email = String(req.body.email || '').trim().toLowerCase();
+      if (req.session) req.session.chatLoginAttemptEmail = email;
+      const ip = loginKey(req.ip, email);
       if (loginLocked(ip)) {
         return res.status(429).render('login', {
           error: 'Too many wrong passwords — please wait and try again.',
@@ -1186,7 +1252,6 @@ function createApp(db, options) {
           csrfToken: csrfToken(req),
         });
       }
-      const email = String(req.body.email || '').trim().toLowerCase();
       const password = String(req.body.password || '');
       // Two sign-in paths, either one succeeding logs in:
       //   1. The EXISTING shop admin email + password, chats.manage-
@@ -1722,6 +1787,14 @@ function createApp(db, options) {
   app.use((err, req, res, next) => {
     console.error('Chat service error:', err);
     if (String(req.path || '').startsWith('/api/')) {
+      // Body-parser refusals (oversized / malformed JSON) are the
+      // customer's to fix — say so plainly instead of a bare 500.
+      if (err && err.type === 'entity.too.large') {
+        return res.status(413).json({ error: 'That message is too long. Please shorten it and try again.' });
+      }
+      if (err && err.type === 'entity.parse.failed') {
+        return res.status(400).json({ error: 'The message could not be read. Please try again.' });
+      }
       return res.status(500).json({ error: 'Something went wrong. Please try again.' });
     }
     return res.status(500).send('Something went wrong. Please try again.');
@@ -1761,4 +1834,4 @@ if (process.env.NODE_ENV !== 'test') {
   });
 }
 
-module.exports = { createApp, getServer: () => chatServer };
+module.exports = { createApp, getServer: () => chatServer, DEFAULT_ALLOWED_ORIGINS, allowedOriginsFromEnv };

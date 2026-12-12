@@ -21,6 +21,26 @@
   var serviceUrl = (root.getAttribute('data-chat-service-url') || '').replace(/\/+$/, '');
   var pollMs = parseInt(root.getAttribute('data-poll-ms') || '5000', 10) || 5000;
 
+  // Every widget request gets a timeout (fix/chat-www-cors): on a
+  // flaky mobile connection a hung fetch otherwise leaves the
+  // customer staring at a panel that never answers and never says
+  // why. Uploads get longer — a 5 MB photo on a slow connection is
+  // legitimately slow.
+  function fetchWithTimeout(url, options, timeoutMs) {
+    var opts = options || {};
+    if (typeof AbortController === 'undefined') return fetch(url, opts);
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, timeoutMs || 15000);
+    opts.signal = controller.signal;
+    return fetch(url, opts).then(function (res) {
+      clearTimeout(timer);
+      return res;
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
   var STRINGS = {
     en: {
       online: 'Online — ', away: 'Away right now — leave a message and we will get back to you',
@@ -52,6 +72,7 @@
       closePhoto: 'Close photo', chatPhoto: 'Chat photo',
       photo: 'Photo', pdfFile: 'PDF file', orderLabel: 'Order',
       maximum: 'Maximum', typingLabel: 'Agent is typing',
+      tooLong: 'That message is too long (maximum 2000 characters). Please shorten it and try again.',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -85,6 +106,7 @@
       closePhoto: 'ছবি বন্ধ করুন', chatPhoto: 'চ্যাটের ছবি',
       photo: 'ছবি', pdfFile: 'PDF ফাইল', orderLabel: 'অর্ডার',
       maximum: 'সর্বোচ্চ', typingLabel: 'টাইপ করছেন...',
+      tooLong: 'বার্তাটি অনেক বড় (সর্বোচ্চ 2000 অক্ষর)। অনুগ্রহ করে ছোট করে আবার চেষ্টা করুন।',
     },
   };
   var lang = 'en';
@@ -172,7 +194,7 @@
     if (typeof fetch !== 'function') return Promise.resolve();
     // Lazy: only fetched when the chat is first opened (or first
     // sent from), so ordinary shop pages pay nothing for it.
-    contextPromise = fetch('/api/chat/context', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+    contextPromise = fetchWithTimeout('/api/chat/context', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' }, 8000)
       .then(function (res) { return res.json(); })
       .then(function (data) { if (data && data.token) contextToken = data.token; })
       .catch(function () { /* context is a bonus, chat still works */ });
@@ -181,18 +203,25 @@
 
   function chatId() {
     var match = String(document.cookie || '').match(/(?:^|;\s*)goince_chat_id=([^;]+)/);
-    if (match && /^[a-f0-9]{32}$/i.test(decodeURIComponent(match[1]))) {
-      return decodeURIComponent(match[1]);
-    }
     var id = '';
-    var hex = '0123456789abcdef';
-    if (window.crypto && window.crypto.getRandomValues) {
-      var bytes = new Uint8Array(16);
-      window.crypto.getRandomValues(bytes);
-      for (var i = 0; i < bytes.length; i++) id += hex[bytes[i] >> 4] + hex[bytes[i] & 15];
+    if (match && /^[a-f0-9]{32}$/i.test(decodeURIComponent(match[1]))) {
+      id = decodeURIComponent(match[1]);
     } else {
-      for (var j = 0; j < 32; j++) id += hex[Math.floor(Math.random() * 16)];
+      var hex = '0123456789abcdef';
+      if (window.crypto && window.crypto.getRandomValues) {
+        var bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        for (var i = 0; i < bytes.length; i++) id += hex[bytes[i] >> 4] + hex[bytes[i] & 15];
+      } else {
+        for (var j = 0; j < 32; j++) id += hex[Math.floor(Math.random() * 16)];
+      }
     }
+    // Always (re)write the cookie with Domain=.goince.com on a
+    // goince.com host (fix/chat-www-cors): a visitor whose cookie
+    // was first set host-only on www (or apex) otherwise gets a
+    // DIFFERENT identifier — and an empty history — on the other
+    // host. Rewriting the same value under the shared domain makes
+    // www and apex see one conversation; it also refreshes expiry.
     var cookie = 'goince_chat_id=' + id + '; max-age=' + (365 * 24 * 60 * 60) + '; path=/; SameSite=Lax';
     if (window.location.protocol === 'https:') cookie += '; Secure';
     if (/(^|\.)goince\.com$/.test(window.location.hostname)) cookie += '; Domain=.goince.com';
@@ -260,10 +289,14 @@
     if (!noticeEl) {
       noticeEl = document.createElement('div');
       noticeEl.className = 'glc-notice';
-      box.appendChild(noticeEl);
+      noticeEl.setAttribute('role', 'alert');
     }
     noticeEl.textContent = text;
     noticeEl.hidden = false;
+    // Always the LAST element in the thread: a notice left above
+    // newer bubbles scrolls out of sight and the failure looks
+    // silent (fix/chat-www-cors).
+    box.appendChild(noticeEl);
     box.scrollTop = box.scrollHeight;
   }
   function hideNotice() { if (noticeEl) noticeEl.hidden = true; }
@@ -436,22 +469,22 @@
   }
   function loadConfig() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
-    return fetch(serviceUrl + '/api/config', { headers: { 'Accept': 'application/json' } })
-      .then(function (res) { return res.json(); })
+    return fetchWithTimeout(serviceUrl + '/api/config', { headers: { 'Accept': 'application/json' } })
+      .then(function (res) { if (!res.ok) throw new Error('config ' + res.status); return res.json(); })
       .then(function (data) { applyConfig(data && data.config); })
-      .catch(function () { /* defaults stay */ });
+      .catch(function () { setPresence(false); });
   }
   function checkPresence() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
     lastPresenceAt = Date.now();
-    return fetch(serviceUrl + '/api/presence', { headers: { 'Accept': 'application/json' } })
-      .then(function (res) { return res.json(); })
+    return fetchWithTimeout(serviceUrl + '/api/presence', { headers: { 'Accept': 'application/json' } })
+      .then(function (res) { if (!res.ok) throw new Error('presence ' + res.status); return res.json(); })
       .then(function (data) {
         if (data && data.expectedReply) expectedReply = data.expectedReply;
         if (data && data.awayMessage) awayMessage = data.awayMessage;
         setPresence(!!(data && data.online));
       })
-      .catch(function () { /* keep last known */ });
+      .catch(function () { setPresence(false); });
   }
 
   function setBadge() {
@@ -469,7 +502,7 @@
   }
   function markSeen() {
     if (!serviceUrl || typeof fetch !== 'function' || !open) return;
-    fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/seen', {
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/seen', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
     }).catch(function () { /* best effort */ });
   }
@@ -477,10 +510,16 @@
   function refresh() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return Promise.resolve();
-    return fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/messages', {
+    // since_id: poll only for NEW messages (fix/chat-www-cors) —
+    // re-downloading the whole history every 5 seconds wastes a
+    // mobile customer's data on a long conversation. Status /
+    // blocked / CSAT / Seen still ride every answer.
+    var pollUrl = serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/messages'
+      + (lastSeenId > 0 ? '?since_id=' + encodeURIComponent(lastSeenId) : '');
+    return fetchWithTimeout(pollUrl, {
       headers: { 'Accept': 'application/json' },
     })
-      .then(function (res) { return res.json(); })
+      .then(function (res) { if (!res.ok) throw new Error('messages ' + res.status); return res.json(); })
       .then(function (data) {
         var messages = (data && data.messages) || [];
         var sawAdmin = false;
@@ -494,19 +533,20 @@
             if (!open) unseenAdmin += 1;
           }
         });
-        if (messages.length > 0) hideProactive(false);
-        if (messages.length > 0 && !inThread && open) showThread();
+        var knownCount = Object.keys(renderedIds).length;
+        if (knownCount > 0) hideProactive(false);
+        if (knownCount > 0 && !inThread && open) showThread();
         if (sawAdmin) { setTypingVisible(false); markSeen(); }
-        if (messages.length > 0) hideNotice();
+        if (loadFailedShown) { loadFailedShown = false; hideNotice(); }
         if (data && data.blocked) showNotice(t('blocked'));
         if (data && data.csatRating) csatRating = data.csatRating;
-        maybeShowCsat(data && data.status, messages.length);
+        maybeShowCsat(data && data.status, knownCount);
         updateSeen(data && data.adminSeenAt);
         setBadge();
         if (open) {
-          fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/typing', {
+          fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/typing', {
             headers: { 'Accept': 'application/json' },
-          })
+          }, 8000)
             .then(function (r) { return r.json(); })
             .then(function (ty) { setTypingVisible(!!(ty && ty.typing)); })
             .catch(function () { /* best effort */ });
@@ -514,18 +554,37 @@
         }
       })
       .catch(function () {
-        if (Object.keys(renderedIds).length === 0 && !loadFailedShown) {
+        // Once per outage, and never silently when the customer is
+        // looking at the panel — a mid-conversation outage used to
+        // fail with no notice at all (fix/chat-www-cors). The flag
+        // resets on the next successful poll.
+        if (!loadFailedShown && (open || Object.keys(renderedIds).length === 0)) {
           loadFailedShown = true;
           showNotice(t('unavailable'));
+          setPresence(false);
         }
       });
   }
 
+  // Sends run one at a time, in order (fix/chat-www-cors): a double
+  // tap / Enter+click cannot race two POSTs or render replies out
+  // of order, and a second message typed while the first is in
+  // flight is queued, not dropped.
+  var sendQueue = Promise.resolve();
   function send(text) {
+    var run = sendQueue.then(function () { return sendNow(text); });
+    sendQueue = run.then(function () {}, function () {});
+    return run;
+  }
+  function sendNow(text) {
     var message = String(text || '').trim();
     if (!message) return Promise.resolve(false);
+    if (message.length > 2000) {
+      showNotice(t('tooLong'));
+      return Promise.resolve(false);
+    }
     if (!contextToken && !contextPromise && typeof fetch === 'function') {
-      return loadContext().then(function () { return send(text); });
+      return loadContext().then(function () { return sendNow(text); });
     }
     if (!serviceUrl || typeof fetch !== 'function') {
       showNotice(t('unavailable'));
@@ -537,7 +596,7 @@
       if (profile.phone) payload.phone = profile.phone;
       if (profile.email) payload.email = profile.email;
     }
-    return fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/messages', {
+    return fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(payload),
@@ -545,7 +604,7 @@
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           if (!res.ok) {
-            showNotice(((res.status === 400 || res.status === 403 || res.status === 429) && data && data.error) || t('couldNotSend'));
+            showNotice(((res.status === 400 || res.status === 403 || res.status === 413 || res.status === 429) && data && data.error) || t('couldNotSend'));
             return false;
           }
           var saved = (data && data.message) || null;
@@ -585,7 +644,7 @@
       };
       try { localStorage.setItem('glc-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
       if (serviceUrl && typeof fetch === 'function') {
-        fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/profile', {
+        fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/profile', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(profile),
         }).catch(function () { /* sent again with next message */ });
@@ -652,7 +711,10 @@
     input.style.height = 'auto';
     input.style.height = Math.min(110, input.scrollHeight) + 'px';
   }
-  input.addEventListener('input', autoGrow);
+  input.addEventListener('input', function () {
+    autoGrow();
+    if (input.value.length >= 2000) showNotice(t('tooLong'));
+  });
   input.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) {
       ev.preventDefault();
@@ -663,9 +725,19 @@
   form.addEventListener('submit', function (e) {
     if (e.preventDefault) e.preventDefault();
     var value = input.value;
+    if (!String(value || '').trim()) return;
     input.value = '';
     autoGrow();
-    send(value);
+    send(value).then(function (ok) {
+      // A failed send gives the customer their words back
+      // (fix/chat-www-cors) — the notice says it failed, and the
+      // text is sitting in the composer ready to retry instead of
+      // having to be retyped. Never overwrites newer typing.
+      if (!ok && !input.value) {
+        input.value = value;
+        autoGrow();
+      }
+    });
   });
 
   // ---- Phase 2: CSAT prompt (once, after resolve, dismissible) ----
@@ -681,17 +753,32 @@
     }
   }
   function sendCsat(rating) {
-    csatRating = rating;
     var el = document.getElementById('glc-csat');
+    if (!serviceUrl || typeof fetch !== 'function') {
+      showNotice(t('unavailable'));
+      return;
+    }
     if (el) el.hidden = true;
-    showNotice(t('csatThanks'));
-    setTimeout(hideNotice, 4000);
-    if (!serviceUrl || typeof fetch !== 'function') return;
-    fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/csat', {
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/csat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ rating: rating }),
-    }).catch(function () { /* rating is best-effort */ });
+    }).then(function (res) {
+      // 409 = already rated / not resolved yet: the first rating
+      // stands, thanking the customer is still honest.
+      if (res.ok || res.status === 409) {
+        csatRating = rating;
+        showNotice(t('csatThanks'));
+        setTimeout(hideNotice, 4000);
+        return;
+      }
+      throw new Error('csat ' + res.status);
+    }).catch(function () {
+      // Never thank for a rating that did not save
+      // (fix/chat-www-cors): say so and offer the prompt again.
+      showNotice(t('couldNotSend'));
+      if (el) el.hidden = false;
+    });
   }
   var csatUp = document.getElementById('glc-csat-up');
   var csatDown = document.getElementById('glc-csat-down');
@@ -729,6 +816,15 @@
         showNotice(t('fileTooLarge') + ' ' + t('maximum') + ' ' + uploadMaxMb + ' MB.');
         return;
       }
+      // Honest type feedback before uploading megabytes the server
+      // would refuse anyway (it still sniffs magic bytes — this is
+      // only the early, plain-language check; an empty type from
+      // some Android pickers is left for the server to judge).
+      var okTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+      if (file.type && okTypes.indexOf(file.type) === -1) {
+        showNotice(t('fileType'));
+        return;
+      }
       if (!serviceUrl || typeof fetch !== 'function' || typeof FormData === 'undefined') {
         showNotice(t('unavailable'));
         return;
@@ -737,9 +833,9 @@
       var data = new FormData();
       data.append('file', file);
       if (input.value.trim()) data.append('message', input.value.trim());
-      fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/upload', {
+      fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/upload', {
         method: 'POST', headers: { 'Accept': 'application/json' }, body: data,
-      })
+      }, 60000)
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (resp) {
             if (!res.ok) {
@@ -785,7 +881,7 @@
     if (!serviceUrl || typeof fetch !== 'function') { showNotice(t('unavailable')); return; }
     orderCheck.disabled = true;
     showNotice(t('orderChecking'));
-    fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/order-status', {
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/order-status', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ orderNumber: orderNumber, phone: phone }),

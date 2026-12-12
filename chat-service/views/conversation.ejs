@@ -354,10 +354,16 @@
       });
     }
     if (form && input) {
+      var sendingReply = false;
       form.addEventListener('submit', function (ev) {
         ev.preventDefault();
         var text = input.value.trim();
-        if (!text) return;
+        if (!text || sendingReply) return;
+        // One reply at a time (fix/chat-www-cors): Enter + click /
+        // double tap must not send the same reply twice. The text
+        // stays in the box until the server confirms, as before.
+        sendingReply = true;
+        if (sendBtn) sendBtn.disabled = true;
         if (sendError) sendError.hidden = true;
         fetch(form.action, {
           method: 'POST', credentials: 'same-origin',
@@ -366,12 +372,16 @@
             + '&note=' + encodeURIComponent(noteValue ? noteValue.value : '0')
         }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
           .then(function (res) {
+            sendingReply = false;
+            if (sendBtn) sendBtn.disabled = false;
             if (!res.ok || !res.body.ok) {
               if (sendError) { sendError.textContent = (res.body && res.body.error) || 'The reply could not be sent. Please try again.'; sendError.hidden = false; }
               return;
             }
             input.value = ''; autoGrow(); input.focus(); refresh();
           }).catch(function () {
+            sendingReply = false;
+            if (sendBtn) sendBtn.disabled = false;
             if (sendError) { sendError.textContent = 'The reply could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
           });
       });
