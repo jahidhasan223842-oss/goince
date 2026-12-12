@@ -4,7 +4,7 @@
       chat), then the thread with a gentle name + mobile ask
       (skippable, remembered). Round navy button above the WhatsApp
       float — position unchanged. */ %>
-<div id="goince-live-chat" data-chat-service-url="<%= (typeof chatServiceUrl !== 'undefined' && chatServiceUrl) ? chatServiceUrl : 'https://chat.goince.com' %>">
+<div id="goince-live-chat" data-chat-service-url="<%= (typeof chatServiceUrl !== 'undefined' && chatServiceUrl) ? chatServiceUrl : 'https://expert.goince.com' %>">
   <div id="glc-proactive" class="glc-proactive" hidden>
     <button type="button" id="glc-proactive-text" class="glc-proactive-text">Need help choosing? Chat with us!</button>
     <button type="button" id="glc-proactive-close" class="glc-proactive-close" aria-label="Dismiss">✕</button>
@@ -18,7 +18,7 @@
     <div class="glc-header">
       <div class="glc-header-main">
         <span class="glc-shop-name" id="glc-shop-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></span>
-        <span class="glc-online"><span class="glc-dot" id="glc-dot" aria-hidden="true"></span><span id="glc-presence">Online — typically replies within a few minutes</span></span>
+        <span class="glc-online"><span class="glc-dot glc-dot-away" id="glc-dot" aria-hidden="true"></span><span id="glc-presence">Chat with us</span></span>
       </div>
       <button type="button" id="glc-close" class="glc-close" aria-label="Close chat">✕</button>
     </div>

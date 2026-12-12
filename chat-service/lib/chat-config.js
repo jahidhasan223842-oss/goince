@@ -232,7 +232,10 @@ function cleanName(value) {
   return name && name !== 'Guest' ? name : null;
 }
 function containsLink(text) {
-  return /(https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+\.(com|net|org|info|xyz|top|shop|site|online|bd)\b/i.test(String(text || ''));
+  // An email address is not a link — customers sharing their email
+  // (jahid@gmail.com) must not trip the link filter.
+  const withoutEmails = String(text || '').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, ' ');
+  return /(https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+\.(com|net|org|info|xyz|top|shop|site|online|bd)\b/i.test(withoutEmails);
 }
 function hashIp(ip) {
   return crypto.createHash('sha256').update(String(ip || 'unknown')).digest('hex');
