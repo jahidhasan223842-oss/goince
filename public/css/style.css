@@ -1263,67 +1263,74 @@ a { text-decoration: none; color: inherit; }
   .admin-sidebar { width: 100%; }
 }
 
-/* ===== Live Chat Widget (fix/chat-subdomain-service) =====
-   Simple modern chat box: small round button bottom-right ABOVE the
-   WhatsApp float (bottom: 96px, so WhatsApp stays exactly as-is and
-   the button never covers it or the sticky buy bar), clean white
-   panel, green online dot, customer bubbles right / shop bubbles
-   left, small timestamps, typing dots, quick-reply chips. */
-#goince-live-chat { position: fixed; bottom: 96px; right: 20px; z-index: 998; font-family: 'Segoe UI', Arial, sans-serif; }
-#glc-toggle { position: relative; width: 56px; height: 56px; border-radius: 50%; background: #1e3a5f; border: none; cursor: pointer; box-shadow: 0 6px 18px rgba(30, 58, 95, 0.35); display: flex; align-items: center; justify-content: center; transition: transform 0.2s, box-shadow 0.2s; }
-#glc-toggle:hover { transform: scale(1.07); box-shadow: 0 8px 22px rgba(30, 58, 95, 0.45); }
+/* ===== Live Chat Widget (feat/chat-full-setup-phase-1) =====
+   Navy round button ABOVE the WhatsApp float (bottom: 96px —
+   unchanged), Crisp-style home state then thread, follows the shop
+   light/dark theme (html[data-theme="dark"]), full-screen sheet on
+   mobile. */
+#goince-live-chat { position: fixed; bottom: 96px; right: 20px; z-index: 998; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif;
+  --glc-bg: #ffffff; --glc-surface: #f8fafc; --glc-border: #e5e7eb; --glc-text: #111827; --glc-muted: #6b7280;
+  --glc-navy: #1e3a5f; --glc-gold: #e8a20b; --glc-customer: #1e3a5f; --glc-admin: #f1f5f9; }
+html[data-theme="dark"] #goince-live-chat { --glc-bg: #1e293b; --glc-surface: #0f172a; --glc-border: #334155; --glc-text: #f1f5f9; --glc-muted: #94a3b8; --glc-admin: #334155; }
+#glc-toggle { position: relative; width: 56px; height: 56px; border-radius: 50%; background: #1e3a5f; border: none; cursor: pointer; box-shadow: 0 6px 18px rgba(30,58,95,.35), inset 0 -3px 0 #e8a20b; display: flex; align-items: center; justify-content: center; transition: transform .2s, box-shadow .2s; }
+#glc-toggle:hover { transform: scale(1.07); }
 .glc-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; border-radius: 11px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 5px; border: 2px solid #fff; }
-/* The badge is a flex box, and flex beats the UA [hidden] rule — the
-   "0" badge was visible on every page load before this override. */
 .glc-badge[hidden] { display: none; }
-
-#glc-panel { display: none; position: fixed; bottom: 164px; right: 20px; width: 360px; max-width: calc(100vw - 32px); height: min(520px, calc(100vh - 190px)); background: #fff; color: #1f2937; border-radius: 16px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22); flex-direction: column; overflow: hidden; border: 1px solid #e5e7eb; }
-#glc-panel.glc-open { display: flex; animation: glcSlideUp 0.25s ease; }
+#glc-panel { display: none; position: fixed; bottom: 164px; right: 20px; width: 370px; max-width: calc(100vw - 32px); height: min(560px, calc(100dvh - 190px)); background: var(--glc-bg); color: var(--glc-text); border-radius: 18px; box-shadow: 0 16px 48px rgba(0,0,0,.25); flex-direction: column; overflow: hidden; border: 1px solid var(--glc-border); }
+#glc-panel.glc-open { display: flex; animation: glcSlideUp .25s ease; }
 @keyframes glcSlideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-
-.glc-header { background: #fff; color: #1f2937; padding: 14px 16px 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; border-bottom: 1px solid #f0f0f0; }
+.glc-header { background: var(--glc-navy); color: #fff; padding: 14px 16px 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex: none; box-shadow: inset 0 -3px 0 var(--glc-gold); }
 .glc-header-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .glc-shop-name { font-weight: 700; font-size: 16px; }
-.glc-online { font-size: 12px; color: #6b7280; display: flex; align-items: center; gap: 6px; }
-.glc-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }
-.glc-dot.glc-dot-away { background: #9ca3af; }
-.glc-close { background: #f3f4f6; border: none; color: #6b7280; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; cursor: pointer; flex-shrink: 0; }
-.glc-close:hover { background: #e5e7eb; color: #1f2937; }
-
-.glc-messages { flex: 1; overflow-y: auto; padding: 16px; background: #fafafa; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
-.glc-messages::-webkit-scrollbar { width: 6px; }
-.glc-messages::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
-.glc-bubble { max-width: 78%; padding: 10px 13px; border-radius: 16px; font-size: 14px; line-height: 1.45; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); animation: glcBubbleIn 0.15s ease; }
-@keyframes glcBubbleIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.glc-online { font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 6px; }
+.glc-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex-shrink: 0; }
+.glc-dot.glc-dot-away { background: #94a3b8; }
+.glc-close { background: rgba(255,255,255,.14); border: none; color: #fff; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; cursor: pointer; flex-shrink: 0; }
+.glc-home { flex: 1; overflow-y: auto; padding: 28px 22px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.glc-home[hidden], .glc-thread[hidden] { display: none; }
+.glc-home-avatar { width: 64px; height: 64px; border-radius: 50%; background: var(--glc-navy); color: #fff; font-size: 28px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 -4px 0 var(--glc-gold); }
+.glc-home-name { font-size: 19px; font-weight: 700; margin-top: 12px; }
+.glc-home-greeting { color: var(--glc-muted); font-size: 14px; margin: 8px 0 18px; }
+.glc-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.glc-chip { border: 1px solid var(--glc-border); background: var(--glc-surface); color: var(--glc-text); border-radius: 16px; padding: 7px 13px; font-size: 13px; cursor: pointer; font-family: inherit; }
+.glc-chip:hover { border-color: var(--glc-navy); }
+.glc-start { margin-top: auto; width: 100%; background: var(--glc-navy); color: #fff; border: none; border-radius: 12px; padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.glc-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.glc-profile { padding: 12px 14px; border-bottom: 1px solid var(--glc-border); background: var(--glc-surface); display: grid; gap: 8px; }
+.glc-profile[hidden] { display: none; }
+.glc-profile p { margin: 0; font-size: 13px; color: var(--glc-muted); }
+.glc-profile input { padding: 9px 12px; border: 1px solid var(--glc-border); border-radius: 9px; font-size: 14px; background: var(--glc-bg); color: var(--glc-text); font-family: inherit; }
+.glc-profile-btns { display: flex; gap: 8px; }
+.glc-profile-save { background: var(--glc-navy); color: #fff; border: none; border-radius: 9px; padding: 8px 18px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.glc-profile-skip { background: none; border: 1px solid var(--glc-border); color: var(--glc-muted); border-radius: 9px; padding: 8px 18px; cursor: pointer; font-family: inherit; }
+.glc-messages { flex: 1; overflow-y: auto; padding: 16px; background: var(--glc-surface); display: flex; flex-direction: column; gap: 3px; scrollbar-width: thin; }
+.glc-bubble { max-width: 78%; padding: 9px 13px; border-radius: 16px; font-size: 14px; line-height: 1.45; margin-top: 7px; white-space: pre-wrap; }
+.glc-bubble.glc-grouped { margin-top: 2px; }
 .glc-bubble .glc-text { display: block; overflow-wrap: break-word; }
-.glc-bubble .glc-time { display: block; font-size: 10px; opacity: 0.6; margin-top: 4px; }
-.glc-customer { background: #1e3a5f; color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
-.glc-admin { background: #fff; color: #1f2937; align-self: flex-start; border: 1px solid #e5e7eb; border-bottom-left-radius: 4px; }
-
-.glc-typing { display: flex; gap: 4px; align-items: center; padding: 4px 16px 8px; background: #fafafa; }
+.glc-bubble .glc-time { display: block; font-size: 10px; opacity: .65; margin-top: 3px; }
+.glc-customer { background: var(--glc-customer); color: #fff; align-self: flex-end; border-bottom-right-radius: 5px; }
+.glc-admin { background: var(--glc-admin); color: var(--glc-text); align-self: flex-start; border-bottom-left-radius: 5px; }
+.glc-seen { align-self: flex-end; font-size: 11px; color: var(--glc-muted); padding: 2px 16px 0; background: var(--glc-surface); text-align: right; }
+.glc-seen[hidden] { display: none; }
+.glc-typing { display: flex; gap: 4px; align-items: center; padding: 6px 16px 10px; background: var(--glc-surface); }
 .glc-typing[hidden] { display: none; }
-/* System notice (send failure / service down): a plain box, never
-   styled like a shop message, so it cannot be mistaken for one. */
-.glc-notice { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 9px 12px; font-size: 13px; margin: 2px 0; }
+.glc-notice { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 9px 12px; font-size: 13px; margin: 4px 0; }
 .glc-notice[hidden] { display: none; }
 .glc-typing span { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; animation: glcTyping 1.2s infinite; }
-.glc-typing span:nth-child(2) { animation-delay: 0.2s; }
-.glc-typing span:nth-child(3) { animation-delay: 0.4s; }
-@keyframes glcTyping { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
-
-.glc-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 12px 4px; background: #fff; }
-.glc-chip { border: 1px solid #dbeafe; background: #eff6ff; color: #1d4ed8; border-radius: 16px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
-.glc-chip:hover { background: #dbeafe; }
-
-.glc-form { display: flex; border-top: 1px solid #f0f0f0; background: #fff; padding: 10px; gap: 8px; }
-.glc-form input { flex: 1; min-width: 0; border: 1px solid #e5e7eb; background: #f9fafb; color: #1f2937; border-radius: 20px; padding: 10px 16px; font-size: 14px; font-family: inherit; }
-.glc-form input:focus { outline: none; border-color: #1e3a5f; background: #fff; }
-.glc-send { background: #1e3a5f; color: #fff; border: none; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; font-size: 15px; flex-shrink: 0; }
-.glc-send:hover { background: #16293f; }
-
-@media (max-width: 500px) {
+.glc-typing span:nth-child(2) { animation-delay: .2s; }
+.glc-typing span:nth-child(3) { animation-delay: .4s; }
+@keyframes glcTyping { 0%,60%,100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+.glc-emoji-menu { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 8px; border-top: 1px solid var(--glc-border); background: var(--glc-bg); }
+.glc-emoji-menu[hidden] { display: none; }
+.glc-emoji-menu button { background: none; border: none; font-size: 20px; padding: 5px; cursor: pointer; border-radius: 7px; }
+.glc-form { display: flex; border-top: 1px solid var(--glc-border); background: var(--glc-bg); padding: 10px; gap: 8px; align-items: flex-end; flex: none; }
+.glc-form textarea { flex: 1; min-width: 0; border: 1px solid var(--glc-border); background: var(--glc-surface); color: var(--glc-text); border-radius: 16px; padding: 10px 14px; font-size: 14px; font-family: inherit; resize: none; max-height: 110px; }
+.glc-form textarea:focus { outline: none; border-color: var(--glc-navy); }
+.glc-emoji-btn { background: none; border: none; font-size: 20px; cursor: pointer; padding: 6px 2px; flex-shrink: 0; }
+.glc-send { background: var(--glc-navy); color: #fff; border: none; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; font-size: 15px; flex-shrink: 0; }
+@media (max-width: 640px) {
   #goince-live-chat { right: 12px; bottom: 84px; }
-  #glc-panel { width: calc(100vw - 24px); right: 12px; bottom: 152px; height: min(480px, calc(100vh - 170px)); }
+  #glc-panel { width: 100vw; max-width: 100vw; right: 0; bottom: 0; height: 100dvh; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); }
 }
 
 /* Admin chat page */

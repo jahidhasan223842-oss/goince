@@ -1,48 +1,58 @@
-// Simple modern live-chat widget (fix/chat-subdomain-service).
+// Live-chat widget (feat/chat-full-setup-phase-1).
 //
-// A small chat box on goince.com that talks to the SEPARATE chat
-// service on chat.goince.com (CORS, polling only — no websockets).
-// No login or name is asked before chatting: guests write
-// immediately. The chat identifier is the goince_chat_id cookie the
-// shop already sets for 1 year (Domain=.goince.com, so the history
-// persists across goince.com subdomains); when it is missing the
-// widget issues one the same way.
-//
-// Design (donal-approved): small round button bottom-right with an
-// unread-count badge; clean white panel, small header (shop name,
-// presence line, "typically replies within a few minutes");
-// bubbles — customer right, shop left — with small timestamps;
-// typing indicator while the admin is actually typing; greeting on
-// first open; quick-reply chips for the shop's top questions.
-//
-// Honest behaviour (PR #152): the "Online" line is real — it comes
-// from the service's presence endpoint and says "Away" when no admin
-// is in the console; the typing dots show only while the admin is
-// actually typing (polled from the service); polling pauses while the
-// tab is hidden; a failed send or a dead service shows a plain system
-// notice, never a fake shop message.
-//
-// The widget never talks to the shop server about chat, and it never
-// sees the chat service's shared secret (server-to-server only).
+// Talks to the SEPARATE chat service (CORS, polling only). Crisp-style
+// home state (shop identity, honest presence, owner greeting, quick
+// chips from the console Settings), then the thread: gentle name +
+// mobile ask (skippable, remembered in localStorage), multiline
+// composer with emoji, grouped bubbles, Seen receipt, real typing
+// dots. All owner text comes from GET /api/config on the chat
+// service; the defaults below only cover the first paint / a service
+// that has not answered yet. Widget strings are structured per
+// language (en default; bn behind the owner toggle — Phase 3 fills
+// in any remaining Bangla strings).
 (function () {
   var root = document.getElementById('goince-live-chat');
   if (!root) return;
   var serviceUrl = (root.getAttribute('data-chat-service-url') || '').replace(/\/+$/, '');
   var pollMs = parseInt(root.getAttribute('data-poll-ms') || '5000', 10) || 5000;
 
+  var STRINGS = {
+    en: {
+      online: 'Online — ', away: 'Away right now — leave a message and we will get back to you',
+      start: 'Start chat', placeholder: 'Type your message...', seen: 'Seen ',
+      profile: 'So we can help faster, may we have your name and mobile number? (Optional)',
+      name: 'Your name', phone: 'Mobile number (01...)', email: 'Email (optional)',
+      save: 'Save', skip: 'Skip',
+      couldNotSend: 'Could not send. Please check your connection and try again.',
+      unavailable: 'Chat is unavailable right now. Please try again later or message us on WhatsApp.',
+      blocked: 'Messaging is unavailable for this visitor.',
+    },
+    // Bangla strings land in Phase 3 (owner toggle already wired,
+    // default English). Until then bn falls back to en per-key.
+    bn: {},
+  };
+  var lang = 'en';
+  function t(key) { return (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key; }
+
   var toggle = document.getElementById('glc-toggle');
   var badge = document.getElementById('glc-badge');
   var panel = document.getElementById('glc-panel');
+  var home = document.getElementById('glc-home');
+  var thread = document.getElementById('glc-thread');
   var box = document.getElementById('glc-messages');
   var form = document.getElementById('glc-form');
   var input = document.getElementById('glc-input');
   var typing = document.getElementById('glc-typing');
   var presenceEl = document.getElementById('glc-presence');
   var presenceDot = document.getElementById('glc-dot');
+  var seenEl = document.getElementById('glc-seen');
   if (!toggle || !panel || !box || !form || !input) return;
 
   var open = false;
+  var inThread = false;
   var greeted = false;
+  var greetingText = 'Hello! How can I help you?';
+  var greetingBubble = null;
   var lastSeenId = 0;
   var unseenAdmin = 0;
   var renderedIds = {};
@@ -50,6 +60,10 @@
   var lastPresenceAt = 0;
   var noticeEl = null;
   var loadFailedShown = false;
+  var lastSender = null;
+  var lastTs = 0;
+  var expectedReply = 'typically replies within a few minutes';
+  var awayMessage = null;
 
   function chatId() {
     var match = String(document.cookie || '').match(/(?:^|;\s*)goince_chat_id=([^;]+)/);
@@ -73,17 +87,24 @@
   }
   var identifier = chatId();
 
+  // Remembered profile (name/phone/email) — asked once, skippable.
+  var profile = null;
+  try { profile = JSON.parse(localStorage.getItem('glc-profile') || 'null'); } catch (e) { profile = null; }
+  var profileAsked = false;
+  try { profileAsked = localStorage.getItem('glc-profile-asked') === '1'; } catch (e) { /* ignore */ }
+
   function timeText(value) {
     var d = value ? new Date(value) : new Date();
     if (isNaN(d.getTime())) d = new Date();
-    var h = d.getHours();
-    var m = d.getMinutes();
+    var h = d.getHours(); var m = d.getMinutes();
     return (h < 10 ? '0' + h : '' + h) + ':' + (m < 10 ? '0' + m : '' + m);
   }
 
   function addBubble(sender, text, createdAt) {
+    var ts = createdAt ? Date.parse(createdAt) : Date.now();
+    var grouped = lastSender === sender && (ts - lastTs) <= 5 * 60 * 1000;
     var bubble = document.createElement('div');
-    bubble.className = 'glc-bubble ' + (sender === 'admin' ? 'glc-admin' : 'glc-customer');
+    bubble.className = 'glc-bubble ' + (sender === 'admin' ? 'glc-admin' : 'glc-customer') + (grouped ? ' glc-grouped' : '');
     var body = document.createElement('span');
     body.className = 'glc-text';
     body.textContent = text;
@@ -93,13 +114,12 @@
     bubble.appendChild(body);
     bubble.appendChild(time);
     box.appendChild(bubble);
+    if (seenEl && seenEl.parentNode === box.parentNode) { /* seen stays below */ }
     box.scrollTop = box.scrollHeight;
+    lastSender = sender; lastTs = ts;
     return bubble;
   }
 
-  // A plain system notice (grey/red box), used for send failures and
-  // for a dead service — deliberately NOT an admin bubble, so it can
-  // never be mistaken for a message from the shop.
   function showNotice(text) {
     if (!noticeEl) {
       noticeEl = document.createElement('div');
@@ -110,52 +130,94 @@
     noticeEl.hidden = false;
     box.scrollTop = box.scrollHeight;
   }
-  function hideNotice() {
-    if (noticeEl) noticeEl.hidden = true;
-  }
+  function hideNotice() { if (noticeEl) noticeEl.hidden = true; }
+  function setTypingVisible(visible) { if (typing) typing.hidden = !visible; }
 
-  function setTypingVisible(visible) {
-    if (typing) typing.hidden = !visible;
-  }
-
-  // Presence: "Online" only while an admin is actually in the
-  // console (the service answers from real admin activity); otherwise
-  // the header says honestly that the shop is away.
   function setPresence(online) {
     if (!presenceEl) return;
     if (online) {
-      presenceEl.textContent = 'Online — typically replies within a few minutes';
+      presenceEl.textContent = t('online') + expectedReply;
       if (presenceDot) presenceDot.classList.remove('glc-dot-away');
     } else {
-      presenceEl.textContent = 'Away right now — leave a message and we will get back to you';
+      presenceEl.textContent = awayMessage || t('away');
       if (presenceDot) presenceDot.classList.add('glc-dot-away');
     }
+  }
+  function applyConfig(cfg) {
+    if (!cfg) return;
+    if (cfg.widgetLanguage === 'bn' || cfg.widgetLanguage === 'en') lang = cfg.widgetLanguage;
+    if (cfg.expectedReply) expectedReply = cfg.expectedReply;
+    if (cfg.awayMessage) awayMessage = cfg.awayMessage;
+    if (cfg.greeting) {
+      greetingText = cfg.greeting;
+      var homeGreeting = document.getElementById('glc-home-greeting');
+      if (homeGreeting) homeGreeting.textContent = greetingText;
+      if (greetingBubble) {
+        var span = greetingBubble.querySelector('.glc-text');
+        if (span) span.textContent = greetingText;
+      }
+    }
+    if (cfg.shopName) {
+      var nameEl = document.getElementById('glc-shop-name');
+      if (nameEl) nameEl.textContent = cfg.shopName;
+    }
+    if (Array.isArray(cfg.quickChips) && cfg.quickChips.length) {
+      var chipsBox = document.getElementById('glc-chips');
+      if (chipsBox) {
+        chipsBox.innerHTML = '';
+        cfg.quickChips.forEach(function (chipText) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'glc-chip'; b.textContent = chipText;
+          b.addEventListener('click', function () { showThread(); send(chipText); });
+          chipsBox.appendChild(b);
+        });
+      }
+    }
+    var startBtn = document.getElementById('glc-start');
+    if (startBtn) startBtn.textContent = t('start');
+    input.placeholder = t('placeholder');
+    if (typeof cfg.online === 'boolean') setPresence(cfg.online);
+  }
+  function loadConfig() {
+    if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
+    return fetch(serviceUrl + '/api/config', { headers: { 'Accept': 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(function (data) { applyConfig(data && data.config); })
+      .catch(function () { /* defaults stay */ });
   }
   function checkPresence() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
     lastPresenceAt = Date.now();
     return fetch(serviceUrl + '/api/presence', { headers: { 'Accept': 'application/json' } })
       .then(function (res) { return res.json(); })
-      .then(function (data) { setPresence(!!(data && data.online)); })
-      .catch(function () { /* keep the last known presence */ });
+      .then(function (data) {
+        if (data && data.expectedReply) expectedReply = data.expectedReply;
+        if (data && data.awayMessage) awayMessage = data.awayMessage;
+        setPresence(!!(data && data.online));
+      })
+      .catch(function () { /* keep last known */ });
   }
 
   function setBadge() {
     if (!badge) return;
-    if (unseenAdmin > 0) {
-      badge.textContent = String(unseenAdmin);
-      badge.hidden = false;
-    } else {
-      badge.hidden = true;
-    }
+    if (unseenAdmin > 0) { badge.textContent = String(unseenAdmin); badge.hidden = false; }
+    else badge.hidden = true;
   }
 
-  // Poll the service for messages. New admin messages render as
-  // shop bubbles; while the panel is closed they only raise the
-  // unread badge. While the panel is open the same poll also asks
-  // whether the admin is typing, and presence is re-checked every
-  // 30s. Paused while the tab is hidden. Returns a promise (tests
-  // drive it directly).
+  function updateSeen(adminSeenAt) {
+    if (!seenEl) return;
+    var mine = box.querySelectorAll('.glc-bubble.glc-customer');
+    if (!mine.length || !adminSeenAt) { seenEl.hidden = true; return; }
+    seenEl.textContent = t('seen') + timeText(adminSeenAt);
+    seenEl.hidden = false;
+  }
+  function markSeen() {
+    if (!serviceUrl || typeof fetch !== 'function' || !open) return;
+    fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/seen', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    }).catch(function () { /* best effort */ });
+  }
+
   function refresh() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return Promise.resolve();
@@ -176,25 +238,26 @@
             if (!open) unseenAdmin += 1;
           }
         });
-        if (sawAdmin) setTypingVisible(false);
+        if (messages.length > 0 && !inThread && open) showThread();
+        if (sawAdmin) { setTypingVisible(false); markSeen(); }
         if (messages.length > 0) hideNotice();
+        if (data && data.blocked) showNotice(t('blocked'));
+        updateSeen(data && data.adminSeenAt);
         setBadge();
         if (open) {
           fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/typing', {
             headers: { 'Accept': 'application/json' },
           })
             .then(function (r) { return r.json(); })
-            .then(function (t) { setTypingVisible(!!(t && t.typing)); })
-            .catch(function () { /* typing is best-effort */ });
+            .then(function (ty) { setTypingVisible(!!(ty && ty.typing)); })
+            .catch(function () { /* best effort */ });
           if (Date.now() - lastPresenceAt > 30000) checkPresence();
         }
       })
       .catch(function () {
-        // The service is unreachable: say so once (a plain notice),
-        // instead of leaving an empty panel with no explanation.
         if (Object.keys(renderedIds).length === 0 && !loadFailedShown) {
           loadFailedShown = true;
-          showNotice('Chat is unavailable right now. Please try again later or message us on WhatsApp.');
+          showNotice(t('unavailable'));
         }
       });
   }
@@ -203,39 +266,85 @@
     var message = String(text || '').trim();
     if (!message) return Promise.resolve(false);
     if (!serviceUrl || typeof fetch !== 'function') {
-      showNotice('Chat is not available right now. Please try again later.');
+      showNotice(t('unavailable'));
       return Promise.resolve(false);
+    }
+    var payload = { message: message, page: window.location.pathname };
+    if (profile) {
+      if (profile.name) payload.name = profile.name;
+      if (profile.phone) payload.phone = profile.phone;
+      if (profile.email) payload.email = profile.email;
     }
     return fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      // The shop page the customer is on rides along, so the admin
-      // console can show it in the customer context panel.
-      body: JSON.stringify({ message: message, page: window.location.pathname }),
+      body: JSON.stringify(payload),
     })
       .then(function (res) {
-        if (!res.ok) throw new Error('send failed');
-        return res.json();
-      })
-      .then(function (data) {
-        var saved = (data && data.message) || null;
-        if (saved && saved.id && !renderedIds[saved.id]) {
-          renderedIds[saved.id] = true;
-          if (saved.id > lastSeenId) lastSeenId = saved.id;
-          addBubble(saved.sender || 'customer', saved.message, saved.created_at);
-        } else if (!saved) {
-          addBubble('customer', message, null);
-        }
-        hideNotice();
-        // The reply arrives on the next poll; refresh soon so the
-        // customer does not wait a full interval.
-        setTimeout(refresh, 800);
-        return true;
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) {
+            showNotice(((res.status === 400 || res.status === 403 || res.status === 429) && data && data.error) || t('couldNotSend'));
+            return false;
+          }
+          var saved = (data && data.message) || null;
+          if (saved && saved.id && !renderedIds[saved.id]) {
+            renderedIds[saved.id] = true;
+            if (saved.id > lastSeenId) lastSeenId = saved.id;
+            addBubble(saved.sender || 'customer', saved.message, saved.created_at);
+          } else if (!saved) {
+            addBubble('customer', message, null);
+          }
+          hideNotice();
+          setTimeout(refresh, 800);
+          return true;
+        });
       })
       .catch(function () {
-        showNotice('Could not send. Please check your connection and try again.');
+        showNotice(t('couldNotSend'));
         return false;
       });
+  }
+
+  function maybeAskProfile() {
+    var boxEl = document.getElementById('glc-profile');
+    if (!boxEl) return;
+    if (profile || profileAsked) { boxEl.hidden = true; return; }
+    boxEl.hidden = false;
+    var text = document.getElementById('glc-profile-text');
+    if (text) text.textContent = t('profile');
+  }
+  function dismissProfile(save) {
+    var boxEl = document.getElementById('glc-profile');
+    if (save) {
+      profile = {
+        name: (document.getElementById('glc-profile-name') || {}).value || '',
+        phone: (document.getElementById('glc-profile-phone') || {}).value || '',
+        email: (document.getElementById('glc-profile-email') || {}).value || '',
+      };
+      try { localStorage.setItem('glc-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
+      if (serviceUrl && typeof fetch === 'function') {
+        fetch(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/profile', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(profile),
+        }).catch(function () { /* sent again with next message */ });
+      }
+    }
+    profileAsked = true;
+    try { localStorage.setItem('glc-profile-asked', '1'); } catch (e) { /* ignore */ }
+    if (boxEl) boxEl.hidden = true;
+  }
+
+  function showThread() {
+    inThread = true;
+    if (home) home.hidden = true;
+    if (thread) thread.hidden = false;
+    maybeAskProfile();
+    if (!greeted) {
+      greeted = true;
+      if (Object.keys(renderedIds).length === 0) {
+        greetingBubble = addBubble('admin', greetingText, null);
+      }
+    }
   }
 
   function setOpen(next) {
@@ -246,32 +355,78 @@
     if (open) {
       unseenAdmin = 0;
       setBadge();
+      if (!inThread && Object.keys(renderedIds).length > 0) showThread();
+      if (!greeted && inThread) showThread();
+      // Greeting bubble exists from first open even on the home
+      // state, so the thread is never empty when entered.
       if (!greeted) {
         greeted = true;
-        // Greeting on first open, shown only when there is no history
-        // yet — a returning customer sees their real messages instead.
-        if (Object.keys(renderedIds).length === 0) {
-          addBubble('admin', 'Hello! How can I help you?', null);
-        }
+        if (Object.keys(renderedIds).length === 0) greetingBubble = addBubble('admin', greetingText, null);
       }
+      loadConfig();
       checkPresence();
       refresh();
-      if (input.focus) input.focus();
+      markSeen();
+      if (inThread && input.focus) input.focus();
     }
   }
 
   toggle.addEventListener('click', function () { setOpen(!open); });
   var closeBtn = document.getElementById('glc-close');
   if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); });
+  var startBtn = document.getElementById('glc-start');
+  if (startBtn) startBtn.addEventListener('click', function () {
+    showThread();
+    if (input.focus) input.focus();
+  });
+  var saveBtn = document.getElementById('glc-profile-save');
+  if (saveBtn) saveBtn.addEventListener('click', function () { dismissProfile(true); });
+  var skipBtn = document.getElementById('glc-profile-skip');
+  if (skipBtn) skipBtn.addEventListener('click', function () { dismissProfile(false); });
+
+  function autoGrow() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(110, input.scrollHeight) + 'px';
+  }
+  input.addEventListener('input', autoGrow);
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && !ev.shiftKey) {
+      ev.preventDefault();
+      if (form.requestSubmit) form.requestSubmit();
+      else form.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
   form.addEventListener('submit', function (e) {
     if (e.preventDefault) e.preventDefault();
     var value = input.value;
     input.value = '';
+    autoGrow();
     send(value);
   });
+
+  // Emoji picker (small hand-rolled set).
+  var EMOJIS = ['😊','👍','🙏','❤️','😂','😍','🎉','✅','📦','🚚','💰','📞','👋','🤔','😢','🔥','⭐','🛒','✔️','⏰','📍','💬','😀','🥰'];
+  var emojiBtn = document.getElementById('glc-emoji-btn');
+  var emojiMenu = document.getElementById('glc-emoji-menu');
+  if (emojiBtn && emojiMenu) {
+    EMOJIS.forEach(function (e) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = e;
+      b.addEventListener('click', function () {
+        input.value += e; emojiMenu.hidden = true; input.focus(); autoGrow();
+      });
+      emojiMenu.appendChild(b);
+    });
+    emojiBtn.addEventListener('click', function () {
+      emojiMenu.hidden = !emojiMenu.hidden;
+      emojiBtn.setAttribute('aria-expanded', emojiMenu.hidden ? 'false' : 'true');
+    });
+  }
+
   var chips = root.querySelectorAll('.glc-chip');
   for (var i = 0; i < chips.length; i++) {
     chips[i].addEventListener('click', function () {
+      showThread();
       send(this.textContent);
     });
   }
@@ -284,10 +439,8 @@
       if (document.visibilityState === 'visible') refresh();
     });
   }
-  // First load: fetch history quietly so the badge is right even
-  // before the customer opens the panel.
+  loadConfig();
   refresh();
 
-  // Small seam for tests (and only for tests): drive a poll on demand.
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig };
 })();

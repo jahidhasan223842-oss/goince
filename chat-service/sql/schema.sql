@@ -35,3 +35,35 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
 );
+
+-- feat/chat-full-setup-phase-1 (also added by the guarded boot
+-- migration in lib/schema.js on existing databases; the ALTERs are
+-- listed here for reference — fresh installs get the tables below).
+-- ALTER TABLE chat_conversations ADD COLUMN customer_phone VARCHAR(32) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN customer_email VARCHAR(254) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN tags VARCHAR(500) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN blocked TINYINT(1) NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_conversations ADD COLUMN ip_hash VARCHAR(64) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN customer_seen_at DATETIME NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN admin_seen_at DATETIME NULL;
+
+CREATE TABLE IF NOT EXISTS chat_settings (
+  setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
+  setting_value TEXT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS chat_quick_replies (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(120) NOT NULL DEFAULT '',
+  body TEXT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  session_id VARCHAR(128) NOT NULL PRIMARY KEY,
+  data TEXT NULL,
+  expires_at DATETIME NULL DEFAULT NULL
+);

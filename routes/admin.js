@@ -4214,6 +4214,22 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
       );
     }
     await audit(req, 'settings.save', 'settings', null, { keys: toSave.length, tab: activeTab });
+    // feat/chat-full-setup-phase-1: keep the chat service's delivery
+    // amounts in sync (canned replies use {delivery_inside}). The
+    // charges live on the Delivery tab; re-push on Delivery/Messages
+    // saves. Best-effort — never fails the save.
+    if (activeTab === 'delivery' || activeTab === 'messages') {
+      try {
+        const [[insideRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'delivery_charge_inside'");
+        const [[outsideRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'delivery_charge_outside'");
+        const pushed = await chatService.postChatShopConfig({
+          deliveryInside: insideRow ? Number(insideRow.setting_value) : safeInside,
+          deliveryOutside: outsideRow ? Number(outsideRow.setting_value) : safeOutside,
+          shopName: 'Goince',
+        });
+        if (!pushed.ok) console.error('Chat shop-config push failed:', pushed.reason);
+      } catch (e) { console.error('Chat shop-config push error:', e && e.message); }
+    }
   }
 
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');

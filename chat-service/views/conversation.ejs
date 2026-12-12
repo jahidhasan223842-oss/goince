@@ -1,11 +1,12 @@
 <%- include('partials/head', { title: 'Chat with ' + (conversation.customer_name || 'Guest') }) %>
 <%- include('partials/alerts-script') %>
 
-<a class="chat-back" href="/admin">&larr; All conversations</a>
-
 <% const firstMessage = messages && messages.length ? messages[0] : null; %>
 <% const lastMessage = messages && messages.length ? messages[messages.length - 1] : null; %>
 <% const isResolved = (conversation.status || 'open') === 'resolved'; %>
+<% const isBlocked = !!Number(conversation.blocked || 0); %>
+<% const phoneDigits = String(conversation.customer_phone || '').replace(/\D/g, ''); %>
+<% const waNumber = phoneDigits.startsWith('0') ? '880' + phoneDigits.slice(1) : phoneDigits; %>
 <div class="chat-inbox">
   <aside class="chat-inbox-list" aria-label="Conversations">
     <div class="chat-inbox-search">
@@ -21,10 +22,11 @@
 
   <section class="chat-thread" aria-label="Conversation">
     <div class="chat-thread-head">
+      <a class="chat-back" href="/admin">&larr; All</a>
       <span class="chat-avatar" aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span>
       <div class="chat-thread-who">
         <h2><%= conversation.customer_name || 'Guest' %></h2>
-        <p><span class="chat-online-dot"></span><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %> &middot; Live chat</p>
+        <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
         <span class="chat-pill <%= isResolved ? 'chat-pill-resolved' : 'chat-pill-open' %>" id="chat-status-pill"><%= isResolved ? 'Resolved' : 'Open' %></span>
@@ -37,42 +39,56 @@
     </div>
 
     <div class="chat-box" id="chat-box">
+      <div class="chat-box-inner" id="chat-box-inner">
       <% if (!messages || messages.length === 0) { %>
         <p class="chat-list-empty-note">No messages in this conversation yet.</p>
       <% } %>
-      <% let currentDay = null; %>
+      <% let currentDay = null; let prev = null; %>
       <% messages.forEach(function (m) { %>
         <% const dayKey = m.created_at ? new Date(m.created_at).toISOString().slice(0, 10) : ''; %>
-        <% if (dayKey && dayKey !== currentDay) { currentDay = dayKey; %>
+        <% if (dayKey && dayKey !== currentDay) { currentDay = dayKey; prev = null; %>
           <div class="chat-date-sep" data-day="<%= dayKey %>"><span><%= new Date(dayKey + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) %></span></div>
         <% } %>
-        <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>">
-          <span class="chat-sender"><%= m.sender === 'admin' ? 'You' : (conversation.customer_name || 'Guest') %></span>
+        <% const grouped = prev && prev.sender === m.sender && m.created_at && prev.created_at && (new Date(m.created_at) - new Date(prev.created_at)) <= 5 * 60 * 1000; %>
+        <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'note' ? 'chat-note-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
+          <% if (!grouped) { %><span class="chat-sender"><%= m.sender === 'admin' ? 'You' : m.sender === 'note' ? 'Internal note — only you can see this' : (conversation.customer_name || 'Guest') %></span><% } %>
           <%= m.message %>
           <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></time>
         </div>
+        <% prev = m; %>
       <% }) %>
+      <div class="chat-seen" id="chat-seen" hidden></div>
+      <div class="chat-typing-bubble" id="chat-customer-typing" hidden aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
     </div>
 
     <div class="chat-composer">
+      <div class="chat-composer-inner" id="chat-composer-inner">
       <div class="chat-notice" id="chat-send-error" hidden></div>
       <div class="chat-composer-tools">
+        <div class="chat-emoji-wrap">
+          <button type="button" class="chat-tool-btn" id="chat-emoji-btn" aria-expanded="false" aria-haspopup="true" title="Emoji">Emoji</button>
+          <div class="chat-emoji-menu" id="chat-emoji-menu" hidden></div>
+        </div>
         <div class="chat-canned">
           <button type="button" class="chat-tool-btn" id="chat-canned-btn" aria-expanded="false" aria-haspopup="true">Canned replies</button>
           <div class="chat-canned-menu" id="chat-canned-menu" hidden>
-            <button type="button" class="chat-canned-item" data-reply="Hello! How can I help you?"><b>Greeting</b><span>Hello! How can I help you?</span></button>
-            <button type="button" class="chat-canned-item" data-reply="Delivery charge is ৳60 inside Dhaka and ৳120 outside Dhaka."><b>Delivery charge</b><span>Delivery charge is ৳60 inside Dhaka and ৳120 outside Dhaka.</span></button>
-            <button type="button" class="chat-canned-item" data-reply="Yes, Cash on Delivery is available."><b>Cash on Delivery</b><span>Yes, Cash on Delivery is available.</span></button>
-            <button type="button" class="chat-canned-item" data-reply="Could you please share your order number? I'll check the status for you."><b>Order status</b><span>Ask for the order number to check the status.</span></button>
-            <button type="button" class="chat-canned-item" data-reply="Thank you for shopping with Goince!"><b>Closing</b><span>Thank you for shopping with Goince!</span></button>
+            <% (typeof canned !== 'undefined' ? canned : []).forEach(function (c) { %>
+            <button type="button" class="chat-canned-item" data-reply="<%= c.body %>"><b><%= c.title %></b><span><%= c.body %></span></button>
+            <% }) %>
+            <a class="chat-canned-item" href="/admin/settings"><b>Manage canned replies</b><span>Add, edit or delete in Settings</span></a>
           </div>
         </div>
+        <button type="button" class="chat-tool-btn" id="chat-note-toggle" aria-pressed="false" title="Internal note — the customer never sees it">Internal note</button>
+        <span class="chat-char-count" id="chat-char-count" hidden></span>
       </div>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/reply" class="chat-reply" id="chat-reply-form">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="text" name="message" id="chat-reply-input" placeholder="Type your reply..." required autocomplete="off" autofocus>
-        <button type="submit" class="chat-btn">Send</button>
+        <input type="hidden" name="note" id="chat-note-value" value="0">
+        <textarea name="message" id="chat-reply-input" placeholder="Type your reply... (Enter to send, Shift+Enter for a new line)" rows="1" maxlength="2000" required autocomplete="off" autofocus></textarea>
+        <button type="submit" class="chat-btn" id="chat-send-btn">Send</button>
       </form>
+      </div>
     </div>
   </section>
 
@@ -80,8 +96,33 @@
     <div class="chat-context-who">
       <span class="chat-avatar chat-avatar-lg" aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span>
       <h3><%= conversation.customer_name || 'Guest' %></h3>
-      <p><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %> &middot; Live chat</p>
+      <p><%= conversation.customer_phone || 'No phone shared' %><% if (conversation.customer_email) { %><br><%= conversation.customer_email %><% } %></p>
+      <% if (phoneDigits) { %>
+      <div class="chat-contact-btns">
+        <a class="chat-btn chat-btn-secondary chat-btn-sm" href="tel:<%= conversation.customer_phone %>">Call</a>
+        <a class="chat-btn chat-btn-secondary chat-btn-sm" href="https://wa.me/<%= waNumber %>" target="_blank" rel="noopener">WhatsApp</a>
+      </div>
+      <% } %>
     </div>
+
+    <h4>Tags</h4>
+    <div class="chat-conv-meta" style="margin-bottom:8px;">
+      <% (typeof tags !== 'undefined' ? tags : []).forEach(function (t) { %><span class="chat-tag"><%= t %></span><% }) %>
+      <% if (!(typeof tags !== 'undefined' && tags.length)) { %><span style="color:var(--muted);font-size:13px;">No tags yet</span><% } %>
+    </div>
+    <form method="POST" action="/admin/conversations/<%= conversation.id %>/tags" class="chat-tags-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="text" name="tags" value="<%= (typeof tags !== 'undefined' ? tags : []).join(', ') %>" placeholder="e.g. vip, order-issue" aria-label="Tags, comma separated">
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save</button>
+    </form>
+
+    <h4>Internal notes</h4>
+    <% if (typeof notes !== 'undefined' && notes.length) { %>
+      <% notes.forEach(function (n) { %><div class="chat-note-item"><%= n.message %></div><% }) %>
+    <% } else { %>
+      <p style="color:var(--muted);font-size:13px;margin:0;">No internal notes. Use the Internal note button in the composer — the customer never sees them.</p>
+    <% } %>
+
     <h4>Details</h4>
     <div class="chat-facts">
       <div class="chat-fact"><span>Status</span><span id="chat-context-status"><%= isResolved ? 'Resolved' : 'Open' %></span></div>
@@ -97,29 +138,37 @@
       <div class="chat-fact"><span>Browser</span><span>Not available</span></div>
       <div class="chat-fact"><span>Country</span><span>Not available</span></div>
     </div>
-    <p style="font-size: 12px; color: #6b7280; margin: 12px 0 0;">The chat service does not store device, browser or location — only the last shop page the customer was on.</p>
+    <p style="font-size: 12px; color: var(--muted); margin: 12px 0 0;">Only the last shop page is stored — no device, browser or location.</p>
+
+    <h4>Actions</h4>
+    <div class="chat-context-actions">
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/conversations/<%= conversation.id %>/export">Export transcript (.txt)</a>
+      <form method="POST" action="/admin/conversations/<%= conversation.id %>/block" onsubmit="return confirm('<%= isBlocked ? 'Unblock this visitor?' : 'Block this visitor? They will no longer be able to send messages.' %>');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="blocked" value="<%= isBlocked ? '0' : '1' %>">
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= isBlocked ? 'Unblock visitor' : 'Block visitor' %></button>
+      </form>
+      <form method="POST" action="/admin/conversations/<%= conversation.id %>/delete" onsubmit="return confirm('Delete this conversation and all its messages? This cannot be undone.');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete conversation</button>
+      </form>
+    </div>
   </aside>
 </div>
 
 <script>
-  // Canned replies: pick one to drop its text into the reply box —
-  // the agent can edit it before sending. AJAX reply: the message is
-  // sent without a page reload (a plain form post still works with
-  // JavaScript off). Auto-refresh every 10s (polling): new messages
-  // are APPENDED, never a full re-render — before this fix the poll
-  // replaced the whole thread and forced the scroll to the bottom,
-  // yanking the admin away from history they had scrolled up to read.
-  // Polling pauses while the tab is hidden.
+  // Thread behaviour (polling, no websockets): AJAX reply + internal
+  // notes, emoji picker, canned replies, Enter-to-send, typing pings,
+  // Seen receipt, grouped bubbles, append-only 10s refresh paused
+  // while the tab is hidden (visibilityState guard).
   (function () {
     var box = document.getElementById('chat-box');
+    var inner = document.getElementById('chat-box-inner');
     var input = document.getElementById('chat-reply-input');
     var form = document.getElementById('chat-reply-form');
     var sendError = document.getElementById('chat-send-error');
+    var seenEl = document.getElementById('chat-seen');
     var conversationId = <%= conversation.id %>;
-    // Read from the DOM, never embedded as raw JSON: customer_name is
-    // customer-supplied text, and an unescaped JSON.stringify of it
-    // would let a closing script tag inside a name break out of this
-    // script block (stored XSS).
     var customerName = 'Guest';
     var whoHeading = document.querySelector('.chat-thread-who h2');
     if (whoHeading && whoHeading.textContent) customerName = whoHeading.textContent.trim();
@@ -128,49 +177,56 @@
     if (csrfInput) csrfToken = csrfInput.value;
     var knownIds = {};
     var lastDay = null;
-    Array.prototype.forEach.call(box.querySelectorAll('[data-message-id]'), function (el) {
+    var lastSender = null;
+    var lastTs = 0;
+    Array.prototype.forEach.call(inner.querySelectorAll('[data-message-id]'), function (el) {
       knownIds[el.getAttribute('data-message-id')] = true;
       lastDay = el.getAttribute('data-day') || lastDay;
+      lastSender = el.getAttribute('data-sender');
+      lastTs = Date.parse(el.getAttribute('data-ts') || '') || lastTs;
     });
-
     function escapeHtml(text) {
-      return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function dayLabel(dayKey) {
       if (!dayKey) return '';
       return new Date(dayKey + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     }
-    function relTime(iso) {
-      if (!iso) return '';
-      var d = new Date(iso);
+    function timeLabel(iso) {
+      var d = iso ? new Date(iso) : new Date();
       if (isNaN(d.getTime())) return '';
-      var secs = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
-      if (secs < 60) return 'just now';
-      if (secs < 3600) return Math.floor(secs / 60) + ' min ago';
-      if (secs < 86400) return Math.floor(secs / 3600) + ' h ago';
-      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+      return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     }
-    function refreshTimes() {
-      Array.prototype.forEach.call(box.querySelectorAll('time[data-ts]'), function (t) {
-        var rel = relTime(t.getAttribute('data-ts'));
-        if (rel) t.textContent = rel;
-      });
-    }
-    function nearBottom() {
-      return box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-    }
+    function nearBottom() { return box.scrollHeight - box.scrollTop - box.clientHeight < 120; }
     function bubbleHtml(m) {
       var dayKey = m.created_at ? String(m.created_at).slice(0, 10) : '';
+      var ts = Date.parse(m.created_at || '') || Date.now();
+      var grouped = lastSender === m.sender && lastDay === dayKey && (ts - lastTs) <= 5 * 60 * 1000;
       var html = '';
       if (dayKey && dayKey !== lastDay) {
         html += '<div class="chat-date-sep" data-day="' + dayKey + '"><span>' + escapeHtml(dayLabel(dayKey)) + '</span></div>';
-        lastDay = dayKey;
+        grouped = false;
       }
-      html += '<div class="chat-bubble ' + (m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '">' +
-        '<span class="chat-sender">' + escapeHtml(m.sender === 'admin' ? 'You' : customerName) + '</span>' +
-        '<span>' + escapeHtml(m.message) + '</span>' +
-        '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '">' + relTime(m.created_at) + '</time></div>';
+      var cls = m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'note' ? 'chat-note-bubble' : 'chat-customer';
+      var who = m.sender === 'admin' ? 'You' : m.sender === 'note' ? 'Internal note — only you can see this' : customerName;
+      html += '<div class="chat-bubble ' + cls + (grouped ? ' is-grouped' : '') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '" data-sender="' + m.sender + '" data-ts="' + escapeHtml(m.created_at || '') + '">'
+        + (grouped ? '' : '<span class="chat-sender">' + escapeHtml(who) + '</span>')
+        + escapeHtml(m.message)
+        + '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '">' + timeLabel(m.created_at) + '</time></div>';
+      lastDay = dayKey || lastDay; lastSender = m.sender; lastTs = ts;
       return html;
+    }
+    function updateSeen(customerSeenAt) {
+      if (!seenEl) return;
+      var bubbles = inner.querySelectorAll('.chat-admin-bubble[data-ts]');
+      if (!bubbles.length || !customerSeenAt) { seenEl.hidden = true; return; }
+      var lastAdminTs = Date.parse(bubbles[bubbles.length - 1].getAttribute('data-ts') || '');
+      var seenTs = Date.parse(customerSeenAt);
+      if (seenTs && lastAdminTs && seenTs >= lastAdminTs) {
+        seenEl.textContent = 'Seen ' + timeLabel(customerSeenAt);
+        seenEl.hidden = false;
+        inner.appendChild(seenEl);
+      } else seenEl.hidden = true;
     }
     function setStatus(status) {
       var pill = document.getElementById('chat-status-pill');
@@ -178,42 +234,84 @@
       var val = document.getElementById('chat-status-value');
       var ctx = document.getElementById('chat-context-status');
       var resolved = status === 'resolved';
-      if (pill) {
-        pill.textContent = resolved ? 'Resolved' : 'Open';
-        pill.className = 'chat-pill ' + (resolved ? 'chat-pill-resolved' : 'chat-pill-open');
-      }
+      if (pill) { pill.textContent = resolved ? 'Resolved' : 'Open'; pill.className = 'chat-pill ' + (resolved ? 'chat-pill-resolved' : 'chat-pill-open'); }
       if (btn) btn.textContent = resolved ? 'Reopen' : 'Resolve';
       if (val) val.value = resolved ? 'open' : 'resolved';
       if (ctx) ctx.textContent = resolved ? 'Resolved' : 'Open';
     }
-
-    // Canned-replies picker.
+    // Emoji picker (small hand-rolled set, no library).
+    var EMOJIS = ['😊','👍','🙏','❤️','😂','😍','🎉','✅','📦','🚚','💰','📞','👋','🤔','😢','🔥','⭐','🛒','✔️','⏰','📍','💬','😀','🥰'];
+    var emojiBtn = document.getElementById('chat-emoji-btn');
+    var emojiMenu = document.getElementById('chat-emoji-menu');
+    if (emojiBtn && emojiMenu && input) {
+      EMOJIS.forEach(function (e) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.textContent = e;
+        b.addEventListener('click', function () {
+          input.value += e; emojiMenu.hidden = true; input.focus(); autoGrow();
+        });
+        emojiMenu.appendChild(b);
+      });
+      emojiBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        emojiMenu.hidden = !emojiMenu.hidden;
+        emojiBtn.setAttribute('aria-expanded', emojiMenu.hidden ? 'false' : 'true');
+      });
+      document.addEventListener('click', function (ev) {
+        if (!emojiMenu.hidden && !ev.target.closest('.chat-emoji-wrap')) emojiMenu.hidden = true;
+      });
+    }
+    // Canned replies picker.
     var cannedBtn = document.getElementById('chat-canned-btn');
     var cannedMenu = document.getElementById('chat-canned-menu');
     if (cannedBtn && cannedMenu && input) {
       cannedBtn.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        var open = cannedMenu.hidden;
-        cannedMenu.hidden = !open;
-        cannedBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        cannedMenu.hidden = !cannedMenu.hidden;
+        cannedBtn.setAttribute('aria-expanded', cannedMenu.hidden ? 'false' : 'true');
       });
       cannedMenu.addEventListener('click', function (ev) {
         var item = ev.target.closest('button[data-reply]');
         if (!item) return;
         input.value = item.getAttribute('data-reply');
-        cannedMenu.hidden = true;
-        cannedBtn.setAttribute('aria-expanded', 'false');
-        input.focus();
+        cannedMenu.hidden = true; input.focus(); autoGrow();
       });
       document.addEventListener('click', function (ev) {
-        if (!cannedMenu.hidden && !ev.target.closest('.chat-canned')) {
-          cannedMenu.hidden = true;
-          cannedBtn.setAttribute('aria-expanded', 'false');
+        if (!cannedMenu.hidden && !ev.target.closest('.chat-canned')) cannedMenu.hidden = true;
+      });
+    }
+    // Internal-note toggle (amber composer state).
+    var noteToggle = document.getElementById('chat-note-toggle');
+    var noteValue = document.getElementById('chat-note-value');
+    var composerInner = document.getElementById('chat-composer-inner');
+    var sendBtn = document.getElementById('chat-send-btn');
+    if (noteToggle) noteToggle.addEventListener('click', function () {
+      var on = noteToggle.getAttribute('aria-pressed') !== 'true';
+      noteToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (noteValue) noteValue.value = on ? '1' : '0';
+      if (composerInner) composerInner.classList.toggle('is-note', on);
+      if (sendBtn) sendBtn.textContent = on ? 'Add note' : 'Send';
+      input.placeholder = on ? 'Internal note — the customer never sees this' : 'Type your reply... (Enter to send, Shift+Enter for a new line)';
+      input.focus();
+    });
+    function autoGrow() {
+      input.style.height = 'auto';
+      input.style.height = Math.min(140, input.scrollHeight) + 'px';
+      var count = document.getElementById('chat-char-count');
+      if (count) {
+        count.hidden = input.value.length < 1800;
+        count.textContent = input.value.length + ' / 2000';
+      }
+    }
+    if (input) {
+      input.addEventListener('input', autoGrow);
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
         }
       });
     }
-
-    // AJAX reply (with the plain POST as the no-JS fallback).
     if (form && input) {
       form.addEventListener('submit', function (ev) {
         ev.preventDefault();
@@ -221,48 +319,33 @@
         if (!text) return;
         if (sendError) sendError.hidden = true;
         fetch(form.action, {
-          method: 'POST',
-          credentials: 'same-origin',
+          method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
           body: '_csrf=' + encodeURIComponent(csrfToken) + '&message=' + encodeURIComponent(text)
-        })
-          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+            + '&note=' + encodeURIComponent(noteValue ? noteValue.value : '0')
+        }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
           .then(function (res) {
             if (!res.ok || !res.body.ok) {
-              if (sendError) {
-                sendError.textContent = (res.body && res.body.error) || 'The reply could not be sent. Please try again.';
-                sendError.hidden = false;
-              }
+              if (sendError) { sendError.textContent = (res.body && res.body.error) || 'The reply could not be sent. Please try again.'; sendError.hidden = false; }
               return;
             }
-            input.value = '';
-            input.focus();
-            refresh();
-          })
-          .catch(function () {
-            if (sendError) {
-              sendError.textContent = 'The reply could not be sent. Please check your connection and try again.';
-              sendError.hidden = false;
-            }
+            input.value = ''; autoGrow(); input.focus(); refresh();
+          }).catch(function () {
+            if (sendError) { sendError.textContent = 'The reply could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
           });
       });
-      // Typing pings: while the admin types, the widget shows a real
-      // "agent is typing" indicator (throttled to one ping per 2s).
       var lastPing = 0;
       input.addEventListener('input', function () {
         var now = Date.now();
         if (now - lastPing < 2000) return;
         lastPing = now;
         fetch('/admin/conversations/' + conversationId + '/typing', {
-          method: 'POST',
-          credentials: 'same-origin',
+          method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ _csrf: csrfToken })
-        }).catch(function () { /* typing is best-effort */ });
+        }).catch(function () {});
       });
     }
-
-    // Side list search.
     var sideList = document.getElementById('chat-side-list');
     var sideSearch = document.getElementById('chat-side-search');
     var sideNoMatch = document.getElementById('chat-side-no-match');
@@ -278,70 +361,49 @@
       if (sideNoMatch) sideNoMatch.hidden = visible !== 0;
     }
     if (sideSearch) sideSearch.addEventListener('input', applySideFilter);
-
-    function formatTime(iso) {
-      if (!iso) return '';
-      var d = new Date(iso);
-      if (isNaN(d.getTime())) return '';
-      return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    }
-    function rowHtml(c) {
-      var name = c.customer_name || 'Guest';
-      var initial = name.trim().charAt(0).toUpperCase() || 'G';
-      var unread = Number(c.unread_admin || 0);
-      var status = c.status || 'open';
-      return '<li data-conversation-id="' + c.id + '"' +
-        ' data-search="' + escapeHtml((name + ' ' + (c.last_message || '')).toLowerCase()) + '"' +
-        ' data-unread="' + (unread > 0 ? '1' : '0') + '"' +
-        ' data-status="' + status + '">' +
-        '<a href="/admin/conversations/' + c.id + '"' + (Number(c.id) === conversationId ? ' class="is-active"' : '') + '>' +
-        '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
-        '<span class="chat-conv-main"><span class="chat-conv-top">' +
-        '<span class="chat-conv-name">' + escapeHtml(name) + ' <span class="chat-pill ' + (status === 'resolved' ? 'chat-pill-resolved' : 'chat-pill-open') + '">' + (status === 'resolved' ? 'Resolved' : 'Open') + '</span></span>' +
-        '<span class="chat-conv-time" data-conv-time>' + escapeHtml(formatTime(c.last_message_at)) + '</span></span>' +
-        '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '" data-last-message>' + escapeHtml(c.last_message || '') + '</span>' +
-        (unread > 0 ? '<span class="chat-unread" data-unread-badge>' + unread + '</span>' : '') +
-        '</span></span></a></li>';
-    }
-
-    var lastUnreadTotal = 0;
     function refresh() {
       if (document.visibilityState === 'hidden') return;
       var stick = nearBottom();
       fetch('/admin/conversations/' + conversationId + '/messages', { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
-          var added = false;
-          var newCustomer = null;
+          var added = false; var newCustomer = null;
           (data.messages || []).forEach(function (m) {
             if (knownIds[m.id]) return;
             knownIds[m.id] = true;
-            box.insertAdjacentHTML('beforeend', bubbleHtml(m));
+            if (seenEl) seenEl.hidden = true;
+            inner.insertAdjacentHTML('beforeend', bubbleHtml(m));
             added = true;
             if (m.sender === 'customer') newCustomer = m;
           });
-          if (added) {
-            if (stick) box.scrollTop = box.scrollHeight;
-            if (newCustomer && window.glcAdminAlerts && window.glcAdminAlerts.enabled()) {
-              window.glcAdminAlerts.beep();
-              window.glcAdminAlerts.notify('New chat message', customerName + ': ' + newCustomer.message);
-            }
+          if (added && stick) box.scrollTop = box.scrollHeight;
+          if (newCustomer && window.glcAdminAlerts && window.glcAdminAlerts.enabled()) {
+            window.glcAdminAlerts.beep();
+            window.glcAdminAlerts.notify('New chat message', customerName + ': ' + newCustomer.message);
           }
           if (data.status) setStatus(data.status);
-          refreshTimes();
-        })
-        .catch(function () { /* next poll retries */ });
+          updateSeen(data.customerSeenAt);
+        }).catch(function () {});
       if (sideList) {
         fetch('/admin/conversations.json?status=open', { credentials: 'same-origin' })
           .then(function (r) { return r.json(); })
           .then(function (data) {
-            sideList.innerHTML = (data.conversations || []).map(rowHtml).join('');
+            // Rebuild rows with textContent-safe construction via the
+            // server-rendered shape kept simple: name + preview only.
+            sideList.innerHTML = (data.conversations || []).map(function (c) {
+              var name = c.customer_name || 'Guest';
+              var unread = Number(c.unread_admin || 0);
+              return '<li data-conversation-id="' + c.id + '" data-search="' + escapeHtml((name + ' ' + (c.customer_phone || '') + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase()) + '" data-unread="' + (unread > 0 ? '1' : '0') + '" data-status="' + (c.status || 'open') + '">'
+                + '<a href="/admin/conversations/' + c.id + '"' + (Number(c.id) === conversationId ? ' class="is-active"' : '') + '>'
+                + '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(name.trim().charAt(0).toUpperCase() || 'G') + '</span>'
+                + '<span class="chat-conv-main"><span class="chat-conv-top"><span class="chat-conv-name">' + escapeHtml(name) + '</span></span>'
+                + '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '">' + escapeHtml(c.last_message || '') + '</span>'
+                + (unread > 0 ? '<span class="chat-unread">' + unread + '</span>' : '') + '</span></span></a></li>';
+            }).join('');
             applySideFilter();
-          })
-          .catch(function () { /* next poll retries */ });
+          }).catch(function () {});
       }
     }
-    refreshTimes();
     setInterval(refresh, 10000);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') refresh();

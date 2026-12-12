@@ -50,6 +50,8 @@ const path = require('path');
 const { verifyShopAdminLogin } = require('./lib/shop-auth');
 const chatLogin = require('./lib/chat-login');
 const { ensureChatSchema } = require('./lib/schema');
+const chatConfig = require('./lib/chat-config');
+const { MysqlSessionStore } = require('./lib/session-store');
 
 const DEFAULT_ALLOWED_ORIGINS = ['https://goince.com', 'https://chat.goince.com'];
 const MAX_MESSAGE_LENGTH = 2000;
@@ -102,6 +104,9 @@ function createApp(db, options) {
   app.use(express.json({ limit: '64kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(session({
+    // Persistent sessions (Phase 1): MySQL-backed so an app restart
+    // does not sign the admin out; memory fallback inside the store.
+    store: new MysqlSessionStore(db),
     name: 'goince_chat_session',
     secret: opts.sessionSecret || crypto.randomBytes(32).toString('hex'),
     resave: false,
@@ -155,7 +160,20 @@ function createApp(db, options) {
     if (f.q) {
       const q = String(f.q).trim().toLowerCase();
       if (q) {
-        out = out.filter((c) => String(c.customer_name || 'Guest').toLowerCase().includes(q)
+        // Server-side search over ALL message bodies (not just the
+        // last-message preview), plus name / phone / email / tags.
+        let messageIds = new Set();
+        try {
+          const [hits] = await db.query(
+            'SELECT DISTINCT conversation_id FROM chat_messages WHERE message LIKE ? LIMIT 500',
+            ['%' + q.replace(/[%_\\]/g, '\\$&') + '%']);
+          messageIds = new Set(hits.map((h) => Number(h.conversation_id)));
+        } catch (e) { /* preview search below still applies */ }
+        out = out.filter((c) => messageIds.has(Number(c.id))
+          || String(c.customer_name || 'Guest').toLowerCase().includes(q)
+          || String(c.customer_phone || '').toLowerCase().includes(q)
+          || String(c.customer_email || '').toLowerCase().includes(q)
+          || String(c.tags || '').toLowerCase().includes(q)
           || String(c.last_message || '').toLowerCase().includes(q));
       }
     }
@@ -186,8 +204,95 @@ function createApp(db, options) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
 
+  // ---------- owner config (console Settings page, chat DB) ----------
+  // Cached in memory, refreshed from chat_settings; every load is
+  // best-effort so a DB without the table yet still serves defaults.
+  let configCache = chatConfig.sanitizeConfig({});
+  let configLoadedAt = 0;
+  async function getConfig(force) {
+    if (!force && Date.now() - configLoadedAt < 15000) return configCache;
+    try {
+      configCache = await chatConfig.loadConfig(db);
+      configLoadedAt = Date.now();
+    } catch (e) { /* defaults / last known */ }
+    return configCache;
+  }
+  async function updateConfig(patch) {
+    const cfg = chatConfig.sanitizeConfig({ ...(await getConfig(true)), ...patch });
+    await chatConfig.saveConfig(db, cfg);
+    configCache = cfg; configLoadedAt = Date.now();
+    return cfg;
+  }
+  // Canned replies from chat_quick_replies, seeded with the old
+  // hardcoded defaults only when the table is empty.
+  async function listCanned() {
+    try {
+      let [rows] = await db.query(
+        'SELECT id, title, body, sort_order FROM chat_quick_replies ORDER BY sort_order ASC, id ASC');
+      if (!rows.length) {
+        for (let i = 0; i < chatConfig.DEFAULT_CANNED.length; i++) {
+          const c = chatConfig.DEFAULT_CANNED[i];
+          await db.query('INSERT INTO chat_quick_replies (title, body, sort_order) VALUES (?, ?, ?)',
+            [c.title, c.body, i]);
+        }
+        [rows] = await db.query(
+          'SELECT id, title, body, sort_order FROM chat_quick_replies ORDER BY sort_order ASC, id ASC');
+      }
+      return rows;
+    } catch (e) {
+      return chatConfig.DEFAULT_CANNED.map((c, i) => ({ id: null, title: c.title, body: c.body, sort_order: i }));
+    }
+  }
+  async function presenceState() {
+    const cfg = await getConfig();
+    const withinHours = chatConfig.isWithinHours(cfg);
+    const recentConsole = Math.max(lastAdminSeenAt, Number(cfg.lastAdminSeenAt) || 0);
+    const consoleActive = recentConsole > 0 && Date.now() - recentConsole <= PRESENCE_WINDOW_MS;
+    const online = cfg.presenceOverride !== 'away' && (withinHours || consoleActive);
+    return { online, withinHours, consoleActive, cfg };
+  }
+  function publicConfig(cfg, presence) {
+    return {
+      shopName: cfg.shopName,
+      greeting: chatConfig.substituteVariables(cfg.greeting, cfg, {}),
+      awayMessage: cfg.awayMessage,
+      expectedReply: cfg.expectedReply,
+      quickChips: (cfg.quickChips || []).map((c) => chatConfig.substituteVariables(c, cfg, {})),
+      widgetLanguage: cfg.widgetLanguage,
+      online: presence.online,
+      withinHours: presence.withinHours,
+    };
+  }
+  async function saveProfile(conversation, body) {
+    const name = chatConfig.cleanName(body && (body.customer_name || body.name));
+    const phone = chatConfig.cleanPhone(body && body.phone);
+    const email = chatConfig.cleanEmail(body && body.email);
+    if (!name && !phone && !email) return conversation;
+    try {
+      await db.query(
+        'UPDATE chat_conversations SET customer_name = COALESCE(?, customer_name), customer_phone = COALESCE(?, customer_phone), customer_email = COALESCE(?, customer_email) WHERE id = ?',
+        [name, phone, email, conversation.id]);
+      if (name) conversation.customer_name = name;
+      if (phone) conversation.customer_phone = phone;
+      if (email) conversation.customer_email = email;
+    } catch (e) { /* columns not migrated yet */ }
+    return conversation;
+  }
+
   // Customer send rate limit (in-memory, per identifier).
   const sendCounts = new Map(); // identifier -> { count, resetAt }
+  const ipSendCounts = new Map(); // ip hash -> { count, resetAt }
+  function ipSendAllowed(ipHash) {
+    const now = Date.now();
+    const entry = ipSendCounts.get(ipHash);
+    if (!entry || now >= entry.resetAt) {
+      ipSendCounts.set(ipHash, { count: 1, resetAt: now + 60 * 1000 });
+      return true;
+    }
+    if (entry.count >= CUSTOMER_SEND_LIMIT * 3) return false;
+    entry.count += 1;
+    return true;
+  }
   function sendAllowed(identifier) {
     const now = Date.now();
     const entry = sendCounts.get(identifier);
@@ -249,8 +354,17 @@ function createApp(db, options) {
   // console does.
   const PRESENCE_WINDOW_MS = 10 * 60 * 1000;
   let lastAdminSeenAt = 0;
+  let lastPresenceWriteAt = 0;
   function isAdminOnline() {
     return lastAdminSeenAt > 0 && Date.now() - lastAdminSeenAt <= PRESENCE_WINDOW_MS;
+  }
+  function recordAdminSeen() {
+    lastAdminSeenAt = Date.now();
+    // Persist (throttled) so presence survives an app restart.
+    if (Date.now() - lastPresenceWriteAt > 60 * 1000) {
+      lastPresenceWriteAt = Date.now();
+      updateConfig({ lastAdminSeenAt }).catch(() => { /* best effort */ });
+    }
   }
   function recordFailedLogin(ip) {
     const a = loginAttempts.get(ip);
@@ -272,7 +386,7 @@ function createApp(db, options) {
   }
   function requireAdminUi(req, res, next) {
     if (req.session && req.session.chatAdmin) {
-      lastAdminSeenAt = Date.now();
+      recordAdminSeen();
       return next();
     }
     return res.redirect('/admin/login');
@@ -294,7 +408,9 @@ function createApp(db, options) {
     try {
       const identifier = validIdentifier(req.body && req.body.identifier)
         ? req.body.identifier.toLowerCase() : newIdentifier();
-      const conversation = await getOrCreateConversation(identifier, req.body && req.body.customer_name);
+      let conversation = await getOrCreateConversation(identifier, chatConfig.cleanName(req.body && (req.body.customer_name || req.body.name)) || 'Guest');
+      conversation = await saveProfile(conversation, req.body || {});
+      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [chatConfig.hashIp(req.ip), conversation.id]); } catch (e) { /* ignore */ }
       // The widget reports the shop page the customer is on; store it
       // (best effort — the column may not exist yet on a DB the boot
       // migration has not reached, and the chat must still open).
@@ -302,7 +418,11 @@ function createApp(db, options) {
       if (page) {
         try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* column missing — ignore */ }
       }
-      res.json({ conversation: { id: conversation.id, chat_identifier: conversation.chat_identifier, customer_name: conversation.customer_name }, identifier });
+      const presence = await presenceState();
+      res.json({
+        conversation: { id: conversation.id, chat_identifier: conversation.chat_identifier, customer_name: conversation.customer_name, blocked: !!Number(conversation.blocked || 0) },
+        identifier, config: publicConfig(presence.cfg, presence),
+      });
     } catch (err) {
       console.error('Chat service: create conversation error:', err);
       res.status(500).json({ error: 'Could not open the chat. Please try again.' });
@@ -312,8 +432,38 @@ function createApp(db, options) {
   // Presence: is an admin actually in the console right now? The
   // widget shows "Online" only while this is true — it never claims
   // an admin is around when nobody is signed in.
-  app.get('/api/presence', (req, res) => {
-    res.json({ online: isAdminOnline() });
+  app.get('/api/presence', async (req, res) => {
+    const presence = await presenceState();
+    res.json({ online: presence.online, withinHours: presence.withinHours, expectedReply: presence.cfg.expectedReply, awayMessage: presence.cfg.awayMessage });
+  });
+
+  // Public widget config: greeting, chips, language, presence —
+  // everything owner-editable, no secret, no customer data.
+  app.get('/api/config', async (req, res) => {
+    const presence = await presenceState();
+    res.json({ config: publicConfig(presence.cfg, presence) });
+  });
+
+  // Gentle name/phone/email capture (skippable in the widget).
+  app.post('/api/conversations/:identifier/profile', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      let conversation = await getOrCreateConversation(identifier, 'Guest');
+      conversation = await saveProfile(conversation, req.body || {});
+      res.json({ ok: true, customer_name: conversation.customer_name || 'Guest' });
+    } catch (err) {
+      res.status(500).json({ error: 'Could not save. Please try again.' });
+    }
+  });
+
+  // Customer read receipt: the console shows "Seen HH:MM".
+  app.post('/api/conversations/:identifier/seen', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      try { await db.query('UPDATE chat_conversations SET customer_seen_at = NOW() WHERE chat_identifier = ?', [identifier]); } catch (e) { /* ignore */ }
+      res.json({ ok: true });
+    } catch (err) { res.json({ ok: true }); }
   });
 
   // Real admin typing indicator (polling): the widget polls this
@@ -339,10 +489,14 @@ function createApp(db, options) {
       const [rows] = await db.query(
         'SELECT * FROM chat_conversations WHERE chat_identifier = ?', [identifier]);
       if (rows.length === 0) return res.json({ messages: [] });
-      let messages = await getMessages(rows[0].id);
+      let messages = (await getMessages(rows[0].id)).filter((m) => m.sender !== 'note');
       const sinceId = parseInt(req.query.since_id, 10);
       if (Number.isFinite(sinceId)) messages = messages.filter((m) => m.id > sinceId);
-      res.json({ messages: messages.map(publicMessage) });
+      res.json({
+        messages: messages.map(publicMessage),
+        adminSeenAt: rows[0].admin_seen_at || null,
+        blocked: !!Number(rows[0].blocked || 0),
+      });
     } catch (err) {
       console.error('Chat service: fetch messages error:', err);
       res.status(500).json({ messages: [] });
@@ -357,7 +511,26 @@ function createApp(db, options) {
       const check = validMessage(req.body && req.body.message);
       if (!check.ok) return res.status(400).json({ error: check.error });
       if (!sendAllowed(identifier)) return res.status(429).json({ error: 'Too many messages. Please wait a minute and try again.' });
-      const conversation = await getOrCreateConversation(identifier, 'Guest');
+      const ipHash = chatConfig.hashIp(req.ip);
+      if (!ipSendAllowed(ipHash)) return res.status(429).json({ error: 'Too many messages. Please wait a minute and try again.' });
+      let conversation = await getOrCreateConversation(identifier, 'Guest');
+      conversation = await saveProfile(conversation, req.body || {});
+      // Blocked visitor (by identifier or by IP hash): plain notice,
+      // nothing stored.
+      let blocked = !!Number(conversation.blocked || 0);
+      if (!blocked) {
+        try {
+          const [hit] = await db.query(
+            'SELECT id FROM chat_conversations WHERE ip_hash = ? AND blocked = 1 LIMIT 1', [ipHash]);
+          blocked = hit.length > 0;
+        } catch (e) { /* column missing — identifier block still applies */ }
+      }
+      if (blocked) return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      const cfg = await getConfig();
+      if (cfg.linkFilter && chatConfig.containsLink(check.text)) {
+        return res.status(400).json({ error: 'Links are not allowed in chat messages. Please remove the link and try again.' });
+      }
+      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
       const [result] = await db.query(
         'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
         [conversation.id, 'customer', check.text]);
@@ -400,7 +573,7 @@ function createApp(db, options) {
 
   app.get('/api/admin/conversations/:id/messages', requireServiceSecret, async (req, res) => {
     try {
-      const messages = await getMessages(req.params.id);
+      const messages = (await getMessages(req.params.id)).filter((m) => m.sender !== 'note');
       res.json({ messages: messages.map(publicMessage) });
     } catch (err) {
       console.error('Chat service: admin messages error:', err);
@@ -476,6 +649,24 @@ function createApp(db, options) {
     }
   });
 
+  // Shop-owned values pushed on Settings save: delivery charges +
+  // shop name, so canned replies ({delivery_inside}) always show
+  // the real current amounts. Secret-guarded like chat-login.
+  app.post('/api/admin/shop-config', requireServiceSecret, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const patch = {};
+      if (body.deliveryInside !== undefined) patch.deliveryInside = body.deliveryInside;
+      if (body.deliveryOutside !== undefined) patch.deliveryOutside = body.deliveryOutside;
+      if (body.shopName !== undefined) patch.shopName = body.shopName;
+      const cfg = await updateConfig(patch);
+      res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName });
+    } catch (err) {
+      console.error('Chat service: shop-config error:', err);
+      res.status(500).json({ error: 'Could not save shop config.' });
+    }
+  });
+
   // ---------- admin UI (shop admin login, session on chat.goince.com) ----------
   // The login verifies the submitted email + password against the SHOP
   // DB's admins table (see POST /admin/login below) — the admin uses
@@ -545,11 +736,18 @@ function createApp(db, options) {
       // Default view is Open conversations (resolved ones stay out of
       // the way until the admin asks for them); the counts are always
       // over the whole inbox so the header stays honest.
-      const conversations = await listConversations(filter);
+      const filtered = await listConversations(filter);
+      const pageSize = 20;
+      const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+      const page = Math.min(pageCount, Math.max(1, parseInt(req.query.page, 10) || 1));
+      const conversations = filtered.slice((page - 1) * pageSize, page * pageSize);
       const openCount = all.filter((c) => (c.status || 'open') === 'open').length;
       const unreadCount = all.reduce((n, c) => n + Number(c.unread_admin || 0), 0);
+      const presence = await presenceState();
       res.render('conversations', {
         conversations, filter, openCount, unreadCount, totalCount: all.length,
+        page, pageCount, filteredCount: filtered.length,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
       });
     } catch (err) {
@@ -570,9 +768,13 @@ function createApp(db, options) {
         q: String(req.query.q || ''),
       };
       const all = await listConversations();
-      const conversations = await listConversations(filter);
+      const filtered = await listConversations(filter);
+      const pageSize = 20;
+      const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+      const page = Math.min(pageCount, Math.max(1, parseInt(req.query.page, 10) || 1));
+      const conversations = filtered.slice((page - 1) * pageSize, page * pageSize);
       res.json({
-        conversations,
+        conversations, page, pageCount, filteredCount: filtered.length,
         openCount: all.filter((c) => (c.status || 'open') === 'open').length,
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         totalCount: all.length,
@@ -587,15 +789,25 @@ function createApp(db, options) {
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       if (!conversation) return res.redirect('/admin');
       try { await db.query('UPDATE chat_conversations SET unread_admin = 0 WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
+      try { await db.query('UPDATE chat_conversations SET admin_seen_at = NOW() WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
       const messages = await getMessages(req.params.id);
       // The thread view is the full console: the conversation list
       // stays on the left so the admin never leaves the page to
       // switch chats, and the right panel shows the customer context.
       const conversations = await listConversations({ status: 'open' });
       const openCount = conversations.length;
+      const cfg = await getConfig();
+      const canned = (await listCanned()).map((c) => ({
+        id: c.id, title: c.title,
+        body: chatConfig.substituteVariables(c.body, cfg, { name: conversation.customer_name }),
+      }));
+      const presence = await presenceState();
       res.render('conversation', {
-        conversation, messages, conversations, openCount,
-        messageCount: messages.length,
+        conversation, messages, conversations, openCount, canned,
+        tags: chatConfig.cleanTags(conversation.tags || ''),
+        notes: messages.filter((m) => m.sender === 'note'),
+        presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
+        messageCount: messages.filter((m) => m.sender !== 'note').length,
         adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
       });
     } catch (err) {
@@ -611,7 +823,13 @@ function createApp(db, options) {
     try {
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       const messages = await getMessages(req.params.id);
-      res.json({ messages: messages.map(publicMessage), status: (conversation && conversation.status) || 'open' });
+      try { await db.query('UPDATE chat_conversations SET admin_seen_at = NOW(), unread_admin = 0 WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
+      res.json({
+        messages: messages.map(publicMessage),
+        status: (conversation && conversation.status) || 'open',
+        customerSeenAt: (conversation && conversation.customer_seen_at) || null,
+        blocked: !!(conversation && Number(conversation.blocked || 0)),
+      });
     } catch (err) {
       res.status(500).json({ messages: [] });
     }
@@ -641,13 +859,16 @@ function createApp(db, options) {
   app.post('/admin/conversations/:id/reply', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const check = validMessage(req.body && req.body.message);
+      const isNote = !!(req.body && (req.body.note === '1' || req.body.note === true));
       if (check.ok) {
         await db.query(
           'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
-          [req.params.id, 'admin', check.text]);
-        await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
-        // Replying reopens a resolved conversation (best effort).
-        try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
+          [req.params.id, isNote ? 'note' : 'admin', check.text]);
+        if (!isNote) {
+          await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
+          // Replying reopens a resolved conversation (best effort).
+          try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
+        }
       }
       // The thread's JS sends this as fetch and reads the JSON; a
       // plain form post (no JS) still gets the redirect, as before.
@@ -662,6 +883,142 @@ function createApp(db, options) {
       }
       res.redirect('/admin/conversations/' + req.params.id);
     }
+  });
+
+  // Tags editor (context panel).
+  app.post('/admin/conversations/:id/tags', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const tags = chatConfig.cleanTags(req.body && req.body.tags);
+      await db.query('UPDATE chat_conversations SET tags = ? WHERE id = ?', [tags.join(', '), req.params.id]);
+    } catch (err) { console.error('Chat service: tags error:', err); }
+    res.redirect('/admin/conversations/' + req.params.id);
+  });
+
+  // Block / unblock a visitor (identifier + stored IP hash).
+  app.post('/admin/conversations/:id/block', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const blocked = req.body && req.body.blocked === '0' ? 0 : 1;
+      await db.query('UPDATE chat_conversations SET blocked = ? WHERE id = ?', [blocked, req.params.id]);
+    } catch (err) { console.error('Chat service: block error:', err); }
+    res.redirect('/admin/conversations/' + req.params.id);
+  });
+
+  // Delete a conversation and its messages (confirm in the UI).
+  app.post('/admin/conversations/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      await db.query('DELETE FROM chat_messages WHERE conversation_id = ?', [req.params.id]);
+      await db.query('DELETE FROM chat_conversations WHERE id = ?', [req.params.id]);
+    } catch (err) { console.error('Chat service: delete error:', err); }
+    res.redirect('/admin');
+  });
+
+  // Export transcript as a .txt download (internal notes labelled).
+  app.get('/admin/conversations/:id/export', requireAdminUi, async (req, res) => {
+    try {
+      const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
+      if (!conversation) return res.redirect('/admin');
+      const messages = await getMessages(req.params.id);
+      const lines = [
+        'Goince live chat transcript — conversation #' + conversation.id,
+        'Customer: ' + (conversation.customer_name || 'Guest')
+          + (conversation.customer_phone ? ' · ' + conversation.customer_phone : '')
+          + (conversation.customer_email ? ' · ' + conversation.customer_email : ''),
+        'Started: ' + (conversation.created_at ? new Date(conversation.created_at).toISOString() : ''),
+        '',
+      ];
+      for (const m of messages) {
+        const who = m.sender === 'admin' ? 'Goince' : m.sender === 'note' ? '[Internal note]' : (conversation.customer_name || 'Guest');
+        lines.push('[' + (m.created_at ? new Date(m.created_at).toISOString() : '') + '] ' + who + ': ' + m.message);
+      }
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="chat-' + conversation.id + '.txt"');
+      res.send(lines.join('\n') + '\n');
+    } catch (err) {
+      res.status(500).send('Could not export this conversation.');
+    }
+  });
+
+  // Presence toggle in the top bar: Auto (hours/console) or Away.
+  app.post('/admin/presence', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const cfg = await getConfig(true);
+      await updateConfig({ presenceOverride: cfg.presenceOverride === 'away' ? 'auto' : 'away' });
+    } catch (err) { console.error('Chat service: presence toggle error:', err); }
+    const back = String(req.headers.referer || '/admin');
+    res.redirect(back.startsWith('http') ? new URL(back).pathname + new URL(back).search : '/admin');
+  });
+
+  // ---------- console Settings page (all owner-editable config) ----------
+  app.get('/admin/settings', requireAdminUi, async (req, res) => {
+    try {
+      const cfg = await getConfig(true);
+      const canned = await listCanned();
+      const presence = await presenceState();
+      res.render('settings', {
+        cfg, canned, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
+        saved: req.query.saved === '1',
+        presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
+        adminEmail: req.session.chatAdminEmail || '', csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: settings page error:', err);
+      res.status(500).send('Could not load chat settings. Please try again.');
+    }
+  });
+
+  app.post('/admin/settings', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const hours = {};
+      for (const d of chatConfig.DAYS) {
+        hours[d] = {
+          open: body['hours_' + d + '_open'],
+          close: body['hours_' + d + '_close'],
+          closed: body['hours_' + d + '_closed'] === '1',
+        };
+      }
+      await updateConfig({
+        greeting: body.greeting,
+        awayMessage: body.away_message,
+        expectedReply: body.expected_reply,
+        quickChips: body.quick_chips,
+        hours,
+        widgetLanguage: body.widget_language,
+        linkFilter: body.link_filter === '1',
+        proactiveEnabled: body.proactive_enabled === '1',
+        proactiveMessage: body.proactive_message,
+        proactiveDelaySeconds: body.proactive_delay_seconds,
+      });
+      res.redirect('/admin/settings?saved=1');
+    } catch (err) {
+      console.error('Chat service: settings save error:', err);
+      res.status(500).send('Could not save chat settings. Please try again.');
+    }
+  });
+
+  // Canned replies CRUD.
+  app.post('/admin/settings/canned', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const title = chatConfig.cleanText(req.body && req.body.title, 120);
+      const bodyText = chatConfig.cleanText(req.body && req.body.body, 1000);
+      const id = parseInt(req.body && req.body.id, 10);
+      if (title && bodyText) {
+        if (Number.isFinite(id) && id > 0) {
+          await db.query('UPDATE chat_quick_replies SET title = ?, body = ? WHERE id = ?', [title, bodyText, id]);
+        } else {
+          const [[row]] = await db.query('SELECT COALESCE(MAX(sort_order), -1) AS m FROM chat_quick_replies').catch(() => [[{ m: 0 }]]);
+          await db.query('INSERT INTO chat_quick_replies (title, body, sort_order) VALUES (?, ?, ?)',
+            [title, bodyText, Number(row.m) + 1]);
+        }
+      }
+    } catch (err) { console.error('Chat service: canned save error:', err); }
+    res.redirect('/admin/settings?saved=1');
+  });
+  app.post('/admin/settings/canned/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      await db.query('DELETE FROM chat_quick_replies WHERE id = ?', [req.params.id]);
+    } catch (err) { console.error('Chat service: canned delete error:', err); }
+    res.redirect('/admin/settings?saved=1');
   });
 
   // ---------- error handler ----------
