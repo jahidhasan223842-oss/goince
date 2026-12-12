@@ -31,6 +31,10 @@
     --hover: #243349; --input-border: #475569;
   }
   * { box-sizing: border-box; }
+  /* hidden must always win: .chat-join-banner form{display:inline-flex}
+     used to beat the UA [hidden] rule, so the Join button stayed
+     visible after joining (owner bug, 2026-12-12). */
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45; display: flex; flex-direction: column; overflow: hidden; }
   a { color: var(--accent); text-decoration: none; }
@@ -256,8 +260,18 @@
   .chat-pill-unjoined { background: #fef3c7; color: #92400e; }
   html[data-theme="dark"] .chat-pill-unjoined { background: #3a2f10; color: #fcd34d; }
   .chat-join-banner { flex: none; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 18px; background: var(--note-bg); border-bottom: 1px solid var(--note-border); color: var(--note-text); font-size: 14px; }
-  .chat-join-banner[hidden] { display: none; }
   .chat-join-banner form { margin: 0; display: inline-flex; gap: 8px; }
+  .chat-join-banner #chat-join-text { flex: 1; min-width: 200px; font-weight: 600; }
+  .chat-join-banner .chat-btn { min-height: 44px; padding: 10px 20px; font-size: 14px; }
+  .chat-join-error { flex-basis: 100%; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; }
+  html[data-theme="dark"] .chat-join-error { background: #3b1212; border-color: #7f1d1d; color: #fca5a5; }
+  .chat-notice-info { background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent); }
+  /* Locked composer (not joined yet): visibly inactive, controls
+     really disabled — the join prompt above explains why. */
+  .chat-composer-inner.is-locked { opacity: .65; }
+  .chat-composer-inner.is-locked textarea { cursor: not-allowed; }
+  .chat-tool-btn:disabled, .chat-tags-form input:disabled, .chat-tags-form button:disabled { opacity: .5; cursor: not-allowed; }
+  .chat-thread-actions form { margin: 0; display: inline-flex; }
   .chat-attachment video { display: block; max-width: 320px; max-height: 320px; width: 100%; border-radius: 10px; background: #000; }
   .chat-agent-row { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
   .chat-agent-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
@@ -270,6 +284,9 @@
   .chat-sound-row .chat-field { flex: 1; min-width: 200px; margin-bottom: 0; }
   @media (max-width: 860px) {
     .chat-join-banner { padding: 10px 12px; }
+    .chat-join-banner .chat-btn { flex: 1; }
+    .chat-thread-head { flex-wrap: wrap; padding: 10px 12px; }
+    .chat-thread-actions { flex-wrap: wrap; justify-content: flex-end; }
     .chat-attachment video { max-width: 100%; }
     .chat-agent-forms form { flex-wrap: wrap; }
   }

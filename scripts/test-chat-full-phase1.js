@@ -150,7 +150,19 @@ function makeDb() {
       const c = st.conversations.find((x) => String(x.id) === String(p[p.length - 1]))
         || st.conversations.find((x) => x.chat_identifier === p[p.length - 1]);
       if (!c) return [{ affectedRows: 0 }];
-      if (s.includes('customer_name = COALESCE')) {
+      if (s.includes('SET joined_agent_id = ?')) {
+        // Join claim (fix/chat-join-lock): only while unjoined, or
+        // takeover from the exact key in the last param.
+        const takeoverKey = p.length > 4 ? p[p.length - 1] : null;
+        if ((!c.joined_agent_key && !c.joined_by_name) || (takeoverKey && c.joined_agent_key === takeoverKey)) {
+          c.joined_agent_id = p[0]; c.joined_agent_key = p[1]; c.joined_by_name = p[2]; c.joined_at = new Date();
+        } else return [{ affectedRows: 0 }];
+      } else if (s.includes('joined_agent_id = NULL')) {
+        if (!s.includes("status = 'open'") || c.status === 'resolved') {
+          c.joined_agent_id = null; c.joined_agent_key = null; c.joined_by_name = null; c.joined_at = null;
+          if (c.status === 'resolved') c.status = 'open';
+        }
+      } else if (s.includes('customer_name = COALESCE')) {
         if (p[0]) c.customer_name = p[0];
         if (p[1]) c.customer_phone = p[1];
         if (p[2]) c.customer_email = p[2];
@@ -312,6 +324,10 @@ async function boot(db, jar) {
   check('thread: textarea composer + emoji + note toggle present',
     r.text.includes('<textarea') && r.text.includes('id="chat-emoji-btn"') && r.text.includes('id="chat-note-toggle"'));
   const threadCsrf = (r.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
+
+  // Join first (fix/chat-join-lock: locked until joined), then act.
+  r = await client.postForm(`/admin/conversations/${conv.id}/join`, { _csrf: threadCsrf, takeover: '0' });
+  check('join: owner joins before acting', r.status === 302, String(r.status));
 
   // Internal note: stored, admin-visible, never customer-visible
   r = await client.postForm(`/admin/conversations/${conv.id}/reply`,

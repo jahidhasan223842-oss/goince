@@ -32,6 +32,7 @@
     btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     if (!enabled) btn.textContent = 'Sound: Off';
     else if (cfg && cfg.soundsEnabled === false) btn.textContent = 'Sound: Off in Settings';
+    else if (!cfg) btn.textContent = 'Sound: Loading...';
     else if (!audioReady) btn.textContent = 'Sound: Tap to enable';
     else btn.textContent = ringing ? 'Sound: Ringing' : 'Sound: On';
     btn.title = 'New-chat ring and message sounds. Choose sounds in Settings.';
@@ -194,6 +195,7 @@
       return fetch('/admin/conversations.json?status=all&all=1', { credentials: 'same-origin' });
     }).then(function (r) { return r.json(); })
       .then(function (data) {
+        if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
         var first = seen === null;
         var decision = decide(data.conversations || []);
         if (decision.ring && canPlay()) startRing();
@@ -230,6 +232,10 @@
       });
     },
     refresh: poll,
+    // Join success stops the ring THIS moment (not at the next
+    // poll); refresh() right after restarts it only if another
+    // unjoined chat is still waiting.
+    stopRingNow: stopRing,
     _state: function () {
       return { enabled: enabled, audioReady: audioReady, ringing: ringing, hasCfg: !!cfg };
     }

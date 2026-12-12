@@ -10,7 +10,7 @@
 // Boots the real chat service on an in-memory DB and checks, over
 // HTTP: agent CRUD + permissions + last-active/last-owner guards,
 // shop Chat Login migration/set/clear preserving other agents,
-// join/auto-join/collision 409/takeover/leave/reopen-unjoined,
+// join/lock-until-joined/collision 409/takeover/leave/reopen-unjoined,
 // system events never reaching the widget/transcript, sound
 // defaults/upload sniffing/delete fallback/ring decision logic,
 // and MP4/WebM sniffing, MOV refusal, separate caps, range serving.
@@ -78,6 +78,7 @@ function makeDb() {
       let m;
       if ((m = c.match(/^([a-z_]+) = \?$/i))) { if (String(row[m[1]]) !== String(params[pi++])) return false; }
       else if ((m = c.match(/^([a-z_]+) IS NULL$/i))) { if (row[m[1]] !== null && row[m[1]] !== undefined) return false; }
+      else if ((m = c.match(/^COALESCE\(([a-z_]+), ''\) = ''$/i))) { if (row[m[1]] !== null && row[m[1]] !== undefined && row[m[1]] !== '') return false; }
       else if ((m = c.match(/^([a-z_]+) = '([^']*)'$/i))) { if (String(row[m[1]] || '') !== m[2]) return false; }
       else if ((m = c.match(/^([a-z_]+) = (\d+)$/i))) { if (Number(row[m[1]] || 0) !== Number(m[2])) return false; }
       // ORDER BY / LIMIT tails and anything else: ignore
@@ -502,12 +503,23 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     check('join: thread shows Join chat banner',
       thread.text.includes('chat-join-banner') && thread.text.includes('Join chat'));
 
-    // Rahim replies -> auto-join, sender name, system event internal
+    // Lock-until-joined (fix/chat-join-lock): replying no longer
+    // auto-joins — Rahim must join first, then reply.
     ({ csrf } = await rahim.csrf(`/admin/conversations/${convId}`));
     r = await rahim.postForm(`/admin/conversations/${convId}/reply`,
       { _csrf: csrf, message: 'Hello Karim, I can help' },
       { headers: { Accept: 'application/json' } });
-    check('join: replying auto-joins the replier',
+    check('join: reply before joining -> 409 needsJoin, nothing stored',
+      r.status === 409 && r.json.needsJoin === true
+      && !db.state.messages.some((m) => m.message === 'Hello Karim, I can help'), r.text.slice(0, 160));
+    r = await rahim.postForm(`/admin/conversations/${convId}/join`,
+      { _csrf: csrf, takeover: '0' }, { headers: { Accept: 'application/json' } });
+    check('join: Rahim joins in one click',
+      r.status === 200 && r.json.joinedBy && r.json.joinedBy.name === 'Rahim', r.text.slice(0, 160));
+    r = await rahim.postForm(`/admin/conversations/${convId}/reply`,
+      { _csrf: csrf, message: 'Hello Karim, I can help' },
+      { headers: { Accept: 'application/json' } });
+    check('join: reply works after joining',
       r.status === 200 && r.json.joinedBy && r.json.joinedBy.name === 'Rahim', r.text.slice(0, 160));
     const adminMsg = db.state.messages.find((m) => m.sender === 'admin');
     check('agents: sender name snapshot on message',
@@ -533,10 +545,13 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
       && /already joined/.test(r.json.error), r.text.slice(0, 200));
     check('collision: refused reply was not stored',
       !db.state.messages.some((m) => m.message === 'Owner jumping in'));
-    // Internal note does not need takeover and does not join
+    // Internal note is locked too (owner: "cannot do anything"
+    // without joining) — it needs Join anyway like a reply.
     r = await owner.postForm(`/admin/conversations/${convId}/reply`,
       { _csrf: csrf, message: 'internal note here', note: '1' }, { headers: { Accept: 'application/json' } });
-    check('collision: internal note allowed without takeover', r.status === 200, r.text.slice(0, 120));
+    check('collision: internal note also locked until Join anyway',
+      r.status === 409 && r.json.needsTakeover === true
+      && !db.state.messages.some((m) => m.message === 'internal note here'), r.text.slice(0, 120));
     ({ csrf } = await owner.csrf(`/admin/conversations/${convId}`));
     r = await owner.postForm(`/admin/conversations/${convId}/join`,
       { _csrf: csrf, takeover: '1' }, { headers: { Accept: 'application/json' } });
@@ -577,7 +592,9 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     // Resolve + customer writes back -> unjoined again; transcript excludes events
     db.state.conversations[0].customer_email = 'karim@example.com';
     ({ csrf } = await owner.csrf(`/admin/conversations/${convId}`));
-    // owner must join first? resolve is allowed regardless (existing behaviour)
+    // Resolve is locked until joined (fix/chat-join-lock): join first.
+    await owner.postForm(`/admin/conversations/${convId}/join`,
+      { _csrf: csrf, takeover: '0' }, { headers: { Accept: 'application/json' } });
     await owner.postForm(`/admin/conversations/${convId}/status`, { _csrf: csrf, status: 'resolved' });
     await new Promise((res) => setTimeout(res, 50));
     const transcript = emailWebhooks.find((w) => w.type === 'transcript');
@@ -685,7 +702,7 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     r = await anon.req('POST', `/api/conversations/${ident3}/upload`, { body: uploadBody('x.mp4', mp4Bytes) });
     check('video: blocked visitor cannot upload', r.status === 403, String(r.status));
     conv3.blocked = 0;
-    // Agent video upload auto-joins + sender name
+    // Agent video upload: locked until joined, then works + sender name
     const ident4 = 'd'.repeat(32);
     await anon.postJson(`/api/conversations/${ident4}/messages`, { message: 'video please' });
     const conv4 = db.state.conversations.find((c) => c.chat_identifier === ident4);
@@ -693,7 +710,14 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     r = await rahim.req('POST', `/admin/conversations/${conv4.id}/upload?_csrf=${csrf}`, {
       body: uploadBody('product.mp4', mp4Bytes, 'Here it is'),
     });
-    check('video: agent upload auto-joins with sender name',
+    check('video: agent upload before joining -> 409 needsJoin',
+      r.status === 409 && r.json.needsJoin === true, r.text.slice(0, 160));
+    await rahim.postForm(`/admin/conversations/${conv4.id}/join`,
+      { _csrf: csrf, takeover: '0' }, { headers: { Accept: 'application/json' } });
+    r = await rahim.req('POST', `/admin/conversations/${conv4.id}/upload?_csrf=${csrf}`, {
+      body: uploadBody('product.mp4', mp4Bytes, 'Here it is'),
+    });
+    check('video: agent upload after joining, with sender name',
       r.status === 200 && r.json.joinedBy.name === 'Rahim'
       && r.json.message.attachment.kind === 'video' && r.json.message.senderName === 'Rahim',
       r.text.slice(0, 200));

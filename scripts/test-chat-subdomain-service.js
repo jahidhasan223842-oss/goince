@@ -144,6 +144,34 @@ async function fakeQuery(sql, params) {
   if (s.startsWith('ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS')) {
     return [{ affectedRows: 0 }];
   }
+  // Join claim / leave (fix/chat-join-lock).
+  if (s.includes('SET joined_agent_id = ?')) {
+    const c = store.conversations.find((x) => String(x.id) === String(p[3]));
+    if (!c) return [{ affectedRows: 0 }];
+    const takeoverKey = p.length > 4 ? p[4] : null;
+    if ((!c.joined_agent_key && !c.joined_by_name) || (takeoverKey && c.joined_agent_key === takeoverKey)) {
+      c.joined_agent_id = p[0]; c.joined_agent_key = p[1]; c.joined_by_name = p[2]; c.joined_at = new Date();
+      return [{ affectedRows: 1 }];
+    }
+    return [{ affectedRows: 0 }];
+  }
+  if (s.includes('joined_agent_id = NULL')) {
+    const c = store.conversations.find((x) => String(x.id) === String(p[0]));
+    if (!c) return [{ affectedRows: 0 }];
+    if (s.includes("status = 'open'")) {
+      if (c.status === 'resolved') {
+        c.status = 'open';
+        c.joined_agent_id = null; c.joined_agent_key = null; c.joined_by_name = null; c.joined_at = null;
+        return [{ affectedRows: 1 }];
+      }
+      return [{ affectedRows: 0 }];
+    }
+    if (c.joined_agent_key === p[1]) {
+      c.joined_agent_id = null; c.joined_agent_key = null; c.joined_by_name = null; c.joined_at = null;
+      return [{ affectedRows: 1 }];
+    }
+    return [{ affectedRows: 0 }];
+  }
   if (s.includes("SET status = 'open' WHERE id = ? AND status = 'resolved'")) {
     const c = store.conversations.find((x) => String(x.id) === String(p[0]));
     if (c && c.status === 'resolved') c.status = 'open';
@@ -491,6 +519,11 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('admin UI: reply view auto-refreshes every 10s with a visibility guard',
       convPage.text.includes('10000') && /visibilityState|document\.hidden/.test(convPage.text),
       'interval/guard missing');
+    // Join first (fix/chat-join-lock: locked until joined).
+    await req2('POST', '/admin/conversations/' + convId + '/join', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ takeover: '0', _csrf: csrf3 }).toString(),
+    });
     const replyBody = new URLSearchParams({ message: 'Yes, it is in stock — delivery in 1-2 days inside Dhaka.', _csrf: csrf3 });
     const replied = await req2('POST', '/admin/conversations/' + convId + '/reply', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: replyBody.toString() });
     check('admin UI: reply posts and redirects back to the conversation',
@@ -799,8 +832,11 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const appliedLog = [];
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
-    check('schema: ensureChatSchema applies every guarded statement on a fresh DB',
-      applied.length === 63 && appliedLog.length === 63, JSON.stringify(applied));
+    check('schema: ensureChatSchema applies every guarded statement on a fresh DB (one INFORMATION_SCHEMA probe + plain ADD COLUMN, MySQL 8-safe)',
+      applied.length === 63 && appliedLog.length === 64
+      && appliedLog[0].includes('INFORMATION_SCHEMA.COLUMNS')
+      && !appliedLog.some((sql) => /ADD COLUMN IF NOT EXISTS/i.test(sql)),
+      JSON.stringify(appliedLog.slice(0, 3)));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
       appliedAgain.length === 63, JSON.stringify(appliedAgain));
@@ -930,6 +966,10 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // Status: resolve D, then the filters split the inbox.
     const threadD = await c4.req('GET', '/admin/conversations/' + convD.id);
     const csrfD = c4.csrfOf(threadD.text);
+    await c4.req('POST', '/admin/conversations/' + convD.id + '/join', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ takeover: '0', _csrf: csrfD }).toString(),
+    });
     const resolved = await c4.req('POST', '/admin/conversations/' + convD.id + '/status', {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ status: 'resolved', _csrf: csrfD }).toString(),
@@ -972,6 +1012,11 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       threadC.text.slice(0, 200));
     check('thread: last_page was stored from the widget page the customer was on',
       convC.last_page === '/product/3', 'last_page=' + String(convC.last_page));
+    // Join first (fix/chat-join-lock: locked until joined).
+    await c4.req('POST', '/admin/conversations/' + convC.id + '/join', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ takeover: '0', _csrf: csrfC }).toString(),
+    });
     // AJAX reply: JSON accept -> { ok: true } (no redirect), and the
     // customer poll then sees the reply.
     const ajaxReply = await c4.req('POST', '/admin/conversations/' + convC.id + '/reply', {
@@ -1056,7 +1101,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const alertToggle = listDoc.getElementById('chat-alert-toggle');
     alertToggle.click();
     check('list (jsdom): clicking the Sound toggle turns it on (aria-pressed; jsdom has no AudioContext, so it honestly asks for a tap)',
-      alertToggle.getAttribute('aria-pressed') === 'true' && /Sound: (On|Tap to enable)/.test(alertToggle.textContent),
+      alertToggle.getAttribute('aria-pressed') === 'true' && /Sound: (On|Tap to enable|Loading\.\.\.)/.test(alertToggle.textContent),
       'pressed=' + alertToggle.getAttribute('aria-pressed') + ' text=' + alertToggle.textContent);
     listDom.window.close();
 

@@ -2,10 +2,19 @@
 //
 // The service never ran boot migrations before (sql/schema.sql was
 // imported once by hand in phpMyAdmin), so new columns need a safe
-// path: ADD COLUMN IF NOT EXISTS, one statement at a time, each in
-// its own try/catch — a failure (old server, missing privilege) is
-// logged and the service keeps running on the columns it has; the
-// code paths that use the new columns have their own fallbacks.
+// path: one statement at a time, each in its own try/catch — a
+// failure (old server, missing privilege) is logged and the service
+// keeps running on the columns it has; the code paths that use the
+// new columns have their own fallbacks.
+//
+// fix/chat-join-lock: the statements below are written with
+// ADD COLUMN IF NOT EXISTS, which is MariaDB-only syntax — MySQL 8
+// rejects it, so on a MySQL host every ALTER silently failed, the
+// joined_* columns never appeared, and Join could never land (the
+// button just stayed, no error). ensureChatSchema therefore checks
+// INFORMATION_SCHEMA first (the shop's proven pattern) and runs a
+// plain ADD COLUMN only for columns that are really missing, which
+// works on both MySQL 8 and MariaDB.
 //
 // Columns added here (also present in sql/schema.sql for fresh
 // installs):
@@ -154,13 +163,53 @@ const STATEMENTS = [
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
-// a query(sql) that resolves). Runs every statement, logs failures,
-// never throws — the service must start even on a DB that cannot be
-// altered. Returns the list of statements that applied cleanly.
+// a query(sql) that resolves). Never throws — the service must start
+// even on a DB that cannot be altered. Returns the list of
+// statements now in effect (applied, or already present).
+//
+// Column adds are checked against INFORMATION_SCHEMA in ONE query
+// and executed as plain ADD COLUMN (MySQL 8 + MariaDB both accept
+// it; ADD COLUMN IF NOT EXISTS is MariaDB-only and silently failed
+// every ALTER on MySQL hosts — see header). CREATE TABLE IF NOT
+// EXISTS is valid on both and runs as written. If the
+// INFORMATION_SCHEMA probe itself fails, the statements run as
+// written (the old MariaDB path) rather than not at all.
+const ADD_COLUMN_RE = /^ALTER TABLE ([a-z_]+) ADD COLUMN IF NOT EXISTS ([a-z_]+) (.+)$/i;
 async function ensureChatSchema(db) {
   const applied = [];
   if (!db || typeof db.query !== 'function') return applied;
+  let existing = null; // Set of "table.column", or null if probe failed
+  try {
+    const tables = [...new Set(STATEMENTS
+      .map((sql) => (sql.match(ADD_COLUMN_RE) || [])[1])
+      .filter(Boolean))];
+    const [rows] = await db.query(
+      'SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS '
+      + 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('
+      + tables.map(() => '?').join(', ') + ')',
+      tables);
+    existing = new Set((Array.isArray(rows) ? rows : []).map(
+      (r) => String(r.TABLE_NAME).toLowerCase() + '.' + String(r.COLUMN_NAME).toLowerCase()));
+  } catch (err) {
+    console.error('Chat service: schema probe failed, running guarded statements as written:',
+      err && err.message ? err.message : err);
+  }
   for (const sql of STATEMENTS) {
+    const m = sql.match(ADD_COLUMN_RE);
+    if (m && existing) {
+      if (existing.has(m[1].toLowerCase() + '.' + m[2].toLowerCase())) {
+        applied.push(sql); // already present — nothing to do
+        continue;
+      }
+      try {
+        await db.query('ALTER TABLE ' + m[1] + ' ADD COLUMN ' + m[2] + ' ' + m[3]);
+        existing.add(m[1].toLowerCase() + '.' + m[2].toLowerCase());
+        applied.push(sql);
+      } catch (err) {
+        console.error('Chat service: schema upgrade skipped:', err && err.message ? err.message : err);
+      }
+      continue;
+    }
     try {
       await db.query(sql);
       applied.push(sql);

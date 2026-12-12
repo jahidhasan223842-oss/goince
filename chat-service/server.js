@@ -221,7 +221,7 @@ function createApp(db, options) {
     if (f.assign === 'mine' && f.agentKey) {
       out = out.filter((c) => c.joined_agent_key === f.agentKey);
     } else if (f.assign === 'unjoined') {
-      out = out.filter((c) => !c.joined_agent_key && !c.joined_by_name);
+      out = out.filter((c) => isUnjoinedRow(c));
     }
     if (f.q) {
       const q = String(f.q).trim().toLowerCase();
@@ -299,13 +299,20 @@ function createApp(db, options) {
     return out;
   }
   function joinedState(conversation) {
-    if (!conversation || (!conversation.joined_agent_key && !conversation.joined_by_name)) return null;
+    if (!conversation) return null;
+    const key = String(conversation.joined_agent_key || '').trim() || null;
+    const name = String(conversation.joined_by_name || '').trim() || null;
+    if (!key && !name) return null;
     return {
       agentId: conversation.joined_agent_id ? Number(conversation.joined_agent_id) : null,
-      key: conversation.joined_agent_key || null,
-      name: conversation.joined_by_name || 'An agent',
+      key,
+      name: name || 'An agent',
       joinedAt: conversation.joined_at || null,
     };
+  }
+  function isUnjoinedRow(c) {
+    return !String((c && c.joined_agent_key) || '').trim()
+      && !String((c && c.joined_by_name) || '').trim();
   }
   function secretsMatch(provided, expected) {
     if (!expected || typeof provided !== 'string') return false;
@@ -735,23 +742,58 @@ function createApp(db, options) {
     const [[row]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [id]);
     return row || null;
   }
-  // Join/claim. The claim UPDATE is conditional (only while
-  // unjoined, or only from the exact agent being taken over from),
-  // so two agents joining at the same moment cannot both win: one
-  // update lands, the other affects 0 rows and gets the reminder.
-  async function tryClaimConversation(conversationId, identity, takeoverFromKey) {
+  // Join/claim + lock-until-joined (fix/chat-join-lock).
+  //
+  // Owner's rule: without joining, an agent cannot text or do
+  // anything — reply, internal note, attach, resolve/reopen, tags
+  // and delete are all refused 409 until the requester has joined.
+  // Reading (thread, list, export), Join itself, and Block/Unblock
+  // (spam) stay allowed while unjoined. There is NO auto-join on
+  // reply any more.
+  //
+  // The claim UPDATE is conditional (only while unjoined, or only
+  // from the exact agent being taken over from), so two agents
+  // joining at the same moment cannot both win. Conditions use
+  // COALESCE(col,'')='' so legacy rows with '' instead of NULL (or
+  // a name with no key) can never wedge the button.
+  //
+  // A claim that does not land is NEVER reported as success: the
+  // old code swallowed claim errors as "unmigrated" and answered
+  // ok:true with joinedBy:null, so the Join button just stayed with
+  // no error and the ring never stopped. Now a failed claim is a
+  // plain 500, a lost race is a 409 reminder, and a claim error
+  // first retries once after running the (portable) schema
+  // migration, in case the joined_* columns are missing on the DB.
+  let schemaRetryDone = false;
+  async function tryClaimConversation(conversation, identity, joined) {
+    const name = String(identity.name || identity.email || 'Agent').slice(0, 120);
+    const key = String(identity.key || '').slice(0, 190);
+    let sql;
+    let params;
+    if (!joined) {
+      sql = "UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ? AND COALESCE(joined_agent_key, '') = '' AND COALESCE(joined_by_name, '') = ''";
+      params = [identity.agentId || null, key, name, conversation.id];
+    } else if (joined.key) {
+      sql = 'UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ? AND joined_agent_key = ?';
+      params = [identity.agentId || null, key, name, conversation.id, joined.key];
+    } else {
+      // Name-only legacy row: take over only from that exact name.
+      sql = "UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ? AND COALESCE(joined_agent_key, '') = '' AND joined_by_name = ?";
+      params = [identity.agentId || null, key, name, conversation.id, joined.name];
+    }
     try {
-      const [result] = takeoverFromKey
-        ? await db.query(
-          'UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ? AND joined_agent_key = ?',
-          [identity.agentId || null, identity.key, identity.name || identity.email, conversationId, takeoverFromKey])
-        : await db.query(
-          'UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ? AND joined_agent_key IS NULL',
-          [identity.agentId || null, identity.key, identity.name || identity.email, conversationId]);
-      return { claimed: Number(result.affectedRows || 0) > 0, unmigrated: false };
-    } catch (e) {
-      // Join columns not migrated yet: never block the reply itself.
-      return { claimed: false, unmigrated: true };
+      const [result] = await db.query(sql, params);
+      return { claimed: Number(result.affectedRows || 0) > 0 };
+    } catch (err) {
+      if (!schemaRetryDone) {
+        schemaRetryDone = true;
+        console.error('Chat service: join claim failed, running schema migration and retrying once:',
+          err && err.message ? err.message : err);
+        await ensureChatSchema(db).catch(() => { /* logged inside */ });
+        const [result] = await db.query(sql, params);
+        return { claimed: Number(result.affectedRows || 0) > 0 };
+      }
+      throw err;
     }
   }
   async function insertJoinEvent(conversationId, identity, eventType, text) {
@@ -759,26 +801,40 @@ function createApp(db, options) {
       await insertChatMessage(conversationId, 'system', text, identity, eventType);
     } catch (e) { /* the claim itself already landed */ }
   }
-  // Gate for an admin reply (text or attachment): unjoined chats
-  // auto-join the replier; a chat joined by someone else refuses
-  // with 409 + who joined, unless the replier explicitly chose
-  // Join anyway (takeover). Internal notes never call this.
-  async function ensureJoinedForReply(conversation, identity, takeover) {
+  // Join this chat. Already mine -> harmless success. Someone
+  // else's -> 409 reminder unless takeover was explicitly chosen
+  // (Join anyway). Any other failure -> plain error, never a
+  // silent "ok" that leaves the button sitting there.
+  async function claimJoin(conversation, identity, takeover) {
     const joined = joinedState(conversation);
-    if (joined && joined.key === identity.key) return { ok: true, joined, alreadyJoined: true };
+    if (joined && joined.key && joined.key === identity.key) {
+      return { ok: true, joined, alreadyJoined: true };
+    }
     if (joined && !takeover) return { ok: false, status: 409, joined };
-    const attempt = await tryClaimConversation(
-      conversation.id, identity, joined ? joined.key : null);
-    if (attempt.unmigrated) return { ok: true, joined: null, unmigrated: true };
+    let attempt;
+    try {
+      attempt = await tryClaimConversation(conversation, identity, joined);
+    } catch (err) {
+      console.error('Chat service: join claim error:', err);
+      return {
+        ok: false, status: 500, joined,
+        error: 'Could not join this chat. Please try again.',
+      };
+    }
     if (!attempt.claimed) {
-      // Lost the race (or the assignment changed under us).
       const fresh = await getConversationById(conversation.id).catch(() => null);
       const nowJoined = joinedState(fresh);
-      if (nowJoined && nowJoined.key === identity.key) return { ok: true, joined: nowJoined, alreadyJoined: true };
+      if (nowJoined && nowJoined.key === identity.key) {
+        return { ok: true, joined: nowJoined, alreadyJoined: true };
+      }
       if (nowJoined) return { ok: false, status: 409, joined: nowJoined };
-      return { ok: true, joined: null };
+      console.error('Chat service: join claim affected 0 rows for conversation', conversation.id);
+      return {
+        ok: false, status: 500, joined: null,
+        error: 'Could not join this chat. Please try again.',
+      };
     }
-    const name = identity.name || identity.email;
+    const name = String(identity.name || identity.email || 'Agent').slice(0, 120);
     if (joined) {
       await insertJoinEvent(conversation.id, identity, 'takeover',
         name + ' joined the chat (took over from ' + joined.name + ')');
@@ -790,6 +846,13 @@ function createApp(db, options) {
       joined: { agentId: identity.agentId || null, key: identity.key, name, joinedAt: new Date() },
       tookOver: !!joined,
     };
+  }
+  // Gate for every acting route: only the agent who joined may act.
+  function requireJoined(conversation, identity) {
+    const joined = joinedState(conversation);
+    if (joined && joined.key && joined.key === identity.key) return { ok: true, joined };
+    if (joined) return { ok: false, status: 409, joined };
+    return { ok: false, status: 409, joined: null, needsJoin: true };
   }
   // When an agent is deleted/disabled (or the shop-managed login
   // cleared), their open chats return to unjoined so the ring
@@ -803,12 +866,36 @@ function createApp(db, options) {
     } catch (e) { /* join columns not migrated yet */ }
   }
   function joinConflictBody(joined) {
+    if (!joined) {
+      return {
+        ok: false,
+        error: 'Join this chat first — you cannot reply or make changes until you have joined.',
+        joinedBy: null,
+        needsJoin: true,
+      };
+    }
     return {
       ok: false,
-      error: (joined ? joined.name : 'Another agent') + ' has already joined this chat.',
+      error: joined.name + ' has already joined this chat.',
       joinedBy: joined,
       needsTakeover: true,
     };
+  }
+  function gateErrorBody(gate) {
+    if (gate && gate.error && gate.status === 500) {
+      return { ok: false, error: gate.error, joinedBy: gate.joined || null };
+    }
+    return joinConflictBody(gate ? gate.joined : null);
+  }
+  // Open, unblocked, unjoined chats — the ring reason. Join/leave
+  // responses carry it so the UI can honestly say the ring
+  // continues for other waiting chats instead of looking broken.
+  async function unjoinedOpenCount() {
+    try {
+      const all = await listConversations();
+      return all.filter((c) => (c.status || 'open') === 'open'
+        && isUnjoinedRow(c) && !Number(c.blocked || 0)).length;
+    } catch (e) { return null; }
   }
   async function isBlockedVisitor(conversation, ipHash) {
     if (Number(conversation.blocked || 0)) return true;
@@ -910,6 +997,12 @@ function createApp(db, options) {
     // or the x-csrf-token header (same pattern as the shop).
     const sent = (req.body && req.body._csrf) || req.query._csrf || req.headers['x-csrf-token'];
     if (req.session.csrfToken && sent && sent === req.session.csrfToken) return next();
+    if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Your session token expired. Please reload the page and try again.',
+      });
+    }
     return res.status(403).send('Invalid form token. Please go back and try again.');
   }
   // Who is signed in to the console. New sessions carry agent id +
@@ -1430,9 +1523,15 @@ function createApp(db, options) {
         agentId: null, name: cfg.shopName || 'Goince', email: '', source: 'shop',
         isOwner: true, key: 'shop-api',
       };
-      const gate = await ensureJoinedForReply(
-        convRows[0], identity, !!(req.body && (req.body.takeover === true || req.body.takeover === '1')));
-      if (!gate.ok) return res.status(409).json(joinConflictBody(gate.joined));
+      // Same lock-until-joined rule as the console: the secret API
+      // never silently steals a chat. takeover:true is the explicit
+      // claim-then-reply; anything else on an unjoined/other-joined
+      // chat is a plain 409.
+      const takeover = !!(req.body && (req.body.takeover === true || req.body.takeover === '1'));
+      const gate = takeover
+        ? await claimJoin(convRows[0], identity, true)
+        : requireJoined(convRows[0], identity);
+      if (!gate.ok) return res.status(gate.status || 409).json(gateErrorBody(gate));
       await insertChatMessage(req.params.id, 'admin', check.text, identity, null);
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
       try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
@@ -1649,7 +1748,7 @@ function createApp(db, options) {
       res.render('conversations', {
         conversations, filter, openCount, unreadCount, totalCount: all.length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
-        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && !c.joined_agent_key && !c.joined_by_name && !Number(c.blocked || 0)).length,
+        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
         page, pageCount, filteredCount: filtered.length,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
@@ -1690,11 +1789,12 @@ function createApp(db, options) {
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         totalCount: all.length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
-        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && !c.joined_agent_key && !c.joined_by_name && !Number(c.blocked || 0)).length,
+        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
         currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
       });
     } catch (err) {
-      res.status(500).json({ conversations: [] });
+      console.error('Chat service: conversations.json error:', err);
+      res.status(500).json({ ok: false, error: 'Could not load conversations. Please try again.' });
     }
   });
 
@@ -1735,6 +1835,7 @@ function createApp(db, options) {
         uploadsEnabled: !!cfg.uploadsEnabled, uploadMaxMb: cfg.uploadMaxMb,
         videoUploadEnabled: cfg.videoUploadEnabled !== false, videoMaxMb: cfg.videoMaxMb || 20,
         joined: joinedState(conversation),
+        pageError: req.query.error ? String(req.query.error).slice(0, 300) : null,
         tags: chatConfig.cleanTags(conversation.tags || ''),
         notes: messages.filter((m) => m.sender === 'note'),
         presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
@@ -1770,20 +1871,25 @@ function createApp(db, options) {
   });
 
   // Open / Resolve a conversation. Resolving only hides it from the
-  // default Open list — the customer writing back, or the admin
-  // replying, reopens it automatically.
+  // default Open list — the customer writing back reopens it
+  // automatically (as unjoined, so the ring sounds again). Locked
+  // until joined, like every other action.
   app.post('/admin/conversations/:id/status', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'That could not be done. Please try again.'));
+    };
     try {
       const status = req.body && req.body.status === 'resolved' ? 'resolved' : 'open';
-      // Previous state, for the Phase 3 transcript: it fires only on
-      // an open->resolved transition (re-resolving an already
-      // resolved chat sends nothing; reopen + resolve again sends a
-      // fresh transcript).
-      let conversation = null;
-      try {
-        const [[row]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
-        conversation = row || null;
-      } catch (e) { /* transcript is best-effort */ }
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const gate = requireJoined(conversation, currentIdentity(req));
+      if (!gate.ok) return fail(409, gateErrorBody(gate));
       try {
         await db.query(
           status === 'resolved'
@@ -1791,31 +1897,44 @@ function createApp(db, options) {
             : 'UPDATE chat_conversations SET status = ? WHERE id = ?',
           [status, req.params.id]);
       } catch (e) {
-        try { await db.query('UPDATE chat_conversations SET status = ? WHERE id = ?', [status, req.params.id]); } catch (e2) { /* column missing — ignore */ }
+        await db.query('UPDATE chat_conversations SET status = ? WHERE id = ?', [status, req.params.id]);
       }
-      if (status === 'resolved' && conversation && (conversation.status || 'open') !== 'resolved') {
+      if (status === 'resolved' && (conversation.status || 'open') !== 'resolved') {
         // Fire-and-forget: resolve never waits on (or fails with) email.
         maybeSendTranscript(conversation).catch(() => { /* logged inside */ });
       }
-      res.redirect('/admin/conversations/' + req.params.id);
+      if (wantsJson) return res.json({ ok: true, status, joinedBy: gate.joined });
+      return res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
       console.error('Chat service: admin status error:', err);
-      res.redirect('/admin/conversations/' + req.params.id);
+      return fail(500, { ok: false, error: 'Could not change the chat status. Please try again.' });
     }
   });
 
   // The thread view pings this while the admin types, so the widget
   // can show a real "agent is typing" indicator.
   app.post('/admin/conversations/:id/typing', requireAdminUi, requireCsrf, async (req, res) => {
-    markAdminTyping(req.params.id);
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (conversation && requireJoined(conversation, currentIdentity(req)).ok) {
+        markAdminTyping(req.params.id);
+      }
+    } catch (e) { /* typing is best-effort */ }
     res.json({ ok: true });
   });
 
-  // Join this chat (claim it; stops the new-chat ring). Joining a
-  // chat someone else already joined needs an explicit takeover —
-  // the reminder banner's "Join anyway" — never a silent steal.
+  // Join this chat (claim it; stops the new-chat ring for it).
+  // Joining a chat someone else already joined needs an explicit
+  // takeover — the reminder banner's "Join anyway" — never a silent
+  // steal, and never a silent failure either: every outcome is a
+  // verified joinedBy or a plain error the UI shows in the banner.
   app.post('/admin/conversations/:id/join', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'Could not join this chat. Please try again.'));
+    };
     try {
       const conversation = await getConversationById(req.params.id);
       if (!conversation) {
@@ -1824,25 +1943,31 @@ function createApp(db, options) {
       }
       const identity = currentIdentity(req);
       const takeover = !!(req.body && (req.body.takeover === '1' || req.body.takeover === true));
-      const gate = await ensureJoinedForReply(conversation, identity, takeover);
-      if (!gate.ok) {
-        if (wantsJson) return res.status(409).json(joinConflictBody(gate.joined));
-        return res.redirect('/admin/conversations/' + req.params.id);
+      const gate = await claimJoin(conversation, identity, takeover);
+      if (!gate.ok) return fail(gate.status || 409, gateErrorBody(gate));
+      if (wantsJson) {
+        return res.json({
+          ok: true, joinedBy: gate.joined,
+          unjoinedCount: await unjoinedOpenCount(),
+        });
       }
-      if (wantsJson) return res.json({ ok: true, joinedBy: gate.joined });
       return res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
       console.error('Chat service: join error:', err);
-      if (wantsJson) return res.status(500).json({ ok: false, error: 'Could not join this chat. Please try again.' });
-      return res.redirect('/admin/conversations/' + req.params.id);
+      return fail(500, { ok: false, error: 'Could not join this chat. Please try again.' });
     }
   });
 
-  // Leave a chat (back to unjoined; the ring sounds again while it
-  // stays open). You can leave your own chat; only the owner may
-  // unassign someone else's.
+  // Leave a chat (back to unjoined + locked; the ring sounds again
+  // while it stays open). You can leave your own chat; only the
+  // owner may unassign someone else's.
   app.post('/admin/conversations/:id/leave', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'Could not leave this chat. Please try again.'));
+    };
     try {
       const conversation = await getConversationById(req.params.id);
       if (!conversation) {
@@ -1852,62 +1977,75 @@ function createApp(db, options) {
       const identity = currentIdentity(req);
       const joined = joinedState(conversation);
       if (!joined) {
-        if (wantsJson) return res.json({ ok: true, joinedBy: null });
+        if (wantsJson) {
+          return res.json({ ok: true, joinedBy: null, unjoinedCount: await unjoinedOpenCount() });
+        }
         return res.redirect('/admin/conversations/' + req.params.id);
       }
-      if (joined.key !== identity.key && !identity.isOwner) {
-        const body = {
+      const mine = joined.key && joined.key === identity.key;
+      if (!mine && !identity.isOwner) {
+        return fail(403, {
           ok: false,
           error: joined.name + ' has joined this chat. Only ' + joined.name + ' or the owner can unassign it.',
           joinedBy: joined,
-        };
-        if (wantsJson) return res.status(403).json(body);
-        return res.redirect('/admin/conversations/' + req.params.id);
+        });
       }
-      const [result] = await db.query(
-        'UPDATE chat_conversations SET joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND joined_agent_key = ?',
-        [req.params.id, joined.key]);
-      if (Number(result.affectedRows || 0) > 0) {
+      const [result] = joined.key
+        ? await db.query(
+          'UPDATE chat_conversations SET joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND joined_agent_key = ?',
+          [req.params.id, joined.key])
+        : await db.query(
+          "UPDATE chat_conversations SET joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE id = ? AND COALESCE(joined_agent_key, '') = '' AND joined_by_name = ?",
+          [req.params.id, joined.name]);
+      if (Number(result.affectedRows || 0) === 0) {
+        const fresh = await getConversationById(req.params.id).catch(() => null);
+        const nowJoined = joinedState(fresh);
+        if (nowJoined && nowJoined.key === joined.key && nowJoined.name === joined.name) {
+          return fail(500, { ok: false, error: 'Could not leave this chat. Please try again.', joinedBy: nowJoined });
+        }
+        if (nowJoined) {
+          return fail(409, {
+            ok: false,
+            error: nowJoined.name + ' has already joined this chat.',
+            joinedBy: nowJoined, needsTakeover: true,
+          });
+        }
+      } else {
         const who = identity.name || identity.email;
         await insertJoinEvent(req.params.id, identity, 'leave',
-          joined.key === identity.key
-            ? who + ' left the chat'
-            : who + ' unassigned ' + joined.name + ' from the chat');
+          mine ? who + ' left the chat' : who + ' unassigned ' + joined.name + ' from the chat');
       }
-      if (wantsJson) return res.json({ ok: true, joinedBy: null });
+      if (wantsJson) {
+        return res.json({ ok: true, joinedBy: null, unjoinedCount: await unjoinedOpenCount() });
+      }
       return res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
       console.error('Chat service: leave error:', err);
-      if (wantsJson) return res.status(500).json({ ok: false, error: 'Could not leave this chat. Please try again.' });
-      return res.redirect('/admin/conversations/' + req.params.id);
+      return fail(500, { ok: false, error: 'Could not leave this chat. Please try again.' });
     }
   });
 
   app.post('/admin/conversations/:id/reply', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     try {
       const check = validMessage(req.body && req.body.message);
       const isNote = !!(req.body && (req.body.note === '1' || req.body.note === true));
       const identity = currentIdentity(req);
-      let gate = null;
-      if (check.ok && !isNote) {
-        // Replying auto-joins an unjoined chat; replying to a chat
-        // joined by someone else needs explicit Join anyway.
-        // Internal notes do neither (they are not a reply).
-        const conversation = await getConversationById(req.params.id);
-        if (!conversation) {
-          if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
-            return res.status(404).json({ ok: false, error: 'Conversation not found' });
-          }
-          return res.redirect('/admin');
-        }
-        const takeover = !!(req.body && (req.body.takeover === '1' || req.body.takeover === true));
-        gate = await ensureJoinedForReply(conversation, identity, takeover);
-        if (!gate.ok) {
-          if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
-            return res.status(409).json(joinConflictBody(gate.joined));
-          }
-          return res.redirect('/admin/conversations/' + req.params.id);
-        }
+      // Lock-until-joined: reply AND internal note both need the
+      // requester to have joined. No auto-join, no takeover-by-
+      // reply — Join / Join anyway is the only way in, so the ring
+      // and the reminder always mean what they say.
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const gate = requireJoined(conversation, identity);
+      if (!gate.ok) {
+        const body = gateErrorBody(gate);
+        if (wantsJson) return res.status(409).json(body);
+        return res.redirect('/admin/conversations/' + req.params.id
+          + '?error=' + encodeURIComponent(body.error));
       }
       if (check.ok) {
         await insertChatMessage(req.params.id, isNote ? 'note' : 'admin', check.text, identity, null);
@@ -1919,37 +2057,40 @@ function createApp(db, options) {
       }
       // The thread's JS sends this as fetch and reads the JSON; a
       // plain form post (no JS) still gets the redirect, as before.
-      if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
-        return res.json({ ok: !!check.ok, error: check.ok ? null : check.error, joinedBy: gate ? gate.joined : undefined });
+      if (wantsJson) {
+        return res.json({ ok: !!check.ok, error: check.ok ? null : check.error, joinedBy: gate.joined });
       }
-      res.redirect('/admin/conversations/' + req.params.id);
+      if (!check.ok) {
+        return res.redirect('/admin/conversations/' + req.params.id
+          + '?error=' + encodeURIComponent(check.error));
+      }
+      return res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
       console.error('Chat service: admin UI reply error:', err);
-      if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+      if (wantsJson) {
         return res.status(500).json({ ok: false, error: 'The reply could not be sent. Please try again.' });
       }
-      res.redirect('/admin/conversations/' + req.params.id);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent('The reply could not be sent. Please try again.'));
     }
   });
 
-  // Admin sends a photo/PDF from the composer (Phase 2). Multipart
-  // body cannot carry the CSRF token where requireCsrf reads it
-  // before parsing, so the console sends ?_csrf=... (shop pattern).
+  // Admin sends a photo/video/PDF from the composer. Multipart body
+  // cannot carry the CSRF token where requireCsrf reads it before
+  // parsing, so the console sends ?_csrf=... (shop pattern). The
+  // join gate runs BEFORE the file is received, so a locked
+  // composer never stores an orphan file.
   app.post('/admin/conversations/:id/upload', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const cfg = await getConfig();
       if (!cfg.uploadsEnabled) return res.status(403).json({ ok: false, error: 'File sending is turned off in Settings.' });
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      const identity = currentIdentity(req);
+      const gate = requireJoined(conversation, identity);
+      if (!gate.ok) return res.status(409).json(gateErrorBody(gate));
       const { fields, attachment } = await receiveUpload(req, cfg);
       const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
-      const identity = currentIdentity(req);
-      const gate = await ensureJoinedForReply(
-        conversation, identity, fields.takeover === '1' || fields.takeover === 'true');
-      if (!gate.ok) {
-        try { await fs.promises.unlink(path.join(uploadDir, attachment.name)); } catch (e) { /* ignore */ }
-        return res.status(409).json(joinConflictBody(gate.joined));
-      }
       const id = await insertAttachmentMessage(req.params.id, 'admin', caption, attachment, identity);
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [req.params.id]);
       try { await db.query("UPDATE chat_conversations SET status = 'open' WHERE id = ? AND status = 'resolved'", [req.params.id]); } catch (e) { /* ignore */ }
@@ -1970,27 +2111,73 @@ function createApp(db, options) {
     }
   });
 
-  // Tags editor (context panel).
+  // Tags editor (context panel). Locked until joined.
   app.post('/admin/conversations/:id/tags', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'That could not be done. Please try again.'));
+    };
     try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const gate = requireJoined(conversation, currentIdentity(req));
+      if (!gate.ok) return fail(409, gateErrorBody(gate));
       const tags = chatConfig.cleanTags(req.body && req.body.tags);
       await db.query('UPDATE chat_conversations SET tags = ? WHERE id = ?', [tags.join(', '), req.params.id]);
-    } catch (err) { console.error('Chat service: tags error:', err); }
-    res.redirect('/admin/conversations/' + req.params.id);
+      if (wantsJson) return res.json({ ok: true, tags, joinedBy: gate.joined });
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: tags error:', err);
+      return fail(500, { ok: false, error: 'Could not save the tags. Please try again.' });
+    }
   });
 
-  // Block / unblock a visitor (identifier + stored IP hash).
+  // Block / unblock a visitor (identifier + stored IP hash). This is
+  // the one action allowed before joining, so spam can be stopped
+  // without claiming the chat first.
   app.post('/admin/conversations/:id/block', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     try {
       const blocked = req.body && req.body.blocked === '0' ? 0 : 1;
-      await db.query('UPDATE chat_conversations SET blocked = ? WHERE id = ?', [blocked, req.params.id]);
-    } catch (err) { console.error('Chat service: block error:', err); }
-    res.redirect('/admin/conversations/' + req.params.id);
+      const [result] = await db.query('UPDATE chat_conversations SET blocked = ? WHERE id = ?', [blocked, req.params.id]);
+      if (wantsJson) {
+        if (Number(result.affectedRows || 0) === 0) {
+          const conversation = await getConversationById(req.params.id).catch(() => null);
+          if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        }
+        return res.json({ ok: true, blocked: !!blocked });
+      }
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: block error:', err);
+      if (wantsJson) return res.status(500).json({ ok: false, error: 'Could not change the block. Please try again.' });
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent('Could not change the block. Please try again.'));
+    }
   });
 
   // Delete a conversation and its messages (confirm in the UI).
+  // Locked until joined — block spam instead of deleting unjoined.
   app.post('/admin/conversations/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'That could not be done. Please try again.'));
+    };
     try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const gate = requireJoined(conversation, currentIdentity(req));
+      if (!gate.ok) return fail(409, gateErrorBody(gate));
       // Remove attachment files with the conversation (best effort).
       try {
         const [files] = await db.query(
@@ -2004,8 +2191,12 @@ function createApp(db, options) {
       } catch (e) { /* unmigrated DB — nothing to remove */ }
       await db.query('DELETE FROM chat_messages WHERE conversation_id = ?', [req.params.id]);
       await db.query('DELETE FROM chat_conversations WHERE id = ?', [req.params.id]);
-    } catch (err) { console.error('Chat service: delete error:', err); }
-    res.redirect('/admin');
+      if (wantsJson) return res.json({ ok: true });
+      return res.redirect('/admin');
+    } catch (err) {
+      console.error('Chat service: delete error:', err);
+      return fail(500, { ok: false, error: 'Could not delete this conversation. Please try again.' });
+    }
   });
 
   // Export transcript as a .txt download (internal notes labelled).
