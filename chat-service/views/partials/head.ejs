@@ -165,6 +165,14 @@
   .chat-typing-bubble span:nth-child(2) { animation-delay: .2s; }
   .chat-typing-bubble span:nth-child(3) { animation-delay: .4s; }
   @keyframes chatTyping { 0%,60%,100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+  /* Live typing preview: the customer's unsent draft, shown
+     above the composer so it stays visible wherever the agent
+     has scrolled. Dashed + muted = clearly not a sent message. */
+  .chat-draft-preview { flex: none; padding: 0 16px; background: var(--bg); }
+  .chat-draft-preview[hidden] { display: none; }
+  .chat-draft-preview-inner { max-width: 760px; margin: 0 auto 8px; border: 1px dashed var(--border); background: var(--surface); border-radius: 12px; padding: 8px 12px; font-size: 13px; color: var(--muted); max-height: 96px; overflow-y: auto; }
+  .chat-draft-preview-label { font-weight: 700; color: var(--accent); margin-right: 6px; }
+  .chat-draft-preview-text { font-style: italic; color: var(--text); white-space: pre-wrap; word-break: break-word; }
 
   /* composer */
   .chat-composer { flex: none; padding: 12px 16px 14px; background: var(--bg); }

@@ -362,6 +362,8 @@ function createApp(db, options) {
   // with no second event/transcript. resolved_at is stamped too so
   // stats + transcript keep counting the same moment.
   async function closeConversation(conversation, closedBy, closedByName, identity) {
+    // A closed chat shows no typing preview, ever.
+    clearCustomerDraft(conversation.id);
     if (isClosedConversation(conversation)) {
       if ((conversation.status || 'open') === 'resolved') {
         try {
@@ -837,6 +839,7 @@ function createApp(db, options) {
       videoUploadEnabled: cfg.videoUploadEnabled !== false,
       videoMaxMb: cfg.videoMaxMb || 20,
       orderLookupEnabled: !!cfg.orderLookupEnabled,
+      typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
     };
   }
   // Customer context (Phase 2): device/browser parsed HERE from the
@@ -1079,6 +1082,7 @@ function createApp(db, options) {
   // Falls back to the pre-agent column list on a DB the boot
   // migration has not reached yet.
   async function insertChatMessage(conversationId, sender, text, identity, eventType) {
+    let insertId;
     try {
       const [result] = await db.query(
         'INSERT INTO chat_messages (conversation_id, sender, message, sender_agent_id, sender_name, event_type) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1086,7 +1090,7 @@ function createApp(db, options) {
           identity && identity.agentId ? identity.agentId : null,
           identity ? (identity.name || identity.email || null) : null,
           eventType || null]);
-      return result.insertId;
+      insertId = result.insertId;
     } catch (e) {
       // Join/leave events must NEVER fall back to a plain system
       // message: without event_type they would leak to the widget
@@ -1095,10 +1099,15 @@ function createApp(db, options) {
       const [result] = await db.query(
         'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
         [conversationId, sender, text || '']);
-      return result.insertId;
+      insertId = result.insertId;
     }
+    // Sent = no longer a draft: the real message replaces the
+    // live preview in the console.
+    if (sender === 'customer') clearCustomerDraftIfSent(conversationId, text);
+    return insertId;
   }
   async function insertAttachmentMessage(conversationId, sender, caption, attachment, identity) {
+    let insertId;
     try {
       const [result] = await db.query(
         `INSERT INTO chat_messages
@@ -1108,7 +1117,7 @@ function createApp(db, options) {
           attachment.size, attachment.original,
           identity && identity.agentId ? identity.agentId : null,
           identity ? (identity.name || identity.email || null) : null]);
-      return result.insertId;
+      insertId = result.insertId;
     } catch (e) {
       const [result] = await db.query(
         `INSERT INTO chat_messages
@@ -1116,8 +1125,12 @@ function createApp(db, options) {
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [conversationId, sender, caption || '', attachment.name, attachment.type,
           attachment.size, attachment.original]);
-      return result.insertId;
+      insertId = result.insertId;
     }
+    if (sender === 'customer' && caption) {
+      clearCustomerDraftIfSent(conversationId, caption);
+    }
+    return insertId;
   }
   async function getConversationById(id) {
     const [[row]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [id]);
@@ -1360,11 +1373,100 @@ function createApp(db, options) {
   }
   function isCustomerTyping(conversationId) {
     const entry = customerTypingByConversation.get(String(conversationId));
-    if (!entry) return false;
-    if (Date.now() - entry.at > TYPING_TTL_MS) {
-      customerTypingByConversation.delete(String(conversationId));
-      return false;
+    if (entry && Date.now() - entry.at <= TYPING_TTL_MS) return true;
+    if (entry) customerTypingByConversation.delete(String(conversationId));
+    // A fresh unsent draft also means the customer was just
+    // typing (they may have paused to think) — the inbox pill
+    // stays honest for the draft's slightly longer life.
+    return !!customerDraft(conversationId);
+  }
+  // Live typing preview (owner ask: "what the client is typing
+  // should be visible in real time"). The widget sends the
+  // customer's UNSENT draft text here, debounced; the agent
+  // console thread shows it live. Storage choice: IN MEMORY
+  // ONLY, like the typing indicators above — a draft is
+  // transient by nature, must survive the console's polling,
+  // and must NEVER reach the database, transcripts, exports,
+  // search, stats or emails, so it is never written anywhere
+  // durable and a service restart simply forgets it. It expires
+  // after DRAFT_TTL_MS without a newer sync (customer idle),
+  // and is cleared on send / erase / close / block / delete /
+  // owner turning the feature off. opts.draftTtlMs is for tests.
+  const DRAFT_TTL_MS = (options && options.draftTtlMs) || 10000;
+  const DRAFT_MAX_CHARS = 500;
+  const customerDraftByConversation = new Map(); // id -> { text, at }
+  const draftRateByConversation = new Map(); // id -> { windowAt, count, lastAt }
+  function cleanCustomerDraft(value) {
+    if (typeof value !== 'string') return null;
+    const text = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+      .slice(0, DRAFT_MAX_CHARS);
+    return text.trim() ? text : '';
+  }
+  function setCustomerDraft(conversationId, text) {
+    const key = String(conversationId);
+    if (!text) {
+      // Erased everything: no preview, and no typing dots either.
+      customerDraftByConversation.delete(key);
+      customerTypingByConversation.delete(key);
+      return;
     }
+    customerDraftByConversation.set(key, { text, at: Date.now() });
+    markCustomerTyping(conversationId);
+    // Opportunistic prune so abandoned drafts can never grow
+    // the map without bound on a long-lived process.
+    if (customerDraftByConversation.size > 5000) {
+      const cutoff = Date.now() - DRAFT_TTL_MS;
+      for (const [k, v] of customerDraftByConversation) {
+        if (v.at < cutoff) customerDraftByConversation.delete(k);
+      }
+    }
+  }
+  function customerDraft(conversationId) {
+    const entry = customerDraftByConversation.get(String(conversationId));
+    if (!entry) return null;
+    if (Date.now() - entry.at > DRAFT_TTL_MS) {
+      customerDraftByConversation.delete(String(conversationId));
+      return null;
+    }
+    return entry.text;
+  }
+  function clearCustomerDraft(conversationId) {
+    customerDraftByConversation.delete(String(conversationId));
+    customerTypingByConversation.delete(String(conversationId));
+    draftRateByConversation.delete(String(conversationId));
+  }
+  // The customer sent a message: clear the preview only when it
+  // IS that message (the draft may already be their NEXT
+  // message, typed while the send was in flight — that one is
+  // kept and its next sync refreshes it). A draft capped at
+  // DRAFT_MAX_CHARS is a prefix of a longer sent message.
+  function clearCustomerDraftIfSent(conversationId, sentText) {
+    const draft = customerDraft(conversationId);
+    if (!draft) return;
+    const sent = String(sentText || '').trim();
+    const draftTrimmed = draft.trim();
+    if (sent && (sent.startsWith(draftTrimmed) || draftTrimmed.startsWith(sent))) {
+      clearCustomerDraft(conversationId);
+    }
+  }
+  // Per-visitor draft rate limit: the widget syncs at most about
+  // twice a second (500ms debounce); anything much faster, or a
+  // flood over a minute, is dropped silently (the next honest
+  // sync still lands). Clearing the draft is always allowed so
+  // an erase/send can never be rate-limited into a stale preview.
+  function draftRateAllowed(conversationId, isClear) {
+    if (isClear) return true;
+    const key = String(conversationId);
+    const now = Date.now();
+    let rate = draftRateByConversation.get(key);
+    if (!rate || now - rate.windowAt > 60000) {
+      rate = { windowAt: now, count: 0, lastAt: 0 };
+      draftRateByConversation.set(key, rate);
+    }
+    if (rate.lastAt && now - rate.lastAt < 200) return false;
+    rate.count += 1;
+    if (rate.count > 180) return false;
+    rate.lastAt = now;
     return true;
   }
   function isAdminTyping(conversationId) {
@@ -1794,7 +1896,12 @@ function createApp(db, options) {
 
   // Customer is typing (widget pings while composing; console
   // thread + inbox show the dots). Blocked/closed chats never
-  // report typing.
+  // report typing. Live preview: the widget may include the
+  // current UNSENT draft text ({ draft: '...' }, debounced,
+  // capped) — stored in memory only for the agent console,
+  // never echoed back to the widget and never persisted. The
+  // owner toggle gates it here too, so even a widget that has
+  // not reloaded its config cannot sneak a draft in while off.
   app.post('/api/conversations/:identifier/typing', async (req, res) => {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
@@ -1802,7 +1909,24 @@ function createApp(db, options) {
       const current = await findCurrentConversation(identifier);
       if (current && !isClosedConversation(current)
         && !Number(current.blocked || 0)) {
-        markCustomerTyping(current.id);
+        const draft = cleanCustomerDraft(req.body && req.body.draft);
+        if (draft === null) {
+          markCustomerTyping(current.id);
+        } else {
+          const cfg = await getConfig();
+          if (cfg.typingPreviewEnabled === false) {
+            customerDraftByConversation.delete(String(current.id));
+            if (draft) markCustomerTyping(current.id);
+          } else if (draftRateAllowed(current.id, draft === '')) {
+            setCustomerDraft(current.id, draft);
+          } else if (draft) {
+            // Rate-dropped sync: still honestly typing; the
+            // previous draft stands until the next sync lands.
+            markCustomerTyping(current.id);
+          }
+        }
+      } else if (current) {
+        clearCustomerDraft(current.id);
       }
     } catch (e) { /* typing is best-effort */ }
     res.json({ ok: true });
@@ -2535,6 +2659,13 @@ function createApp(db, options) {
       res.render('conversation', {
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
         uploadsEnabled: !!cfg.uploadsEnabled, uploadMaxMb: cfg.uploadMaxMb,
+        // Live typing preview first paint (the fast poll below
+        // keeps it current); gated exactly like the poll payload.
+        typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
+        customerDraft: cfg.typingPreviewEnabled !== false
+          && !isClosedConversation(conversation)
+          && !Number(conversation.blocked || 0)
+          ? customerDraft(conversation.id) : null,
         videoUploadEnabled: cfg.videoUploadEnabled !== false, videoMaxMb: cfg.videoMaxMb || 20,
         joined: joinedState(conversation),
         pageError: req.query.error ? String(req.query.error).slice(0, 300) : null,
@@ -2565,9 +2696,18 @@ function createApp(db, options) {
       }
       try { await db.query('UPDATE chat_conversations SET admin_seen_at = NOW(), unread_admin = 0 WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
       const identity = currentIdentity(req);
+      const cfg = await getConfig();
       res.json({
         messages: messages.map(publicMessage),
         customerTyping: conversation ? isCustomerTyping(conversation.id) : false,
+        // Draft text is console-thread-only: it is deliberately
+        // NOT in the inbox list payload, widget payloads,
+        // transcripts, exports or search.
+        typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
+        customerDraft: conversation && cfg.typingPreviewEnabled !== false
+          && !isClosedConversation(conversation)
+          && !Number(conversation.blocked || 0)
+          ? customerDraft(conversation.id) : null,
         status: conversation ? publicStatus(conversation) : 'open',
         closedBy: (conversation && conversation.closed_by) || null,
         closedByName: (conversation && conversation.closed_by_name) || null,
@@ -2578,6 +2718,37 @@ function createApp(db, options) {
       });
     } catch (err) {
       res.status(500).json({ messages: [] });
+    }
+  });
+
+  // Live typing preview fast poll: the thread page polls ONLY
+  // this (typing dots + unsent draft) about every 1-1.5s while
+  // visible, instead of tightening the heavy 10s message/list
+  // refresh. Reading is allowed pre-join, exactly like reading
+  // the messages themselves; the join gate still locks acting.
+  app.get('/admin/conversations/:id/typing-preview', requireAdminUi, async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (cfg.typingPreviewEnabled === false) {
+        return res.json({
+          enabled: false,
+          customerTyping: isCustomerTyping(req.params.id),
+          customerDraft: null,
+        });
+      }
+      const conversation = await getConversationById(req.params.id).catch(() => null);
+      if (!conversation || isClosedConversation(conversation)
+        || Number(conversation.blocked || 0)) {
+        if (conversation) clearCustomerDraft(conversation.id);
+        return res.json({ enabled: true, customerTyping: false, customerDraft: null });
+      }
+      res.json({
+        enabled: true,
+        customerTyping: isCustomerTyping(conversation.id),
+        customerDraft: customerDraft(conversation.id),
+      });
+    } catch (err) {
+      res.json({ enabled: true, customerTyping: false, customerDraft: null });
     }
   });
 
@@ -2946,6 +3117,8 @@ function createApp(db, options) {
     try {
       const blocked = req.body && req.body.blocked === '0' ? 0 : 1;
       const [result] = await db.query('UPDATE chat_conversations SET blocked = ? WHERE id = ?', [blocked, req.params.id]);
+      // A blocked visitor's draft is never shown.
+      if (blocked) clearCustomerDraft(req.params.id);
       // Block/unblock the VISITOR, not just this thread: every past
       // and future conversation of theirs follows (new chats also
       // inherit the flag at creation).
@@ -3008,6 +3181,7 @@ function createApp(db, options) {
       } catch (e) { /* unmigrated DB — nothing to remove */ }
       await db.query('DELETE FROM chat_messages WHERE conversation_id = ?', [req.params.id]);
       await db.query('DELETE FROM chat_conversations WHERE id = ?', [req.params.id]);
+      clearCustomerDraft(req.params.id);
       if (wantsJson) return res.json({ ok: true });
       return res.redirect('/admin');
     } catch (err) {
@@ -3132,6 +3306,7 @@ function createApp(db, options) {
         uploadsEnabled: body.uploads_enabled === '1',
         uploadMaxMb: body.upload_max_mb,
         orderLookupEnabled: body.order_lookup_enabled === '1',
+        typingPreviewEnabled: body.typing_preview_enabled === '1',
         awayAlertEnabled: body.away_alert_enabled === '1',
         alertEmail: alertEmailRaw,
         transcriptEnabled: body.transcript_enabled === '1',
@@ -3154,6 +3329,11 @@ function createApp(db, options) {
         patch.ringIntervalSeconds = body.ring_interval_seconds;
       }
       await updateConfig(patch);
+      // Turning the live preview off forgets every draft at once.
+      if (!patch.typingPreviewEnabled) {
+        customerDraftByConversation.clear();
+        draftRateByConversation.clear();
+      }
       res.redirect('/admin/settings?saved=1');
     } catch (err) {
       console.error('Chat service: settings save error:', err);

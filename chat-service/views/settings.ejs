@@ -118,6 +118,15 @@
     </section>
 
     <section>
+      <h2>Live typing preview</h2>
+      <p class="hint">See the customer's message while they are still typing it, before they press send.</p>
+      <label class="chat-check">
+        <input type="checkbox" name="typing_preview_enabled" value="1" <%= cfg.typingPreviewEnabled !== false ? 'checked' : '' %>>
+        <span>Show what customers are typing (live preview)<small>In the chat thread, agents see the customer's unsent text as they type. It is only shown live in this console — it is never saved, and never appears in transcripts or exports. Turn this off and customers' drafts are not sent or shown at all.</small></span>
+      </label>
+    </section>
+
+    <section>
       <h2>Photos, video, FAQ, ratings &amp; order lookup</h2>
       <p class="hint">Turn each chat feature on or off. Customers can send product or damage photos and videos; you can send product photos, videos and price lists from the composer Attach button. Photos JPG, PNG, GIF, WebP; videos MP4 or WebM (MOV cannot be played in chat); PDF files too.</p>
       <label class="chat-check">

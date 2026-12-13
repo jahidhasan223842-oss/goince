@@ -196,6 +196,13 @@
   var editingProfile = false;
   var profileSyncDone = false;
   var uploadsEnabled = false;
+  // Live typing preview (owner toggle, default ON in Settings):
+  // stays off here until the chat config says otherwise, so a
+  // draft is never sent before the owner's setting is known.
+  var typingPreviewEnabled = false;
+  var draftTimer = null;
+  var draftPendingSince = 0;
+  var lastDraftSentText = null;
   var uploadMaxMb = 5;
   var videoUploadEnabled = true;
   var videoMaxMb = 20;
@@ -488,6 +495,8 @@
     var orderBtn = document.getElementById('glc-order-btn');
     if (orderBtn) orderBtn.hidden = !cfg.orderLookupEnabled;
     csatEnabled = cfg.csatEnabled !== false;
+    typingPreviewEnabled = cfg.typingPreviewEnabled !== false;
+    if (!typingPreviewEnabled) cancelDraftSync();
     // Phase 2: proactive bubble scheduling
     if (cfg.proactive) {
       proactiveCfg = cfg.proactive;
@@ -892,6 +901,7 @@
       return;
     }
     chatBlocked = blocked;
+    if (blocked) cancelDraftSync();
     // Blocked: composer disabled with a plain notice (audit: it
     // stayed enabled and every send failed one by one). Unblock
     // on a later poll re-enables it.
@@ -905,6 +915,7 @@
   }
   function setClosed(closed) {
     chatClosed = !!closed;
+    if (chatClosed) cancelDraftSync();
     var dl = document.getElementById('glc-download-transcript');
     if (dl && serviceUrl) {
       dl.href = serviceUrl + '/api/conversations/' + encodeURIComponent(identifier)
@@ -1064,9 +1075,57 @@
     input.style.height = 'auto';
     input.style.height = Math.min(110, input.scrollHeight) + 'px';
   }
+  // Live typing preview sync: send the current unsent draft to
+  // the chat service so the agent console can show it live.
+  // Debounced 500ms after the last change, but never held back
+  // more than ~900ms during continuous typing; erasing
+  // everything syncs at once so the preview clears immediately.
+  // Capped at 500 chars (the console preview cap). Best-effort
+  // only: a failed sync is silent and the next change retries —
+  // it must never break typing or sending. Nothing is sent
+  // while the owner toggle is off, or the chat is closed or
+  // this visitor is blocked (the server enforces the same).
+  function cancelDraftSync() {
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+    draftPendingSince = 0;
+    lastDraftSentText = null;
+  }
+  function sendDraftSync() {
+    draftTimer = null;
+    draftPendingSince = 0;
+    if (!typingPreviewEnabled || chatClosed || chatBlocked
+      || !serviceUrl || typeof fetch !== 'function') return;
+    var text = String(input.value || '').slice(0, 500);
+    if (text === lastDraftSentText) return;
+    lastDraftSentText = text;
+    fetchWithTimeout(serviceUrl + '/api/conversations/'
+      + encodeURIComponent(identifier) + '/typing', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ draft: text }),
+    }, 5000).catch(function () {
+      // Silent: forget we sent it so the next change retries.
+      if (lastDraftSentText === text) lastDraftSentText = null;
+    });
+  }
+  function queueDraftSync() {
+    if (!typingPreviewEnabled || chatClosed || chatBlocked) return;
+    if (!String(input.value || '').trim()) {
+      // Cleared (erased, or just sent): sync now.
+      if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+      draftPendingSince = 0;
+      sendDraftSync();
+      return;
+    }
+    var now = Date.now();
+    if (!draftPendingSince) draftPendingSince = now;
+    var delay = Math.min(500, Math.max(0, 900 - (now - draftPendingSince)));
+    if (draftTimer) clearTimeout(draftTimer);
+    draftTimer = setTimeout(sendDraftSync, delay);
+  }
   var lastTypingPingAt = 0;
   input.addEventListener('input', function () {
     autoGrow();
+    queueDraftSync();
     if (input.value.length >= 2000) showNotice(t('tooLong'));
     // Customer typing indicator for the console (throttled).
     if (input.value.trim() && !chatClosed && serviceUrl
@@ -1092,6 +1151,7 @@
     if (!String(value || '').trim()) return;
     input.value = '';
     autoGrow();
+    queueDraftSync();
     send(value).then(function (ok) {
       // A failed send gives the customer their words back
       // (fix/chat-www-cors) — the notice says it failed, and the
@@ -1100,6 +1160,7 @@
       if (!ok && !input.value) {
         input.value = value;
         autoGrow();
+        queueDraftSync();
       }
     });
   });
@@ -1246,6 +1307,7 @@
             }
             input.value = '';
             autoGrow();
+            queueDraftSync();
             hideNotice();
             var saved = resp && resp.message;
             if (saved && saved.id && !renderedIds[saved.id]) {
@@ -1368,7 +1430,7 @@
         var end = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
         input.value = input.value.slice(0, start) + e + input.value.slice(end);
         if (input.setSelectionRange) input.setSelectionRange(start + e.length, start + e.length);
-        input.focus(); autoGrow();
+        input.focus(); autoGrow(); queueDraftSync();
       });
       emojiMenu.appendChild(b);
     });
