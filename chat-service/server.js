@@ -55,6 +55,7 @@ const chatSounds = require('./lib/chat-sounds');
 const { ensureChatSchema } = require('./lib/schema');
 const chatConfig = require('./lib/chat-config');
 const phase2 = require('./lib/chat-phase2');
+const consoleUi = require('./lib/chat-console-ui');
 const { MysqlSessionStore } = require('./lib/session-store');
 
 // CORS allowlist (fix/chat-www-cors): the shop answers on BOTH the
@@ -325,18 +326,19 @@ function createApp(db, options) {
         [identifier, conversation.customer_phone, conversation.customer_email,
           conversation.blocked, conversation.id]);
     } catch (e) { /* columns not migrated yet */ }
-    if (prev && (prev.shop_user_id || prev.shop_customer_name || prev.country || prev.city)) {
+    if (prev && (prev.shop_user_id || prev.shop_customer_name || prev.country || prev.city || prev.country_code)) {
       // Carry the signed-in shop identity/context into the new chat
       // so the agent panel does not go blank between conversations.
       conversation.shop_user_id = prev.shop_user_id || null;
       conversation.shop_customer_name = prev.shop_customer_name || null;
       conversation.country = prev.country || null;
       conversation.city = prev.city || null;
+      conversation.country_code = prev.country_code || null;
       try {
         await db.query(
-          'UPDATE chat_conversations SET shop_user_id = ?, shop_customer_name = ?, country = ?, city = ? WHERE id = ?',
+          'UPDATE chat_conversations SET shop_user_id = ?, shop_customer_name = ?, country = ?, city = ?, country_code = ? WHERE id = ?',
           [conversation.shop_user_id, conversation.shop_customer_name,
-            conversation.country, conversation.city, conversation.id]);
+            conversation.country, conversation.city, conversation.country_code, conversation.id]);
       } catch (e) { /* columns not migrated yet */ }
     }
     return conversation;
@@ -571,6 +573,10 @@ function createApp(db, options) {
   function publicMessage(m) {
     const out = { id: m.id, sender: m.sender, message: m.message, created_at: m.created_at };
     if (m.sender_name) out.senderName = m.sender_name;
+    if (m.sender === 'admin' && m.sender_agent_id) {
+      const url = avatarMapCache.map.get('agent:' + m.sender_agent_id);
+      if (url) out.senderAvatarUrl = url;
+    }
     if (m.event_type) out.eventType = m.event_type;
     if (m.attachment_name && phase2.STORED_NAME_RE.test(m.attachment_name)) {
       const type = m.attachment_type || phase2.MIME_BY_EXT[m.attachment_name.split('.').pop()] || 'application/octet-stream';
@@ -597,6 +603,9 @@ function createApp(db, options) {
     let hash = 0;
     for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) % 360;
     out.avatarHue = hash;
+    out.countryCode = consoleUi.countryCodeFor(c.country_code, c.country);
+    out.flag = consoleUi.flagEmoji(c.country_code, c.country);
+    delete out.visited_pages_json;
     delete out.chat_identifier;
     delete out.visitor_key;
     delete out.ip_hash;
@@ -604,7 +613,7 @@ function createApp(db, options) {
     delete out.user_agent;
     return out;
   }
-  function joinedState(conversation) {
+  function joinedState(conversation, avatarByKey) {
     if (!conversation) return null;
     const key = String(conversation.joined_agent_key || '').trim() || null;
     const name = String(conversation.joined_by_name || '').trim() || null;
@@ -613,8 +622,22 @@ function createApp(db, options) {
       agentId: conversation.joined_agent_id ? Number(conversation.joined_agent_id) : null,
       key,
       name: name || 'An agent',
+      avatarUrl: (avatarByKey && key && avatarByKey.get(key)) || null,
       joinedAt: conversation.joined_at || null,
     };
+  }
+  // Agent avatar photos by identity key (console redesign). Cached
+  // briefly; a DB without the column simply yields initials.
+  let avatarMapCache = { at: 0, map: new Map() };
+  async function agentAvatarMap(force) {
+    if (!force && Date.now() - avatarMapCache.at < 15000) return avatarMapCache.map;
+    try {
+      const agents = await chatAgents.listAgents(db);
+      const map = new Map();
+      for (const a of agents) if (a.avatarUrl) map.set(a.key, a.avatarUrl);
+      avatarMapCache = { at: Date.now(), map };
+    } catch (e) { /* keep last known */ }
+    return avatarMapCache.map;
   }
   function isUnjoinedRow(c) {
     return !String((c && c.joined_agent_key) || '').trim()
@@ -762,7 +785,7 @@ function createApp(db, options) {
         let text = String(m.message || '').slice(0, 500);
         if (m.attachment_name) {
           const kind = phase2.attachmentKind(m.attachment_type || String(m.attachment_name).split('.').pop());
-          text = (text ? text + ' ' : '') + (kind === 'video' ? '[Video sent]' : kind === 'image' ? '[Photo sent]' : '[File sent]');
+          text = (text ? text + ' ' : '') + (kind === 'video' ? '[Video sent]' : kind === 'image' ? '[Photo sent]' : kind === 'audio' ? '[Voice message sent]' : '[File sent]');
         }
         return {
           sender: m.sender,
@@ -875,6 +898,22 @@ function createApp(db, options) {
     if (Number.isFinite(firstSeenMs) && firstSeenMs > 0 && firstSeenMs <= Date.now()) {
       firstSeenAt = new Date(firstSeenMs);
     }
+    // Visited-pages trail (console redesign): shop paths + titles
+    // the widget recorded before/during the chat. Cleaned + merged
+    // + capped in lib/chat-console-ui (paths only, no query strings,
+    // last 10). Best-effort like every other context field.
+    if (Array.isArray(b.visitedPages) && b.visitedPages.length) {
+      try {
+        const merged = consoleUi.mergeVisitedPages(
+          consoleUi.parseVisitedPages(conversation.visited_pages_json),
+          b.visitedPages);
+        if (merged.length) {
+          await db.query('UPDATE chat_conversations SET visited_pages_json = ? WHERE id = ?',
+            [JSON.stringify(merged), conversation.id]);
+          conversation.visited_pages_json = JSON.stringify(merged);
+        }
+      } catch (e) { /* column not migrated yet */ }
+    }
     let shop = null;
     const tokenPayload = phase2.verifyContextToken(b.contextToken, opts.serviceSecret);
     if (tokenPayload) shop = phase2.cleanShopContext(tokenPayload);
@@ -895,12 +934,13 @@ function createApp(db, options) {
         await db.query(
           `UPDATE chat_conversations SET
              country = COALESCE(?, country), city = COALESCE(?, city),
+             country_code = COALESCE(?, country_code),
              shop_user_id = COALESCE(?, shop_user_id),
              shop_customer_name = COALESCE(?, shop_customer_name),
              shop_context_json = ?, shop_context_at = NOW(),
              user_id = COALESCE(?, user_id)
            WHERE id = ?`,
-          [shop.country, shop.city, shop.userId, shop.customerName,
+          [shop.country, shop.city, shop.countryCode, shop.userId, shop.customerName,
             JSON.stringify({ customerName: shop.customerName, orders: shop.orders }),
             shop.userId, conversation.id]);
       } catch (e) { /* columns not migrated yet */ }
@@ -1035,18 +1075,28 @@ function createApp(db, options) {
       throw e;
     }
     if (!parsed.file || !parsed.file.data.length) {
-      const err = new Error('Please choose a photo, video or PDF to send.');
+      const err = new Error('Please choose a photo, video, PDF or voice note to send.');
       err.status = 400;
       throw err;
     }
-    const type = phase2.sniffFileType(parsed.file.data);
+    let type = phase2.sniffFileType(parsed.file.data);
+    // Voice note recorded in the browser: Chrome's MediaRecorder
+    // produces audio/webm — the same EBML container the sniffer
+    // reads as video/webm. When the sender declares a voice note
+    // (fields.voice) and the container really is WebM, store it as
+    // audio (.weba, audio/webm) so it plays in an <audio> player.
+    // The declaration can only downgrade video->audio, never
+    // smuggle another type past the magic-byte sniff.
+    if (type && type.ext === 'webm' && parsed.fields && parsed.fields.voice === '1') {
+      type = { ext: 'weba', mime: 'audio/webm', kind: 'audio' };
+    }
     if (!type) {
       const unsupported = phase2.unsupportedVideoKind(parsed.file.data);
       const err = new Error(unsupported === 'mov'
         ? 'MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.'
         : unsupported === 'mkv'
           ? 'MKV videos cannot be played in chat. Please send the video as MP4 or WebM instead.'
-          : 'Only photos (JPG, PNG, GIF, WebP), videos (MP4, WebM) and PDF files can be sent.');
+          : 'Only photos (JPG, PNG, GIF, WebP), videos (MP4, WebM), voice notes and PDF files can be sent.');
       err.status = 400;
       throw err;
     }
@@ -1058,7 +1108,7 @@ function createApp(db, options) {
     const maxBytes = type.kind === 'video' ? videoMaxBytes : photoMaxBytes;
     const maxMb = type.kind === 'video' ? (cfg.videoMaxMb || 20) : cfg.uploadMaxMb;
     if (parsed.file.data.length > maxBytes) {
-      const err = new Error('That ' + (type.kind === 'video' ? 'video' : 'file')
+      const err = new Error('That ' + (type.kind === 'video' ? 'video' : type.kind === 'audio' ? 'voice note' : 'file')
         + ' is too large. Maximum size is ' + maxMb + ' MB.');
       err.status = 413;
       throw err;
@@ -1498,6 +1548,7 @@ function createApp(db, options) {
     agentPresence.set(identity.key, {
       name: identity.name || identity.email || 'Agent',
       isOwner: !!identity.isOwner,
+      avatarUrl: identity.avatarUrl || (prev && prev.avatarUrl) || null,
       status: prev && prev.status === 'away' ? 'away' : 'online',
       seenAt: Date.now(),
     });
@@ -1509,10 +1560,20 @@ function createApp(db, options) {
   }
   function agentStatusList() {
     return [...agentPresence.entries()].map(([key, a]) => ({
-      key, name: a.name, isOwner: !!a.isOwner,
+      key, name: a.name, isOwner: !!a.isOwner, avatarUrl: a.avatarUrl || null,
       status: Date.now() - a.seenAt > PRESENCE_WINDOW_MS ? 'offline' : a.status,
       seenAt: a.seenAt,
     })).sort((x, y) => x.name.localeCompare(y.name));
+  }
+  // Agents panel (console redesign): who is around right now, with
+  // avatar + "(you)" marker. Presence only — an agent who has never
+  // opened the console is not invented here.
+  function agentsPanel(identity) {
+    const list = agentStatusList().filter((a) => a.status !== 'offline');
+    return {
+      agents: list.map((a) => ({ ...a, isYou: !!(identity && a.key === identity.key) })),
+      onlineCount: list.filter((a) => a.status === 'online').length,
+    };
   }
   let lastPresenceWriteAt = 0;
   function isAdminOnline() {
@@ -1577,6 +1638,7 @@ function createApp(db, options) {
       roleName: role,
       source,
       isOwner: typeof sess.chatIsOwner === 'boolean' ? sess.chatIsOwner : role === 'Owner',
+      avatarUrl: sess.chatAgentAvatar || null,
       key: sess.chatAgentKey || null,
     };
     if (!identity.key) identity.key = chatAgents.identityKey(identity);
@@ -1591,6 +1653,7 @@ function createApp(db, options) {
     req.session.chatAgentKey = identity.key || chatAgents.identityKey(identity);
     req.session.chatIsOwner = !!identity.isOwner;
     req.session.chatSource = identity.source || 'shop';
+    req.session.chatAgentAvatar = identity.avatarUrl || null;
     req.chatIdentity = { ...identity, key: req.session.chatAgentKey };
   }
   async function resolveSessionIdentity(req) {
@@ -1608,7 +1671,7 @@ function createApp(db, options) {
     const resolved = {
       agentId: found.id, name: found.name, email: found.email,
       roleName: found.isOwner ? 'Owner' : 'Agent', source: 'agent',
-      isOwner: found.isOwner, key: found.key,
+      isOwner: found.isOwner, key: found.key, avatarUrl: found.avatarUrl || null,
     };
     storeIdentityInSession(req, resolved);
     return resolved;
@@ -2127,7 +2190,7 @@ function createApp(db, options) {
           [chatConfig.hashIp(req.ip), conversation.id]);
       } catch (e) { /* best effort */ }
       // A photo/PDF is a customer message too — same away alert.
-      maybeSendAwayAlert(conversation, caption || (attachment.kind === 'video' ? '[Video sent]' : attachment.kind === 'image' ? '[Photo sent]' : '[File sent]')).catch(() => { /* logged inside */ });
+      maybeSendAwayAlert(conversation, caption || (attachment.kind === 'video' ? '[Video sent]' : attachment.kind === 'image' ? '[Photo sent]' : attachment.kind === 'audio' ? '[Voice message sent]' : '[File sent]')).catch(() => { /* logged inside */ });
       res.status(201).json({
         message: publicMessage({
           id, sender: 'customer', message: caption, created_at: new Date(),
@@ -2433,12 +2496,13 @@ function createApp(db, options) {
       await db.query(
         `UPDATE chat_conversations SET
            country = COALESCE(?, country), city = COALESCE(?, city),
+           country_code = COALESCE(?, country_code),
            shop_user_id = COALESCE(?, shop_user_id),
            shop_customer_name = COALESCE(?, shop_customer_name),
            shop_context_json = ?, shop_context_at = NOW(),
            user_id = COALESCE(?, user_id)
          WHERE id = ?`,
-        [shop.country, shop.city, shop.userId, shop.customerName,
+        [shop.country, shop.city, shop.countryCode, shop.userId, shop.customerName,
           JSON.stringify({ customerName: shop.customerName, orders: shop.orders }),
           shop.userId, rows[0].id]);
       res.json({ success: true });
@@ -2552,8 +2616,14 @@ function createApp(db, options) {
       const openCount = all.filter((c) => (c.status || 'open') === 'open').length;
       const unreadCount = all.reduce((n, c) => n + Number(c.unread_admin || 0), 0);
       const presence = await presenceState();
+      const avatarByKey = await agentAvatarMap();
+      conversations.forEach((c) => {
+        c.flag = consoleUi.flagEmoji(c.country_code, c.country);
+        c.joinedAvatarUrl = (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null;
+      });
       res.render('conversations', {
         conversations, filter, openCount, unreadCount, totalCount: all.length,
+        agentsPanel: agentsPanel(identity),
         closedCount: all.filter((c) => isClosedConversation(c)).length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
         unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
@@ -2592,13 +2662,16 @@ function createApp(db, options) {
       const conversations = req.query.all === '1'
         ? filtered.slice(0, 200)
         : filtered.slice((page - 1) * pageSize, page * pageSize);
+      const avatarByKey = await agentAvatarMap();
       const withTyping = conversations.map((c) => ({
         ...publicConversationRow(c),
+        joinedAvatarUrl: (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null,
         customerTyping: isCustomerTyping(c.id),
       }));
       res.json({
         conversations: withTyping, page, pageCount, filteredCount: filtered.length,
-        agents: agentStatusList(),
+        agents: agentsPanel(identity).agents,
+        agentsOnlineCount: agentsPanel(identity).onlineCount,
         openCount: all.filter((c) => (c.status || 'open') === 'open').length,
         closedCount: all.filter((c) => isClosedConversation(c)).length,
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
@@ -2656,8 +2729,19 @@ function createApp(db, options) {
             .slice(0, 20);
         }
       } catch (e) { previousChats = []; }
+      const avatarByKey = await agentAvatarMap();
+      conversations.forEach((c) => {
+        c.flag = consoleUi.flagEmoji(c.country_code, c.country);
+        c.joinedAvatarUrl = (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null;
+      });
+      const identity = currentIdentity(req);
       res.render('conversation', {
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
+        visitedPages: consoleUi.parseVisitedPages(conversation.visited_pages_json),
+        visitorFlag: consoleUi.flagEmoji(conversation.country_code, conversation.country),
+        guideNotes: cfg.guideNotes || '',
+        agentsPanel: agentsPanel(identity),
+        agentAvatarByKey: Object.fromEntries(avatarByKey),
         uploadsEnabled: !!cfg.uploadsEnabled, uploadMaxMb: cfg.uploadMaxMb,
         // Live typing preview first paint (the fast poll below
         // keeps it current); gated exactly like the poll payload.
@@ -2667,7 +2751,7 @@ function createApp(db, options) {
           && !Number(conversation.blocked || 0)
           ? customerDraft(conversation.id) : null,
         videoUploadEnabled: cfg.videoUploadEnabled !== false, videoMaxMb: cfg.videoMaxMb || 20,
-        joined: joinedState(conversation),
+        joined: joinedState(conversation, avatarByKey),
         pageError: req.query.error ? String(req.query.error).slice(0, 300) : null,
         tags: chatConfig.cleanTags(conversation.tags || ''),
         notes: messages.filter((m) => m.sender === 'note'),
@@ -2713,7 +2797,9 @@ function createApp(db, options) {
         closedByName: (conversation && conversation.closed_by_name) || null,
         customerSeenAt: (conversation && conversation.customer_seen_at) || null,
         blocked: !!(conversation && Number(conversation.blocked || 0)),
-        joined: joinedState(conversation),
+        joined: joinedState(conversation, await agentAvatarMap()),
+        agents: agentsPanel(identity).agents,
+        agentsOnlineCount: agentsPanel(identity).onlineCount,
         currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
       });
     } catch (err) {
@@ -3319,6 +3405,7 @@ function createApp(db, options) {
         greetingCheckout: body.greeting_checkout,
         autoCloseHours: body.auto_close_hours,
         firstResponseTargetMinutes: body.first_response_target_minutes,
+        guideNotes: body.guide_notes,
       };
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
@@ -3467,6 +3554,102 @@ function createApp(db, options) {
       await unassignAgentChats(deleted.key);
       return settingsRedirect(res, null);
     } catch (err) { return settingsRedirect(res, err); }
+  });
+
+  // ---------- agent avatar photos (console redesign) ----------
+  // Owner can set any agent's photo; an agent can set their own.
+  // Sniffed image only (magic bytes), max 2 MB, stored beside the
+  // app in chat-uploads/avatars/ under an unguessable name and
+  // served at /avatars/<name> (the widget shows agent avatars too,
+  // so the file route is public like /uploads — the name is the
+  // secret, and only the exact stored shape is ever served).
+  const avatarDir = path.join(uploadDir, 'avatars');
+  const AVATAR_NAME_RE = /^[a-f0-9]{32}\.(jpg|png|gif|webp)$/;
+  app.get('/avatars/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!AVATAR_NAME_RE.test(name)) return res.status(404).send('Not found');
+    const ext = name.split('.').pop();
+    res.setHeader('Content-Type', phase2.MIME_BY_EXT[ext] || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(path.join(avatarDir, name), (err) => {
+      if (err && !res.headersSent) res.status(404).send('Not found');
+    });
+  });
+  function canManageAvatar(req, targetId) {
+    const identity = currentIdentity(req);
+    return identity.isOwner
+      || (identity.agentId && Number(identity.agentId) === Number(targetId));
+  }
+  app.post('/admin/settings/agents/:id/avatar', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, message) => (wantsJson
+      ? res.status(status).json({ ok: false, error: message })
+      : res.redirect('/admin/settings?error=' + encodeURIComponent(message) + '#agents'));
+    try {
+      if (!canManageAvatar(req, req.params.id)) {
+        return fail(403, 'Only the owner, or the agent themselves, can change this photo.');
+      }
+      const agents = await chatAgents.listAgents(db);
+      const target = agents.find((a) => a.id === Number(req.params.id));
+      if (!target) return fail(404, 'Agent not found.');
+      const parsed = await phase2.parseMultipart(req, 2 * 1024 * 1024 + 64 * 1024);
+      if (!parsed.file || !parsed.file.data.length) {
+        return fail(400, 'Please choose a photo (JPG, PNG, GIF or WebP).');
+      }
+      if (parsed.file.data.length > 2 * 1024 * 1024) {
+        return fail(413, 'That photo is too large. Maximum size is 2 MB.');
+      }
+      const type = phase2.sniffFileType(parsed.file.data);
+      if (!type || type.kind !== 'image') {
+        return fail(400, 'Only photos (JPG, PNG, GIF or WebP) can be used as an agent avatar.');
+      }
+      const storedName = phase2.newStoredName(type.ext);
+      await fs.promises.mkdir(avatarDir, { recursive: true });
+      await fs.promises.writeFile(path.join(avatarDir, storedName), parsed.file.data);
+      try {
+        await db.query('UPDATE chat_admin_users SET avatar_name = ? WHERE id = ?',
+          [storedName, target.id]);
+      } catch (e) {
+        try { await fs.promises.unlink(path.join(avatarDir, storedName)); } catch (e2) { /* ignore */ }
+        throw e;
+      }
+      if (target.avatarName && target.avatarName !== storedName) {
+        try { await fs.promises.unlink(path.join(avatarDir, target.avatarName)); } catch (e) { /* ignore */ }
+      }
+      await agentAvatarMap(true);
+      const identity = currentIdentity(req);
+      if (identity.agentId && Number(identity.agentId) === target.id) {
+        identity.avatarUrl = '/avatars/' + storedName;
+        storeIdentityInSession(req, identity);
+        recordAgentPresence(identity);
+      }
+      if (wantsJson) return res.json({ ok: true, avatarUrl: '/avatars/' + storedName });
+      return res.redirect('/admin/settings?saved=1#agents');
+    } catch (err) {
+      return fail(err.status || 500, err.message || 'That photo could not be saved.');
+    }
+  });
+  app.post('/admin/settings/agents/:id/avatar/remove', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      if (!canManageAvatar(req, req.params.id)) {
+        return res.redirect('/admin/settings?error='
+          + encodeURIComponent('Only the owner, or the agent themselves, can change this photo.') + '#agents');
+      }
+      const agents = await chatAgents.listAgents(db);
+      const target = agents.find((a) => a.id === Number(req.params.id));
+      if (target) {
+        await db.query('UPDATE chat_admin_users SET avatar_name = NULL WHERE id = ?', [target.id]);
+        if (target.avatarName) {
+          try { await fs.promises.unlink(path.join(avatarDir, target.avatarName)); } catch (e) { /* ignore */ }
+        }
+        await agentAvatarMap(true);
+      }
+      return res.redirect('/admin/settings?saved=1#agents');
+    } catch (err) {
+      return res.redirect('/admin/settings?error='
+        + encodeURIComponent('That photo could not be removed.') + '#agents');
+    }
   });
 
   // ---------- alert sounds ----------

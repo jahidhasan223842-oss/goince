@@ -269,3 +269,23 @@ kept current by a lightweight `GET
 draft, ~1.5s idle, paused while the tab is hidden); the inbox
 keeps only the `typing…` pill. Turning the toggle off stops the
 widget sending, purges held drafts, and hides the preview.
+
+## Console redesign + screenshot features (feat/chat-console-redesign)
+
+Dark teal professional console (dark by default, Light toggle kept),
+inbox sidebar with All / Active / My chats / Unjoined / Unread /
+Closed views + welcome counts, Agents online panel (avatar, "(you)",
+Online/Away), country-flag avatars (ISO code from the shop GeoIP
+token; legacy country names mapped; initials fallback), thread
+header with "In" badge + CSAT badge, "Visited before the chat" trail
+(widget records last 10 shop page titles+paths, query strings never
+stored), centered join/leave system events, agent avatar photos
+(Settings → Agents, or My photo for agents; files in
+`chat-uploads/avatars/`), read ticks (✓ / ✓✓), dashed-amber typing
+preview with cursor, composer tabs Message / Whisper (internal
+note) / Guide (owner notes in Settings), "/" saved-reply shortcuts
+with search + arrow keys, and voice notes both ways (MediaRecorder;
+WebM/OGG/M4A/MP3/WAV sniffed by magic bytes, played inline).
+AI Suggest is deliberately not built (needs credentials/cost).
+Guarded boot migration adds `country_code`, `visited_pages_json`
+and `avatar_name`; no new dependencies.

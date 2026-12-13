@@ -153,3 +153,10 @@ CREATE TABLE IF NOT EXISTS chat_visitor_profiles (
 -- ALTER TABLE chat_conversations ADD COLUMN csat_comment VARCHAR(500) NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN visitor_language VARCHAR(35) NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN visitor_timezone VARCHAR(64) NULL;
+
+-- feat/chat-console-redesign (also added by the guarded boot
+-- migration in lib/schema.js on existing databases): ISO country
+-- code for flag avatars, visited-pages trail JSON, agent avatar.
+-- ALTER TABLE chat_conversations ADD COLUMN country_code VARCHAR(2) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN visited_pages_json TEXT NULL;
+-- ALTER TABLE chat_admin_users ADD COLUMN avatar_name VARCHAR(80) NULL;

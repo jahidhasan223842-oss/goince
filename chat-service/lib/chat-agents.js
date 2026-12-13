@@ -55,18 +55,27 @@ function publicAgent(row) {
     isOwner: !!Number(row.is_owner || 0),
     shopManaged: !!Number(row.shop_managed || 0),
     key: agentKeyFor(row),
+    avatarName: /^[a-f0-9]{32}\.(jpg|png|gif|webp)$/.test(String(row.avatar_name || ''))
+      ? String(row.avatar_name) : null,
+    avatarUrl: /^[a-f0-9]{32}\.(jpg|png|gif|webp)$/.test(String(row.avatar_name || ''))
+      ? '/avatars/' + String(row.avatar_name) : null,
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || null,
   };
 }
 
-const AGENT_COLUMNS = 'id, email, password, name, is_active, is_owner, shop_managed, created_at, updated_at';
+const AGENT_COLUMNS = 'id, email, password, name, is_active, is_owner, shop_managed, avatar_name, created_at, updated_at';
 async function listAgentRows(db) {
   try {
     const [rows] = await db.query(
       'SELECT ' + AGENT_COLUMNS + ' FROM chat_admin_users ORDER BY id ASC');
     return rows || [];
   } catch (e) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, email, password, name, is_active, is_owner, shop_managed, created_at, updated_at FROM chat_admin_users ORDER BY id ASC');
+      return rows || [];
+    } catch (e2) { /* fall through to the legacy shape */ }
     // DB the boot migration has not reached yet (no agent columns):
     // the old single-row shape still reads as one legacy identity.
     const [rows] = await db.query('SELECT id, email, password FROM chat_admin_users ORDER BY id ASC')
@@ -284,6 +293,7 @@ async function verifyLocalChatLogin(db, email, password) {
     source: 'agent',
     roleName: agent.isOwner ? 'Owner' : 'Agent',
     isOwner: agent.isOwner,
+    avatarUrl: agent.avatarUrl || null,
   };
 }
 

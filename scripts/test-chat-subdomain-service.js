@@ -828,7 +828,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // (CREATE IF NOT EXISTS + guarded email/password columns) to the
     // same boot migration — 5 statements now, all guarded.
     check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
-      SCHEMA_STATEMENTS.length === 75
+      SCHEMA_STATEMENTS.length === 78
       && SCHEMA_STATEMENTS.every((st) => /IF NOT EXISTS/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_settings/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_quick_replies/.test(st))
@@ -846,13 +846,13 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB (one INFORMATION_SCHEMA probe + plain ADD COLUMN, MySQL 8-safe)',
-      applied.length === 75 && appliedLog.length === 76
+      applied.length === 78 && appliedLog.length === 79
       && appliedLog[0].includes('INFORMATION_SCHEMA.COLUMNS')
       && !appliedLog.some((sql) => /ADD COLUMN IF NOT EXISTS/i.test(sql)),
       JSON.stringify(appliedLog.slice(0, 3)));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
-      appliedAgain.length === 75, JSON.stringify(appliedAgain));
+      appliedAgain.length === 78, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',
@@ -1202,7 +1202,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       threadBubbles.join(' | '));
     const timeEls = [...threadDoc.querySelectorAll('time[data-ts]')];
     check('thread (jsdom): message times render as tabular HH:MM timestamps (Phase 1)',
-      timeEls.length >= 2 && timeEls.every((t) => /^\d{2}:\d{2}$/.test(t.textContent.trim())),
+      timeEls.length >= 2 && timeEls.every((t) => /^\d{2}:\d{2}( ✓✓?)?$/.test(t.textContent.trim())),
       timeEls.map((t) => t.textContent).join(', '));
     threadDom.window.close();
     c4.close();

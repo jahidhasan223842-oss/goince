@@ -67,6 +67,15 @@ const FILE_TYPES = [
   { ext: 'webp', mime: 'image/webp', kind: 'image', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' },
   { ext: 'pdf', mime: 'application/pdf', kind: 'pdf', test: (b) => b.length > 5 && b.toString('ascii', 0, 5) === '%PDF-' },
   { ext: 'mp4', mime: 'video/mp4', kind: 'video', test: (b) => MP4_BRANDS.includes(mp4Brand(b)) },
+  // Voice notes (console/widget MediaRecorder): OGG/Opus (Firefox),
+  // M4A (Safari audio/mp4), MP3 and WAV. Chrome records audio/webm —
+  // the same EBML container as video/webm — so receiveUpload maps a
+  // declared voice note to the 'weba' audio type below; the sniffed
+  // container is still what decides, never the filename.
+  { ext: 'ogg', mime: 'audio/ogg', kind: 'audio', test: (b) => b.length > 4 && b.toString('ascii', 0, 4) === 'OggS' },
+  { ext: 'm4a', mime: 'audio/mp4', kind: 'audio', test: (b) => ['M4A ', 'M4B ', 'M4P '].includes(mp4Brand(b)) },
+  { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio', test: (b) => b.length > 3 && (b.toString('ascii', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) },
+  { ext: 'wav', mime: 'audio/wav', kind: 'audio', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WAVE' },
   {
     ext: 'webm', mime: 'video/webm', kind: 'video',
     // EBML header + a 'webm' DocType near the start. A Matroska
@@ -97,12 +106,14 @@ function attachmentKind(mimeOrExt) {
   if (v.startsWith('image/') || ['jpg', 'png', 'gif', 'webp'].includes(v)) return 'image';
   if (v.startsWith('video/') || ['mp4', 'webm'].includes(v)) return 'video';
   if (v === 'application/pdf' || v === 'pdf') return 'pdf';
+  if (v.startsWith('audio/') || ['ogg', 'm4a', 'mp3', 'wav', 'weba'].includes(v)) return 'audio';
   return 'file';
 }
 const MIME_BY_EXT = Object.fromEntries(FILE_TYPES.map((t) => [t.ext, t.mime]));
+MIME_BY_EXT.weba = 'audio/webm'; // voice-note WebM (see FILE_TYPES note)
 // Stored names are 32 hex chars + a sniffed extension — unguessable
 // and the ONLY shape the download route will ever serve.
-const STORED_NAME_RE = /^[a-f0-9]{32}\.(jpg|png|gif|webp|pdf|mp4|webm)$/;
+const STORED_NAME_RE = /^[a-f0-9]{32}\.(jpg|png|gif|webp|pdf|mp4|webm|ogg|m4a|mp3|wav|weba)$/;
 function newStoredName(ext) {
   return crypto.randomBytes(16).toString('hex') + '.' + ext;
 }
@@ -260,6 +271,8 @@ function cleanShopContext(payload) {
     userId: Number(p.userId) || null,
     customerName: text(p.customerName, 120),
     country: text(p.country, 100),
+    countryCode: /^[A-Z]{2}$/.test(String(p.countryCode || '').trim().toUpperCase())
+      ? String(p.countryCode).trim().toUpperCase() : null,
     city: text(p.city, 100),
     orders,
   };

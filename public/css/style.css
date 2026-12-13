@@ -1270,8 +1270,8 @@ a { text-decoration: none; color: inherit; }
    mobile. */
 #goince-live-chat { position: fixed; bottom: 96px; right: 20px; z-index: 998; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif;
   --glc-bg: #ffffff; --glc-surface: #f8fafc; --glc-border: #e5e7eb; --glc-text: #111827; --glc-muted: #6b7280;
-  --glc-navy: #1e3a5f; --glc-gold: #e8a20b; --glc-customer: #1e3a5f; --glc-admin: #f1f5f9; }
-html[data-theme="dark"] #goince-live-chat { --glc-bg: #1e293b; --glc-surface: #0f172a; --glc-border: #334155; --glc-text: #f1f5f9; --glc-muted: #94a3b8; --glc-admin: #334155; }
+  --glc-navy: #0d9488; --glc-gold: #22d3ee; --glc-customer: #0d9488; --glc-admin: #eef3f6; }
+html[data-theme="dark"] #goince-live-chat { --glc-bg: #10161e; --glc-surface: #0a0e13; --glc-border: #1e2936; --glc-text: #e8eff5; --glc-muted: #93a5b5; --glc-admin: #1b2531; }
 #glc-toggle { position: relative; width: 56px; height: 56px; border-radius: 50%; background: #1e3a5f; border: none; cursor: pointer; box-shadow: 0 6px 18px rgba(30,58,95,.35), inset 0 -3px 0 #e8a20b; display: flex; align-items: center; justify-content: center; transition: transform .2s, box-shadow .2s; }
 #glc-toggle:hover { transform: scale(1.07); }
 .glc-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; border-radius: 11px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 5px; border: 2px solid #fff; }
@@ -6150,3 +6150,12 @@ html:not([data-theme="dark"]) .admin-content .category-bar a:not(.active):not(.b
     box-shadow: none;
   }
 }
+
+/* Live-chat widget polish (console redesign): teal identity to
+   match the agent console, voice-note player + recording state. */
+.glc-header { background: linear-gradient(135deg, #0d9488, #0891b2); box-shadow: none; }
+.glc-customer { background: linear-gradient(135deg, #0d9488, #0891b2); }
+.glc-bubble { border-radius: 18px; }
+.glc-attachment audio { display: block; width: 230px; max-width: 100%; margin-top: 4px; }
+.glc-mic-recording { color: #e11d48; animation: glcMicPulse 1.1s infinite; }
+@keyframes glcMicPulse { 50% { opacity: .45; } }

@@ -192,6 +192,14 @@ const STATEMENTS = [
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS csat_comment VARCHAR(500) NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visitor_language VARCHAR(35) NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visitor_timezone VARCHAR(64) NULL DEFAULT NULL",
+  // Console redesign (feat/chat-console-redesign): ISO country code
+  // for the flag avatar (name alone cannot make a flag), the
+  // visited-pages trail JSON (shop paths + titles only, capped in
+  // code), and the agent avatar photo file name (chat-uploads/
+  // avatars/, sniffed image, unguessable stored name).
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS country_code VARCHAR(2) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visited_pages_json TEXT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS avatar_name VARCHAR(80) NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

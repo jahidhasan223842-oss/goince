@@ -377,7 +377,7 @@ async function boot(db, webhooks, extraOptions) {
     r = await owner.get(`/admin/conversations/${conv.id}`);
     check('draft: thread page first paint shows the preview above the composer',
       r.text.includes('id="chat-draft-preview"')
-      && r.text.includes('Customer is typing:')
+      && r.text.includes('Typing…')
       && r.text.includes('draft-secret-xyz what is the price'));
 
     // ---------- draft never leaks anywhere else ----------
