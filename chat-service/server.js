@@ -1087,8 +1087,18 @@ function createApp(db, options) {
     // audio (.weba, audio/webm) so it plays in an <audio> player.
     // The declaration can only downgrade video->audio, never
     // smuggle another type past the magic-byte sniff.
-    if (type && type.ext === 'webm' && parsed.fields && parsed.fields.voice === '1') {
-      type = { ext: 'weba', mime: 'audio/webm', kind: 'audio' };
+    if (type && parsed.fields && parsed.fields.voice === '1') {
+      // Safari/iOS records audio/mp4 whose ftyp brand is often
+      // isom/mp42, which the sniffer reads as video/mp4 — the same
+      // downgrade as WebM, or the voice note lands as a "video"
+      // (wrong player, wrong cap, refused when video is off).
+      if (type.ext === 'webm') type = { ext: 'weba', mime: 'audio/webm', kind: 'audio' };
+      else if (type.ext === 'mp4') type = { ext: 'm4a', mime: 'audio/mp4', kind: 'audio' };
+      else if (type.kind !== 'audio') {
+        const err = new Error('That voice note could not be read. Please record it again.');
+        err.status = 400;
+        throw err;
+      }
     }
     if (!type) {
       const unsupported = phase2.unsupportedVideoKind(parsed.file.data);
@@ -2343,8 +2353,14 @@ function createApp(db, options) {
     const name = String(req.params.name || '');
     if (!phase2.STORED_NAME_RE.test(name)) return res.status(404).send('Not found');
     const ext = name.split('.').pop();
+    // Explicit audio/video types (never octet-stream for a known
+    // extension — with nosniff an octet-stream voice note is a
+    // silent player), inline disposition and byte ranges so every
+    // browser can play/seek voice notes and videos.
     res.setHeader('Content-Type', phase2.MIME_BY_EXT[ext] || 'application/octet-stream');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.sendFile(path.join(uploadDir, name), (err) => {
       if (err && !res.headersSent) res.status(404).send('Not found');

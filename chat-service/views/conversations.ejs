@@ -98,6 +98,9 @@
       return String(text == null ? '' : text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function formatTime(iso) {
+      // Relative + ticking (alerts-script live-time ticker updates
+      // [data-live-ago] every second); title keeps the exact time.
+      if (window.ChatLiveTime) return window.ChatLiveTime.label(iso);
       if (!iso) return '';
       var d = new Date(iso);
       if (isNaN(d.getTime())) return '';
@@ -106,7 +109,7 @@
     var bulkSelected = {};
     function rowHtml(c) {
       var name = c.customer_name || 'Guest';
-      var initials = name.trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || 'G';
+      var initials = name.trim().split(/\s+/).slice(0, 2).map(function (w) { return (Array.from(w)[0] || '').toUpperCase(); }).join('') || 'G';
       var unread = Number(c.unread_admin || 0);
       var status = c.status || 'open';
       var closed = status === 'closed' || status === 'resolved';
@@ -129,7 +132,7 @@
         '<span class="chat-conv-name">' + escapeHtml(name) + ' <span class="chat-pill ' + (closed ? 'chat-pill-closed' : 'chat-pill-open') + '">' + (closed ? 'Closed' : 'Open') + '</span>'
         + (Number(c.blocked || 0) ? ' <span class="chat-pill chat-pill-blocked">Blocked</span>' : '')
         + (c.customerTyping ? ' <span class="chat-pill chat-pill-typing">typing…</span>' : '') + '</span>' +
-        '<span class="chat-conv-time" data-conv-time>' + escapeHtml(formatTime(c.last_message_at)) + '</span></span>' +
+        '<span class="chat-conv-time" data-conv-time data-live-ago data-ts="' + escapeHtml(c.last_message_at || '') + '" title="' + escapeHtml(c.last_message_at ? new Date(c.last_message_at).toLocaleString('en-GB') : '') + '">' + escapeHtml(formatTime(c.last_message_at)) + '</span></span>' +
         '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '" data-last-message>' + escapeHtml(c.last_message || '') + '</span>' +
         (unread > 0 ? '<span class="chat-unread" data-unread-badge>' + unread + '</span>' : '') +
         '</span>' +
@@ -137,7 +140,7 @@
         ((c.joined_by_name || c.joined_agent_key)
           ? '<span class="chat-joined-chip"><span class="chat-avatar" aria-hidden="true">'
             + (c.joinedAvatarUrl ? '<img src="' + escapeHtml(c.joinedAvatarUrl) + '" alt="">'
-              : escapeHtml(String(c.joined_by_name || 'A').trim().charAt(0).toUpperCase()))
+              : escapeHtml((Array.from(String(c.joined_by_name || 'A').trim())[0] || 'A').toUpperCase()))
             + '</span>' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
           : (status === 'open' ? '<span class="chat-pill chat-pill-unjoined">Unjoined</span>' : '')) +
         (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '') +
@@ -201,7 +204,7 @@
       }
       listEl.innerHTML = agents.map(function (a) {
         var initials = String(a.name || 'A').trim().split(/\s+/).slice(0, 2)
-          .map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || 'A';
+          .map(function (w) { return (Array.from(w)[0] || '').toUpperCase(); }).join('') || 'A';
         return '<div class="chat-agent-line"><span class="chat-avatar" aria-hidden="true">'
           + (a.avatarUrl ? '<img src="' + escapeHtml(a.avatarUrl) + '" alt="">' : escapeHtml(initials))
           + '</span><b>' + escapeHtml(a.name) + (a.isYou ? ' (you)' : '') + '</b>'

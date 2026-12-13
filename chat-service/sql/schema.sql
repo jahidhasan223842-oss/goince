@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS chat_conversations (
   last_page VARCHAR(255) NULL DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   last_message_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- The ONE separate chat-login identity the owner sets from the shop
 -- admin panel (Settings > Messages > Chat Login). Only the bcrypt
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS chat_admin_users (
   password VARCHAR(255) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS chat_messages (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   message TEXT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- feat/chat-full-setup-phase-1 (also added by the guarded boot
 -- migration in lib/schema.js on existing databases; the ALTERs are
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS chat_settings (
   setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
   setting_value TEXT NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS chat_quick_replies (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -60,13 +60,13 @@ CREATE TABLE IF NOT EXISTS chat_quick_replies (
   sort_order INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS chat_sessions (
   session_id VARCHAR(128) NOT NULL PRIMARY KEY,
   data TEXT NULL,
   expires_at DATETIME NULL DEFAULT NULL
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- feat/chat-full-setup-phase-2 (also added by the guarded boot
 -- migration in lib/schema.js on existing databases; the ALTERs are
@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS chat_faqs (
   enabled TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- feat/chat-full-setup-phase-3 (also added by the guarded boot
 -- migration in lib/schema.js on existing databases).
@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS chat_sounds (
   mime VARCHAR(100) NOT NULL DEFAULT '',
   size INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- feat/chat-close-both-sides (also added by the guarded boot
 -- migration in lib/schema.js on existing databases). Closed is
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS chat_visitor_profiles (
   profile_asked TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Audit/completion build (also added by the guarded boot migration
 -- in lib/schema.js on existing databases):

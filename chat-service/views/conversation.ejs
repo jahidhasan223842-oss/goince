@@ -105,7 +105,7 @@
         <div class="chat-bubble <%= m.sender === 'note' ? 'chat-note-bubble' : 'chat-system-bubble' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
           <% if (!grouped && m.sender !== 'system') { %><span class="chat-sender"><%= 'Internal note' + (m.sender_name ? ' by ' + m.sender_name : '') + ' — only agents can see this' %></span><% } %>
           <%= m.message %>
-          <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></time>
+          <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><span data-live-ago data-live-format="bubble" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></span></time>
         </div>
         <% } else { %>
         <% const _agentAvatar = m.sender === 'admin' && m.sender_agent_id && typeof agentAvatarByKey !== 'undefined' ? agentAvatarByKey['agent:' + m.sender_agent_id] : null; %>
@@ -126,13 +126,13 @@
               <span class="chat-attachment"><a class="chat-attachment-file" href="/uploads/<%= m.attachment_name %>" target="_blank" rel="noopener">📄 <%= m.attachment_original || 'PDF file' %><% if (m.attachment_size) { %> (<%= Math.max(1, Math.round(m.attachment_size / 1024)) %> KB)<% } %></a></span>
               <% } %>
             <% } %>
-            <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %><% if (m.sender === 'admin') { %> <span class="chat-ticks<%= _read ? ' is-read' : '' %>" title="<%= _read ? 'Seen by customer' : 'Sent' %>"><%= _read ? '✓✓' : '✓' %></span><% } %></time>
+            <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><span data-live-ago data-live-format="bubble" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></span><% if (m.sender === 'admin') { %> <span class="chat-ticks<%= _read ? ' is-read' : '' %>" title="<%= _read ? 'Seen by customer' : 'Sent' %>"><%= _read ? '✓✓' : '✓' %></span><% } %></time>
           </div>
         </div>
         <% } %>
         <% prev = m; %>
       <% }) %>
-      <div class="chat-seen" id="chat-seen" hidden></div>
+      <div class="chat-seen" id="chat-seen" data-live-seen data-ts="" hidden></div>
       <div class="chat-typing-bubble" id="chat-customer-typing" hidden aria-hidden="true"><span></span><span></span><span></span></div>
       </div>
     </div>
@@ -154,8 +154,21 @@
       <div class="chat-voice-bar" id="chat-voice-bar" hidden>
         <span class="chat-voice-dot" aria-hidden="true"></span>
         <span>Recording voice note… <span id="chat-voice-time">0:00</span></span>
-        <button type="button" class="chat-btn chat-btn-sm" id="chat-voice-send">Send voice note</button>
+        <span class="chat-voice-level" aria-hidden="true"><span class="chat-voice-level-fill" id="chat-voice-level-fill" style="display:block"></span></span>
+        <span class="chat-voice-no-sound" id="chat-voice-no-sound" hidden>No sound detected — check your microphone</span>
+        <button type="button" class="chat-btn chat-btn-sm" id="chat-voice-send">Stop &amp; preview</button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-voice-cancel">Cancel</button>
+      </div>
+      <div class="chat-attach-preview" id="chat-attach-preview" hidden>
+        <div class="chat-attach-preview-media" id="chat-attach-preview-media"></div>
+        <div class="chat-attach-preview-main">
+          <span class="chat-attach-preview-name" id="chat-attach-preview-name"></span>
+          <input type="text" class="chat-attach-preview-caption" id="chat-attach-preview-caption" placeholder="Add a caption (optional)" aria-label="Caption (optional)" maxlength="2000" autocomplete="off">
+          <span class="chat-attach-preview-btns">
+            <button type="button" class="chat-btn chat-btn-sm" id="chat-attach-preview-send">Send</button>
+            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-attach-preview-cancel">Cancel</button>
+          </span>
+        </div>
       </div>
       <div class="chat-composer-tools">
         <div class="chat-emoji-wrap">
@@ -315,9 +328,7 @@
     var seenEl = document.getElementById('chat-seen');
     var conversationId = <%= conversation.id %>;
     var visitorFlag = <%- JSON.stringify(typeof visitorFlag !== 'undefined' ? visitorFlag : '').replace(/</g, '\u003c') %>;
-    var customerName = 'Guest';
-    var whoHeading = document.querySelector('.chat-thread-who h2');
-    if (whoHeading && whoHeading.textContent) customerName = whoHeading.textContent.trim();
+    var customerName = <%- JSON.stringify(conversation.customer_name || 'Guest').replace(/</g, '\\u003c') %>;
     var csrfToken = '';
     var csrfInput = document.querySelector('#chat-reply-form input[name="_csrf"]');
     if (csrfInput) csrfToken = csrfInput.value;
@@ -376,7 +387,8 @@
       var bubble = '<div class="chat-bubble ' + cls + (grouped ? ' is-grouped' : '') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '" data-sender="' + m.sender + '" data-ts="' + escapeHtml(m.created_at || '') + '">'
         + (grouped || m.sender === 'system' ? '' : '<span class="chat-sender">' + escapeHtml(who) + '</span>')
         + escapeHtml(m.message) + attachmentHtml
-        + '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '">' + timeLabel(m.created_at)
+        + '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '"><span data-live-ago data-live-format="bubble" data-ts="' + escapeHtml(m.created_at || '') + '">'
+        + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(m.created_at, 'bubble') : timeLabel(m.created_at)) + '</span>'
         + (m.sender === 'admin' ? ' <span class="chat-ticks" title="Sent">✓</span>' : '')
         + '</time></div>';
       if (m.sender === 'admin' || m.sender === 'customer') {
@@ -384,12 +396,12 @@
         if (m.sender === 'admin') {
           avatarHtml = '<span class="chat-avatar' + (grouped ? ' is-spacer' : '') + '" aria-hidden="true">'
             + (m.senderAvatarUrl ? '<img src="' + escapeHtml(m.senderAvatarUrl) + '" alt="">'
-              : escapeHtml(String(who || 'Y').trim().charAt(0).toUpperCase())) + '</span>';
+              : escapeHtml((Array.from(String(who || 'Y').trim())[0] || 'Y').toUpperCase())) + '</span>';
         } else if (visitorFlag) {
           avatarHtml = '<span class="chat-avatar chat-avatar-flag' + (grouped ? ' is-spacer' : '') + '" aria-hidden="true">' + escapeHtml(visitorFlag) + '</span>';
         } else {
           avatarHtml = '<span class="chat-avatar' + (grouped ? ' is-spacer' : '') + '" aria-hidden="true">'
-            + escapeHtml(String(customerName || 'G').trim().charAt(0).toUpperCase()) + '</span>';
+            + escapeHtml((Array.from(String(customerName || 'G').trim())[0] || 'G').toUpperCase()) + '</span>';
         }
         html += '<div class="chat-msg-row' + (m.sender === 'admin' ? ' is-admin' : '')
           + (grouped ? ' is-grouped' : '') + '">' + avatarHtml + bubble + '</div>';
@@ -416,7 +428,9 @@
       var lastAdminTs = Date.parse(bubbles[bubbles.length - 1].getAttribute('data-ts') || '');
       var seenTs = Date.parse(customerSeenAt);
       if (seenTs && lastAdminTs && seenTs >= lastAdminTs) {
-        seenEl.textContent = 'Seen ' + timeLabel(customerSeenAt);
+        seenEl.setAttribute('data-ts', customerSeenAt);
+        seenEl.textContent = 'Seen ' + (window.ChatLiveTime
+          ? window.ChatLiveTime.label(customerSeenAt, 'bubble') : timeLabel(customerSeenAt));
         seenEl.hidden = false;
         inner.appendChild(seenEl);
       } else seenEl.hidden = true;
@@ -919,7 +933,29 @@
     // because the body is not parsed before the route runs).
     var attachBtn = document.getElementById('chat-attach-btn');
     var attachInput = document.getElementById('chat-attach-input');
-    function sendChatFile(file, isVoice) {
+    // Preview-before-send (owner: "when a video is selected it
+    // goes directly"): selecting/pasting/dropping a file — or
+    // stopping a voice recording — stages it in the preview bar
+    // with a playable/viewable preview, an optional caption and
+    // explicit Send / Cancel. Nothing uploads until Send.
+    var pendingFile = null;
+    var pendingIsVoice = false;
+    var pendingUrl = null;
+    var previewBar = document.getElementById('chat-attach-preview');
+    var previewMedia = document.getElementById('chat-attach-preview-media');
+    var previewName = document.getElementById('chat-attach-preview-name');
+    var previewCaption = document.getElementById('chat-attach-preview-caption');
+    var previewSend = document.getElementById('chat-attach-preview-send');
+    var previewCancel = document.getElementById('chat-attach-preview-cancel');
+    function clearPendingFile() {
+      pendingFile = null; pendingIsVoice = false;
+      if (pendingUrl && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(pendingUrl);
+      pendingUrl = null;
+      if (previewMedia) previewMedia.innerHTML = '';
+      if (previewCaption) previewCaption.value = '';
+      if (previewBar) previewBar.hidden = true;
+    }
+    function stageChatFile(file, isVoice) {
         if (!file || !attachBtn) return;
         if (closedState) {
           showJoinError('This chat has been closed and cannot be reopened. The file was not sent.');
@@ -933,8 +969,11 @@
           return;
         }
         if (sendError) sendError.hidden = true;
-        var isVideo = file.type === 'video/mp4' || file.type === 'video/webm'
-          || /\.(mp4|webm)$/i.test(file.name || '');
+        // A voice note is never a "video" even though Chrome names
+        // it voice-note.webm (that misread used the video cap and
+        // could refuse voice when video sending is off).
+        var isVideo = !isVoice && (file.type === 'video/mp4' || file.type === 'video/webm'
+          || /\.(mp4|webm)$/i.test(file.name || ''));
         if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
           if (sendError) { sendError.textContent = 'MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.'; sendError.hidden = false; }
           return;
@@ -944,18 +983,62 @@
           if (sendError) { sendError.textContent = 'That ' + (isVideo ? 'video' : 'file') + ' is too large. Maximum size is ' + maxMb + ' MB.'; sendError.hidden = false; }
           return;
         }
+        clearPendingFile();
+        pendingFile = file;
+        pendingIsVoice = !!isVoice;
+        if (previewName) {
+          previewName.textContent = (isVoice ? '🎙 Voice note — listen, then Send'
+            : (file.name || 'File')) + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
+        }
+        if (previewMedia) {
+          previewMedia.innerHTML = '';
+          var url = (window.URL && URL.createObjectURL) ? URL.createObjectURL(file) : null;
+          pendingUrl = url;
+          var kind = isVoice ? 'audio'
+            : String(file.type || '').indexOf('image/') === 0 ? 'image'
+            : isVideo ? 'video' : 'file';
+          if (url && kind === 'image') {
+            var img = document.createElement('img'); img.src = url; img.alt = file.name || 'Photo';
+            previewMedia.appendChild(img);
+          } else if (url && kind === 'video') {
+            var vid = document.createElement('video');
+            vid.controls = true; vid.playsInline = true; vid.preload = 'metadata'; vid.src = url;
+            previewMedia.appendChild(vid);
+          } else if (url && kind === 'audio') {
+            var aud = document.createElement('audio');
+            aud.controls = true; aud.preload = 'metadata'; aud.src = url;
+            aud.setAttribute('aria-label', 'Voice note preview');
+            previewMedia.appendChild(aud);
+          } else {
+            previewMedia.textContent = '📄';
+          }
+        }
+        if (previewCaption) {
+          previewCaption.value = (!isVoice && input && input.value.trim()) ? input.value.trim() : '';
+          previewCaption.placeholder = isVoice ? 'Add a caption (optional)' : 'Add a caption (optional)';
+        }
+        if (previewBar) previewBar.hidden = false;
+        if (previewSend) previewSend.focus();
+    }
+    function uploadPendingFile() {
+        var file = pendingFile;
+        var isVoice = pendingIsVoice;
+        if (!file) return;
+        var caption = previewCaption ? previewCaption.value.trim() : '';
+        if (previewSend) previewSend.disabled = true;
         attachBtn.disabled = true;
         attachBtn.textContent = 'Sending...';
         var data = new FormData();
         data.append('file', file);
         if (isVoice) data.append('voice', '1');
-        if (input && input.value.trim() && !isVoice) data.append('message', input.value.trim());
+        if (caption) data.append('message', caption);
         fetch('/admin/conversations/' + conversationId + '/upload?_csrf=' + encodeURIComponent(csrfToken), {
           method: 'POST', credentials: 'same-origin', body: data
         }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
           .then(function (res) {
             attachBtn.disabled = !isMine() || closedState;
             attachBtn.textContent = '📎 Attach photo/video';
+            if (previewSend) previewSend.disabled = false;
             if (!res.ok || !res.body || !res.body.ok) {
               if (res.body && 'joinedBy' in res.body) joinedState = res.body.joinedBy;
               if (res.body && res.body.closed) setStatus('closed');
@@ -970,25 +1053,33 @@
             }
             if (res.body.joinedBy) { joinedState = res.body.joinedBy; updateJoinBanner(); }
             if (input) { input.value = ''; autoGrow(); }
+            clearPendingFile();
             refresh();
           }).catch(function () {
             attachBtn.disabled = !isMine() || closedState;
             attachBtn.textContent = '📎 Attach photo/video';
+            if (previewSend) previewSend.disabled = false;
             if (sendError) { sendError.textContent = 'The file could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
           });
     }
+    if (previewSend) previewSend.addEventListener('click', uploadPendingFile);
+    if (previewCancel) previewCancel.addEventListener('click', clearPendingFile);
+    if (previewCaption) previewCaption.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); uploadPendingFile(); }
+      if (ev.key === 'Escape') clearPendingFile();
+    });
     if (attachBtn && attachInput) {
       attachBtn.addEventListener('click', function () { attachInput.click(); });
       attachInput.addEventListener('change', function () {
         var file = attachInput.files && attachInput.files[0];
         attachInput.value = '';
-        sendChatFile(file);
+        stageChatFile(file);
       });
       // Paste a screenshot / drag a file onto the composer
       // (completion build) — same validation + join gate.
       if (input) input.addEventListener('paste', function (ev) {
         var items = (ev.clipboardData && ev.clipboardData.files) || [];
-        if (items.length) { ev.preventDefault(); sendChatFile(items[0]); }
+        if (items.length) { ev.preventDefault(); stageChatFile(items[0]); }
       });
       var composerEl = document.getElementById('chat-composer-inner');
       if (composerEl) {
@@ -1004,7 +1095,7 @@
         });
         composerEl.addEventListener('drop', function (ev) {
           var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
-          if (files.length) sendChatFile(files[0]);
+          if (files.length) stageChatFile(files[0]);
         });
       }
     }
@@ -1022,7 +1113,50 @@
     var voiceTimer = null;
     var voiceStartedAt = 0;
     var voiceSendOnStop = false;
+    var voiceLevelCtx = null;
+    var voiceLevelTimer = null;
+    var voicePeak = 0;
+    function stopVoiceLevel() {
+      if (voiceLevelTimer) clearInterval(voiceLevelTimer);
+      voiceLevelTimer = null;
+      if (voiceLevelCtx && voiceLevelCtx.close) voiceLevelCtx.close().catch(function () {});
+      voiceLevelCtx = null;
+      var fill = document.getElementById('chat-voice-level-fill');
+      if (fill) fill.style.width = '0%';
+    }
+    // Live level meter: if the wrong/muted microphone is picked the
+    // owner sees "No sound detected" WHILE recording instead of
+    // sending a silent note (owner report: voice sent, not heard).
+    function startVoiceLevel(stream) {
+      voicePeak = 0;
+      var noSound = document.getElementById('chat-voice-no-sound');
+      if (noSound) noSound.hidden = true;
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        voiceLevelCtx = new Ctx();
+        var source = voiceLevelCtx.createMediaStreamSource(stream);
+        var analyser = voiceLevelCtx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+        var buf = new Uint8Array(analyser.fftSize);
+        var started = Date.now();
+        voiceLevelTimer = setInterval(function () {
+          analyser.getByteTimeDomainData(buf);
+          var peak = 0;
+          for (var i = 0; i < buf.length; i++) {
+            var v = Math.abs(buf[i] - 128) / 128;
+            if (v > peak) peak = v;
+          }
+          if (peak > voicePeak) voicePeak = peak;
+          var fill = document.getElementById('chat-voice-level-fill');
+          if (fill) fill.style.width = Math.min(100, Math.round(peak * 160)) + '%';
+          if (noSound) noSound.hidden = !(Date.now() - started > 2500 && voicePeak < 0.02);
+        }, 120);
+      } catch (e) { /* meter is a bonus; recording continues */ }
+    }
     function stopVoiceTracks() {
+      stopVoiceLevel();
       if (voiceStream) voiceStream.getTracks().forEach(function (t) { t.stop(); });
       voiceStream = null;
       if (voiceTimer) clearInterval(voiceTimer);
@@ -1051,8 +1185,9 @@
         showJoinError('Voice recording is not supported in this browser. Please use Chrome or Edge, or type your reply.');
         return;
       }
-      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
         voiceStream = stream;
+        startVoiceLevel(stream);
         voiceChunks = [];
         var mime = voiceMime();
         try {
@@ -1075,7 +1210,10 @@
           var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
           var blob = new Blob(voiceChunks, { type: type });
           var file = new File([blob], 'voice-note.' + ext, { type: type });
-          sendChatFile(file, true);
+          stageChatFile(file, true);
+          if (voicePeak > 0 && voicePeak < 0.02) {
+            showJoinError('That recording looks silent — please listen to the preview before sending, and check your microphone if you cannot hear yourself.');
+          }
         };
         voiceRecorder.start();
         voiceStartedAt = Date.now();
@@ -1235,13 +1373,18 @@
                 + (c.flag
                   ? '<span class="chat-avatar chat-avatar-flag" aria-hidden="true">' + escapeHtml(c.flag) + '</span>'
                   : '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(name.trim().charAt(0).toUpperCase() || 'G') + '</span>')
-                + '<span class="chat-conv-main"><span class="chat-conv-top"><span class="chat-conv-name">' + escapeHtml(name) + '</span></span>'
+                + '<span class="chat-conv-main"><span class="chat-conv-top"><span class="chat-conv-name">' + escapeHtml(name)
+                + ' <span class="chat-pill ' + ((c.status === 'closed' || c.status === 'resolved') ? 'chat-pill-closed' : 'chat-pill-open') + '">' + ((c.status === 'closed' || c.status === 'resolved') ? 'Closed' : 'Open') + '</span>'
+                + (Number(c.blocked || 0) ? ' <span class="chat-pill chat-pill-blocked">Blocked</span>' : '') + '</span>'
+                + '<span class="chat-conv-time" data-conv-time data-live-ago data-ts="' + escapeHtml(c.last_message_at || '') + '" title="'
+                + escapeHtml(c.last_message_at ? new Date(c.last_message_at).toLocaleString('en-GB') : '') + '">'
+                + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(c.last_message_at) : '') + '</span></span>'
                 + '<span class="chat-conv-bottom"><span class="chat-conv-last' + (unread > 0 ? ' chat-unread-text' : '') + '">' + escapeHtml(c.last_message || '') + '</span>'
                 + (unread > 0 ? '<span class="chat-unread">' + unread + '</span>' : '') + '</span>'
                 + '<span class="chat-conv-meta">' + ((c.joined_by_name || c.joined_agent_key)
                   ? '<span class="chat-joined-chip"><span class="chat-avatar" aria-hidden="true">'
                     + (c.joinedAvatarUrl ? '<img src="' + escapeHtml(c.joinedAvatarUrl) + '" alt="">'
-                      : escapeHtml(String(c.joined_by_name || 'A').trim().charAt(0).toUpperCase()))
+                      : escapeHtml((Array.from(String(c.joined_by_name || 'A').trim())[0] || 'A').toUpperCase()))
                     + '</span>' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
                   : '<span class="chat-pill chat-pill-unjoined">Unjoined</span>')
                 + (Number(c.blocked || 0) ? '<span class="chat-pill chat-pill-blocked">Blocked</span>' : '')
@@ -1266,7 +1409,7 @@
       }
       listEl.innerHTML = agents.map(function (a) {
         var initials = String(a.name || 'A').trim().split(/\s+/).slice(0, 2)
-          .map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || 'A';
+          .map(function (w) { return (Array.from(w)[0] || '').toUpperCase(); }).join('') || 'A';
         return '<div class="chat-agent-line"><span class="chat-avatar" aria-hidden="true">'
           + (a.avatarUrl ? '<img src="' + escapeHtml(a.avatarUrl) + '" alt="">' : escapeHtml(initials))
           + '</span><b>' + escapeHtml(a.name) + (a.isYou ? ' (you)' : '') + '</b>'
