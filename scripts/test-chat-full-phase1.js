@@ -450,10 +450,11 @@ async function boot(db, jar) {
 
   // Static redesign markers
   const head = fs.readFileSync(path.join(__dirname, '..', 'chat-service', 'views', 'partials', 'head.ejs'), 'utf8');
-  check('ui: 52px topbar, 340/300 panes, navy/gold, dark vars',
-    head.includes('height: 52px') && head.includes('340px minmax(0, 1fr) 300px')
-    && head.includes('--navy: #1e3a5f') && head.includes('--gold: #e8a20b')
-    && head.includes('html[data-theme="dark"]') && head.includes('#0f172a'));
+  check('ui: console redesign — dark teal palette, panes, dark vars',
+    head.includes('348px minmax(0, 1fr) 308px')
+    && head.includes('--accent: #0d9488') && head.includes('--gold: #e8a20b')
+    && head.includes('html[data-theme="dark"]') && head.includes('#0a0e13')
+    && head.includes('.chat-agents-panel') && head.includes('.chat-composer-tab'));
   const widget = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'live-chat-widget.ejs'), 'utf8');
   const widgetJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'live-chat.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');

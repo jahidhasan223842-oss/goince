@@ -218,6 +218,14 @@
     <% } %>
 
     <section>
+      <h2>Guide notes (for agents)</h2>
+      <p class="hint">Shown to agents in the composer's Guide tab — delivery charges, policies, macros, anything the team should remember. Customers never see this.</p>
+      <label class="chat-field">Guide notes
+        <textarea name="guide_notes" rows="6" maxlength="4000"><%= cfg.guideNotes || '' %></textarea>
+      </label>
+    </section>
+
+    <section>
       <h2>Delivery charges in chat</h2>
       <p class="hint">
         <% if (cfg.deliveryInside !== null && cfg.deliveryOutside !== null) { %>
@@ -237,6 +245,7 @@
     <% (typeof agents !== 'undefined' ? agents : []).forEach(function (a) { %>
     <div class="chat-agent-row">
       <div class="chat-agent-head">
+        <span class="chat-avatar chat-agent-avatar-preview" aria-hidden="true"><% if (a.avatarUrl) { %><img src="<%= a.avatarUrl %>" alt=""><% } else { %><%= String(a.name || 'A').trim().charAt(0).toUpperCase() %><% } %></span>
         <strong><%= a.name %></strong>
         <span class="chat-agent-email"><%= a.email %></span>
         <% if (a.isOwner) { %><span class="chat-pill chat-pill-joined">Owner</span><% } %>
@@ -245,6 +254,16 @@
         <span class="chat-pill <%= a.presenceStatus === 'online' ? 'chat-pill-open' : a.presenceStatus === 'away' ? 'chat-pill-unjoined' : 'chat-pill-closed' %>"><%= a.presenceStatus === 'online' ? 'Online now' : a.presenceStatus === 'away' ? 'Away now' : 'Offline' %></span>
       </div>
       <div class="chat-agent-forms">
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/avatar?_csrf=<%= csrfToken %>" enctype="multipart/form-data">
+          <label>Photo <input type="file" name="file" accept="image/jpeg,image/png,image/gif,image/webp" required></label>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= a.avatarUrl ? 'Change photo' : 'Upload photo' %></button>
+        </form>
+        <% if (a.avatarUrl) { %>
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/avatar/remove">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Remove photo</button>
+        </form>
+        <% } %>
         <form method="POST" action="/admin/settings/agents/<%= a.id %>/rename">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <label>Name <input type="text" name="name" value="<%= a.name %>" maxlength="120" required></label>
@@ -320,6 +339,22 @@
   <section>
     <h2>Agents &amp; sounds</h2>
     <p class="hint">Only the owner can add agents and change the alert sounds. You are signed in as <%= (typeof adminName !== 'undefined' && adminName) ? adminName : adminEmail %> — ask the owner if you need an agent added or a sound changed. Turn sound on for this browser with the Sound button at the top.</p>
+    <% if (typeof currentAgent !== 'undefined' && currentAgent && currentAgent.agentId) { %>
+    <h3 style="margin:14px 0 8px;font-size:15px;">My photo</h3>
+    <p class="hint">Your photo shows next to your messages and in the Agents panel.</p>
+    <div class="chat-agent-forms">
+      <form method="POST" action="/admin/settings/agents/<%= currentAgent.agentId %>/avatar?_csrf=<%= csrfToken %>" enctype="multipart/form-data">
+        <label>Photo <input type="file" name="file" accept="image/jpeg,image/png,image/gif,image/webp" required></label>
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Upload photo</button>
+      </form>
+      <% if (currentAgent.avatarUrl) { %>
+      <form method="POST" action="/admin/settings/agents/<%= currentAgent.agentId %>/avatar/remove">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Remove photo</button>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
   </section>
   <% } %>
 

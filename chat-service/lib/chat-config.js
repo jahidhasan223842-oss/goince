@@ -97,6 +97,10 @@ const DEFAULT_CONFIG = {
   firstResponseTargetMinutes: 5,
   emailConfigured: false,
   lastAdminSeenAt: 0,
+  // Guide tab (console redesign): owner-written help notes /
+  // macros reference shown to agents in the composer. Plain text,
+  // edited in console Settings; never shown to customers.
+  guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
 const DEFAULT_CANNED = [
@@ -188,6 +192,9 @@ function sanitizeConfig(input) {
   if (src.emailConfigured !== undefined) cfg.emailConfigured = bool(src.emailConfigured);
   if (src.alertEmail !== undefined) cfg.alertEmail = cleanEmail(src.alertEmail) || '';
   if (src.lastAdminSeenAt !== undefined) cfg.lastAdminSeenAt = Number(src.lastAdminSeenAt) || 0;
+  if (src.guideNotes !== undefined) {
+    cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
+  }
   if (src.holidayDates !== undefined) cfg.holidayDates = sanitizeHolidayDates(src.holidayDates);
   if (src.holidayMessage !== undefined) cfg.holidayMessage = cleanText(src.holidayMessage, 500);
   if (src.greetingProduct !== undefined) cfg.greetingProduct = cleanText(src.greetingProduct, 500);

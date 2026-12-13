@@ -1,0 +1,19 @@
+<% /* Agents online panel (console redesign): presence only, with
+     avatar photo or initials, "(you)" marker and honest status. */ %>
+<% const _panel = (typeof agentsPanel !== 'undefined' && agentsPanel) ? agentsPanel : { agents: [], onlineCount: 0 }; %>
+<div class="chat-agents-panel" id="chat-agents-panel">
+  <h4>Agents <span data-agents-online-count><%= _panel.onlineCount %> online</span></h4>
+  <div data-agents-list>
+  <% if (_panel.agents.length) { %>
+    <% _panel.agents.forEach(function (a) { %>
+    <div class="chat-agent-line">
+      <span class="chat-avatar" aria-hidden="true"><% if (a.avatarUrl) { %><img src="<%= a.avatarUrl %>" alt=""><% } else { %><%= String(a.name || 'A').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || 'A' %><% } %></span>
+      <b><%= a.name %><% if (a.isYou) { %> (you)<% } %></b>
+      <span class="chat-agent-state<%= a.status === 'away' ? ' is-away' : '' %>"><i></i><%= a.status === 'away' ? 'Away' : 'Online' %></span>
+    </div>
+    <% }) %>
+  <% } else { %>
+    <p class="chat-agents-empty">No agents online right now.</p>
+  <% } %>
+  </div>
+</div>

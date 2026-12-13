@@ -317,11 +317,12 @@ function makeDb() {
       } else if (s.includes('shop_context_json = ?')) {
         if (p[0]) c.country = p[0];
         if (p[1]) c.city = p[1];
-        if (p[2]) c.shop_user_id = p[2];
-        if (p[3]) c.shop_customer_name = p[3];
-        c.shop_context_json = p[4];
+        if (p[2]) c.country_code = p[2];
+        if (p[3]) c.shop_user_id = p[3];
+        if (p[4]) c.shop_customer_name = p[4];
+        c.shop_context_json = p[5];
         c.shop_context_at = new Date();
-        if (p[5]) c.user_id = p[5];
+        if (p[6]) c.user_id = p[6];
       } else if (s.includes('csat_rating = ?')) {
         if (!c.csat_rating) { c.csat_rating = p[0]; c.csat_at = new Date(); }
       } else if (s.includes('SET ip_hash = ?')) c.ip_hash = p[0];

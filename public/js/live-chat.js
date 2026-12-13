@@ -91,6 +91,11 @@
       invalidEmail: 'That email address does not look valid. Please check it and try again.',
       invalidPhone: 'That mobile number does not look valid. Please check it and try again.',
       dropFile: 'Drop the file to send it',
+      voiceLabel: 'Record a voice note', voiceNote: 'Voice note',
+      recording: 'Recording…', sendVoice: 'Send voice note',
+      micDenied: 'Microphone access was denied. Please allow the microphone for this site, then try again.',
+      micUnsupported: 'Voice recording is not supported in this browser. Please type your message instead.',
+      sendingVoice: 'Sending voice note...',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -143,6 +148,11 @@
       invalidEmail: 'ইমেইল ঠিকানাটি সঠিক মনে হচ্ছে না। অনুগ্রহ করে পরীক্ষা করে আবার চেষ্টা করুন।',
       invalidPhone: 'মোবাইল নম্বরটি সঠিক মনে হচ্ছে না। অনুগ্রহ করে পরীক্ষা করে আবার চেষ্টা করুন।',
       dropFile: 'ফাইলটি ছেড়ে দিন পাঠানোর জন্য',
+      voiceLabel: 'ভয়েস নোট রেকর্ড করুন', voiceNote: 'ভয়েস নোট',
+      recording: 'রেকর্ড হচ্ছে…', sendVoice: 'ভয়েস নোট পাঠান',
+      micDenied: 'মাইক্রোফোনের অনুমতি দেওয়া হয়নি। অনুগ্রহ করে এই সাইটের জন্য মাইক্রোফোনের অনুমতি দিয়ে আবার চেষ্টা করুন।',
+      micUnsupported: 'এই ব্রাউজারে ভয়েস রেকর্ড করা যাবে না। অনুগ্রহ করে লিখে বার্তা পাঠান।',
+      sendingVoice: 'ভয়েস নোট পাঠানো হচ্ছে...',
     },
   };
   var lang = 'en';
@@ -222,6 +232,25 @@
     }
     if (visitCount < 1) visitCount = 1;
   } catch (e) { /* private mode — context just stays thin */ }
+  // Visited-pages trail (console redesign): remember the last shop
+  // pages this visitor viewed (title + path only — never the query
+  // string) so the agent sees "Visited before the chat". Stored in
+  // this browser, sent with the chat context, capped at 10.
+  var visitedPages = [];
+  try {
+    visitedPages = JSON.parse(localStorage.getItem('glc-visited-pages') || '[]');
+    if (!Array.isArray(visitedPages)) visitedPages = [];
+    var here = {
+      title: String(document.title || '').slice(0, 160),
+      path: window.location.pathname,
+      ts: Date.now(),
+    };
+    var lastPage = visitedPages[visitedPages.length - 1];
+    if (lastPage && lastPage.path === here.path) visitedPages[visitedPages.length - 1] = here;
+    else visitedPages.push(here);
+    visitedPages = visitedPages.slice(-10);
+    localStorage.setItem('glc-visited-pages', JSON.stringify(visitedPages));
+  } catch (e) { visitedPages = []; }
   function contextFields() {
     var referrer = '';
     try {
@@ -241,6 +270,7 @@
       visitCount: visitCount,
       firstSeenAt: firstSeenAt,
       contextToken: contextToken,
+      visitedPages: visitedPages,
     };
   }
   // Signed context token from the shop (own session only): country +
@@ -323,6 +353,13 @@
         img.loading = 'lazy';
         img.setAttribute('data-glc-lightbox', '1');
         wrap.appendChild(img);
+      } else if (String(attachment.type || '').indexOf('audio/') === 0) {
+        var audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'metadata';
+        audio.src = fileUrl;
+        audio.setAttribute('aria-label', t('voiceNote'));
+        wrap.appendChild(audio);
       } else if (String(attachment.type || '').indexOf('video/') === 0) {
         var video = document.createElement('video');
         video.controls = true;
@@ -428,6 +465,8 @@
     setAttr('glc-typing', 'aria-label', 'typingLabel');
     setAttr('glc-attach-btn', 'aria-label', 'attachLabel');
     setAttr('glc-attach-btn', 'title', 'attachLabel');
+    setAttr('glc-mic-btn', 'aria-label', 'voiceLabel');
+    setAttr('glc-mic-btn', 'title', 'voiceLabel');
     setAttr('glc-emoji-btn', 'aria-label', 'emojiLabel');
     setAttr('glc-send', 'aria-label', 'sendLabel');
     setAttr('glc-input', 'aria-label', 'placeholder');
@@ -492,6 +531,8 @@
     }
     var attachBtn = document.getElementById('glc-attach-btn');
     if (attachBtn) attachBtn.hidden = !uploadsEnabled;
+    var micBtnEl = document.getElementById('glc-mic-btn');
+    if (micBtnEl) micBtnEl.hidden = !uploadsEnabled;
     var orderBtn = document.getElementById('glc-order-btn');
     if (orderBtn) orderBtn.hidden = !cfg.orderLookupEnabled;
     csatEnabled = cfg.csatEnabled !== false;
@@ -1258,7 +1299,7 @@
   // ---- Phase 2: photo/PDF attach ----
   var attachBtn = document.getElementById('glc-attach-btn');
   var attachInput = document.getElementById('glc-attach-input');
-  function sendWidgetFile(file) {
+  function sendWidgetFile(file, isVoice) {
       if (!file || !attachBtn) return;
       var isVideo = file.type === 'video/mp4' || file.type === 'video/webm'
         || /\.(mp4|webm)$/i.test(file.name || '');
@@ -1280,7 +1321,7 @@
       // only the early, plain-language check; an empty type from
       // some Android pickers is left for the server to judge).
       var okTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf', 'video/mp4', 'video/webm'];
-      if (file.type && okTypes.indexOf(file.type) === -1) {
+      if (!isVoice && file.type && okTypes.indexOf(file.type) === -1) {
         showNotice(t('fileType'));
         return;
       }
@@ -1288,11 +1329,12 @@
         showNotice(t('unavailable'));
         return;
       }
-      showNotice(isVideo ? t('sendingVideo') : t('sendingFile'));
+      showNotice(isVoice ? t('sendingVoice') : isVideo ? t('sendingVideo') : t('sendingFile'));
       attachBtn.disabled = true;
       var data = new FormData();
       data.append('file', file);
-      if (input.value.trim()) data.append('message', input.value.trim());
+      if (isVoice) data.append('voice', '1');
+      if (input.value.trim() && !isVoice) data.append('message', input.value.trim());
       fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/upload', {
         method: 'POST', headers: { 'Accept': 'application/json' }, body: data,
       }, isVideo ? 180000 : 60000)
@@ -1349,6 +1391,67 @@
       if (files.length && uploadsEnabled && !chatClosed) sendWidgetFile(files[0]);
     });
   }
+
+  // ---- Voice notes (console redesign): record + send ----
+  var micBtn = document.getElementById('glc-mic-btn');
+  var micRecorder = null;
+  var micChunks = [];
+  var micStream = null;
+  var micSendOnStop = false;
+  function micStopTracks() {
+    if (micStream) micStream.getTracks().forEach(function (tr) { tr.stop(); });
+    micStream = null;
+    if (micBtn) { micBtn.classList.remove('glc-mic-recording'); micBtn.textContent = '🎙'; }
+  }
+  if (micBtn) micBtn.addEventListener('click', function () {
+    if (micRecorder && micRecorder.state === 'recording') {
+      micSendOnStop = true;
+      micRecorder.stop();
+      return;
+    }
+    if (chatClosed) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
+      || typeof MediaRecorder === 'undefined') {
+      showNotice(t('micUnsupported'));
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      micStream = stream;
+      micChunks = [];
+      var candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
+      var mime = '';
+      for (var i = 0; i < candidates.length; i++) {
+        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(candidates[i])) { mime = candidates[i]; break; }
+      }
+      try {
+        micRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      } catch (e) {
+        micStopTracks();
+        showNotice(t('micUnsupported'));
+        return;
+      }
+      micRecorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size) micChunks.push(ev.data);
+      };
+      micRecorder.onstop = function () {
+        var type = (micRecorder && micRecorder.mimeType) || mime || 'audio/webm';
+        var shouldSend = micSendOnStop;
+        micSendOnStop = false;
+        micStopTracks();
+        micRecorder = null;
+        hideNotice();
+        if (!shouldSend || !micChunks.length) return;
+        var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
+        var blob = new Blob(micChunks, { type: type });
+        var file = new File([blob], 'voice-note.' + ext, { type: type });
+        sendWidgetFile(file, true);
+      };
+      micRecorder.start();
+      micBtn.classList.add('glc-mic-recording');
+      micBtn.textContent = '⏹';
+      showNotice(t('recording') + ' ' + t('sendVoice') + ': 🎙');
+    }).catch(function () { showNotice(t('micDenied')); });
+  });
 
   // ---- Phase 2: order-status lookup ----
   var orderBtn = document.getElementById('glc-order-btn');
