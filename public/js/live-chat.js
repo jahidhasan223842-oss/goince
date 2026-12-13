@@ -96,6 +96,11 @@
       micDenied: 'Microphone access was denied. Please allow the microphone for this site, then try again.',
       micUnsupported: 'Voice recording is not supported in this browser. Please type your message instead.',
       sendingVoice: 'Sending voice note...',
+      send: 'Send', caption: 'Add a caption (optional)',
+      previewVoice: 'Voice note — listen, then Send',
+      stopRecording: 'Stop recording',
+      agoSeconds: 's ago', agoMinutes: 'm ago',
+      noSound: 'No sound detected — please check your microphone, then record again.',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -153,6 +158,11 @@
       micDenied: 'মাইক্রোফোনের অনুমতি দেওয়া হয়নি। অনুগ্রহ করে এই সাইটের জন্য মাইক্রোফোনের অনুমতি দিয়ে আবার চেষ্টা করুন।',
       micUnsupported: 'এই ব্রাউজারে ভয়েস রেকর্ড করা যাবে না। অনুগ্রহ করে লিখে বার্তা পাঠান।',
       sendingVoice: 'ভয়েস নোট পাঠানো হচ্ছে...',
+      send: 'পাঠান', caption: 'ক্যাপশন লিখুন (ঐচ্ছিক)',
+      previewVoice: 'ভয়েস নোট — শুনে তারপর পাঠান',
+      stopRecording: 'রেকর্ড বন্ধ করুন',
+      agoSeconds: ' সেকেন্ড আগে', agoMinutes: ' মিনিট আগে',
+      noSound: 'কোনো শব্দ পাওয়া যায়নি — অনুগ্রহ করে মাইক্রোফোন পরীক্ষা করে আবার রেকর্ড করুন।',
     },
   };
   var lang = 'en';
@@ -329,6 +339,29 @@
     var h = d.getHours(); var m = d.getMinutes();
     return (h < 10 ? '0' + h : '' + h) + ':' + (m < 10 ? '0' + m : '' + m);
   }
+  // Live time (owner: per-second, then minute): bubble + Seen
+  // labels tick every second for the first hour, then settle to
+  // the clock time. Elements carry data-ts; one 1s ticker.
+  function liveLabel(value) {
+    var then = value ? Date.parse(value) : Date.now();
+    if (!then || isNaN(then)) then = Date.now();
+    var secs = Math.max(0, Math.floor((Date.now() - then) / 1000));
+    if (secs < 60) return secs + t('agoSeconds');
+    if (secs < 3600) return Math.floor(secs / 60) + t('agoMinutes');
+    return timeText(value);
+  }
+  function tickWidgetTimes() {
+    var els = box.querySelectorAll('[data-glc-ts]');
+    for (var i = 0; i < els.length; i++) {
+      var label = liveLabel(els[i].getAttribute('data-glc-ts'));
+      if (els[i].textContent !== label) els[i].textContent = label;
+    }
+    if (seenEl && !seenEl.hidden && seenEl.getAttribute('data-glc-ts')) {
+      var seenLabel = t('seen') + liveLabel(seenEl.getAttribute('data-glc-ts'));
+      if (seenEl.textContent !== seenLabel) seenEl.textContent = seenLabel;
+    }
+  }
+  if (typeof setInterval === 'function') setInterval(tickWidgetTimes, 1000);
 
   function addBubble(sender, text, createdAt, attachment) {
     var ts = createdAt ? Date.parse(createdAt) : Date.now();
@@ -340,7 +373,8 @@
     body.textContent = text;
     var time = document.createElement('span');
     time.className = 'glc-time';
-    time.textContent = timeText(createdAt);
+    time.setAttribute('data-glc-ts', createdAt || new Date().toISOString());
+    time.textContent = liveLabel(createdAt);
     bubble.appendChild(body);
     if (attachment && attachment.url) {
       var wrap = document.createElement('span');
@@ -641,7 +675,8 @@
     if (!lastCustomerTs || !seenTs || seenTs < lastCustomerTs) {
       seenEl.hidden = true; return;
     }
-    seenEl.textContent = t('seen') + timeText(adminSeenAt);
+    seenEl.setAttribute('data-glc-ts', adminSeenAt);
+    seenEl.textContent = t('seen') + liveLabel(adminSeenAt);
     seenEl.hidden = false;
   }
   function markSeen() {
@@ -1299,10 +1334,35 @@
   // ---- Phase 2: photo/PDF attach ----
   var attachBtn = document.getElementById('glc-attach-btn');
   var attachInput = document.getElementById('glc-attach-input');
-  function sendWidgetFile(file, isVoice) {
+  // Preview-before-send (owner sweep): selecting/pasting/dropping
+  // a file — or stopping a voice recording — stages it in the
+  // preview bar with a playable/viewable preview, an optional
+  // caption and explicit Send / Cancel. Voice especially: it used
+  // to need a second tap on the mic with no visible Send button,
+  // so customers recorded and could not send.
+  var pendingFile = null;
+  var pendingIsVoice = false;
+  var pendingUrl = null;
+  var previewBar = document.getElementById('glc-attach-preview');
+  var previewMedia = document.getElementById('glc-attach-preview-media');
+  var previewName = document.getElementById('glc-attach-preview-name');
+  var previewCaption = document.getElementById('glc-attach-preview-caption');
+  var previewSend = document.getElementById('glc-attach-preview-send');
+  var previewCancel = document.getElementById('glc-attach-preview-cancel');
+  function clearPendingFile() {
+    pendingFile = null; pendingIsVoice = false;
+    if (pendingUrl && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(pendingUrl);
+    pendingUrl = null;
+    if (previewMedia) previewMedia.innerHTML = '';
+    if (previewCaption) previewCaption.value = '';
+    if (previewBar) previewBar.hidden = true;
+  }
+  function stageWidgetFile(file, isVoice) {
       if (!file || !attachBtn) return;
-      var isVideo = file.type === 'video/mp4' || file.type === 'video/webm'
-        || /\.(mp4|webm)$/i.test(file.name || '');
+      // Voice is never a "video" (Chrome names it voice-note.webm;
+      // that misread refused voice when video sending is off).
+      var isVideo = !isVoice && (file.type === 'video/mp4' || file.type === 'video/webm'
+        || /\.(mp4|webm)$/i.test(file.name || ''));
       if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
         showNotice(t('movType'));
         return;
@@ -1329,18 +1389,67 @@
         showNotice(t('unavailable'));
         return;
       }
+      clearPendingFile();
+      pendingFile = file;
+      pendingIsVoice = !!isVoice;
+      if (previewName) {
+        previewName.textContent = (isVoice ? '🎙 ' + t('previewVoice')
+          : (file.name || t('photo'))) + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
+      }
+      if (previewMedia) {
+        previewMedia.innerHTML = '';
+        var url = (window.URL && URL.createObjectURL) ? URL.createObjectURL(file) : null;
+        pendingUrl = url;
+        var kind = isVoice ? 'audio'
+          : String(file.type || '').indexOf('image/') === 0 ? 'image'
+          : isVideo ? 'video' : 'file';
+        if (url && kind === 'image') {
+          var img = document.createElement('img'); img.src = url; img.alt = file.name || t('photo');
+          previewMedia.appendChild(img);
+        } else if (url && kind === 'video') {
+          var vid = document.createElement('video');
+          vid.controls = true; vid.playsInline = true; vid.preload = 'metadata'; vid.src = url;
+          previewMedia.appendChild(vid);
+        } else if (url && kind === 'audio') {
+          var aud = document.createElement('audio');
+          aud.controls = true; aud.preload = 'metadata'; aud.src = url;
+          aud.setAttribute('aria-label', t('voiceNote'));
+          previewMedia.appendChild(aud);
+        } else {
+          previewMedia.textContent = '📄';
+        }
+      }
+      if (previewCaption) {
+        previewCaption.value = (!isVoice && input.value.trim()) ? input.value.trim() : '';
+        previewCaption.placeholder = t('caption');
+        previewCaption.setAttribute('aria-label', t('caption'));
+      }
+      if (previewSend) previewSend.textContent = isVoice ? t('sendVoice') : t('send');
+      if (previewCancel) previewCancel.textContent = t('cancel');
+      if (previewBar) previewBar.hidden = false;
+      if (previewSend) previewSend.focus();
+  }
+  function uploadPendingWidgetFile() {
+      var file = pendingFile;
+      var isVoice = pendingIsVoice;
+      if (!file || !attachBtn) return;
+      var isVideo = !isVoice && (file.type === 'video/mp4' || file.type === 'video/webm'
+        || /\.(mp4|webm)$/i.test(file.name || ''));
+      var caption = previewCaption ? previewCaption.value.trim() : '';
       showNotice(isVoice ? t('sendingVoice') : isVideo ? t('sendingVideo') : t('sendingFile'));
       attachBtn.disabled = true;
+      if (previewSend) previewSend.disabled = true;
       var data = new FormData();
       data.append('file', file);
       if (isVoice) data.append('voice', '1');
-      if (input.value.trim() && !isVoice) data.append('message', input.value.trim());
+      if (caption) data.append('message', caption);
       fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/upload', {
         method: 'POST', headers: { 'Accept': 'application/json' }, body: data,
       }, isVideo ? 180000 : 60000)
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (resp) {
             attachBtn.disabled = false;
+            if (previewSend) previewSend.disabled = false;
             if (!res.ok) {
               if (resp && resp.closed) setClosed(true);
               // Caption text stays in the box so nothing is lost.
@@ -1350,6 +1459,7 @@
             input.value = '';
             autoGrow();
             queueDraftSync();
+            clearPendingFile();
             hideNotice();
             var saved = resp && resp.message;
             if (saved && saved.id && !renderedIds[saved.id]) {
@@ -1360,20 +1470,26 @@
             setTimeout(refresh, 800);
           });
         })
-        .catch(function () { attachBtn.disabled = false; showNotice(t('couldNotSend')); });
+        .catch(function () { attachBtn.disabled = false; if (previewSend) previewSend.disabled = false; showNotice(t('couldNotSend')); });
   }
+  if (previewSend) previewSend.addEventListener('click', uploadPendingWidgetFile);
+  if (previewCancel) previewCancel.addEventListener('click', clearPendingFile);
+  if (previewCaption) previewCaption.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); uploadPendingWidgetFile(); }
+    if (ev.key === 'Escape') clearPendingFile();
+  });
   if (attachBtn && attachInput) {
     attachBtn.addEventListener('click', function () { attachInput.click(); });
     attachInput.addEventListener('change', function () {
       var file = attachInput.files && attachInput.files[0];
       attachInput.value = '';
-      sendWidgetFile(file);
+      stageWidgetFile(file);
     });
     // Paste a screenshot / drag a file onto the panel.
     input.addEventListener('paste', function (ev) {
       var files = (ev.clipboardData && ev.clipboardData.files) || [];
       if (files.length && uploadsEnabled && !chatClosed) {
-        ev.preventDefault(); sendWidgetFile(files[0]);
+        ev.preventDefault(); stageWidgetFile(files[0]);
       }
     });
     ['dragenter', 'dragover'].forEach(function (name) {
@@ -1388,7 +1504,7 @@
     });
     panel.addEventListener('drop', function (ev) {
       var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
-      if (files.length && uploadsEnabled && !chatClosed) sendWidgetFile(files[0]);
+      if (files.length && uploadsEnabled && !chatClosed) stageWidgetFile(files[0]);
     });
   }
 
@@ -1399,9 +1515,45 @@
   var micStream = null;
   var micSendOnStop = false;
   function micStopTracks() {
+    stopMicLevel();
     if (micStream) micStream.getTracks().forEach(function (tr) { tr.stop(); });
     micStream = null;
-    if (micBtn) { micBtn.classList.remove('glc-mic-recording'); micBtn.textContent = '🎙'; }
+    if (micBtn) { micBtn.classList.remove('glc-mic-recording'); micBtn.textContent = '🎙'; micBtn.setAttribute('aria-label', t('voiceLabel')); micBtn.title = t('voiceLabel'); }
+  }
+  var micLevelCtx = null;
+  var micLevelTimer = null;
+  var micPeak = 0;
+  function stopMicLevel() {
+    if (micLevelTimer) clearInterval(micLevelTimer);
+    micLevelTimer = null;
+    if (micLevelCtx && micLevelCtx.close) micLevelCtx.close().catch(function () {});
+    micLevelCtx = null;
+  }
+  // Level check while recording: a muted/wrong microphone is
+  // called out instead of sending a silent voice note.
+  function startMicLevel(stream) {
+    micPeak = 0;
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      micLevelCtx = new Ctx();
+      var source = micLevelCtx.createMediaStreamSource(stream);
+      var analyser = micLevelCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      var buf = new Uint8Array(analyser.fftSize);
+      var started = Date.now();
+      micLevelTimer = setInterval(function () {
+        analyser.getByteTimeDomainData(buf);
+        var peak = 0;
+        for (var i = 0; i < buf.length; i++) {
+          var v = Math.abs(buf[i] - 128) / 128;
+          if (v > peak) peak = v;
+        }
+        if (peak > micPeak) micPeak = peak;
+        if (Date.now() - started > 2500 && micPeak < 0.02) showNotice(t('noSound'));
+      }, 150);
+    } catch (e) { /* meter is a bonus; recording continues */ }
   }
   if (micBtn) micBtn.addEventListener('click', function () {
     if (micRecorder && micRecorder.state === 'recording') {
@@ -1415,8 +1567,9 @@
       showNotice(t('micUnsupported'));
       return;
     }
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
       micStream = stream;
+      startMicLevel(stream);
       micChunks = [];
       var candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
       var mime = '';
@@ -1444,12 +1597,14 @@
         var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
         var blob = new Blob(micChunks, { type: type });
         var file = new File([blob], 'voice-note.' + ext, { type: type });
-        sendWidgetFile(file, true);
+        stageWidgetFile(file, true);
       };
       micRecorder.start();
       micBtn.classList.add('glc-mic-recording');
       micBtn.textContent = '⏹';
-      showNotice(t('recording') + ' ' + t('sendVoice') + ': 🎙');
+      showNotice(t('recording') + ' — ' + t('stopRecording') + ': ⏹');
+      micBtn.setAttribute('aria-label', t('stopRecording'));
+      micBtn.title = t('stopRecording');
     }).catch(function () { showNotice(t('micDenied')); });
   });
 

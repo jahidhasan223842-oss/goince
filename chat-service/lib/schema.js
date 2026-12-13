@@ -16,6 +16,16 @@
 // plain ADD COLUMN only for columns that are really missing, which
 // works on both MySQL 8 and MariaDB.
 //
+// fix/chat-emoji-voice-preview-live-time: EMOJI became "?" because
+// no CREATE TABLE ever named a charset, so the live tables inherited
+// the database default (utf8mb3/latin1 on the host) while the pool
+// connection is utf8mb4 — MySQL silently replaced every 4-byte
+// character (emoji) with "?" on insert. ensureUtf8mb4 below probes
+// INFORMATION_SCHEMA and CONVERTs every chat table that is not
+// already utf8mb4. Existing "?" rows cannot be recovered; new emoji
+// round-trip. CONVERT is idempotent here (only non-utf8mb4 tables
+// are touched) and each table is guarded separately.
+//
 // Columns added here (also present in sql/schema.sql for fresh
 // installs):
 //   chat_conversations.status    VARCHAR(20) NOT NULL DEFAULT 'open'
@@ -53,7 +63,7 @@ const STATEMENTS = [
   'CREATE TABLE IF NOT EXISTS chat_settings ('
     + 'setting_key VARCHAR(100) NOT NULL PRIMARY KEY, '
     + 'setting_value TEXT NULL, '
-    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_settings ADD COLUMN IF NOT EXISTS setting_value TEXT NULL",
   'CREATE TABLE IF NOT EXISTS chat_quick_replies ('
     + 'id INT AUTO_INCREMENT PRIMARY KEY, '
@@ -61,7 +71,7 @@ const STATEMENTS = [
     + 'body TEXT NULL, '
     + 'sort_order INT NOT NULL DEFAULT 0, '
     + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
-    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_quick_replies ADD COLUMN IF NOT EXISTS title VARCHAR(120) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_quick_replies ADD COLUMN IF NOT EXISTS body TEXT NULL",
   "ALTER TABLE chat_quick_replies ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
@@ -69,7 +79,7 @@ const STATEMENTS = [
   'CREATE TABLE IF NOT EXISTS chat_sessions ('
     + 'session_id VARCHAR(128) NOT NULL PRIMARY KEY, '
     + 'data TEXT NULL, '
-    + 'expires_at DATETIME NULL DEFAULT NULL)',
+    + 'expires_at DATETIME NULL DEFAULT NULL) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS data TEXT NULL",
   "ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS expires_at DATETIME NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'open'",
@@ -79,7 +89,7 @@ const STATEMENTS = [
     + 'email VARCHAR(255) NOT NULL, '
     + 'password VARCHAR(255) NOT NULL, '
     + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
-    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS email VARCHAR(255) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS password VARCHAR(255) NOT NULL DEFAULT ''",
   // feat/chat-full-setup-phase-2: attachments on messages (stored
@@ -119,7 +129,7 @@ const STATEMENTS = [
     + 'sort_order INT NOT NULL DEFAULT 0, '
     + 'enabled TINYINT(1) NOT NULL DEFAULT 1, '
     + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
-    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS question VARCHAR(255) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS answer TEXT NULL",
   "ALTER TABLE chat_faqs ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
@@ -156,7 +166,7 @@ const STATEMENTS = [
     + 'stored_name VARCHAR(80) NOT NULL DEFAULT \'\', '
     + 'mime VARCHAR(100) NOT NULL DEFAULT \'\', '
     + 'size INT NOT NULL DEFAULT 0, '
-    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)',
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS stored_name VARCHAR(80) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_sounds ADD COLUMN IF NOT EXISTS mime VARCHAR(100) NOT NULL DEFAULT ''",
@@ -181,7 +191,7 @@ const STATEMENTS = [
     + 'customer_email VARCHAR(254) NULL DEFAULT NULL, '
     + 'profile_asked TINYINT(1) NOT NULL DEFAULT 0, '
     + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
-    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)',
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255) NULL DEFAULT NULL",
   "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(32) NULL DEFAULT NULL",
   "ALTER TABLE chat_visitor_profiles ADD COLUMN IF NOT EXISTS customer_email VARCHAR(254) NULL DEFAULT NULL",
@@ -257,7 +267,48 @@ async function ensureChatSchema(db) {
       console.error('Chat service: schema upgrade skipped:', err && err.message ? err.message : err);
     }
   }
+  await ensureUtf8mb4(db).catch(() => { /* logged inside */ });
   return applied;
 }
 
-module.exports = { ensureChatSchema, SCHEMA_STATEMENTS: STATEMENTS };
+// Every table this service owns. The charset sweep converts any of
+// these whose text columns are not utf8mb4 yet (see header).
+const CHARSET_TABLES = [
+  'chat_conversations', 'chat_messages', 'chat_admin_users',
+  'chat_settings', 'chat_quick_replies', 'chat_sessions',
+  'chat_faqs', 'chat_sounds', 'chat_visitor_profiles',
+];
+async function ensureUtf8mb4(db) {
+  const converted = [];
+  if (!db || typeof db.query !== 'function') return converted;
+  let rows;
+  try {
+    [rows] = await db.query(
+      'SELECT TABLE_NAME, CHARACTER_SET_NAME FROM INFORMATION_SCHEMA.COLUMNS '
+      + 'WHERE TABLE_SCHEMA = DATABASE() AND CHARACTER_SET_NAME IS NOT NULL '
+      + "AND CHARACTER_SET_NAME <> 'utf8mb4' AND TABLE_NAME IN ("
+      + CHARSET_TABLES.map(() => '?').join(', ') + ')',
+      CHARSET_TABLES);
+  } catch (err) {
+    console.error('Chat service: charset probe failed, emoji may not store:',
+      err && err.message ? err.message : err);
+    return converted;
+  }
+  const tables = [...new Set((Array.isArray(rows) ? rows : [])
+    .map((r) => String((r && r.TABLE_NAME) || '').toLowerCase())
+    .filter((t) => CHARSET_TABLES.includes(t)))];
+  for (const table of tables) {
+    try {
+      await db.query('ALTER TABLE ' + table
+        + ' CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+      converted.push(table);
+      console.log('Chat service: converted ' + table + ' to utf8mb4 (emoji fix).');
+    } catch (err) {
+      console.error('Chat service: utf8mb4 convert skipped for ' + table + ':',
+        err && err.message ? err.message : err);
+    }
+  }
+  return converted;
+}
+
+module.exports = { ensureChatSchema, ensureUtf8mb4, CHARSET_TABLES, SCHEMA_STATEMENTS: STATEMENTS };

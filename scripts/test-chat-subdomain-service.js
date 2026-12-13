@@ -846,8 +846,9 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB (one INFORMATION_SCHEMA probe + plain ADD COLUMN, MySQL 8-safe)',
-      applied.length === 78 && appliedLog.length === 79
+      applied.length === 78 && appliedLog.length === 80
       && appliedLog[0].includes('INFORMATION_SCHEMA.COLUMNS')
+      && appliedLog.some((sql) => sql.includes('CHARACTER_SET_NAME'))
       && !appliedLog.some((sql) => /ADD COLUMN IF NOT EXISTS/i.test(sql)),
       JSON.stringify(appliedLog.slice(0, 3)));
     const appliedAgain = await ensureChatSchema(recordingDb);
@@ -1201,8 +1202,8 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       && threadBubbles.some((t) => t.includes('chopper is in stock')),
       threadBubbles.join(' | '));
     const timeEls = [...threadDoc.querySelectorAll('time[data-ts]')];
-    check('thread (jsdom): message times render as tabular HH:MM timestamps (Phase 1)',
-      timeEls.length >= 2 && timeEls.every((t) => /^\d{2}:\d{2}( ✓✓?)?$/.test(t.textContent.trim())),
+    check('thread (jsdom): message times tick live (Ns ago fresh, tabular HH:MM older)',
+      timeEls.length >= 2 && timeEls.every((t) => /^(\d{2}:\d{2}|\d+[sm] ago)( ✓✓?)?$/.test(t.textContent.trim())),
       timeEls.map((t) => t.textContent).join(', '));
     threadDom.window.close();
     c4.close();

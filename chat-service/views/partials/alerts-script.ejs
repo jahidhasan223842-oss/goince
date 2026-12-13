@@ -281,5 +281,42 @@
       rows[shortcutIndex].scrollIntoView({ block: 'nearest' });
     }
   });
+
+  // Live time (owner: "time should come in real time — live from
+  // per-second to minute"): every [data-live-ago] element ticks
+  // once a second — "36s ago", then "2m ago", "3h ago", weekday,
+  // date. Bubble times (data-live-format="bubble") show the
+  // relative form for the first hour, then the clock time.
+  // [data-live-seen] is the Seen line. Text only changes when the
+  // label changes, and the CSS uses tabular numbers, so rows do
+  // not jump. Exposed for the thread script + tests.
+  function liveAgoLabel(ts, format) {
+    var then = typeof ts === 'number' ? ts : Date.parse(ts || '');
+    if (!then || isNaN(then)) return '';
+    var secs = Math.max(0, Math.floor((Date.now() - then) / 1000));
+    if (secs < 60) return secs + 's ago';
+    if (secs < 3600) return Math.floor(secs / 60) + 'm ago';
+    if (format === 'bubble') {
+      return new Date(then).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    }
+    if (secs < 86400) return Math.floor(secs / 3600) + 'h ago';
+    if (secs < 7 * 86400) return new Date(then).toLocaleDateString('en-GB', { weekday: 'short' });
+    return new Date(then).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+  function tickLiveTimes() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-live-ago]'), function (el) {
+      var label = liveAgoLabel(el.getAttribute('data-ts'), el.getAttribute('data-live-format'));
+      if (label && el.textContent !== label) el.textContent = label;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-live-seen]'), function (el) {
+      var ts = el.getAttribute('data-ts');
+      if (!ts) return;
+      var label = 'Seen ' + liveAgoLabel(ts, 'bubble');
+      if (el.textContent !== label) el.textContent = label;
+    });
+  }
+  window.ChatLiveTime = { label: liveAgoLabel, tick: tickLiveTimes };
+  tickLiveTimes();
+  setInterval(tickLiveTimes, 1000);
 })();
 </script>

@@ -289,3 +289,12 @@ WebM/OGG/M4A/MP3/WAV sniffed by magic bytes, played inline).
 AI Suggest is deliberately not built (needs credentials/cost).
 Guarded boot migration adds `country_code`, `visited_pages_json`
 and `avatar_name`; no new dependencies.
+
+Emoji/voice/preview/live-time sweep: on boot the service probes
+INFORMATION_SCHEMA and CONVERTs any chat table that is not utf8mb4
+yet (emoji used to store as "?" on utf8mb3/latin1 tables; old "?"
+rows cannot be recovered). Attachments and voice notes stage in a
+preview bar (play/view + caption + explicit Send/Cancel) on both
+console and widget; voice recording shows a level meter and warns
+on a silent microphone. Sidebar/bubble/Seen times tick live every
+second ("36s ago", then minutes).
