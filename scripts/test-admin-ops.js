@@ -122,6 +122,24 @@ const adminBaseLocals = {
           && header.includes("frame-ancestors 'self'");
       } catch (e) { return false; }
     })());
+  // Chat voice notes/videos are served from expert.goince.com and
+  // the customer's voice-record preview uses a blob: URL; without
+  // media-src both fall back to default-src 'self' and are blocked
+  // in the website widget (voice "cannot be heard", 2026-12-13).
+  check('CSP media-src allows blob: previews and https: media (expert.goince.com voice/video)',
+    csp.includes("media-src 'self' blob: https:"), csp);
+  check('CSP existing directives unchanged by the media-src fix',
+    csp.includes("default-src 'self'")
+    && csp.includes("script-src 'self' 'unsafe-inline' https:")
+    && csp.includes("style-src 'self' 'unsafe-inline' https:")
+    && csp.includes("img-src 'self' data: https:")
+    && csp.includes("font-src 'self' data: https:")
+    && csp.includes("connect-src 'self' https:")
+    && csp.includes('frame-src https:')
+    && csp.includes("object-src 'none'")
+    && csp.includes("base-uri 'self'")
+    && csp.includes("form-action 'self'")
+    && !csp.includes('unsafe-eval'), csp);
 
   // ================= I4 — compare =================
   check('I4: compare caps at 4, dedupes, drops invalid ids',
