@@ -64,6 +64,13 @@ const DEFAULT_CONFIG = {
   messageSound: chatSounds.DEFAULT_MESSAGE_SOUND,
   ringIntervalSeconds: 4,
   orderLookupEnabled: true,
+  // Live typing preview (owner ask): while ON, the widget sends
+  // the customer's unsent draft text (debounced) so agents see
+  // what is being typed before it is sent. Drafts live only in
+  // chat-service memory (never the DB/transcript/export/search).
+  // Default ON because the owner asked for it; turning it off
+  // stops the widget sending and the console showing drafts.
+  typingPreviewEnabled: true,
   // Phase 3 email features. The controls live here (console
   // Settings, with greeting/hours/language); the actual sending is
   // done by the SHOP's mailer via a secret-guarded webhook, because
@@ -158,6 +165,7 @@ function sanitizeConfig(input) {
   if (src.csatEnabled !== undefined) cfg.csatEnabled = bool(src.csatEnabled);
   if (src.uploadsEnabled !== undefined) cfg.uploadsEnabled = bool(src.uploadsEnabled);
   if (src.orderLookupEnabled !== undefined) cfg.orderLookupEnabled = bool(src.orderLookupEnabled);
+  if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
   if (src.uploadMaxMb !== undefined) {
     cfg.uploadMaxMb = Math.min(10, Math.max(1, parseInt(src.uploadMaxMb, 10) || DEFAULT_CONFIG.uploadMaxMb));
   }

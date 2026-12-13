@@ -250,3 +250,22 @@ voice/video calls, mobile SDK/apps, SMS alerts, departments/
 routing/round-robin (join model fits the current team size).
 Away email alerts already exist and wait on the shop Gmail App
 Password (EMAIL_USER/EMAIL_PASS).
+
+## Live typing preview (feat/chat-typing-preview)
+
+Owner ask: what the customer is typing should be visible in real
+time. While Settings > Live typing preview is ON (default), the
+widget sends the customer's unsent draft text (debounced 500ms,
+max ~900ms during continuous typing, capped at 500 chars, erased
+draft syncs at once) to `POST /api/conversations/:identifier/typing`
+as `{ draft }`. Drafts are held **in memory only** in the chat
+service (10s idle expiry; cleared on send, erase, close, block,
+delete, or the owner turning the feature off) — never in the
+database, transcripts, exports, search, stats or emails, and
+never sent back to the widget. The console thread shows
+"Customer is typing: …" above the composer (textContent only),
+kept current by a lightweight `GET
+/admin/conversations/:id/typing-preview` poll (~1s with a live
+draft, ~1.5s idle, paused while the tab is hidden); the inbox
+keeps only the `typing…` pill. Turning the toggle off stops the
+widget sending, purges held drafts, and hides the preview.

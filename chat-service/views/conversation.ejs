@@ -102,6 +102,10 @@
       </div>
     </div>
 
+    <div class="chat-draft-preview" id="chat-draft-preview" role="status" aria-live="off"<%= (typeof customerDraft !== 'undefined' && customerDraft) ? '' : ' hidden' %>>
+      <div class="chat-draft-preview-inner"><span class="chat-draft-preview-label">Customer is typing:</span><span class="chat-draft-preview-text" id="chat-draft-text"><%= (typeof customerDraft !== 'undefined' && customerDraft) ? customerDraft : '' %></span></div>
+    </div>
+
     <div class="chat-composer">
       <div class="chat-composer-inner<%= _composerLocked ? ' is-locked' : '' %>" id="chat-composer-inner">
       <div class="chat-notice" id="chat-send-error" hidden></div>
@@ -343,6 +347,9 @@
         banner.textContent = 'This chat has been closed' + (who ? ' by ' + who : '')
           + '. It cannot be reopened — the customer can start a new chat. You can still read and export it.';
         banner.hidden = !closedState;
+      }
+      if (closedState && typeof updateDraftPreview === 'function') {
+        updateDraftPreview(null, false);
       }
       updateJoinBanner();
     }
@@ -803,6 +810,52 @@
     Array.prototype.forEach.call(inner.querySelectorAll('[data-message-id]'), function (el) {
       lastMessageId = Math.max(lastMessageId, Number(el.getAttribute('data-message-id')) || 0);
     });
+    // Live typing preview: show the customer's unsent draft
+    // above the composer. textContent only — draft text is
+    // customer-controlled and must never become HTML. The
+    // preview replaces the typing dots while text is present;
+    // it clears when the message is sent (the real bubble
+    // arrives), the draft is erased, the customer goes idle
+    // (server TTL ~10s), the chat closes, or the owner turns
+    // the feature off in Settings.
+    var draftPreviewEl = document.getElementById('chat-draft-preview');
+    var draftTextEl = document.getElementById('chat-draft-text');
+    var typingPreviewEnabled = <%= (typeof typingPreviewEnabled === 'undefined' || typingPreviewEnabled) ? 'true' : 'false' %>;
+    function updateDraftPreview(draft, typing) {
+      var show = !!(draft && typingPreviewEnabled && !closedState);
+      if (draftPreviewEl) draftPreviewEl.hidden = !show;
+      if (draftTextEl) draftTextEl.textContent = show ? draft : '';
+      var typingEl = document.getElementById('chat-customer-typing');
+      if (typingEl) {
+        typingEl.hidden = show || !typing || closedState;
+        if (!typingEl.hidden) inner.appendChild(typingEl);
+      }
+    }
+    // Fast lightweight poll for typing/draft only (~1s while a
+    // draft is live, ~1.5s idle, ~10s while the owner has the
+    // feature off so re-enabling is picked up; paused while the
+    // tab is hidden, stopped once the chat is closed). The
+    // heavy message/list refresh stays at 10s.
+    var draftPollTimer = null;
+    function scheduleDraftPoll(delay) {
+      if (draftPollTimer) clearTimeout(draftPollTimer);
+      draftPollTimer = setTimeout(pollDraftPreview, delay);
+    }
+    function pollDraftPreview() {
+      if (closedState) { updateDraftPreview(null, false); return; }
+      if (document.visibilityState === 'hidden') { scheduleDraftPoll(3000); return; }
+      fetch('/admin/conversations/' + conversationId + '/typing-preview',
+        { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          typingPreviewEnabled = !data || data.enabled !== false;
+          updateDraftPreview(data && data.customerDraft,
+            !!(data && data.customerTyping));
+          scheduleDraftPoll(!typingPreviewEnabled ? 10000
+            : (data && data.customerDraft) ? 1000 : 1500);
+        }).catch(function () { scheduleDraftPoll(3000); });
+    }
+    scheduleDraftPoll(800);
     function refresh() {
       if (document.visibilityState === 'hidden') return;
       var stick = nearBottom();
@@ -821,15 +874,20 @@
             added = true;
             if (m.sender === 'customer') newCustomer = m;
           });
+          if (newCustomer) updateDraftPreview(null, false);
           if (added && stick) box.scrollTop = box.scrollHeight;
           if (data.currentAgent) currentAgent = data.currentAgent;
           if ('joined' in data) { joinedState = data.joined; updateJoinBanner(); }
           if (data.status) setStatus(data.status, data.closedBy, data.closedByName);
           updateSeen(data.customerSeenAt);
-          var typingEl = document.getElementById('chat-customer-typing');
-          if (typingEl) {
-            typingEl.hidden = !data.customerTyping || closedState;
-            if (!typingEl.hidden) inner.appendChild(typingEl);
+          if ('typingPreviewEnabled' in data) {
+            typingPreviewEnabled = data.typingPreviewEnabled !== false;
+          }
+          // A just-arrived customer message already cleared the
+          // preview above; do not resurrect its draft from a
+          // payload fetched before the send landed.
+          if (!newCustomer) {
+            updateDraftPreview(data.customerDraft, !!data.customerTyping);
           }
         }).catch(function () {});
       if (sideList) {
