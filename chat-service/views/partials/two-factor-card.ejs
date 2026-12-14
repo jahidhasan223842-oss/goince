@@ -62,7 +62,8 @@
     </div>
     <% } else if (_sec.setup) { %>
     <div class="chat-agent-row">
-      <p class="hint"><strong>Step 2 — Add this account to your authenticator app.</strong> In Google Authenticator or Microsoft Authenticator, tap <strong>+</strong>, choose <strong>“Enter a setup key”</strong>, and type the key below (account: <%= _sec.email %>, key type: Time-based). Or copy the setup link and open it on your phone.</p>
+      <p class="hint"><strong>Step 2 — Scan this QR code</strong> with Google Authenticator or Microsoft Authenticator (tap <strong>+</strong>, then <strong>“Scan a QR code”</strong>). If you cannot scan, choose <strong>“Enter a setup key”</strong> and type the key below instead (account: <%= _sec.email %>, key type: Time-based).</p>
+      <% if (_sec.setup.qrSvg) { %><div class="chat-2fa-qr"><%- _sec.setup.qrSvg %></div><% } %>
       <code class="chat-2fa-secret" id="chat-2fa-secret"><%= _sec.setup.secretGrouped %></code>
       <div class="chat-agent-forms" style="margin:10px 0;">
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-2fa-copy-secret">Copy setup key</button>

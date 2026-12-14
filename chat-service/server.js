@@ -58,6 +58,7 @@ const phase2 = require('./lib/chat-phase2');
 const consoleUi = require('./lib/chat-console-ui');
 const chatRetention = require('./lib/chat-retention');
 const chatTwoFactor = require('./lib/chat-two-factor');
+const chatQr = require('./lib/chat-qr');
 const chatBranding = require('./lib/chat-branding');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
@@ -4303,6 +4304,7 @@ function createApp(db, options) {
         secret: pendingSetup.secret,
         secretGrouped: String(pendingSetup.secret).replace(/(.{4})/g, '$1 ').trim(),
         otpauthUrl: chatTwoFactor.buildOtpAuthUrl(pendingSetup.secret, ownRow.email),
+        qrSvg: (() => { try { return chatQr.qrSvg(chatTwoFactor.buildOtpAuthUrl(pendingSetup.secret, ownRow.email), 220); } catch (e) { return ''; } })(),
       } : null;
     if (pendingSetup && !setup) delete req.session.chatTwoFactorSetup;
     const newBackupCodes = Array.isArray(req.session.chatTwoFactorBackupCodes)

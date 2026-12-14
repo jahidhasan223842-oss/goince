@@ -89,11 +89,11 @@ check('profile menu has no Settings/Security/Branding links (owner request)',
   && profileMenuHtml.includes('Go away')
   && profileMenuHtml.includes('🚪 Logout'));
 check('menubar groups are Chats / Manage / Settings like admin groups',
-  ['>Chats ', '>Manage ', '>Settings '].every((g) => ownerHtml.includes(g))
+  ['>Chats ', '>Manage ', '>Settings</a>'].every((g) => ownerHtml.includes(g))
   && adminHeader.includes('admin-topnav-btn'));
-check('chat links kept: Active/History/Waiting/My/Unread + Stats/Agents/Saved replies/FAQ',
-  ['Active chats', 'History', 'Waiting to join', 'My chats', 'Unread',
-   'Stats', 'Agents', 'Saved replies', 'FAQ', 'Sounds &amp; alerts']
+check('slim menubar links: Active/History/Waiting + Stats/Agents/Saved replies/FAQ + Chat Settings',
+  ['Active chats', 'History', 'Waiting to join',
+   'Stats', 'Agents', 'Saved replies', 'FAQ', 'Chat Settings']
     .every((label) => ownerHtml.includes(label)));
 
 // --- drive it in a DOM: theme, dropdowns, drawer ---
