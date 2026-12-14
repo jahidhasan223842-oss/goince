@@ -5,10 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title %> — Goince Live Chat</title>
 <script>
-  // Theme: remembered per browser, applied before first paint.
-  // Dark is the console's star look (owner reference screenshots),
-  // so it is the default until the agent chooses Light.
-  try { if (localStorage.getItem('glc-admin-theme') !== 'light') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+  // Theme copied from the shop admin panel (admin-header.ejs):
+  // light is the default, the 🌙/☀️ toggle choice is remembered
+  // per browser in 'goince-theme' and applied before first paint.
+  // A choice already made in the old chat console
+  // ('glc-admin-theme') is carried over once, never reset after.
+  (function () {
+    var stored = null;
+    try {
+      stored = localStorage.getItem('goince-theme');
+      if (!stored) {
+        var legacy = localStorage.getItem('glc-admin-theme');
+        if (legacy === 'dark' || legacy === 'light') {
+          stored = legacy;
+          localStorage.setItem('goince-theme', legacy);
+        }
+      }
+    } catch (e) {}
+    document.documentElement.setAttribute('data-theme', stored === 'dark' ? 'dark' : 'light');
+  })();
 </script>
 <style>
   /* Goince Live Chat console (feat/chat-full-setup-phase-1):
@@ -660,80 +675,6 @@
   .chat-conv-list a { transition: background .15s; border-radius: 14px; margin: 2px 8px; }
   .chat-primary-tabs a.chat-primary-tab.is-active, .chat-primary-tabs a.chat-primary-tab[aria-current="page"] { background: linear-gradient(135deg, #0d9488, #0891b2); color: #fff; box-shadow: 0 4px 14px rgba(13,148,136,.35); }
   @media (max-width: 860px) { .chat-bubble { max-width: 84%; } .chat-attachment img { width: 240px; } }
-  /* ===== DARK NEON DIGITAL console (owner-chosen redesign) =====
-     Deep-space glass, cyan/violet/magenta neon, colourful but
-     readable. Dark is the showcase; light keeps a neon-accent
-     variant. Bubble fit-content discipline above is untouched. */
-  :root { --accent: #7c3aed; --accent-2: #0891b2; --accent-soft: #ede9fe; --neon-grad: linear-gradient(120deg, #06b6d4 0%, #22d3ee 28%, #8b5cf6 68%, #d946ef 100%); }
-  html[data-theme="dark"] {
-    --bg: #05070f; --surface: rgba(13,18,38,.88); --surface-2: rgba(21,28,56,.85);
-    --border: rgba(56,89,199,.42); --text: #f1f5ff; --muted: #a5b8dd; --faint: #7286ad;
-    --accent: #22d3ee; --accent-2: #a78bfa; --accent-soft: rgba(34,211,238,.13);
-    --unread: #f472b6; --online: #a3e635;
-    --customer-bubble: rgba(30,41,70,.78); --admin-bubble: #7c3aed;
-    --hover: rgba(34,211,238,.08); --input-border: rgba(99,102,241,.55);
-    --shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 30px rgba(124,58,237,.14);
-    --thread-bg: #05070f;
-    --waiting-bg: rgba(69,42,4,.88); --waiting-border: #f59e0b; --waiting-text: #fcd34d;
-    --note-bg: rgba(69,42,4,.82); --note-border: #b45309; --note-text: #fde68a;
-  }
-  html[data-theme="dark"] body { background: radial-gradient(1000px 520px at 90% -10%, rgba(217,70,239,.16), transparent 60%), radial-gradient(900px 520px at -10% 110%, rgba(34,211,238,.14), transparent 60%), #05070f; }
-  .chat-brand-mark { background: var(--neon-grad); border: 1px solid rgba(103,232,249,.6); box-shadow: 0 0 18px rgba(34,211,238,.45), 0 6px 20px rgba(217,70,239,.30); }
-  .chat-btn { background: var(--neon-grad); border: 1px solid rgba(103,232,249,.5); box-shadow: 0 6px 22px rgba(124,58,237,.42), 0 0 18px rgba(34,211,238,.22); }
-  .chat-btn:hover { background: var(--neon-grad); filter: brightness(1.12); }
-  .chat-btn-secondary, .chat-btn-danger { background: var(--surface); box-shadow: none; }
-  html[data-theme="dark"] .chat-topbar { background: rgba(8,11,26,.88); border-bottom: 1px solid rgba(34,211,238,.35); backdrop-filter: blur(14px); box-shadow: 0 6px 30px rgba(0,0,0,.45), inset 0 -1px 0 rgba(217,70,239,.25); }
-  html[data-theme="dark"] .chat-brand-name { text-shadow: 0 0 14px rgba(34,211,238,.45); letter-spacing: .01em; }
-  .chat-online-dot, .chat-agent-state i { background: #a3e635; box-shadow: 0 0 9px rgba(163,230,53,.9); }
-  .chat-agent-state.is-away i { background: #fbbf24; box-shadow: 0 0 9px rgba(251,191,36,.85); }
-  html[data-theme="dark"] .chat-inbox, html[data-theme="dark"] .chat-inbox-page { background: transparent; }
-  html[data-theme="dark"] .chat-inbox-list, html[data-theme="dark"] .chat-context, html[data-theme="dark"] .chat-agents-panel { background: rgba(9,13,30,.82); backdrop-filter: blur(14px); }
-  html[data-theme="dark"] .chat-inbox-list { border-right: 1px solid rgba(34,211,238,.30); }
-  html[data-theme="dark"] .chat-context { border-left: 1px solid rgba(139,92,246,.35); }
-  .chat-search input:focus { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.20), 0 0 16px rgba(139,92,246,.30); }
-  .chat-primary-tabs { border-radius: 14px; }
-  html[data-theme="dark"] .chat-primary-tabs { background: rgba(15,23,48,.9); border: 1px solid rgba(99,102,241,.5); }
-  .chat-primary-tabs a.chat-primary-tab[aria-current="true"], .chat-primary-tabs a.chat-primary-tab.is-active, .chat-primary-tabs a.chat-primary-tab[aria-current="page"] { background: var(--neon-grad); color: #fff; border-color: rgba(103,232,249,.6); box-shadow: 0 5px 18px rgba(124,58,237,.48), 0 0 16px rgba(34,211,238,.30); }
-  .chat-view-tabs a[aria-current="true"] { color: #e879f9; border-color: rgba(217,70,239,.55); background: rgba(217,70,239,.12); }
-  .chat-conv-list a.is-active { box-shadow: inset 3px 0 0 #22d3ee, 0 0 0 1px rgba(34,211,238,.45), 0 0 20px rgba(34,211,238,.16); }
-  .chat-conv-list li.is-waiting { box-shadow: inset 4px 0 0 var(--waiting-border), 0 0 18px rgba(245,158,11,.20); }
-  .chat-pill-waiting { background: linear-gradient(120deg, #f59e0b, #f97316); color: #1a0e00; box-shadow: 0 0 12px rgba(245,158,11,.55); }
-  .chat-avatar { background: linear-gradient(135deg, #2563eb, #7c3aed 60%, #c026d3); border: 1px solid rgba(103,232,249,.45); }
-  .chat-status-dot { background: #a3e635; box-shadow: 0 0 8px rgba(163,230,53,.9); }
-  .chat-unread { background: linear-gradient(135deg, #f43f5e, #d946ef); box-shadow: 0 0 12px rgba(217,70,239,.65); }
-  .chat-joined-chip, .chat-pill-joined, .chat-pill-typing { color: #67e8f9; background: rgba(34,211,238,.13); border: 1px solid rgba(34,211,238,.35); }
-  .chat-pill-open, .chat-in-badge { color: #bef264; background: rgba(163,230,53,.14); border: 1px solid rgba(163,230,53,.40); }
-  .chat-box { background: radial-gradient(900px 480px at 85% -10%, rgba(217,70,239,.14), transparent 60%), radial-gradient(760px 460px at -10% 110%, rgba(34,211,238,.13), transparent 60%), linear-gradient(rgba(34,211,238,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(139,92,246,.04) 1px, transparent 1px), var(--thread-bg); background-size: auto, auto, 28px 28px, 28px 28px, auto; }
-  .chat-admin-bubble { background: linear-gradient(130deg, #06b6d4 0%, #3b82f6 34%, #8b5cf6 70%, #d946ef 100%); border: 1px solid rgba(103,232,249,.55); box-shadow: 0 7px 24px rgba(59,130,246,.42), 0 9px 30px rgba(217,70,239,.28), inset 0 1px 0 rgba(255,255,255,.28); }
-  html[data-theme="dark"] .chat-customer { background: linear-gradient(160deg, rgba(51,65,110,.82), rgba(23,32,58,.90)); border: 1px solid rgba(139,92,246,.50); box-shadow: 0 5px 20px rgba(0,0,0,.5), inset 0 1px 0 rgba(165,243,252,.14); }
-  .chat-bubble .chat-time { color: rgba(219,234,254,.9); opacity: 1; }
-  .chat-customer .chat-time { color: #93c5fd; }
-  .chat-ticks.is-read { color: #67e8f9; text-shadow: 0 0 8px rgba(34,211,238,.8); }
-  .chat-seen { color: #22d3ee; font-weight: 600; }
-  .chat-system-event, .chat-system-bubble { background: rgba(15,23,48,.85); border: 1px solid rgba(139,92,246,.45); color: #c4b5fd; }
-  .chat-typing-bubble { background: rgba(30,41,70,.88); border: 1px solid rgba(34,211,238,.42); }
-  .chat-typing-bubble span { background: #22d3ee; box-shadow: 0 0 8px rgba(34,211,238,.85); }
-  .chat-typing-bubble span:nth-child(2) { background: #a78bfa; box-shadow: 0 0 8px rgba(167,139,250,.85); }
-  .chat-typing-bubble span:nth-child(3) { background: #e879f9; box-shadow: 0 0 8px rgba(232,121,249,.85); }
-  html[data-theme="dark"] .chat-thread-head { background: rgba(9,13,30,.85); border-bottom: 1px solid rgba(34,211,238,.30); }
-  html[data-theme="dark"] .chat-composer { background: transparent; }
-  html[data-theme="dark"] .chat-composer-inner { background: rgba(10,15,34,.90); border: 1px solid rgba(99,102,241,.55); box-shadow: 0 14px 38px rgba(0,0,0,.55), 0 0 24px rgba(124,58,237,.18); }
-  .chat-composer-inner:focus-within { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.20), 0 0 26px rgba(217,70,239,.22); }
-  .chat-composer-tab[aria-selected="true"] { color: #22d3ee; border-bottom-color: #22d3ee; text-shadow: 0 0 10px rgba(34,211,238,.5); }
-  .chat-composer-tab.is-whisper[aria-selected="true"] { color: #fbbf24; border-bottom-color: #f59e0b; text-shadow: none; }
-  #chat-send-btn { background: var(--neon-grad); box-shadow: 0 7px 24px rgba(124,58,237,.48), 0 0 20px rgba(34,211,238,.30); }
-  .chat-tool-btn:hover { color: #e879f9; background: rgba(217,70,239,.12); }
-  html[data-theme="dark"] .chat-canned-menu, html[data-theme="dark"] .chat-emoji-menu { background: rgba(10,15,34,.97); border: 1px solid rgba(99,102,241,.55); box-shadow: 0 18px 44px rgba(0,0,0,.6), 0 0 26px rgba(124,58,237,.25); }
-  html[data-theme="dark"] .chat-card, html[data-theme="dark"] .chat-settings section, html[data-theme="dark"] .chat-welcome-card, html[data-theme="dark"] .chat-stat-card { background: rgba(10,15,34,.88); border: 1px solid rgba(99,102,241,.45); backdrop-filter: blur(12px); }
-  .chat-stat-card { border-top: 3px solid #d946ef; }
-  .chat-bar { background: linear-gradient(180deg, #22d3ee, #8b5cf6 60%, #d946ef); }
-  .chat-welcome-card.is-teal b { color: #22d3ee; text-shadow: 0 0 16px rgba(34,211,238,.5); }
-  .chat-welcome-card.is-alert b { color: #f472b6; text-shadow: 0 0 16px rgba(244,114,182,.5); }
-  html[data-theme="dark"] .chat-login-card { background: rgba(10,15,34,.92); border: 1px solid rgba(34,211,238,.50); border-top: 3px solid #d946ef; box-shadow: 0 24px 64px rgba(0,0,0,.65), 0 0 42px rgba(124,58,237,.32); backdrop-filter: blur(14px); }
-  .chat-login-brand .chat-brand-mark { background: var(--neon-grad); box-shadow: 0 0 26px rgba(34,211,238,.55), 0 12px 34px rgba(217,70,239,.38); }
-  .chat-field input:focus, .chat-field textarea:focus, .chat-field select:focus { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.20), 0 0 16px rgba(139,92,246,.30); outline: none; }
-  ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #22d3ee, #8b5cf6, #d946ef); border: 2px solid var(--bg); }
-  :focus-visible { outline: 2px solid #22d3ee; outline-offset: 1px; }
   /* Attachment preview before send (feat/chat-batch3) */
   .chat-attach-preview { border: 1px solid rgba(217,70,239,.50); background: rgba(9,13,30,.65); border-radius: 14px; padding: 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
   .chat-attach-preview[hidden] { display: none; }
@@ -763,121 +704,690 @@
   .chat-settings-subhead { font-size: 14px; margin: 18px 0 10px; color: var(--accent); }
   .chat-settings-subhead:first-of-type { margin-top: 4px; }
 
-  /* ===== Admin-panel shell (owner: whole console like the shop
-     admin panel) — top header + sidebar menu sections +
-     breadcrumb + floating shadowed cards, dark neon kept. ===== */
-  .chat-layout { flex: 1; min-height: 0; display: flex; }
-  .chat-admin-sidebar { flex: none; width: 228px; overflow-y: auto; padding: 16px 12px 20px; border-right: 1px solid var(--border); background: var(--surface); }
-  html[data-theme="dark"] .chat-admin-sidebar { background: rgba(8,11,26,.88); border-right: 1px solid rgba(34,211,238,.30); backdrop-filter: blur(14px); }
-  .chat-side-section { font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); margin: 18px 10px 8px; }
-  .chat-side-section:first-child { margin-top: 2px; }
-  .chat-side-link { display: flex; align-items: center; gap: 9px; padding: 9px 11px; margin: 2px 0; border-radius: 11px; color: var(--text); font-size: 14px; font-weight: 600; border: 1px solid transparent; }
-  .chat-side-link:hover { background: var(--hover); text-decoration: none; }
-  .chat-side-link.is-active { background: var(--neon-grad); color: #fff; border-color: rgba(103,232,249,.55); box-shadow: 0 6px 20px rgba(124,58,237,.42), 0 0 16px rgba(34,211,238,.25); }
-  .chat-side-link .chat-side-ico { flex: none; width: 20px; text-align: center; }
-  .chat-main-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  .chat-breadcrumb { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 20px 0; font-size: 13px; color: var(--muted); }
-  .chat-breadcrumb b { color: var(--text); }
-  .chat-breadcrumb .chat-crumb-sep { color: var(--faint); }
-  /* Floating cards like the admin panel: panes lift off the
-     background with radius, border and soft shadow. */
+  /* =========================================================
+     SHOP ADMIN PANEL COPY (owner: "admin panel er menubar
+     kemon royce thik temon kore daw, ekdom sei UI, profile
+     dark/light mode sob copy hobe, but eta live chat system
+     thakbe"). This layer REPLACES the previous console
+     identity: every colour, radius, shadow and size below is
+     copied from the shop admin panel (public/css/style.css
+     admin sections + views/partials/admin-header.ejs /
+     admin-footer.ejs): one-line deep-teal top bar (#0f4c5c,
+     same in both themes) with dropdown menubar, search icon,
+     bell, View Site globe, 🌙/☀️ theme toggle and profile
+     pill + menu; slate mobile drawer with collapsible groups;
+     breadcrumb; WHMCS-blue light theme on soft off-white
+     (#f7f9fb, never pure white) and navy/gold dark theme;
+     floating shadowed cards (admin elevation), admin buttons,
+     inputs, tables, pills and settings tabs. Only the CONTENT
+     is live chat. The customer widget is untouched.
+     ========================================================= */
+  :root {
+    --admin-bg: #eef1f5; --table-stripe: #e6edf4; --table-hover: #c9d9e8;
+    --dropdown-hover: #ddd5f8;
+    --admin-blue: #1a7bb9; --admin-blue-dark: #146a9e; --admin-blue-soft: #e8f3fa;
+    --admin-slate: #2c3e50; --admin-slate-light: #34495e; --admin-card: #dde5ee;
+    --admin-elev: 0 6px 20px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.08);
+    --admin-elev-hover: 0 14px 34px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.10);
+    --admin-elev-row: 0 1px 4px rgba(15, 23, 42, 0.08);
+    --admin-elev-row-hover: 0 6px 16px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.08);
+    --admin-topbar: #0f4c5c; --admin-topbar-dark: #0b3a46; --admin-topbar-active: #155e6e;
+    --text-strong: #1a1a2e; --text-muted: #52525c; --border-strong: #b9b9c2;
+    --navy-ink: #1a1a2e; --accent-gold: #f0a500; --accent-gold-hover: #d99400;
+    --danger: #d62839; --success: #1f7a30;
+    --bg: var(--admin-bg); --surface: #f7f9fb; --surface-2: #eef1f5;
+    --border: #e2e2e6; --text: #16161a; --muted: #52525c; --faint: #6b7280;
+    --navy: var(--admin-blue); --navy-dark: var(--admin-blue-dark); --gold: var(--accent-gold);
+    --accent: var(--admin-blue); --accent-2: var(--admin-blue-dark); --accent-soft: var(--admin-blue-soft);
+    --unread: #d62839; --online: #1f7a30;
+    --customer-bubble: #e6edf4; --admin-bubble: var(--admin-blue);
+    --note-bg: #fff8e6; --note-border: #f0a500; --note-text: #5c4600;
+    --hover: var(--table-hover); --input-border: var(--border-strong);
+    --shadow: var(--admin-elev); --thread-bg: var(--admin-bg);
+    --waiting-bg: #fff3cd; --waiting-border: #f0a500; --waiting-text: #5c4600;
+  }
+  html[data-theme="dark"] {
+    --admin-bg: #0b1120; --table-stripe: #182a45; --table-hover: #24486e;
+    --dropdown-hover: #463c6b; --admin-card: #22344e;
+    --admin-elev: 0 8px 24px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --admin-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --admin-elev-row: 0 1px 4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    --admin-elev-row-hover: 0 8px 18px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --text-strong: #ffffff; --text-muted: #d2d2dc; --border-strong: #3a4d68;
+    --bg: #0b1120; --surface: #111c2f; --surface-2: #202c42;
+    --border: #26354b; --text: #f2f2f5; --muted: #bcbcc9; --faint: #8a9bb5;
+    --navy: var(--accent-gold); --navy-dark: var(--accent-gold-hover);
+    --accent: #8bb4ff; --accent-2: #b5ceff; --accent-soft: #1d2f4d;
+    --unread: #ff8a94; --online: #4ade80;
+    --customer-bubble: #182a45; --admin-bubble: var(--accent-gold);
+    --note-bg: #2b2110; --note-border: #92600a; --note-text: #fcd34d;
+    --hover: var(--table-hover); --input-border: var(--border-strong);
+    --shadow: var(--admin-elev); --thread-bg: #0b1120;
+    --waiting-bg: #3a2a08; --waiting-border: #f0a500; --waiting-text: #fcd34d;
+  }
+  body { font-family: 'Segoe UI', Arial, "Hind Siliguri", "Noto Sans Bengali", sans-serif; letter-spacing: normal; background: var(--admin-bg); color: var(--text); line-height: 1.5; transition: background .2s, color .2s; -webkit-font-smoothing: antialiased; }
+  html[data-theme="dark"] body { background: var(--admin-bg); }
+  a { color: var(--admin-blue); }
+  html[data-theme="dark"] a { color: #8bb4ff; }
+  :focus-visible { outline: 2px solid #76a5ff; outline-offset: 2px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border: 2px solid var(--surface); }
+
+  /* --- admin shell layout (admin-wrapper / main-col) --- */
+  .admin-wrapper { flex: 1; min-height: 0; display: flex; align-items: stretch; }
+  .admin-main-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .admin-content { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--admin-bg); color: var(--text); }
+  .admin-breadcrumb { flex: none; font-size: 13px; color: var(--text-muted); padding: 16px 20px 0; margin: 0; }
+  .admin-breadcrumb a { color: var(--admin-blue); }
+  html[data-theme="dark"] .admin-breadcrumb a { color: #8bb4ff; }
+  .admin-breadcrumb [aria-current="page"] { color: var(--text-strong); font-weight: 600; }
+
+  /* --- one-line teal top bar, copied from .admin-topbar --- */
+  .admin-topbar { display: flex; align-items: center; gap: 12px; background: var(--admin-topbar); color: #fff; padding: 0 16px; min-height: 56px; position: relative; z-index: 800; border-bottom: 1px solid var(--admin-topbar-dark); flex: none; }
+  .admin-menu-btn { display: none; }
+  .admin-topbar-brand { display: inline-flex; align-items: center; gap: 8px; color: #fff !important; font-weight: 700; font-size: 17px; white-space: nowrap; flex-shrink: 0; }
+  .admin-topbar-brand:hover { text-decoration: none; }
+  .admin-logo-mark { width: 28px; height: 28px; border-radius: 7px; background: #fff; color: var(--admin-topbar); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; flex: none; }
+  .admin-topnav { display: flex; align-items: stretch; gap: 2px; background: transparent; padding: 0; min-height: 44px; flex: 1 1 auto; min-width: 0; }
+  .admin-topnav-link, .admin-topnav-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; background: none; border: none; border-radius: 0; color: #fff; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+  .admin-topnav-link:hover { text-decoration: none; }
+  .admin-topnav-link.is-active, .admin-topnav-btn.is-active { color: #fff; background: var(--admin-topbar-active); }
+  .admin-topnav-dropdown { position: relative; display: flex; align-items: stretch; flex-shrink: 0; }
+  .admin-topnav-chevron { font-size: 11px; transition: transform .2s ease; }
+  .admin-topnav-btn[aria-expanded="true"] .admin-topnav-chevron { transform: rotate(180deg); }
+  @keyframes admin-menu-open { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes admin-menu-item-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .admin-topnav-menu { display: block; position: absolute; top: calc(100% + 6px); left: 0; min-width: 250px; max-width: calc(100vw - 24px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 0 0 12px 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 8px; z-index: 950; transform-origin: top left; visibility: hidden; opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity .15s ease, transform .15s ease, box-shadow .15s ease, visibility 0s linear .15s; }
+  .admin-topnav-menu.open, .admin-dropdown-menu.open { visibility: visible; opacity: 1; transform: translateY(0); pointer-events: auto; box-shadow: 0 20px 48px rgba(0,0,0,.32); animation: admin-menu-open .25s cubic-bezier(.22, 1.25, .36, 1) backwards; transition: opacity .25s cubic-bezier(.22, 1.25, .36, 1), transform .25s cubic-bezier(.22, 1.25, .36, 1), box-shadow .25s cubic-bezier(.22, 1.25, .36, 1), visibility 0s; }
+  .admin-topnav-menu-link { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 12px; border-radius: 8px; color: var(--text); font-size: 14px; transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease; }
+  .admin-topnav-menu-link:hover { text-decoration: none; }
+  .admin-topnav-menu-link.is-active { background: var(--table-hover); color: var(--text-strong); font-weight: 700; }
+  .admin-topnav-menu.open .admin-topnav-menu-link, .admin-dropdown-menu.open a { animation: admin-menu-item-in .2s ease-out backwards; }
+  .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(2), .admin-dropdown-menu.open a:nth-of-type(2) { animation-delay: 30ms; }
+  .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(3), .admin-dropdown-menu.open a:nth-of-type(3) { animation-delay: 60ms; }
+  .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(4), .admin-dropdown-menu.open a:nth-of-type(4) { animation-delay: 90ms; }
+  .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(5), .admin-dropdown-menu.open a:nth-of-type(5) { animation-delay: 120ms; }
+  .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(6), .admin-dropdown-menu.open a:nth-of-type(6) { animation-delay: 150ms; }
+  .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(7), .admin-dropdown-menu.open a:nth-of-type(7) { animation-delay: 180ms; }
+  .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(8), .admin-dropdown-menu.open a:nth-of-type(8) { animation-delay: 210ms; }
+  .admin-nav-badge { background: var(--admin-blue); color: #fff; font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 7px; margin-left: auto; flex-shrink: 0; }
+  .admin-topbar-right { display: flex; align-items: center; gap: 12px; margin-left: auto; flex-shrink: 0; }
+  .admin-topbar-dropdown { position: relative; flex-shrink: 0; }
+  .admin-topbar-search-btn, .admin-bell-btn, .admin-topbar-icon-link, .admin-topbar .theme-toggle-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 9px; font-size: 18px; cursor: pointer; text-decoration: none; margin: 0; }
+  .admin-topbar .theme-toggle-btn { font-size: 17px; }
+  .admin-bell-btn { position: relative; }
+  .admin-bell-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; background: #c62f35; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border-radius: 9px; }
+  .admin-topbar-search { display: flex; position: absolute; top: calc(100% + 8px); right: 0; width: 340px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.25); padding: 8px; gap: 8px; z-index: 950; visibility: hidden; opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity .15s ease, transform .15s ease, visibility 0s linear .15s; }
+  .admin-topbar-search.open { visibility: visible; opacity: 1; transform: translateY(0); pointer-events: auto; animation: admin-menu-open .25s cubic-bezier(.22, 1.25, .36, 1) backwards; }
+  .admin-topbar-search input[type="search"] { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 14px; }
+  html[data-theme="dark"] .admin-topbar-search input[type="search"] { background: #1d2f4d; border-color: #26354b; color: #fff; }
+  .admin-topbar-search button { background: var(--admin-blue); color: #fff; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; padding: 0 14px; }
+  .admin-dropdown-menu { display: block; position: absolute; right: 0; top: calc(100% + 8px); min-width: 280px; max-width: calc(100vw - 24px); background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.25); padding: 8px; z-index: 950; transform-origin: top right; visibility: hidden; opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity .15s ease, transform .15s ease, box-shadow .15s ease, visibility 0s linear .15s; }
+  .admin-dropdown-heading { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); padding: 8px 10px 4px; margin: 0; }
+  .admin-dropdown-empty { padding: 8px 10px 12px; margin: 0; color: var(--text-muted); }
+  .admin-dropdown-menu a, .admin-dropdown-menu button.admin-profile-menu-link { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: none; border: none; font: inherit; padding: 10px; border-radius: 8px; color: var(--text) !important; font-size: 14px; cursor: pointer; transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease; }
+  .admin-dropdown-menu a:hover { text-decoration: none; }
+  .admin-dropdown-menu a span { font-size: 12px; color: var(--text-muted); }
+  @media (hover: hover) {
+    .admin-topnav-link:hover, .admin-topnav-btn:hover { color: #fff; background: rgba(255,255,255,.14); }
+    .admin-topnav-menu-link:hover, .admin-dropdown-menu a:hover, .admin-dropdown-menu button.admin-profile-menu-link:hover { background: var(--dropdown-hover); color: var(--text-strong); transform: translateY(-3px); box-shadow: 0 8px 16px rgba(0,0,0,.18); }
+    .admin-topbar-search-btn:hover, .admin-bell-btn:hover, .admin-topbar-icon-link:hover, .admin-topbar .theme-toggle-btn:hover, .admin-user-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+  }
+  .admin-topnav-menu-link:active, .admin-dropdown-menu a:active { transform: translateY(-1px) scale(.98); filter: brightness(.96); }
+
+  /* --- profile pill + menu, copied from admin --- */
+  .admin-user-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 9px; cursor: pointer; font: inherit; }
+  .admin-user-avatar { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; background: var(--admin-blue); color: #fff; border-radius: 50%; font-size: 15px; flex-shrink: 0; overflow: hidden; }
+  .admin-user-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+  .admin-topbar .admin-user-btn .admin-user-avatar { background: #fff; color: var(--admin-topbar); }
+  .admin-user-name { font-weight: 700; font-size: 14px; }
+  .admin-user-chevron { font-size: 11px; color: rgba(255,255,255,.8); }
+  .admin-profile-menu { min-width: 300px; }
+  .admin-profile-menu-head { display: flex; gap: 12px; align-items: center; padding: 12px 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+  .admin-profile-menu-avatar { width: 44px; height: 44px; font-size: 20px; }
+  html[data-theme="dark"] .admin-profile-menu-avatar { background: #2c4a73; }
+  .admin-profile-menu-identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .admin-profile-menu-name { font-weight: 700; font-size: 15px; color: var(--text-strong); }
+  .admin-profile-menu-email { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+  .admin-profile-role-badge { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 2px 10px; background: var(--admin-blue); color: #fff; font-size: 11px; font-weight: 700; border-radius: 10px; text-transform: capitalize; }
+  .admin-profile-menu .admin-profile-menu-link { flex-direction: row; align-items: center; gap: 10px; }
+  .admin-profile-menu-divider { border-top: 1px solid var(--border); margin: 6px 0; }
+  .admin-profile-menu .admin-profile-menu-logout { color: var(--danger) !important; font-weight: 700; }
+  .admin-profile-menu form { margin: 0; }
+  .chat-presence-line { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 4px; }
+  .chat-online-dot { background: var(--online); box-shadow: none; }
+  .chat-online.is-away .chat-online-dot { background: var(--faint); }
+  /* Chat-only top-bar pills (presence + sound): admin icon-button
+     shape so they sit on the teal bar like everything else. */
+  .chat-top-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; }
+  .chat-top-pill:hover { background: rgba(255,255,255,.14); }
+  .chat-top-pill .chat-online-dot { background: #4ade80; }
+  .chat-top-pill.is-away .chat-online-dot { background: #f0a500; }
+  .chat-alert-toggle[aria-pressed="true"] { background: rgba(255,255,255,.18); border-color: #fff; color: #fff; }
+
+  /* --- mobile drawer, copied from .admin-sidebar --- */
+  .admin-sidebar { display: none; width: 252px; min-width: 252px; padding: 26px 16px; background: var(--admin-slate); color: #fff; border-right: 1px solid #22303e; overflow-y: auto; z-index: 900; }
+  html[data-theme="dark"] .admin-sidebar { background: #0a1221; border-right-color: #26354b; }
+  .admin-sidebar h2 { color: #fff; font-size: 22px; letter-spacing: .04em; padding: 0 12px 22px; margin: 0 0 18px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  html[data-theme="dark"] .admin-sidebar h2 { color: #f0a500; border-bottom-color: #26354b; }
+  .admin-sidebar nav { display: flex; flex-direction: column; gap: 5px; }
+  .admin-sidebar nav a { display: flex; align-items: center; min-height: 42px; padding: 10px 12px; border-radius: 9px; color: #c7d2de; font-size: 14px; font-weight: 550; transition: background .22s ease, color .22s ease, transform .22s ease, box-shadow .22s ease; }
+  html[data-theme="dark"] .admin-sidebar nav a { color: #aebdd2; }
+  .admin-sidebar nav a:hover { color: #fff; background: var(--admin-slate-light); transform: translateX(3px); box-shadow: 0 4px 12px rgba(0,0,0,.28); text-decoration: none; }
+  html[data-theme="dark"] .admin-sidebar nav a:hover { background: #1d2f4d; }
+  .admin-sidebar nav a[aria-current="page"] { color: #fff; background: var(--admin-blue); box-shadow: inset 3px 0 rgba(255,255,255,.85); }
+  html[data-theme="dark"] .admin-sidebar nav a[aria-current="page"] { background: #1a3762; box-shadow: inset 3px 0 #4f8cff; }
+  .admin-nav-group-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; background: none; border: none; color: #93a5b5; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; margin: 16px 0 4px; padding: 4px; min-height: 32px; cursor: pointer; text-align: left; font-family: inherit; }
+  .admin-nav-group-chevron { transition: transform .2s ease; }
+  .admin-nav-group-btn[aria-expanded="false"] .admin-nav-group-chevron { transform: rotate(-90deg); }
+  .admin-nav-items { display: flex; flex-direction: column; gap: 5px; }
+  .admin-nav-items.collapsed { display: none; }
+  .admin-sidebar-overlay { display: none; }
+
+  /* --- floating shadowed cards + panes (admin elevation) --- */
   .chat-inbox, .chat-inbox-page { gap: 14px; padding: 14px; background: transparent; }
-  .chat-inbox-list, .chat-thread, .chat-context, .chat-welcome {
-    border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow);
-    overflow: hidden; min-height: 0;
-  }
-  html[data-theme="dark"] .chat-inbox-list, html[data-theme="dark"] .chat-context {
-    border: 1px solid rgba(99,102,241,.45);
-  }
-  html[data-theme="dark"] .chat-thread { border: 1px solid rgba(34,211,238,.32); }
+  .chat-inbox-list, .chat-thread, .chat-context, .chat-welcome { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev); overflow: hidden; min-height: 0; background: var(--surface); }
+  html[data-theme="dark"] .chat-inbox-list, html[data-theme="dark"] .chat-thread, html[data-theme="dark"] .chat-context, html[data-theme="dark"] .chat-welcome { border-color: var(--border-strong); background: var(--surface); backdrop-filter: none; }
   .chat-context { overflow-y: auto; }
-  .chat-inbox-list { display: flex; flex-direction: column; }
-  .chat-card, .chat-settings section, .chat-stat-card, .chat-welcome-card {
-    border-radius: 18px; box-shadow: var(--shadow);
+  .chat-card, .chat-settings section, .chat-stat-card, .chat-welcome-card, .chat-visited { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev); }
+  html[data-theme="dark"] .chat-card, html[data-theme="dark"] .chat-settings section, html[data-theme="dark"] .chat-stat-card, html[data-theme="dark"] .chat-welcome-card { background: var(--surface); border-color: var(--border-strong); backdrop-filter: none; }
+  .chat-stat-card { border-top: 3px solid var(--accent-gold); }
+  .chat-welcome { background: var(--surface); }
+  .chat-welcome h1, .chat-page-head h1 { color: var(--text-strong); font-size: clamp(24px, 2vw, 32px); letter-spacing: -.025em; }
+  .chat-welcome-card b { color: var(--text-strong); }
+  .chat-welcome-card.is-teal b { color: var(--admin-blue); text-shadow: none; }
+  html[data-theme="dark"] .chat-welcome-card.is-teal b { color: #8bb4ff; }
+  .chat-welcome-card.is-alert b { color: var(--danger); text-shadow: none; }
+  @media (hover: hover) {
+    .chat-stat-card:hover, .chat-welcome-card:hover { background: var(--table-hover); transform: translateY(-3px); box-shadow: var(--admin-elev-hover); }
   }
+  .chat-stat-card, .chat-welcome-card { transition: transform .22s ease, box-shadow .22s ease, background-color .22s ease; }
   .chat-page-head { padding: 14px 20px 12px; }
-  .chat-page-head h1 { font-size: 22px; letter-spacing: -.02em; }
+  .chat-page-head p { color: var(--text-muted); }
   .chat-scroll { padding: 4px 20px 28px; }
   .chat-settings { max-width: 880px; }
+  .chat-bar { background: var(--admin-blue); box-shadow: none; }
+  html[data-theme="dark"] .chat-bar { background: var(--accent-gold); }
+
+  /* --- admin buttons / inputs / tables / pills --- */
+  .chat-btn { background: var(--admin-blue); color: #fff; border: none; border-radius: 8px; padding: 11px 22px; box-shadow: none; transition: background .2s ease, color .2s ease, transform .2s ease, box-shadow .2s ease; }
+  .chat-btn:hover { background: var(--admin-blue-dark); filter: none; }
+  html[data-theme="dark"] .chat-btn { background: var(--accent-gold); color: var(--navy-ink); }
+  html[data-theme="dark"] .chat-btn:hover { background: var(--accent-gold-hover); color: var(--navy-ink); }
+  .chat-btn-secondary { background: var(--surface); color: var(--admin-slate); border: 1px solid #cfd8e3; box-shadow: none; }
+  .chat-btn-secondary:hover { background: #f4f6f9; color: var(--admin-slate); border-color: #cfd8e3; }
+  html[data-theme="dark"] .chat-btn-secondary { background: var(--navy-ink); color: #fff; border-color: var(--border-strong); }
+  html[data-theme="dark"] .chat-btn-secondary:hover { background: #2c2c4a; color: #fff; }
+  .chat-btn-danger { background: var(--surface); color: var(--danger); border: 1px solid var(--danger); box-shadow: none; }
+  html[data-theme="dark"] .chat-btn-danger { background: var(--surface); color: #ff8a94; border-color: #ff8a94; }
+  @media (hover: hover) { .chat-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0,0,0,.16); } }
+  .chat-field input, .chat-field textarea, .chat-field select, .chat-tags-form input, .chat-bulk-bar input, .chat-agent-forms input, .chat-canned-search { border: 1px solid var(--border-strong); border-radius: 8px; min-height: 40px; background: var(--surface); color: var(--text); transition: border-color .22s ease, box-shadow .22s ease; }
+  .chat-field input:hover, .chat-field textarea:hover, .chat-field select:hover { border-color: #8a97ad; }
+  .chat-field input:focus, .chat-field textarea:focus, .chat-field select:focus, .chat-search input:focus { border-color: #4f8cff; box-shadow: 0 0 0 3px rgba(79,140,255,.18); outline: none; }
+  .chat-search input { border-radius: 8px; background-color: var(--surface); border: 1px solid var(--border-strong); }
+  .chat-hours-table { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev); overflow: hidden; }
+  .chat-hours-table th { background: #f4f6f9; color: var(--text-strong); font-size: 12px; font-weight: 700; letter-spacing: .045em; text-transform: uppercase; white-space: nowrap; }
+  html[data-theme="dark"] .chat-hours-table th { background: var(--surface-2); }
+  .chat-hours-table tbody tr:nth-child(even) { background: var(--table-stripe); }
+  @media (hover: hover) { .chat-hours-table tbody tr:hover td { background: var(--table-hover); } }
+  .chat-pill { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+  .chat-pill-open, .chat-in-badge { background: #1f7a30; color: #fff; border: none; }
+  .chat-pill-resolved, .chat-pill-closed, .chat-in-badge.is-closed { background: #6c757d; color: #fff; border: none; }
+  .chat-pill-blocked { background: #d62839; color: #fff; }
+  .chat-pill-waiting { background: #a15c00; color: #fff; box-shadow: none; }
+  .chat-pill-joined, .chat-joined-chip, .chat-pill-typing { background: var(--admin-blue-soft); color: var(--admin-blue-dark); border: none; }
+  html[data-theme="dark"] .chat-pill-joined, html[data-theme="dark"] .chat-joined-chip, html[data-theme="dark"] .chat-pill-typing { background: #1d2f4d; color: #8bb4ff; }
+  .chat-tag { background: #e8eef5; color: #33475b; border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+  html[data-theme="dark"] .chat-tag { background: #22344e; color: #d2d2dc; }
+  .chat-csat-badge { background: var(--admin-blue-soft); color: var(--admin-blue-dark); }
+  html[data-theme="dark"] .chat-csat-badge { background: #1d2f4d; color: #8bb4ff; }
+  .chat-unread { background: #c62f35; color: #fff; box-shadow: none; }
+  .chat-avatar { background: var(--admin-slate); border: none; }
+  html[data-theme="dark"] .chat-avatar { background: #2c4a73; }
+  .chat-avatar-flag { background: var(--surface-2); border: 1px solid var(--border); }
+  .chat-status-dot { background: var(--online); box-shadow: none; }
+
+  /* --- inbox list + view tabs (admin-tab pills) --- */
+  .chat-inbox-list, .chat-agents-panel { background: var(--surface); backdrop-filter: none; }
+  .chat-primary-tabs { background: transparent; border: none; padding: 0; gap: 8px; }
+  html[data-theme="dark"] .chat-primary-tabs { background: transparent; border: none; }
+  .chat-primary-tabs a.chat-primary-tab, .chat-view-tabs a, .chat-filter a.chat-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border-radius: 20px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-weight: 600; font-size: 14px; box-shadow: var(--admin-elev-row); }
+  .chat-view-tabs a { min-height: 38px; padding: 7px 12px; font-size: 13px; }
+  .chat-filter { background: transparent; border: none; padding: 0; gap: 8px; }
+  .chat-primary-tabs a.chat-primary-tab[aria-current="true"], .chat-primary-tabs a.chat-primary-tab.is-active, .chat-view-tabs a[aria-current="true"], .chat-filter a.chat-tab[aria-current="true"] { background: var(--admin-blue); color: #fff; border-color: var(--admin-blue); box-shadow: var(--admin-elev-row); }
+  html[data-theme="dark"] .chat-primary-tabs a.chat-primary-tab[aria-current="true"], html[data-theme="dark"] .chat-primary-tabs a.chat-primary-tab.is-active, html[data-theme="dark"] .chat-view-tabs a[aria-current="true"], html[data-theme="dark"] .chat-filter a.chat-tab[aria-current="true"] { background: var(--accent-gold); color: var(--navy-ink); border-color: var(--accent-gold); }
+  @media (hover: hover) {
+    .chat-primary-tabs a.chat-primary-tab:hover, .chat-view-tabs a:hover, .chat-filter a.chat-tab:hover { background: var(--surface-2); color: var(--text); transform: translateY(-1px); box-shadow: var(--admin-elev-row-hover); }
+    .chat-primary-tabs a.chat-primary-tab[aria-current="true"]:hover, .chat-view-tabs a[aria-current="true"]:hover { background: var(--admin-blue-dark); color: #fff; }
+  }
+  .chat-conv-list li { border-radius: 9px; }
+  .chat-conv-list a { border-radius: 9px; transition: background-color .22s ease, transform .22s ease, box-shadow .22s ease; }
+  @media (hover: hover) { .chat-conv-list a:hover { background: var(--table-hover); transform: translateY(-2px); box-shadow: var(--admin-elev-row-hover); } }
+  .chat-conv-list a.is-active { background: var(--admin-blue-soft); box-shadow: inset 3px 0 0 var(--admin-blue); }
+  html[data-theme="dark"] .chat-conv-list a.is-active { background: #1d2f4d; box-shadow: inset 3px 0 0 #4f8cff; }
+  .chat-conv-list li.is-waiting { background: var(--waiting-bg); box-shadow: inset 4px 0 0 var(--waiting-border); }
+  .chat-conv-list li.is-waiting a:hover, .chat-conv-list li.is-waiting a.is-active { background: var(--waiting-bg); box-shadow: inset 4px 0 0 var(--waiting-border); }
+  .chat-section-label, .chat-agents-panel h4, .chat-context h4, .chat-visited h4 { color: var(--faint); }
+  .chat-agents-panel h4 span { color: var(--online); }
+  .chat-agent-state i { background: var(--online); box-shadow: none; }
+  .chat-agent-state.is-away i { background: var(--accent-gold); box-shadow: none; }
+  .chat-bulk-bar { border-radius: 12px; box-shadow: var(--admin-elev); }
+
+  /* --- thread + composer in admin colours --- */
+  .chat-thread { background: var(--surface); }
+  .chat-thread-head { background: var(--surface); box-shadow: none; border-bottom: 1px solid var(--border); backdrop-filter: none; }
+  html[data-theme="dark"] .chat-thread-head { background: var(--surface); border-bottom-color: var(--border); }
+  .chat-box { background: var(--thread-bg); background-image: none; }
+  .chat-admin-bubble { background: var(--admin-blue); color: #fff; border: none; box-shadow: var(--admin-elev-row); }
+  html[data-theme="dark"] .chat-admin-bubble { background: var(--accent-gold); color: var(--navy-ink); box-shadow: var(--admin-elev-row); }
+  .chat-customer { background: var(--customer-bubble); color: var(--text); border: 1px solid var(--border); box-shadow: var(--admin-elev-row); }
+  html[data-theme="dark"] .chat-customer { background: var(--customer-bubble); border-color: var(--border-strong); }
+  .chat-bubble .chat-time { color: inherit; opacity: .72; }
+  .chat-customer .chat-time { color: var(--muted); }
+  .chat-ticks.is-read { color: inherit; text-shadow: none; font-weight: 700; }
+  .chat-seen { color: var(--muted); font-weight: 400; }
+  .chat-system-event, .chat-system-bubble { background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+  .chat-date-sep span { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--admin-elev-row); }
+  .chat-typing-bubble { background: var(--customer-bubble); border: 1px solid var(--border); }
+  .chat-typing-bubble span, .chat-typing-bubble span:nth-child(2), .chat-typing-bubble span:nth-child(3) { background: var(--faint); box-shadow: none; }
+  .chat-draft-preview { background: var(--thread-bg); }
+  .chat-draft-preview-inner { border: 1.5px dashed var(--accent-gold); background: var(--note-bg); }
+  .chat-now-bar { background: var(--admin-blue-soft); }
+  html[data-theme="dark"] .chat-now-bar { background: #1d2f4d; }
+  .chat-now-bar a, .chat-now-viewing b, .chat-visited a { color: var(--admin-blue); }
+  html[data-theme="dark"] .chat-now-bar a, html[data-theme="dark"] .chat-now-viewing b, html[data-theme="dark"] .chat-visited a { color: #8bb4ff; }
+  .chat-composer { background: var(--thread-bg); }
+  html[data-theme="dark"] .chat-composer { background: var(--thread-bg); }
+  .chat-composer-inner { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--admin-elev); backdrop-filter: none; }
+  html[data-theme="dark"] .chat-composer-inner { background: var(--surface); border-color: var(--border-strong); box-shadow: var(--admin-elev); }
+  .chat-composer-inner:focus-within { border-color: #4f8cff; box-shadow: 0 0 0 3px rgba(79,140,255,.18), var(--admin-elev); }
+  .chat-composer-inner.is-note { background: var(--note-bg); border-color: var(--note-border); }
+  .chat-composer-tab[aria-selected="true"] { color: var(--admin-blue); border-bottom-color: var(--admin-blue); text-shadow: none; }
+  html[data-theme="dark"] .chat-composer-tab[aria-selected="true"] { color: var(--accent-gold); border-bottom-color: var(--accent-gold); }
+  .chat-composer-tab.is-whisper[aria-selected="true"] { color: var(--note-text); border-bottom-color: var(--accent-gold); }
+  #chat-send-btn { background: var(--admin-blue); border-radius: 8px; box-shadow: none; }
+  #chat-send-btn:hover { background: var(--admin-blue-dark); }
+  html[data-theme="dark"] #chat-send-btn { background: var(--accent-gold); color: var(--navy-ink); }
+  html[data-theme="dark"] #chat-send-btn:hover { background: var(--accent-gold-hover); }
+  .chat-tool-btn { border-radius: 8px; }
+  .chat-tool-btn:hover { color: var(--admin-blue); background: var(--admin-blue-soft); }
+  html[data-theme="dark"] .chat-tool-btn:hover { color: #8bb4ff; background: #1d2f4d; }
+  .chat-canned-menu, .chat-emoji-menu { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+  html[data-theme="dark"] .chat-canned-menu, html[data-theme="dark"] .chat-emoji-menu { background: var(--surface); border-color: var(--border-strong); box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  .chat-canned-item.is-highlighted { background: var(--admin-blue-soft); }
+  html[data-theme="dark"] .chat-canned-item.is-highlighted { background: #1d2f4d; }
+  .chat-attach-preview { border: 1px solid var(--border-strong); background: var(--surface); border-radius: 12px; }
+  .chat-attach-preview-media img, .chat-attach-preview-media video { border: 1px solid var(--border); }
+  .chat-agent-row, .chat-canned-row, .chat-faq-row { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev-row); }
+  .chat-settings section > .chat-field, .chat-settings section > .chat-check, .chat-settings section > .chat-sound-row { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .chat-settings-head .chat-settings-icon { background: var(--admin-blue-soft); border-radius: 8px; }
+  html[data-theme="dark"] .chat-settings-head .chat-settings-icon { background: #1d2f4d; }
+  .chat-settings-subhead { color: var(--admin-blue); }
+  html[data-theme="dark"] .chat-settings-subhead { color: #8bb4ff; }
+  .chat-saved { background: #e3f2e8; border: 1px solid #1f7a30; color: #1f7a30; border-radius: 8px; }
+  html[data-theme="dark"] .chat-saved { background: #12351c; border-color: #1f7a30; color: #7ee2a0; }
+  .chat-error, .chat-notice, .chat-join-error { border-radius: 8px; }
+  .chat-context { background: var(--surface); }
+
+  /* --- settings tabs, copied from admin .settings-tab --- */
+  .chat-settings-tabs { background: var(--admin-bg); padding: 12px 0; }
+  .chat-settings-tab { padding: 8px 18px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; box-shadow: var(--admin-elev-row); }
+  @media (hover: hover) { .chat-settings-tab:hover { background: var(--table-hover); color: var(--text); border-color: var(--border); } }
+  .chat-settings-tab.is-active, .chat-settings-tab[aria-selected="true"] { background: var(--accent-gold); color: var(--navy-ink); border-color: var(--accent-gold); box-shadow: var(--admin-elev-row); }
+  .chat-settings-tab:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+  .chat-settings-savebar { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent-gold); border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.08); padding: 10px 14px; }
+
+  /* --- login, copied from admin login --- */
+  body.admin-login-body { display: flex; align-items: center; justify-content: center; min-height: 100vh; height: auto; overflow-y: auto; padding: 24px 16px; background-color: #1a1a2e; background-image: radial-gradient(ellipse 640px 300px at 50% -60px, rgba(240,165,0,.20), rgba(240,165,0,0) 70%), linear-gradient(135deg, #1a1a2e 0%, #2c2c4a 100%); background-repeat: no-repeat; }
+  .admin-login-box { background: var(--surface); padding: 40px; border-radius: 12px; width: 392px; max-width: calc(100vw - 32px); border: 1px solid #dde3ea; border-top: 3px solid var(--accent-gold); box-shadow: 0 8px 24px rgba(0,0,0,.08); position: relative; text-align: center; }
+  html[data-theme="dark"] .admin-login-box { background: var(--surface); border-color: var(--border-strong); border-top-color: var(--accent-gold); box-shadow: var(--admin-elev); backdrop-filter: none; }
+  .admin-login-box form { text-align: left; }
+  .admin-login-box h2 { text-align: center; margin: 0 0 4px; color: var(--text-strong); }
+  .admin-login-shield { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-gold); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 20px; }
+  .admin-login-subtitle { text-align: center; color: var(--text-muted); font-size: 14px; margin: 0 0 20px; }
+  .admin-login-theme-toggle { position: absolute; top: 12px; right: 12px; background: none; border: 1px solid var(--border-strong); border-radius: 20px; padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer; font-family: inherit; }
+  .admin-login-theme-toggle:hover { border-color: var(--accent-gold); color: #9c6600; }
+  html[data-theme="dark"] .admin-login-theme-toggle:hover { color: var(--accent-gold); }
+  .admin-login-footer { text-align: center; color: var(--text-muted); font-size: 12px; margin-top: 20px; }
+  body.admin-login-body .admin-content { background: transparent; flex: none; }
+  .chat-login { margin: 0 auto; width: auto; padding: 0; max-width: none; }
+  .chat-login-card { border-radius: 12px; padding: 40px; }
+  .chat-show-pass { color: var(--admin-blue); }
+  html[data-theme="dark"] .chat-show-pass { color: #8bb4ff; }
+
+  /* --- responsive, copied breakpoints from admin --- */
+  @media (max-width: 1180px) {
+    .chat-inbox { grid-template-columns: 320px minmax(0, 1fr); }
+    .chat-context { top: 56px; box-shadow: -12px 0 32px rgba(0,0,0,.25); }
+  }
+  @media (max-width: 1024px) {
+    .admin-topbar { flex-wrap: wrap; row-gap: 0; }
+    .admin-topnav { flex: 1 1 100%; order: 10; padding: 0 8px; border-top: 1px solid rgba(255,255,255,.25); }
+    .admin-topbar-icon-link { display: none; }
+    .admin-topnav-link, .admin-topnav-btn { padding: 0 10px; font-size: 13px; }
+  }
   @media (max-width: 980px) {
     .chat-inbox { grid-template-columns: 320px minmax(0, 1fr); }
     .chat-context { display: none; }
+    .chat-context.is-open { display: block; }
   }
-  @media (max-width: 860px) {
-    .chat-layout { flex-direction: column; }
-    .chat-admin-sidebar { width: auto; overflow-x: auto; overflow-y: hidden; padding: 8px 10px; display: flex; align-items: center; gap: 4px; border-right: none; border-bottom: 1px solid var(--border); }
-    .chat-side-section { margin: 0 4px 0 10px; white-space: nowrap; }
-    .chat-side-section:first-child { margin-left: 0; }
-    .chat-side-link { white-space: nowrap; padding: 7px 11px; }
-    .chat-admin-email { display: none; }
+  @media (max-width: 768px) {
+    .admin-topbar { min-height: 52px; padding: 0 12px; flex-wrap: nowrap; }
+    .admin-topnav { display: none; }
+    .admin-menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; background: #f4f6f9; color: var(--admin-slate); border: 1px solid #cfd8e3; border-radius: 8px; font-size: 18px; cursor: pointer; }
+    html[data-theme="dark"] .admin-menu-btn { background: #1d2f4d; color: #fff; border-color: #26354b; }
+    .admin-topbar-brand span.admin-brand-name { display: none; }
+    .admin-topbar-right { gap: 8px; }
+    .admin-user-name, .admin-user-chevron { display: none; }
+    .admin-user-btn { padding: 6px; }
+    .chat-presence-pill { display: none; }
+    .chat-alert-toggle { font-size: 12px; padding: 6px 8px; }
+    .admin-sidebar { display: flex; flex-direction: column; position: fixed; top: 0; left: 0; height: 100vh; height: 100dvh; transform: translateX(-105%); transition: transform .25s ease; box-shadow: 0 0 40px rgba(0,0,0,.4); }
+    .admin-sidebar.open { transform: none; }
+    .admin-sidebar nav a, .admin-nav-group-btn { min-height: 44px; }
+    .admin-sidebar-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 880; opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility .25s ease; }
+    .admin-sidebar-overlay.open { opacity: 1; visibility: visible; }
+    body.admin-sidebar-open { overflow: hidden; }
+    .admin-dropdown-menu { min-width: 260px; }
+    .admin-profile-menu { min-width: min(300px, calc(100vw - 24px)); }
+    .chat-settings-tab { min-height: 44px; padding: 10px 14px; }
+    .admin-breadcrumb { padding: 12px 14px 0; }
     .chat-inbox, .chat-inbox-page { padding: 8px; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-    .chat-breadcrumb { padding: 8px 14px 0; }
+    .chat-page-head, .chat-scroll { padding-left: 14px; padding-right: 14px; }
+    .admin-login-box { padding: 32px 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .admin-topnav-menu, .admin-dropdown-menu, .admin-topbar-search, .admin-sidebar, .admin-sidebar-overlay { transition: none; animation: none; }
+    .admin-topnav-menu.open .admin-topnav-menu-link, .admin-dropdown-menu.open a { animation: none; }
+    .admin-topnav-menu-link:active, .admin-dropdown-menu a:active { transform: none; filter: none; }
+    .chat-settings-tab { transition: none; animation: none; }
   }
 </style>
 </head>
-<body>
-<header class="chat-topbar">
-  <a class="chat-brand" href="/admin">
-    <span class="chat-brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
-    <span class="chat-brand-name">Goince Live Chat</span>
-  </a>
-  <div class="chat-topbar-right">
-    <% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
-      <% const _online = typeof presenceOnline === 'undefined' ? true : presenceOnline; %>
-      <span class="chat-online<%= _online ? '' : ' is-away' %>" title="<%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? 'You set yourself Away' : 'Presence follows operating hours and console activity' %>"><span class="chat-online-dot"></span><%= _online ? 'Online' : 'Away' %></span>
-      <form method="POST" action="/admin/presence" class="chat-top-form">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-top-btn" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? 'Go online' : 'Go away' %></button>
-      </form>
-      <button type="button" class="chat-alert-toggle" id="chat-alert-toggle" aria-pressed="false" title="New-chat ring and message sounds. Choose sounds in Settings.">Sound: Off</button>
-      <button type="button" class="chat-top-btn" id="chat-theme-toggle" title="Dark mode">Dark</button>
-      <a class="chat-top-btn" href="/admin/stats">Stats</a>
-      <a class="chat-top-btn" href="/admin/settings">Settings</a>
-      <span class="chat-admin-email" title="<%= adminEmail %>"><%= (typeof adminName !== 'undefined' && adminName) ? adminName : adminEmail %><% if (typeof isOwner !== 'undefined' && isOwner) { %> (Owner)<% } %></span>
-      <a class="chat-signout" href="/admin/logout">Sign out</a>
-    <% } %>
-  </div>
-</header>
+<body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
 <% const _t = String(typeof title !== 'undefined' ? title : ''); %>
-<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Stats' : 'Chats'; %>
-<div class="chat-layout">
-  <nav class="chat-admin-sidebar" aria-label="Chat console menu">
-    <div class="chat-side-section">Chats</div>
-    <a class="chat-side-link<%= _section === 'Chats' ? ' is-active' : '' %>" href="/admin?status=open"><span class="chat-side-ico" aria-hidden="true">💬</span>Active chats</a>
-    <a class="chat-side-link" href="/admin?status=closed"><span class="chat-side-ico" aria-hidden="true">🗂️</span>History</a>
-    <a class="chat-side-link" href="/admin?status=open&amp;assign=unjoined"><span class="chat-side-ico" aria-hidden="true">⏳</span>Waiting to join</a>
-    <a class="chat-side-link" href="/admin?status=open&amp;assign=mine"><span class="chat-side-ico" aria-hidden="true">🙋</span>My chats</a>
-    <a class="chat-side-link" href="/admin?status=open&amp;unread=1"><span class="chat-side-ico" aria-hidden="true">🔴</span>Unread</a>
-    <div class="chat-side-section">Manage</div>
-    <a class="chat-side-link<%= _section === 'Stats' ? ' is-active' : '' %>" href="/admin/stats"><span class="chat-side-ico" aria-hidden="true">📊</span>Stats</a>
-    <a class="chat-side-link" href="/admin/settings#agents"><span class="chat-side-ico" aria-hidden="true">👥</span>Agents</a>
-    <a class="chat-side-link" href="/admin/settings#canned"><span class="chat-side-ico" aria-hidden="true">⚡</span>Saved replies</a>
-    <a class="chat-side-link" href="/admin/settings#faq"><span class="chat-side-ico" aria-hidden="true">❓</span>FAQ</a>
-    <div class="chat-side-section">Settings</div>
-    <a class="chat-side-link<%= _section === 'Settings' ? ' is-active' : '' %>" href="/admin/settings#messages"><span class="chat-side-ico" aria-hidden="true">✉️</span>Messages</a>
-    <a class="chat-side-link" href="/admin/settings#hours"><span class="chat-side-ico" aria-hidden="true">🕐</span>Hours &amp; auto-close</a>
-    <a class="chat-side-link" href="/admin/settings#features"><span class="chat-side-ico" aria-hidden="true">✨</span>Features &amp; sizes</a>
-    <a class="chat-side-link" href="/admin/settings#sounds"><span class="chat-side-ico" aria-hidden="true">🔔</span>Sounds &amp; alerts</a>
-    <a class="chat-side-link" href="/admin/settings#retention"><span class="chat-side-ico" aria-hidden="true">🧹</span>History &amp; auto-clear</a>
-  </nav>
-  <div class="chat-main-col">
-    <div class="chat-breadcrumb" aria-label="Breadcrumb"><a href="/admin">Live Chat</a><span class="chat-crumb-sep">›</span><span><%= _section %></span><span class="chat-crumb-sep">›</span><b><%= _t %></b></div>
+<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Manage' : 'Chats'; %>
+<% const _crumbTitle = _t === 'Inbox' ? 'Active chats' : _t; %>
+<% const _name = (typeof adminName !== 'undefined' && adminName) ? String(adminName) : String(adminEmail).split('@')[0]; %>
+<% const _initial = _name ? _name.charAt(0).toUpperCase() : 'A'; %>
+<% const _role = (typeof isOwner !== 'undefined' && isOwner) ? 'Owner' : 'Agent'; %>
+<% const _photo = (typeof currentAgent !== 'undefined' && currentAgent && currentAgent.avatarUrl && /^(https?:\/\/|\/)/.test(String(currentAgent.avatarUrl))) ? String(currentAgent.avatarUrl) : null; %>
+<% const _online = typeof presenceOnline === 'undefined' ? true : presenceOnline; %>
+<% const _unread = (typeof unreadCount !== 'undefined' && Number(unreadCount) > 0) ? Number(unreadCount) : 0; %>
+<% const _navGroups = [
+  { key: 'chats', label: 'Chats', links: [
+    { href: '/admin?status=open', label: '💬 Active chats' },
+    { href: '/admin?status=closed', label: '🗂️ History' },
+    { href: '/admin?status=open&assign=unjoined', label: '⏳ Waiting to join' },
+    { href: '/admin?status=open&assign=mine', label: '🙋 My chats' },
+    { href: '/admin?status=open&unread=1', label: '🔴 Unread', badge: _unread },
+  ] },
+  { key: 'manage', label: 'Manage', links: [
+    { href: '/admin/stats', label: '📊 Stats' },
+    { href: '/admin/settings#agents', label: '👥 Agents' },
+    { href: '/admin/settings#canned', label: '⚡ Saved replies' },
+    { href: '/admin/settings#faq', label: '❓ FAQ' },
+  ] },
+  { key: 'settings', label: 'Settings', links: [
+    { href: '/admin/settings#messages', label: '✉️ Messages' },
+    { href: '/admin/settings#hours', label: '🕐 Hours & auto-close' },
+    { href: '/admin/settings#features', label: '✨ Features & sizes' },
+    { href: '/admin/settings#sounds', label: '🔔 Sounds & alerts' },
+    { href: '/admin/settings#retention', label: '🧹 History & auto-clear' },
+    { href: '/admin/settings', label: '⚙️ All settings' },
+  ] },
+]; %>
+<div class="admin-wrapper">
+  <aside class="admin-sidebar" id="admin-sidebar" aria-label="Chat console navigation">
+    <h2>💬 Goince</h2>
+    <nav>
+      <a href="/admin"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
+      <% for (const _g of _navGroups) { %>
+      <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
+      <div class="admin-nav-items" data-nav-group="<%= _g.key %>">
+        <% for (const _l of _g.links) { %>
+        <a href="<%= _l.href %>"><%= _l.label %><% if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+        <% } %>
+      </div>
+      <% } %>
+      <a href="https://goince.com" target="_blank" rel="noopener">🌐 View Site</a>
+    </nav>
+  </aside>
+  <div class="admin-sidebar-overlay" id="admin-sidebar-overlay"></div>
+  <div class="admin-main-col">
+    <header class="admin-topbar">
+      <button type="button" class="admin-menu-btn" id="admin-menu-btn" aria-expanded="false" aria-controls="admin-sidebar" aria-label="Menu">☰</button>
+      <a class="admin-topbar-brand" href="/admin"><span class="admin-logo-mark" aria-hidden="true">💬</span> <span class="admin-brand-name">Goince Live Chat</span></a>
+      <nav class="admin-topnav" aria-label="Chat console navigation">
+        <a href="/admin" class="admin-topnav-link<%= _t === 'Inbox' ? ' is-active' : '' %>"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
+        <% for (const _g of _navGroups) { %>
+        <div class="admin-topnav-dropdown">
+          <button type="button" class="admin-topnav-btn<%= _section === _g.label ? ' is-active' : '' %>" data-topnav-btn aria-haspopup="true" aria-expanded="false"><%= _g.label %> <span class="admin-topnav-chevron" aria-hidden="true">▾</span></button>
+          <div class="admin-topnav-menu" role="menu" aria-label="<%= _g.label %>">
+            <% for (const _l of _g.links) { %>
+            <a href="<%= _l.href %>" class="admin-topnav-menu-link"><%= _l.label %><% if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+            <% } %>
+          </div>
+        </div>
+        <% } %>
+      </nav>
+      <div class="admin-topbar-right">
+        <span class="chat-top-pill chat-presence-pill<%= _online ? '' : ' is-away' %>" title="<%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? 'You set yourself Away' : 'Presence follows operating hours and console activity' %>"><span class="chat-online-dot"></span><%= _online ? 'Online' : 'Away' %></span>
+        <button type="button" class="chat-top-pill chat-alert-toggle" id="chat-alert-toggle" aria-pressed="false" title="New-chat ring and message sounds. Choose sounds in Settings.">Sound: Off</button>
+        <div class="admin-topbar-dropdown">
+          <button type="button" class="admin-topbar-search-btn" id="admin-topbar-search-btn" aria-label="Search" aria-expanded="false">🔍</button>
+          <form class="admin-topbar-search" id="admin-topbar-search" method="GET" action="/admin" role="search">
+            <input type="search" name="q" placeholder="Search conversations…" aria-label="Search conversations">
+            <button type="submit" aria-label="Search">🔍</button>
+          </form>
+        </div>
+        <div class="admin-topbar-dropdown">
+          <button type="button" class="admin-bell-btn" id="admin-bell-btn" data-dropdown-btn aria-label="Notifications" aria-expanded="false">🔔<% if (_unread) { %> <span class="admin-bell-badge"><%= _unread %></span><% } %></button>
+          <div class="admin-dropdown-menu admin-bell-menu" id="admin-bell-menu" role="menu" aria-label="Notifications">
+            <p class="admin-dropdown-heading">Needs attention</p>
+            <a href="/admin?status=open&assign=unjoined">⏳ <strong>Waiting to join</strong><span>Open chats no agent has joined yet →</span></a>
+            <a href="/admin?status=open&unread=1">🔴 <strong>Unread<% if (_unread) { %> (<%= _unread %>)<% } %></strong><span>Read unread customer messages →</span></a>
+            <a href="/admin?status=open">💬 <strong>Active chats</strong><span>Open the live inbox →</span></a>
+          </div>
+        </div>
+        <a href="https://goince.com" target="_blank" rel="noopener" class="admin-topbar-icon-link" aria-label="View Site" title="View Site">🌐</a>
+        <button type="button" class="theme-toggle-btn admin-topbar-theme-btn" id="chat-theme-toggle" onclick="toggleGoinceTheme()" title="Dark mode" aria-label="Toggle dark mode">🌙</button>
+        <div class="admin-topbar-dropdown admin-profile-dropdown">
+          <button type="button" class="admin-user-btn" id="admin-user-btn" data-dropdown-btn aria-haspopup="true" aria-label="Profile menu" aria-expanded="false"><% if (_photo) { %><span class="admin-user-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar" aria-hidden="true"><%= _initial %></span><% } %><span class="admin-user-name"><%= _name %></span><span class="admin-user-chevron" aria-hidden="true">▾</span></button>
+          <div class="admin-dropdown-menu admin-user-menu admin-profile-menu" id="admin-user-menu" role="menu" aria-label="Profile menu">
+            <div class="admin-profile-menu-head">
+              <% if (_photo) { %><span class="admin-user-avatar admin-profile-menu-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar admin-profile-menu-avatar" aria-hidden="true"><%= _initial %></span><% } %>
+              <span class="admin-profile-menu-identity">
+                <span class="admin-profile-menu-name"><%= _name %></span>
+                <span class="admin-profile-menu-email"><%= adminEmail %></span>
+                <span class="admin-profile-role-badge"><%= _role %></span>
+                <span class="chat-presence-line"><span class="chat-online-dot"></span><%= _online ? 'Online' : 'Away' %></span>
+              </span>
+            </div>
+            <a class="admin-profile-menu-link" href="/admin/settings#agents">👤 My Profile</a>
+            <a class="admin-profile-menu-link" href="/admin/settings">⚙️ Settings</a>
+            <form method="POST" action="/admin/presence">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="admin-profile-menu-link" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? '🟢 Go online' : '🌙 Go away' %></button>
+            </form>
+            <div class="admin-profile-menu-divider" role="separator"></div>
+            <a class="admin-profile-menu-link admin-profile-menu-logout" href="/admin/logout">🚪 Logout</a>
+          </div>
+        </div>
+      </div>
+    </header>
+    <nav class="admin-breadcrumb" aria-label="Breadcrumb">
+      <a href="/admin">Live Chat</a><span aria-hidden="true"> / </span><span><%= _section %></span><span aria-hidden="true"> / </span><span aria-current="page"><%= _crumbTitle %></span>
+    </nav>
 <% } %>
-<main class="chat-shell">
+<main class="chat-shell admin-content">
 <script>
 (function () {
-  var btn = document.getElementById('chat-theme-toggle');
-  function render() {
-    if (btn) btn.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+  // Theme toggle copied from the shop admin panel
+  // (views/partials/admin-footer.ejs): 🌙 in light, ☀️ in dark,
+  // choice remembered in localStorage 'goince-theme'.
+  function renderThemeBtns() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.querySelectorAll('.theme-toggle-btn').forEach(function (btn) {
+      btn.textContent = dark ? '☀️' : '🌙';
+      btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    });
+    document.querySelectorAll('.admin-login-theme-toggle').forEach(function (btn) {
+      btn.textContent = dark ? '☀️ Light' : '🌙 Dark';
+    });
   }
-  if (btn) btn.addEventListener('click', function () {
-    var dark = document.documentElement.getAttribute('data-theme') !== 'dark';
-    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
-    else document.documentElement.removeAttribute('data-theme');
-    try { localStorage.setItem('glc-admin-theme', dark ? 'dark' : 'light'); } catch (e) {}
-    render();
+  window.toggleGoinceTheme = function () {
+    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('goince-theme', next); localStorage.setItem('glc-admin-theme', next); } catch (e) {}
+    renderThemeBtns();
+  };
+  renderThemeBtns();
+
+  // Dropdowns copied from the shop admin panel
+  // (public/js/admin-dropdowns.js): .open is the only open state;
+  // top-nav menus open on hover/focus and latch on click, bell and
+  // profile menus are click-only, Esc / outside click closes all.
+  var hoverCapable = !window.matchMedia || window.matchMedia('(hover: hover)').matches;
+  var lastOpener = null;
+  function menuFor(btn) {
+    var wrap = btn.parentElement;
+    return wrap ? (wrap.querySelector('.admin-topnav-menu') || wrap.querySelector('.admin-dropdown-menu')) : null;
+  }
+  function closeMenu(btn) {
+    var menu = menuFor(btn);
+    if (menu) menu.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+    if (btn.parentElement) { btn.parentElement._latched = false; btn.parentElement._byFocus = false; }
+  }
+  function closeAll(except) {
+    document.querySelectorAll('[data-dropdown-btn], [data-topnav-btn]').forEach(function (btn) {
+      if (btn !== except) closeMenu(btn);
+    });
+  }
+  function openMenu(btn, latched) {
+    var menu = menuFor(btn);
+    if (!menu) return;
+    closeAll(btn);
+    menu.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+    if (latched && btn.parentElement) btn.parentElement._latched = true;
+    lastOpener = btn;
+  }
+  function toggleMenu(btn) {
+    var wrap = btn.parentElement;
+    if (wrap && wrap._byFocus) { wrap._byFocus = false; openMenu(btn, true); return; }
+    var menu = menuFor(btn);
+    if (menu && menu.classList.contains('open')) closeMenu(btn); else openMenu(btn, true);
+  }
+  document.querySelectorAll('[data-dropdown-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) { e.stopPropagation(); toggleMenu(btn); });
+    var wrap = btn.parentElement;
+    if (wrap) wrap.addEventListener('focusout', function (e) { if (!wrap.contains(e.relatedTarget)) closeMenu(btn); });
   });
-  render();
+  document.querySelectorAll('[data-topnav-btn]').forEach(function (btn) {
+    var wrap = btn.parentElement;
+    btn.addEventListener('click', function (e) { e.stopPropagation(); toggleMenu(btn); });
+    if (!wrap) return;
+    if (hoverCapable) {
+      wrap.addEventListener('mouseenter', function () { openMenu(btn, false); });
+      wrap.addEventListener('mouseleave', function () {
+        if (wrap._latched) return;
+        wrap._closeTimer = setTimeout(function () { closeMenu(btn); }, 150);
+      });
+      wrap.addEventListener('mouseenter', function () { if (wrap._closeTimer) clearTimeout(wrap._closeTimer); });
+    }
+    wrap.addEventListener('focusin', function (e) {
+      if (wrap.contains(e.relatedTarget)) return;
+      if (wrap._suppressUntil && Date.now() < wrap._suppressUntil) return;
+      var target = e.target || btn;
+      if (target.matches && !target.matches(':focus-visible')) return;
+      wrap._byFocus = true;
+      openMenu(btn, false);
+    });
+    wrap.addEventListener('focusout', function (e) { if (!wrap.contains(e.relatedTarget)) closeMenu(btn); });
+  });
+  if (hoverCapable) {
+    document.querySelectorAll('.admin-topnav-link').forEach(function (link) {
+      link.addEventListener('mouseenter', function () { closeAll(null); });
+    });
+  }
+  var searchBtn = document.getElementById('admin-topbar-search-btn');
+  var searchForm = document.getElementById('admin-topbar-search');
+  function closeSearch() {
+    if (searchForm) searchForm.classList.remove('open');
+    if (searchBtn) searchBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (searchBtn && searchForm) {
+    searchBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      closeAll(null);
+      var willOpen = !searchForm.classList.contains('open');
+      searchForm.classList.toggle('open', willOpen);
+      searchBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) {
+        lastOpener = searchBtn;
+        var input = searchForm.querySelector('input[name="q"]');
+        if (input) input.focus();
+      }
+    });
+  }
+  document.addEventListener('click', function (e) {
+    closeAll(null);
+    if (e.target.closest && (e.target.closest('#admin-topbar-search') || e.target.closest('#admin-topbar-search-btn'))) return;
+    closeSearch();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    closeAll(null);
+    closeSearch();
+    if (lastOpener && lastOpener.focus) {
+      var wrap = lastOpener.parentElement;
+      if (wrap) wrap._suppressUntil = Date.now() + 500;
+      lastOpener.focus();
+      lastOpener = null;
+    }
+  });
+
+  // Mobile drawer + collapsible groups, copied from the shop
+  // admin panel (admin-footer.ejs): ☰ opens the slate drawer,
+  // overlay / link / Esc closes it, group state is remembered.
+  var collapsed = [];
+  try { collapsed = JSON.parse(localStorage.getItem('goince-admin-nav') || '[]'); if (!Array.isArray(collapsed)) collapsed = []; } catch (e) { collapsed = []; }
+  function applyGroup(btn, isCollapsed) {
+    var items = document.querySelector('.admin-nav-items[data-nav-group="' + btn.getAttribute('data-nav-group') + '"]');
+    if (items) items.classList.toggle('collapsed', isCollapsed);
+    btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+  }
+  document.querySelectorAll('.admin-nav-group-btn').forEach(function (btn) {
+    applyGroup(btn, collapsed.indexOf(btn.getAttribute('data-nav-group')) !== -1);
+    btn.addEventListener('click', function () {
+      var group = btn.getAttribute('data-nav-group');
+      var items = document.querySelector('.admin-nav-items[data-nav-group="' + group + '"]');
+      var willCollapse = items && !items.classList.contains('collapsed');
+      applyGroup(btn, willCollapse);
+      collapsed = collapsed.filter(function (g) { return g !== group; });
+      if (willCollapse) collapsed.push(group);
+      try { localStorage.setItem('goince-admin-nav', JSON.stringify(collapsed)); } catch (e) {}
+    });
+  });
+  var menuBtn = document.getElementById('admin-menu-btn');
+  var sidebar = document.getElementById('admin-sidebar');
+  var overlay = document.getElementById('admin-sidebar-overlay');
+  function setSidebar(open) {
+    if (!sidebar) return;
+    sidebar.classList.toggle('open', open);
+    if (overlay) overlay.classList.toggle('open', open);
+    document.body.classList.toggle('admin-sidebar-open', open);
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (menuBtn && sidebar) {
+    menuBtn.addEventListener('click', function () { setSidebar(!sidebar.classList.contains('open')); });
+    if (overlay) overlay.addEventListener('click', function () { setSidebar(false); });
+    sidebar.querySelectorAll('nav a').forEach(function (link) {
+      link.addEventListener('click', function () { setSidebar(false); });
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setSidebar(false); });
+  }
 })();
 </script>

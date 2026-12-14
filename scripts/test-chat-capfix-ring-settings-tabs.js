@@ -481,21 +481,24 @@ function capFieldValue(html, name) {
     // ---------- admin-panel shell on every console page ----------
     for (const [pathName, label] of [['/admin', 'inbox'], ['/admin/settings', 'settings'], ['/admin/stats', 'stats']]) {
       const shellPage = await owner.get(pathName);
-      check(`admin shell: ${label} has sidebar menu + breadcrumb + floating cards`,
-        shellPage.text.includes('<nav class="chat-admin-sidebar"')
-        && shellPage.text.includes('chat-breadcrumb')
+      check(`admin shell: ${label} has admin menubar + drawer + breadcrumb + floating cards`,
+        shellPage.text.includes('<header class="admin-topbar">')
+        && shellPage.text.includes('id="admin-sidebar"')
+        && shellPage.text.includes('admin-breadcrumb')
+        && shellPage.text.includes('admin-profile-menu')
         && shellPage.text.includes('Active chats')
         && shellPage.text.includes('Saved replies')
         && shellPage.text.includes('Sounds &amp; alerts'));
     }
     const loginPage = await anon.get('/admin/login');
-    check('admin shell: login page has no sidebar',
-      !loginPage.text.includes('<nav class="chat-admin-sidebar"'));
+    check('admin shell: login page has no menubar/drawer',
+      !loginPage.text.includes('<header class="admin-topbar">')
+      && !loginPage.text.includes('id="admin-sidebar"'));
     const headSrc = read('chat-service/views/partials/head.ejs');
-    check('admin shell: floating card panes + mobile sidebar row in CSS',
+    check('admin shell: floating card panes + mobile drawer in CSS',
       headSrc.includes('.chat-inbox-list, .chat-thread, .chat-context, .chat-welcome')
-      && headSrc.includes('border-radius: 18px; box-shadow: var(--shadow)')
-      && headSrc.includes('.chat-admin-sidebar { width: auto; overflow-x: auto'));
+      && headSrc.includes('border-radius: 12px; box-shadow: var(--admin-elev)')
+      && headSrc.includes('.admin-sidebar { display: flex; flex-direction: column; position: fixed'));
 
     // ---------- tabs behaviour in a DOM ----------
     const page = await owner.get('/admin/settings');

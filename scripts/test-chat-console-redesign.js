@@ -428,8 +428,8 @@ async function boot(db, webhooks, extraOptions) {
     r = await owner.login(SHOP_OWNER, SHOP_OWNER_PW);
     check('owner login works', r.status === 302, String(r.status));
     r = await owner.get('/admin');
-    check('inbox: dark-by-default theme script + view tabs + agents panel',
-      r.text.includes("getItem('glc-admin-theme') !== 'light'")
+    check('inbox: admin light-by-default theme script + view tabs + agents panel',
+      r.text.includes("getItem('goince-theme')") && r.text.includes('admin-topbar')
       && r.text.includes('My chats') && r.text.includes('Unjoined')
       && r.text.includes('id="chat-agents-panel"') && r.text.includes('online'));
     check('inbox: flag avatar + customer row render',

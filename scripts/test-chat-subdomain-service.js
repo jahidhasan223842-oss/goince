@@ -507,9 +507,12 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('admin UI: custom role WITHOUT chats.manage (correct password) is refused with the same generic error',
       noChatRefused.status === 200 && loginError(noChatRefused.text) === GENERIC_ERROR,
       noChatRefused.status + ' ' + noChatRefused.text.slice(0, 120));
+    // Visible text only: the shared admin-copy stylesheet in <style>
+    // legitimately contains class names like .admin-profile-role-badge.
+    const visibleText = (html) => html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '');
     check('admin UI: refused logins never name the failed check (no permission / role hint in the page)',
-      !/chats\.manage|permission|role/i.test(staffRefused.text) && !/chats\.manage|permission|role/i.test(noChatRefused.text)
-        && !/chats\.manage|permission|role/i.test(unknownEmail.text),
+      !/chats\.manage|permission|role/i.test(visibleText(staffRefused.text)) && !/chats\.manage|permission|role/i.test(visibleText(noChatRefused.text))
+        && !/chats\.manage|permission|role/i.test(visibleText(unknownEmail.text)),
       'leak in refusal page');
     const stillOut2 = await req2('GET', '/admin');
     check('admin UI: after the refused logins the list is still closed (redirect)',
