@@ -430,7 +430,7 @@ async function boot(db, webhooks, extraOptions) {
     r = await owner.get('/admin');
     check('inbox: admin light-by-default theme script + view tabs + agents panel',
       r.text.includes("getItem('goince-theme')") && r.text.includes('admin-topbar')
-      && r.text.includes('My chats') && r.text.includes('Unjoined')
+      && !r.text.includes('chat-secondary-tabs') && r.text.includes('>Active')
       && r.text.includes('id="chat-agents-panel"') && r.text.includes('online'));
     check('inbox: flag avatar + customer row render',
       r.text.includes('chat-avatar-flag') && r.text.includes('\u{1F1E7}\u{1F1E9}')
