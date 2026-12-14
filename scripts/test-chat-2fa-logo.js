@@ -364,6 +364,7 @@ async function main() {
   const secretMatch = r.text.match(/id="chat-2fa-secret">([A-Z2-7 ]+)</);
   const secret = secretMatch ? secretMatch[1].replace(/\s+/g, '') : '';
   check('setup shows secret key (manual entry, no QR dep)', secret.length >= 26, secret);
+  check('setup shows scannable QR code svg', r.text.includes('chat-2fa-qr') && r.text.includes('QR code for authenticator setup'));
   check('setup shows copyable otpauth link',
     r.text.includes('otpauth://totp/Goince%20Live%20Chat:owner%40example.com?secret=' + secret));
   check('secret not yet enabled in DB', !db.st.agents[0].two_factor_enabled);

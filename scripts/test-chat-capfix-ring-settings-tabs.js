@@ -407,10 +407,20 @@ function capFieldValue(html, name) {
   check('sections: hidden panels display none, no tab pill CSS',
     headEjs.includes('[data-settings-panel][hidden]')
     && !headEjs.includes('.chat-settings-tab'));
-  check('menubar Settings menu lists every section',
+  check('slim menubar: Settings is one direct link, no 14-item dropdown',
+    headEjs.includes("href: '/admin/settings', linkLabel:")
+    && !headEjs.includes("href: '/admin/settings#messages'")
+    && !headEjs.includes('assign=mine'));
+  check('settings index cards list every section inside the page',
     ['messages', 'hours', 'inactivity', 'widget', 'features', 'retention',
      'email', 'sounds', 'branding', 'agents', 'security', 'canned', 'faq', 'delivery']
-      .every((k) => headEjs.includes(`href: '/admin/settings#${k}'`)));
+      .every((k) => settingsEjs.includes(`data-settings-card="${k}"`)));
+  const qr = require('../chat-service/lib/chat-qr');
+  const qrMatrix = qr.buildMatrix('otpauth://totp/Goince:owner@example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Goince');
+  check('qr: otpauth matrix version/size + finder pattern',
+    qrMatrix.version >= 5 && qrMatrix.size === qrMatrix.version * 4 + 17
+    && qrMatrix.modules[0][0] && qrMatrix.modules[0][6] && !qrMatrix.modules[1][1]
+    && qr.qrSvg('HELLO').includes('<svg'));
 
   // ---------- HTTP: save all four caps together, read back ----------
   const db = makeDb();
@@ -493,7 +503,7 @@ function capFieldValue(html, name) {
         && shellPage.text.includes('admin-profile-menu')
         && shellPage.text.includes('Active chats')
         && shellPage.text.includes('Saved replies')
-        && shellPage.text.includes('Sounds &amp; alerts'));
+        && shellPage.text.includes('Chat Settings'));
     }
     const loginPage = await anon.get('/admin/login');
     check('admin shell: login page has no menubar/drawer',
@@ -516,9 +526,18 @@ function capFieldValue(html, name) {
     const visiblePanels = () => [...doc.querySelectorAll('[data-settings-panel]')]
       .filter((p) => !p.hidden).map((p) => p.getAttribute('data-settings-panel'));
     check('sections dom: no tab pills in page', !doc.querySelector('[data-settings-tab]'));
-    check('sections dom: only Messages group visible on load',
+    check('sections dom: card index visible, no section open on load',
+      visiblePanels().length === 0
+      && !doc.getElementById('settings-index').hidden
+      && doc.querySelectorAll('[data-settings-card]').length === 14,
+      visiblePanels().join(','));
+    dom.window.location.hash = '#messages';
+    dom.window.dispatchEvent(new dom.window.Event('hashchange'));
+    check('sections dom: card/hash opens only Messages + back link',
       visiblePanels().length > 0
-      && visiblePanels().every((n) => n === 'messages'),
+      && visiblePanels().every((n) => n === 'messages')
+      && doc.getElementById('settings-index').hidden
+      && !doc.getElementById('settings-back').hidden,
       visiblePanels().join(','));
     dom.window.location.hash = '#features';
     dom.window.dispatchEvent(new dom.window.Event('hashchange'));
