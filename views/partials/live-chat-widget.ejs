@@ -16,6 +16,7 @@
 
   <div id="glc-panel" class="glc-closed" role="dialog" aria-label="Live chat">
     <div class="glc-header">
+      <img id="glc-brand-logo" class="glc-brand-logo" alt="" hidden>
       <div class="glc-header-main">
         <span class="glc-shop-name" id="glc-shop-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></span>
         <span class="glc-online"><span class="glc-dot glc-dot-away" id="glc-dot" aria-hidden="true"></span><span id="glc-presence">Chat with us</span></span>
@@ -27,8 +28,8 @@
     </div>
 
     <div id="glc-home" class="glc-home">
-      <div class="glc-home-avatar" aria-hidden="true">G</div>
-      <div class="glc-home-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></div>
+      <div class="glc-home-avatar" id="glc-home-avatar" aria-hidden="true">G</div>
+      <div class="glc-home-name" id="glc-home-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></div>
       <p class="glc-home-greeting" id="glc-home-greeting">Hello! How can I help you?</p>
       <div class="glc-chips" id="glc-chips">
         <button type="button" class="glc-chip">Order status?</button>

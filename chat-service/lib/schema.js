@@ -235,6 +235,15 @@ const STATEMENTS = [
     + 'KEY idx_ip_hash (ip_hash)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
   "ALTER TABLE chat_blocked_visitors ADD COLUMN IF NOT EXISTS visitor_key VARCHAR(64) NULL DEFAULT NULL",
   "ALTER TABLE chat_blocked_visitors ADD COLUMN IF NOT EXISTS ip_hash VARCHAR(64) NULL DEFAULT NULL",
+  // feat/chat-2fa-logo: per-agent two-factor authentication
+  // (lib/chat-two-factor.js), same columns as the shop admins
+  // table. Branding (logo + brand name) needs no column — it
+  // lives in chat_settings config + chat-uploads/branding/.
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_secret VARCHAR(64) NULL DEFAULT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_backup_codes TEXT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_failed_attempts INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_locked_until DATETIME NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

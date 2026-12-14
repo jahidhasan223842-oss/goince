@@ -179,3 +179,12 @@ CREATE TABLE IF NOT EXISTS chat_blocked_visitors (
   UNIQUE KEY uniq_visitor_key (visitor_key),
   KEY idx_ip_hash (ip_hash)
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- feat/chat-2fa-logo (also added by the guarded boot migration in
+-- lib/schema.js on existing databases). Per-agent 2FA columns;
+-- branding (logo + brand name) lives in chat_settings config.
+-- ALTER TABLE chat_admin_users ADD COLUMN two_factor_secret VARCHAR(64) NULL;
+-- ALTER TABLE chat_admin_users ADD COLUMN two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_admin_users ADD COLUMN two_factor_backup_codes TEXT NULL;
+-- ALTER TABLE chat_admin_users ADD COLUMN two_factor_failed_attempts INT NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_admin_users ADD COLUMN two_factor_locked_until DATETIME NULL;

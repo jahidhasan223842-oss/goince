@@ -403,3 +403,27 @@ second ("36s ago", then minutes).
   History & auto-clear, Email, Sounds & alerts with a separate
   picker per sound event, Agents, Saved replies, FAQ). No combined
   controls; changing one option never changes another.
+
+- **Two-factor authentication (2FA)**: Settings → Security. Each
+  chat agent (owner Chat Login included) turns 2FA on for their own
+  account: confirm password, add the setup key / otpauth link to
+  Google or Microsoft Authenticator (manual entry — `qrcode` is a
+  shop-only dependency and none was added here), confirm the
+  6-digit code, save the 10 one-time backup codes (shown once,
+  copy/download/print; stored bcrypt-hashed). Sign-in then asks
+  Step 2 of 2 (six digit boxes, or a backup code); 5 wrong codes
+  lock code sign-in for 10 minutes. A shop-password sign-in whose
+  email matches a 2FA-enabled agent must pass the same code.
+  Disable/regenerate need password + code; the owner can Reset 2FA
+  for a locked-out agent in Settings → Agents, and the Security tab
+  shows the phpMyAdmin recovery SQL. Columns on `chat_admin_users`
+  via the guarded boot migration.
+- **Branding (logo + name)**: Settings → Branding (owner only).
+  Upload a PNG/JPG/WebP logo (sniffed, max 2 MB; SVG refused for
+  safety) and/or a brand name; preview, change, or remove/reset to
+  the default 💬 mark. The logo (in `chat-uploads/branding/` under
+  an unguessable name, served at `/branding/<name>`) and name show
+  in the console menubar/sidebar, the sign-in page, and the website
+  widget header/home (via `/api/config` `logoUrl`/`brandName`).
+  Blank name = defaults ("Goince Live Chat" console/login, shop
+  name in the widget).

@@ -605,9 +605,38 @@
         if (span) span.textContent = greetingText;
       }
     }
-    if (cfg.shopName) {
+    // Branding (feat/chat-2fa-logo): owner logo + brand name from
+    // console Settings > Branding, via /api/config. logoUrl is on
+    // the chat service origin; null/absent = default mark.
+    var brandName = cfg.brandName || cfg.shopName;
+    if (brandName) {
       var nameEl = document.getElementById('glc-shop-name');
-      if (nameEl) nameEl.textContent = cfg.shopName;
+      if (nameEl) nameEl.textContent = brandName;
+      var homeNameEl = document.getElementById('glc-home-name');
+      if (homeNameEl) homeNameEl.textContent = brandName;
+    }
+    var logoUrl = cfg.logoUrl || (cfg.branding && cfg.branding.logoUrl) || null;
+    var logoEl = document.getElementById('glc-brand-logo');
+    var homeAvatarEl = document.getElementById('glc-home-avatar');
+    if (logoUrl && /^\/branding\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(logoUrl)) {
+      if (logoEl) {
+        logoEl.src = serviceUrl + logoUrl;
+        logoEl.alt = brandName || '';
+        logoEl.hidden = false;
+      }
+      if (homeAvatarEl) {
+        homeAvatarEl.innerHTML = '';
+        var homeImg = document.createElement('img');
+        homeImg.src = serviceUrl + logoUrl;
+        homeImg.alt = '';
+        homeAvatarEl.appendChild(homeImg);
+      }
+    } else {
+      if (logoEl) { logoEl.hidden = true; logoEl.removeAttribute('src'); }
+      if (homeAvatarEl && homeAvatarEl.querySelector('img')) {
+        homeAvatarEl.innerHTML = '';
+        homeAvatarEl.textContent = (brandName || 'G').charAt(0).toUpperCase();
+      }
     }
     if (Array.isArray(cfg.quickChips) && cfg.quickChips.length) {
       var chipsBox = document.getElementById('glc-chips');

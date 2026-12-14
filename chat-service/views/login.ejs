@@ -3,15 +3,48 @@
 <div class="chat-login">
   <div class="chat-card chat-login-card admin-login-box">
     <button type="button" class="admin-login-theme-toggle" onclick="toggleGoinceTheme()" title="Dark mode" aria-label="Toggle dark mode">🌙 Dark</button>
-    <span class="admin-login-shield" aria-hidden="true">💬</span>
-    <h2>Goince Live Chat</h2>
+    <% const _brand = (typeof brand !== 'undefined' && brand) ? brand : { name: 'Goince Live Chat', logoUrl: null }; %>
+    <% const _step2 = (typeof step !== 'undefined' && step === 'two-factor'); %>
+    <% if (_brand.logoUrl) { %><img class="admin-login-logo-img" src="<%= _brand.logoUrl %>" alt="<%= _brand.name %> logo"><% } else { %><span class="admin-login-shield" aria-hidden="true"><%= _step2 ? '🔐' : '💬' %></span><% } %>
+    <h2><%= _brand.name %></h2>
+    <% if (_step2) { %>
+    <p class="admin-login-subtitle">Step 2 of 2 — enter the code from your authenticator app</p>
+    <% } else { %>
     <p class="admin-login-subtitle">Sign in to answer customer messages</p>
+    <% } %>
     <% if (error) { %><div class="chat-error"><%= error %></div><% } %>
     <% if (typeof lockoutSeconds !== 'undefined' && lockoutSeconds > 0) { %>
       <div class="chat-lockout" id="chat-lockout" data-seconds="<%= lockoutSeconds %>">
-        Too many wrong passwords. You can try again in <strong id="chat-lockout-count">0:00</strong>.
+        <%= (typeof lockoutKind !== 'undefined' && lockoutKind === 'code') ? 'Too many wrong codes.' : 'Too many wrong passwords.' %> You can try again in <strong id="chat-lockout-count">0:00</strong>.
       </div>
     <% } %>
+    <% if (_step2) { %>
+    <p style="text-align:center;">Two-factor authentication is on for<br><strong><%= typeof twoFactorEmail !== 'undefined' && twoFactorEmail ? twoFactorEmail : '' %></strong></p>
+    <p style="text-align:center;" class="hint">Open Google Authenticator or Microsoft Authenticator and enter the 6-digit code.</p>
+    <form method="POST" action="/admin/login/two-factor" id="chat-login-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div id="chat-2fa-code-block">
+        <label class="chat-field" style="text-align:center;">6-digit code
+          <input type="text" name="code" id="chat-2fa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" autofocus style="text-align:center;letter-spacing:4px;font-size:20px;">
+        </label>
+      </div>
+      <div id="chat-2fa-backup-block" hidden>
+        <label class="chat-field" style="text-align:center;">Backup code
+          <input type="text" name="backup_code" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="1234-5678" style="text-align:center;letter-spacing:2px;font-size:18px;">
+          <small>One of the 10 backup codes from when you set up 2FA. Each backup code works only once.</small>
+        </label>
+      </div>
+      <button type="submit" class="chat-btn" id="chat-login-submit">Verify &amp; sign in</button>
+    </form>
+    <p class="admin-login-footer" style="margin-top:14px;">
+      <a href="#" id="chat-2fa-backup-link">Use a backup code instead</a><br>
+      After 5 wrong codes, sign-in is locked for 10 minutes.
+    </p>
+    <form method="POST" action="/admin/login/two-factor/cancel" style="text-align:center;margin-top:8px;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">&larr; Back to sign-in</button>
+    </form>
+    <% } else { %>
     <form method="POST" action="/admin/login" id="chat-login-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label class="chat-field">Email
@@ -26,6 +59,7 @@
       <button type="submit" class="chat-btn" id="chat-login-submit">Sign in</button>
     </form>
     <p class="admin-login-footer" style="margin-top: 14px;">Use your Goince shop admin email and password, or the chat login set in the shop admin panel (Settings &gt; Messages).<br>Forgot it? Reset it from <a href="https://goince.com/admin/login">the shop admin sign-in</a>.</p>
+    <% } %>
   </div>
 
   <p class="admin-login-footer">Protected sign-in for Goince administrators.</p>
@@ -43,6 +77,86 @@
       toggle.textContent = show ? 'Hide' : 'Show';
       pass.focus();
     });
+  }
+  // 2FA step: backup-code swap + six digit boxes over the one
+  // real "code" input (like the shop admin login). No-JS keeps the
+  // single input + both fields working.
+  var backupLink = document.getElementById('chat-2fa-backup-link');
+  var codeBlock = document.getElementById('chat-2fa-code-block');
+  var backupBlock = document.getElementById('chat-2fa-backup-block');
+  if (backupLink && codeBlock && backupBlock) {
+    backupLink.addEventListener('click', function (e) {
+      e.preventDefault();
+      var usingBackup = backupBlock.hidden;
+      backupBlock.hidden = !usingBackup;
+      codeBlock.hidden = usingBackup;
+      backupLink.textContent = usingBackup
+        ? 'Use the authenticator app instead' : 'Use a backup code instead';
+      var focusEl = usingBackup
+        ? backupBlock.querySelector('input')
+        : document.querySelector('.chat-2fa-digit');
+      if (focusEl) focusEl.focus();
+    });
+  }
+  var codeInput = document.getElementById('chat-2fa-code');
+  if (codeInput && codeBlock) {
+    var wrap = document.createElement('div');
+    wrap.className = 'chat-2fa-digits';
+    wrap.id = 'chat-2fa-digits';
+    var boxes = [];
+    function syncCode() {
+      codeInput.value = boxes.map(function (b) { return b.value; }).join('');
+    }
+    function fillFrom(text, start) {
+      var digits = String(text || '').replace(/\D/g, '').slice(0, 6);
+      for (var i = 0; i < digits.length; i++) {
+        if (start + i < boxes.length) boxes[start + i].value = digits.charAt(i);
+      }
+      syncCode();
+      boxes[Math.min(start + digits.length, boxes.length - 1)].focus();
+    }
+    for (var i = 0; i < 6; i++) {
+      (function (idx) {
+        var b = document.createElement('input');
+        b.type = 'text';
+        b.inputMode = 'numeric';
+        b.maxLength = 1;
+        b.className = 'chat-2fa-digit';
+        b.setAttribute('aria-label', 'Digit ' + (idx + 1) + ' of 6');
+        b.autocomplete = idx === 0 ? 'one-time-code' : 'off';
+        b.addEventListener('input', function () {
+          var v = b.value.replace(/\D/g, '');
+          if (v.length > 1) { fillFrom(v, idx); return; }
+          b.value = v;
+          syncCode();
+          if (v && idx < boxes.length - 1) boxes[idx + 1].focus();
+        });
+        b.addEventListener('keydown', function (e) {
+          if (e.key === 'Backspace' && !b.value && idx > 0) {
+            e.preventDefault();
+            boxes[idx - 1].value = '';
+            syncCode();
+            boxes[idx - 1].focus();
+          } else if (e.key === 'ArrowLeft' && idx > 0) {
+            e.preventDefault(); boxes[idx - 1].focus();
+          } else if (e.key === 'ArrowRight' && idx < boxes.length - 1) {
+            e.preventDefault(); boxes[idx + 1].focus();
+          }
+        });
+        b.addEventListener('paste', function (e) {
+          e.preventDefault();
+          var text = '';
+          if (e.clipboardData) text = e.clipboardData.getData('text');
+          else if (window.clipboardData) text = window.clipboardData.getData('Text');
+          fillFrom(text, idx);
+        });
+        boxes.push(b);
+        wrap.appendChild(b);
+      })(i);
+    }
+    codeInput.hidden = true;
+    codeBlock.insertBefore(wrap, codeInput);
+    boxes[0].focus();
   }
   // Live lockout countdown (the shop login got this in PR #147; the
   // chat login had only a static message before). While the countdown

@@ -59,12 +59,16 @@ function publicAgent(row) {
       ? String(row.avatar_name) : null,
     avatarUrl: /^[a-f0-9]{32}\.(jpg|png|gif|webp)$/.test(String(row.avatar_name || ''))
       ? '/avatars/' + String(row.avatar_name) : null,
+    // 2FA state for the Agents list pill — the secret/hashes
+    // themselves never leave the row (feat/chat-2fa-logo).
+    twoFactorEnabled: (Number(row.two_factor_enabled || 0) === 1
+      || row.two_factor_enabled === true) && !!row.two_factor_secret,
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || null,
   };
 }
 
-const AGENT_COLUMNS = 'id, email, password, name, is_active, is_owner, shop_managed, avatar_name, created_at, updated_at';
+const AGENT_COLUMNS = 'id, email, password, name, is_active, is_owner, shop_managed, avatar_name, two_factor_secret, two_factor_enabled, two_factor_backup_codes, two_factor_failed_attempts, two_factor_locked_until, created_at, updated_at';
 async function listAgentRows(db) {
   try {
     const [rows] = await db.query(
@@ -73,9 +77,14 @@ async function listAgentRows(db) {
   } catch (e) {
     try {
       const [rows] = await db.query(
+        'SELECT id, email, password, name, is_active, is_owner, shop_managed, avatar_name, created_at, updated_at FROM chat_admin_users ORDER BY id ASC');
+      return rows || [];
+    } catch (e2) { /* fall through to the older shapes */ }
+    try {
+      const [rows] = await db.query(
         'SELECT id, email, password, name, is_active, is_owner, shop_managed, created_at, updated_at FROM chat_admin_users ORDER BY id ASC');
       return rows || [];
-    } catch (e2) { /* fall through to the legacy shape */ }
+    } catch (e3) { /* fall through to the legacy shape */ }
     // DB the boot migration has not reached yet (no agent columns):
     // the old single-row shape still reads as one legacy identity.
     const [rows] = await db.query('SELECT id, email, password FROM chat_admin_users ORDER BY id ASC')
