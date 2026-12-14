@@ -1,0 +1,115 @@
+<%- include('partials/head', { title: 'My Profile' }) %>
+<%- include('partials/alerts-script') %>
+<% const _p = (typeof profile !== 'undefined' && profile) ? profile : { hasAgent: false, name: '', email: '', isOwner: false, shopManaged: false, avatarUrl: null, agentId: null, source: 'shop', twoFactorEnabled: false }; %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>My Profile</h1>
+    <p>Your own chat account — photo, name, email, password and two-factor authentication (2FA).</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings chat-profile">
+  <% if (typeof saved !== 'undefined' && saved) { %><div class="chat-saved"><%= saved %></div><% } %>
+  <% if (typeof profileError !== 'undefined' && profileError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= profileError %></div><% } %>
+
+  <section id="overview">
+    <div class="chat-agent-head">
+      <span class="chat-avatar chat-avatar-lg" aria-hidden="true"><% if (_p.avatarUrl) { %><img src="<%= _p.avatarUrl %>" alt=""><% } else { %><%= String(_p.name || _p.email || 'A').trim().charAt(0).toUpperCase() %><% } %></span>
+      <span>
+        <strong style="font-size:17px;"><%= _p.name || _p.email %></strong><br>
+        <span class="chat-agent-email"><%= _p.email %></span>
+      </span>
+      <% if (_p.isOwner) { %><span class="chat-pill chat-pill-joined">Owner</span><% } else { %><span class="chat-pill chat-pill-resolved">Agent</span><% } %>
+      <% if (_p.shopManaged) { %><span class="chat-pill chat-pill-resolved">Chat Login (shop panel)</span><% } %>
+      <span class="chat-pill <%= _p.twoFactorEnabled ? 'chat-pill-open' : 'chat-pill-closed' %>"><%= _p.twoFactorEnabled ? '2FA on' : '2FA off' %></span>
+    </div>
+    <% if (!_p.hasAgent) { %>
+    <p class="hint" style="margin-top:12px;"><strong>You signed in with your shop admin account</strong> (<%= _p.email %>), which has no chat agent account here. Your name, email, password and 2FA for that account live in the <strong>shop admin panel &gt; My Profile</strong> — change them there. If the owner adds you as a chat agent (Settings &gt; Agents) with this same email, this page will manage that chat account instead.</p>
+    <% } %>
+  </section>
+
+  <% if (_p.hasAgent) { %>
+  <section id="photo">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📷</span><div><h2>Photo</h2>
+    <p class="hint">Your photo shows next to your messages, in the Agents panel and at the top of this console.</p></div></div>
+    <div class="chat-agent-forms">
+      <form method="POST" action="/admin/settings/agents/<%= _p.agentId %>/avatar?_csrf=<%= csrfToken %>&amp;from=profile" enctype="multipart/form-data">
+        <label>Photo <input type="file" name="file" accept="image/jpeg,image/png,image/gif,image/webp" required></label>
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= _p.avatarUrl ? 'Change photo' : 'Upload photo' %></button>
+      </form>
+      <% if (_p.avatarUrl) { %>
+      <form method="POST" action="/admin/settings/agents/<%= _p.agentId %>/avatar/remove">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="from" value="profile">
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Remove photo</button>
+      </form>
+      <% } %>
+    </div>
+  </section>
+
+  <section id="name">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👤</span><div><h2>Name</h2>
+    <p class="hint">The name customers and other agents see when you join and reply to a chat.</p></div></div>
+    <form method="POST" action="/admin/profile/name">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Your name
+        <input type="text" name="name" value="<%= _p.name %>" maxlength="120" required>
+      </label>
+      <button type="submit" class="chat-btn chat-btn-sm">Save name</button>
+    </form>
+  </section>
+
+  <section id="email">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Email</h2>
+    <p class="hint">This is the email you sign in to this chat console with. Current email: <strong><%= _p.email %></strong></p></div></div>
+    <form method="POST" action="/admin/profile/email">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">New email
+        <input type="email" name="email" maxlength="254" placeholder="you@example.com" autocomplete="email" required>
+        <small>From the next sign-in, use this new email with your same password. The old email will no longer sign in.</small>
+      </label>
+      <label class="chat-field">Current password (to confirm it is you)
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="chat-btn chat-btn-sm">Change email</button>
+    </form>
+    <% if (_p.shopManaged) { %>
+    <p class="hint" style="margin-top:12px;"><strong>Note:</strong> this is the Chat Login also shown in the shop admin panel (Settings &gt; Messages &gt; Chat Login). Changing the email here works right away, but the shop panel still shows the old email — and if Chat Login is saved again in the shop panel, it will push that old email (and its password) back here. To keep both in step, change it in the shop panel too.</p>
+    <% } %>
+    <% if (_p.source === 'shop') { %>
+    <p class="hint" style="margin-top:12px;"><strong>Note:</strong> you signed in with your shop admin account, whose email is separate — changing the email here changes only this chat account, not your shop admin email.</p>
+    <% } %>
+  </section>
+
+  <section id="password">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔑</span><div><h2>Password</h2>
+    <p class="hint">Change the password you sign in to this chat console with (at least 8 characters).</p></div></div>
+    <form method="POST" action="/admin/profile/password">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Current password
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <label class="chat-field">New password
+        <input type="password" name="new_password" minlength="8" autocomplete="new-password" required>
+      </label>
+      <label class="chat-field">New password again
+        <input type="password" name="new_password_confirm" minlength="8" autocomplete="new-password" required>
+      </label>
+      <button type="submit" class="chat-btn chat-btn-sm">Change password</button>
+    </form>
+    <% if (_p.shopManaged) { %>
+    <p class="hint" style="margin-top:12px;"><strong>Note:</strong> this is the Chat Login also set in the shop admin panel (Settings &gt; Messages &gt; Chat Login). If Chat Login is saved again in the shop panel, its password will replace the one you set here.</p>
+    <% } %>
+  </section>
+  <% } %>
+
+  <section id="two-factor">
+<%- include('partials/two-factor-card', { twoFactorBase: '/admin/profile' }) %>
+  </section>
+</div>
+</div>
+
+<%- include('partials/foot') %>

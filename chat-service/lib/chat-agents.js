@@ -214,6 +214,48 @@ async function deleteAgent(db, actor, id) {
   return publicAgent(row);
 }
 
+// My Profile (feat/chat-profile-page): an agent changes their OWN
+// email / password. The caller (server.js) has already proven the
+// signed-in identity owns this row and confirmed the current
+// password; these helpers own validation + uniqueness only. The
+// owner Chat Login (shop_managed) row is NOT exempt: changing its
+// email here works and the new email signs in — but saving Chat
+// Login again in the shop panel pushes the shop-stored email +
+// password back over it (the profile page says so).
+async function changeAgentEmail(db, id, emailInput) {
+  const email = cleanEmail(emailInput);
+  if (!isValidEmail(email)) throw fail(400, 'That email address does not look valid — please check it and try again. Nothing was changed.');
+  const { rows, row } = await findAgentRow(db, id);
+  if (!row) throw fail(404, 'Agent not found.');
+  if (cleanEmail(row.email) === email) {
+    throw fail(400, 'That is already your email address — nothing was changed.');
+  }
+  if (rows.some((r) => Number(r.id) !== Number(row.id) && cleanEmail(r.email) === email)) {
+    throw fail(409, 'That email already belongs to another chat agent, so it cannot be used here. Nothing was changed.');
+  }
+  await db.query('UPDATE chat_admin_users SET email = ? WHERE id = ?', [email, row.id]);
+  return publicAgent({ ...row, email });
+}
+
+async function changeAgentPassword(db, id, passwordInput) {
+  const password = String(passwordInput || '');
+  if (password.length < 8) throw fail(400, 'The new password must be at least 8 characters. Nothing was changed.');
+  const { row } = await findAgentRow(db, id);
+  if (!row) throw fail(404, 'Agent not found.');
+  const hash = await bcrypt.hash(password, 10);
+  await db.query('UPDATE chat_admin_users SET password = ? WHERE id = ?', [hash, row.id]);
+  return publicAgent(row);
+}
+
+async function renameOwnAgent(db, id, nameInput) {
+  const name = cleanName(nameInput);
+  if (!name) throw fail(400, 'Please give your name. Nothing was changed.');
+  const { row } = await findAgentRow(db, id);
+  if (!row) throw fail(404, 'Agent not found.');
+  await db.query('UPDATE chat_admin_users SET name = ? WHERE id = ?', [name, row.id]);
+  return publicAgent({ ...row, name });
+}
+
 // Shop-pushed Chat Login (Settings > Messages): maps to the ONE
 // shop-managed owner agent. Setting it updates/creates that identity
 // only — other agents are never touched. An email that already
@@ -311,5 +353,6 @@ module.exports = {
   agentKeyFor, identityKey, publicAgent,
   listAgentRows, ensureLegacyOwnerAgent, listAgents,
   createAgent, renameAgent, resetAgentPassword, setAgentActive, deleteAgent,
+  changeAgentEmail, changeAgentPassword, renameOwnAgent,
   setChatLogin, clearChatLogin, verifyLocalChatLogin,
 };

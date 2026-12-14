@@ -537,8 +537,12 @@ function createApp(db, options) {
   // the older idle-hours sweep — same lazy mechanism, new rule):
   // a chat closes automatically when the customer has not replied
   // for the owner's chosen time (15m/30m/1h/3h/24h/Never, default
-  // 1 hour after the last customer message) AND an agent has
+  // 1 hour) counted from the AGENT's last reply — the moment the
+  // chat started waiting on the customer — AND an agent has
   // joined and replied, so the chat is waiting on the customer.
+  // (Counting from the customer's last message instead closed a
+  // chat moments after a late agent reply, and made the timer
+  // impossible to reason about from the console.)
   // Unjoined chats waiting for an agent NEVER auto-close, and a
   // chat where the customer spoke last is waiting on us, not them.
   // Lazy sweep, throttled to once a minute, triggered by ordinary
@@ -591,10 +595,11 @@ function createApp(db, options) {
         const lastCustomer = entry.customer || 0;
         const lastAdmin = entry.admin || 0;
         // Waiting on the customer: agent replied after the
-        // customer's last message, and that message is older
-        // than the owner's inactivity limit.
+        // customer's last message, and the customer has not
+        // answered that reply within the owner's inactivity
+        // limit (counted from the agent's reply).
         if (!lastCustomer || !lastAdmin || lastAdmin < lastCustomer) continue;
-        if (lastCustomer > cutoff) continue;
+        if (lastAdmin > cutoff) continue;
         try {
           await insertChatMessage(c.id, 'system',
             'Chat closed automatically due to inactivity', null, null);
@@ -4021,34 +4026,7 @@ function createApp(db, options) {
       const statusByKey = new Map(agentStatusList().map((a) => [a.key, a.status]));
       agents.forEach((a) => { a.presenceStatus = statusByKey.get(a.key) || 'offline'; });
       const soundCfg = await soundConfigPayload().catch(() => null);
-      // Security tab (feat/chat-2fa-logo): the signed-in agent's
-      // OWN 2FA state. Pending setup secret + freshly minted backup
-      // codes ride the session and are shown once, here, to their
-      // owner only — never in any list/API payload.
-      const ownRow = await agentRowForIdentity(identity);
-      const pendingSetup = req.session.chatTwoFactorSetup;
-      const setup = (ownRow && pendingSetup
-        && Number(pendingSetup.agentId) === Number(ownRow.id)
-        && pendingSetup.expiresAt > Date.now()
-        && !chatTwoFactor.isTwoFactorEnabled(ownRow))
-        ? {
-          secret: pendingSetup.secret,
-          secretGrouped: String(pendingSetup.secret).replace(/(.{4})/g, '$1 ').trim(),
-          otpauthUrl: chatTwoFactor.buildOtpAuthUrl(pendingSetup.secret, ownRow.email),
-        } : null;
-      if (pendingSetup && !setup) delete req.session.chatTwoFactorSetup;
-      const newBackupCodes = Array.isArray(req.session.chatTwoFactorBackupCodes)
-        ? req.session.chatTwoFactorBackupCodes : null;
-      if (newBackupCodes) delete req.session.chatTwoFactorBackupCodes;
-      const security = {
-        hasAgent: !!ownRow,
-        email: ownRow ? ownRow.email : identity.email,
-        enabled: ownRow ? chatTwoFactor.isTwoFactorEnabled(ownRow) : false,
-        backupCodesLeft: ownRow ? chatTwoFactor.backupCodeCount(ownRow) : 0,
-        setup,
-        newBackupCodes,
-        recoverySql: chatTwoFactor.recoverySqlFor(ownRow ? ownRow.email : identity.email),
-      };
+      const security = await securityStateFor(req, identity);
       res.render('settings', {
         cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
         agents, soundCfg, security,
@@ -4300,26 +4278,71 @@ function createApp(db, options) {
     } catch (err) { return settingsRedirect(res, err); }
   });
 
-  // ---------- security: own two-factor authentication ----------
-  // Settings > Security (feat/chat-2fa-logo). Every agent manages
-  // ONLY their own 2FA (owner included — the Chat Login agent);
-  // enabling/disabling/regenerating needs the account password,
-  // disabling/regenerating also a current code. A shop sign-in
-  // whose email matches an agent row manages that row, and its
-  // password confirm accepts the shop password too.
-  function securityRedirect(res, err) {
-    if (err) {
-      return res.redirect('/admin/settings?error='
-        + encodeURIComponent(err.message || 'That could not be saved.') + '#security');
-    }
-    return res.redirect('/admin/settings?saved=1#security');
+  // ---------- My Profile + security: own account & 2FA ----------
+  // Profile menu > My Profile (feat/chat-profile-page) is a
+  // dedicated page (/admin/profile) — photo, name, email change,
+  // password change and the full 2FA manage card — NOT Chat
+  // Settings. Settings > Security keeps working too: both surfaces
+  // share the handlers below and differ only in where they
+  // redirect back to. Every agent manages ONLY their own account
+  // (owner included — the Chat Login agent); email/password/2FA
+  // changes need the current password (a shop sign-in whose email
+  // matches an agent row manages that row, and its password
+  // confirm accepts the shop password too).
+  async function securityStateFor(req, identity) {
+    // The signed-in agent's OWN 2FA state. Pending setup secret +
+    // freshly minted backup codes ride the session and are shown
+    // once, to their owner only — never in any list/API payload.
+    const ownRow = await agentRowForIdentity(identity);
+    const pendingSetup = req.session.chatTwoFactorSetup;
+    const setup = (ownRow && pendingSetup
+      && Number(pendingSetup.agentId) === Number(ownRow.id)
+      && pendingSetup.expiresAt > Date.now()
+      && !chatTwoFactor.isTwoFactorEnabled(ownRow))
+      ? {
+        secret: pendingSetup.secret,
+        secretGrouped: String(pendingSetup.secret).replace(/(.{4})/g, '$1 ').trim(),
+        otpauthUrl: chatTwoFactor.buildOtpAuthUrl(pendingSetup.secret, ownRow.email),
+      } : null;
+    if (pendingSetup && !setup) delete req.session.chatTwoFactorSetup;
+    const newBackupCodes = Array.isArray(req.session.chatTwoFactorBackupCodes)
+      ? req.session.chatTwoFactorBackupCodes : null;
+    if (newBackupCodes) delete req.session.chatTwoFactorBackupCodes;
+    return {
+      hasAgent: !!ownRow,
+      email: ownRow ? ownRow.email : identity.email,
+      enabled: ownRow ? chatTwoFactor.isTwoFactorEnabled(ownRow) : false,
+      backupCodesLeft: ownRow ? chatTwoFactor.backupCodeCount(ownRow) : 0,
+      setup,
+      newBackupCodes,
+      recoverySql: chatTwoFactor.recoverySqlFor(ownRow ? ownRow.email : identity.email),
+    };
+  }
+  function securityRedirectFor(back) {
+    // back: 'settings' (Settings > Security) | 'profile' (My Profile)
+    return (res, err) => {
+      if (back === 'profile') {
+        if (err) {
+          return res.redirect('/admin/profile?error='
+            + encodeURIComponent(err.message || 'That could not be saved.') + '#two-factor');
+        }
+        return res.redirect('/admin/profile?saved='
+          + encodeURIComponent('Two-factor authentication updated.') + '#two-factor');
+      }
+      if (err) {
+        return res.redirect('/admin/settings?error='
+          + encodeURIComponent(err.message || 'That could not be saved.') + '#security');
+      }
+      return res.redirect('/admin/settings?saved=1#security');
+    };
   }
   async function ownAgentRowOrFail(req) {
     const row = await agentRowForIdentity(currentIdentity(req));
     if (!row) {
-      const err = new Error('Two-factor authentication is for chat agent accounts. '
+      const err = new Error('This is for chat agent accounts. '
         + 'You signed in with a shop admin account that has no chat agent — '
-        + 'ask the owner to add you in Settings > Agents, or turn on 2FA in the shop admin panel (My Profile).');
+        + 'ask the owner to add you in Settings > Agents, or use My Profile '
+        + 'in the shop admin panel for your shop account.');
       err.status = 400;
       throw err;
     }
@@ -4338,51 +4361,152 @@ function createApp(db, options) {
     }
     return false;
   }
-  app.post('/admin/settings/security/two-factor/start', requireAdminUi, requireCsrf, async (req, res) => {
+
+  // ---------- My Profile page ----------
+  app.get('/admin/profile', requireAdminUi, async (req, res) => {
+    try {
+      const cfg = await getConfig(true);
+      const presence = await presenceState();
+      const identity = currentIdentity(req);
+      const ownRow = await agentRowForIdentity(identity);
+      const pub = ownRow ? chatAgents.publicAgent(ownRow) : null;
+      const profile = {
+        hasAgent: !!ownRow,
+        agentId: pub ? pub.id : null,
+        name: pub ? pub.name : identity.name,
+        email: pub ? pub.email : identity.email,
+        isOwner: pub ? pub.isOwner : identity.isOwner,
+        shopManaged: pub ? pub.shopManaged : false,
+        avatarUrl: pub ? pub.avatarUrl : (identity.avatarUrl || null),
+        source: identity.source || 'shop',
+        twoFactorEnabled: pub ? pub.twoFactorEnabled : false,
+      };
+      res.render('profile', {
+        profile,
+        security: await securityStateFor(req, identity),
+        saved: req.query.saved ? String(req.query.saved).slice(0, 300) : null,
+        profileError: req.query.error ? String(req.query.error).slice(0, 300) : null,
+        presenceOnline: presence.online, presenceOverride: cfg.presenceOverride,
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: profile page error:', err);
+      res.status(500).send('Could not load your profile. Please try again.');
+    }
+  });
+  function profileRedirect(res, err, savedMessage, anchor) {
+    if (err) {
+      return res.redirect('/admin/profile?error='
+        + encodeURIComponent(err.message || 'That could not be saved.')
+        + (anchor ? '#' + anchor : ''));
+    }
+    return res.redirect('/admin/profile?saved='
+      + encodeURIComponent(savedMessage || 'Profile saved.')
+      + (anchor ? '#' + anchor : ''));
+  }
+  app.post('/admin/profile/name', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const row = await ownAgentRowOrFail(req);
+      const updated = await chatAgents.renameOwnAgent(db, row.id, req.body && req.body.name);
+      const identity = currentIdentity(req);
+      if (identity.agentId && Number(identity.agentId) === Number(row.id)) {
+        identity.name = updated.name;
+        storeIdentityInSession(req, identity);
+        recordAgentPresence(identity);
+      }
+      return profileRedirect(res, null, 'Your name was saved.', 'name');
+    } catch (err) { return profileRedirect(res, err, null, 'name'); }
+  });
+  app.post('/admin/profile/email', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const row = await ownAgentRowOrFail(req);
+      if (!(await verifyOwnPassword(req, row, req.body && req.body.password))) {
+        return profileRedirect(res, new Error('That password is not correct — your email was not changed.'), null, 'email');
+      }
+      const updated = await chatAgents.changeAgentEmail(db, row.id, req.body && req.body.email);
+      // Keep this session signed in under the new email (agent
+      // sign-ins re-read the row by id on every request anyway; a
+      // shop sign-in keeps its shop email — see the page note).
+      const identity = currentIdentity(req);
+      if (identity.source === 'agent'
+        && identity.agentId && Number(identity.agentId) === Number(row.id)) {
+        identity.email = updated.email;
+        storeIdentityInSession(req, identity);
+        recordAgentPresence(identity);
+      }
+      return profileRedirect(res, null,
+        'Your email was changed to ' + updated.email
+        + '. Sign in with this email (and your same password) from now on — the old email no longer signs in.',
+        'email');
+    } catch (err) { return profileRedirect(res, err, null, 'email'); }
+  });
+  app.post('/admin/profile/password', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const row = await ownAgentRowOrFail(req);
+      const next = String((req.body && req.body.new_password) || '');
+      const confirm = String((req.body && req.body.new_password_confirm) || '');
+      if (next !== confirm) {
+        return profileRedirect(res, new Error('The new passwords do not match — your password was not changed.'), null, 'password');
+      }
+      if (!(await verifyOwnPassword(req, row, req.body && req.body.password))) {
+        return profileRedirect(res, new Error('That current password is not correct — your password was not changed.'), null, 'password');
+      }
+      await chatAgents.changeAgentPassword(db, row.id, next);
+      return profileRedirect(res, null,
+        'Your password was changed. Use the new password from the next sign-in.', 'password');
+    } catch (err) { return profileRedirect(res, err, null, 'password'); }
+  });
+
+  // ---------- two-factor handlers (Settings + My Profile) ----------
+  async function twoFactorStart(req, res, back) {
+    const redirect = securityRedirectFor(back);
     try {
       const row = await ownAgentRowOrFail(req);
       if (chatTwoFactor.isTwoFactorEnabled(row)) {
-        return securityRedirect(res, new Error('Two-factor authentication is already on for your account.'));
+        return redirect(res, new Error('Two-factor authentication is already on for your account.'));
       }
       if (!(await verifyOwnPassword(req, row, req.body && req.body.password))) {
-        return securityRedirect(res, new Error('That password is not correct — 2FA setup was not started.'));
+        return redirect(res, new Error('That password is not correct — 2FA setup was not started.'));
       }
       req.session.chatTwoFactorSetup = {
         agentId: Number(row.id),
         secret: chatTwoFactor.generateSecret(),
         expiresAt: Date.now() + 10 * 60 * 1000,
       };
-      return res.redirect('/admin/settings#security');
-    } catch (err) { return securityRedirect(res, err); }
-  });
-  app.post('/admin/settings/security/two-factor/cancel', requireAdminUi, requireCsrf, (req, res) => {
+      return res.redirect(back === 'profile' ? '/admin/profile#two-factor' : '/admin/settings#security');
+    } catch (err) { return redirect(res, err); }
+  }
+  function twoFactorCancel(req, res, back) {
     if (req.session) delete req.session.chatTwoFactorSetup;
-    return res.redirect('/admin/settings#security');
-  });
-  app.post('/admin/settings/security/two-factor/confirm', requireAdminUi, requireCsrf, async (req, res) => {
+    return res.redirect(back === 'profile' ? '/admin/profile#two-factor' : '/admin/settings#security');
+  }
+  async function twoFactorConfirm(req, res, back) {
+    const redirect = securityRedirectFor(back);
     try {
       const row = await ownAgentRowOrFail(req);
       const pending = req.session.chatTwoFactorSetup;
       if (!pending || Number(pending.agentId) !== Number(row.id)
         || pending.expiresAt < Date.now()) {
-        return securityRedirect(res, new Error('That setup expired. Please start again.'));
+        return redirect(res, new Error('That setup expired. Please start again.'));
       }
       const result = await chatTwoFactor.confirmTwoFactorSetup(
         db, row.id, pending.secret, req.body && req.body.code);
       if (!result.ok) {
-        return securityRedirect(res, new Error('That code is not correct — check the app and try again. 2FA is not on yet.'));
+        return redirect(res, new Error('That code is not correct — check the app and try again. 2FA is not on yet.'));
       }
       delete req.session.chatTwoFactorSetup;
       req.session.chatTwoFactorBackupCodes = result.backupCodes;
-      return securityRedirect(res, null);
-    } catch (err) { return securityRedirect(res, err); }
-  });
-  app.post('/admin/settings/security/two-factor/disable', requireAdminUi, requireCsrf, async (req, res) => {
+      return redirect(res, null);
+    } catch (err) { return redirect(res, err); }
+  }
+  async function twoFactorDisable(req, res, back) {
+    const redirect = securityRedirectFor(back);
     try {
       const row = await ownAgentRowOrFail(req);
-      if (!chatTwoFactor.isTwoFactorEnabled(row)) return securityRedirect(res, null);
+      if (!chatTwoFactor.isTwoFactorEnabled(row)) return redirect(res, null);
       if (!(req.body && req.body.confirm_disable === '1')) {
-        return securityRedirect(res, new Error('Please tick the confirmation box to turn off 2FA.'));
+        return redirect(res, new Error('Please tick the confirmation box to turn off 2FA.'));
       }
       // Password is checked here (shop password accepted for a shop
       // sign-in); the lib re-checks the agent password, so hand it
@@ -4391,7 +4515,7 @@ function createApp(db, options) {
       // agent row, else verify the code directly below.
       const password = String((req.body && req.body.password) || '');
       if (!(await verifyOwnPassword(req, row, password))) {
-        return securityRedirect(res, new Error('That password is not correct — 2FA is still on.'));
+        return redirect(res, new Error('That password is not correct — 2FA is still on.'));
       }
       let agentPasswordOk = false;
       try { agentPasswordOk = await bcrypt.compare(password, row.password || ''); } catch (e) { /* shop password path */ }
@@ -4407,22 +4531,23 @@ function createApp(db, options) {
             return { ok: true };
           });
       if (!result.ok) {
-        return securityRedirect(res, new Error(result.error === 'locked'
+        return redirect(res, new Error(result.error === 'locked'
           ? 'Too many wrong codes — 2FA changes are locked for 10 minutes.'
           : 'That code is not correct — 2FA is still on.'));
       }
-      return securityRedirect(res, null);
-    } catch (err) { return securityRedirect(res, err); }
-  });
-  app.post('/admin/settings/security/two-factor/backup-codes/regenerate', requireAdminUi, requireCsrf, async (req, res) => {
+      return redirect(res, null);
+    } catch (err) { return redirect(res, err); }
+  }
+  async function twoFactorRegenerate(req, res, back) {
+    const redirect = securityRedirectFor(back);
     try {
       const row = await ownAgentRowOrFail(req);
       if (!chatTwoFactor.isTwoFactorEnabled(row)) {
-        return securityRedirect(res, new Error('Turn on 2FA first, then you can get backup codes.'));
+        return redirect(res, new Error('Turn on 2FA first, then you can get backup codes.'));
       }
       const password = String((req.body && req.body.password) || '');
       if (!(await verifyOwnPassword(req, row, password))) {
-        return securityRedirect(res, new Error('That password is not correct — backup codes were not changed.'));
+        return redirect(res, new Error('That password is not correct — backup codes were not changed.'));
       }
       let agentPasswordOk = false;
       try { agentPasswordOk = await bcrypt.compare(password, row.password || ''); } catch (e) { /* shop password path */ }
@@ -4450,14 +4575,29 @@ function createApp(db, options) {
         }
       }
       if (!result.ok) {
-        return securityRedirect(res, new Error(result.error === 'locked'
+        return redirect(res, new Error(result.error === 'locked'
           ? 'Too many wrong codes — 2FA changes are locked for 10 minutes.'
           : 'That code is not correct — backup codes were not changed.'));
       }
       req.session.chatTwoFactorBackupCodes = result.backupCodes;
-      return securityRedirect(res, null);
-    } catch (err) { return securityRedirect(res, err); }
-  });
+      return redirect(res, null);
+    } catch (err) { return redirect(res, err); }
+  }
+  for (const [prefix, back] of [
+    ['/admin/settings/security', 'settings'],
+    ['/admin/profile', 'profile'],
+  ]) {
+    app.post(prefix + '/two-factor/start', requireAdminUi, requireCsrf,
+      (req, res) => twoFactorStart(req, res, back));
+    app.post(prefix + '/two-factor/cancel', requireAdminUi, requireCsrf,
+      (req, res) => twoFactorCancel(req, res, back));
+    app.post(prefix + '/two-factor/confirm', requireAdminUi, requireCsrf,
+      (req, res) => twoFactorConfirm(req, res, back));
+    app.post(prefix + '/two-factor/disable', requireAdminUi, requireCsrf,
+      (req, res) => twoFactorDisable(req, res, back));
+    app.post(prefix + '/two-factor/backup-codes/regenerate', requireAdminUi, requireCsrf,
+      (req, res) => twoFactorRegenerate(req, res, back));
+  }
 
   // ---------- branding: logo + brand name (owner only) ----------
   // Settings > Branding (feat/chat-2fa-logo). File beside the app
@@ -4568,9 +4708,12 @@ function createApp(db, options) {
   }
   app.post('/admin/settings/agents/:id/avatar', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fromProfile = String(req.query.from || '') === 'profile';
     const fail = (status, message) => (wantsJson
       ? res.status(status).json({ ok: false, error: message })
-      : res.redirect('/admin/settings?error=' + encodeURIComponent(message) + '#agents'));
+      : res.redirect(fromProfile
+        ? '/admin/profile?error=' + encodeURIComponent(message) + '#photo'
+        : '/admin/settings?error=' + encodeURIComponent(message) + '#agents'));
     try {
       if (!canManageAvatar(req, req.params.id)) {
         return fail(403, 'Only the owner, or the agent themselves, can change this photo.');
@@ -4610,16 +4753,24 @@ function createApp(db, options) {
         recordAgentPresence(identity);
       }
       if (wantsJson) return res.json({ ok: true, avatarUrl: '/avatars/' + storedName });
+      if (fromProfile) {
+        return res.redirect('/admin/profile?saved='
+          + encodeURIComponent('Your photo was saved.') + '#photo');
+      }
       return res.redirect('/admin/settings?saved=1#agents');
     } catch (err) {
       return fail(err.status || 500, err.message || 'That photo could not be saved.');
     }
   });
   app.post('/admin/settings/agents/:id/avatar/remove', requireAdminUi, requireCsrf, async (req, res) => {
+    const fromProfile = String((req.body && req.body.from) || '') === 'profile';
     try {
       if (!canManageAvatar(req, req.params.id)) {
-        return res.redirect('/admin/settings?error='
-          + encodeURIComponent('Only the owner, or the agent themselves, can change this photo.') + '#agents');
+        return res.redirect(fromProfile
+          ? '/admin/profile?error='
+            + encodeURIComponent('Only the owner, or the agent themselves, can change this photo.') + '#photo'
+          : '/admin/settings?error='
+            + encodeURIComponent('Only the owner, or the agent themselves, can change this photo.') + '#agents');
       }
       const agents = await chatAgents.listAgents(db);
       const target = agents.find((a) => a.id === Number(req.params.id));
@@ -4630,10 +4781,17 @@ function createApp(db, options) {
         }
         await agentAvatarMap(true);
       }
+      if (fromProfile) {
+        return res.redirect('/admin/profile?saved='
+          + encodeURIComponent('Your photo was removed.') + '#photo');
+      }
       return res.redirect('/admin/settings?saved=1#agents');
     } catch (err) {
-      return res.redirect('/admin/settings?error='
-        + encodeURIComponent('That photo could not be removed.') + '#agents');
+      return res.redirect(fromProfile
+        ? '/admin/profile?error='
+          + encodeURIComponent('That photo could not be removed.') + '#photo'
+        : '/admin/settings?error='
+          + encodeURIComponent('That photo could not be removed.') + '#agents');
     }
   });
 

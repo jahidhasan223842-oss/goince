@@ -547,6 +547,33 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
     // shape: status closed, not deleted).
     check('auto-close: closed chat remains for History/reopen',
       st.conversations.some((c) => c.id === waiting.id && c.status === 'closed'));
+    // Regression (owner report "20 minite par hole o chat close
+    // hocce na", live setting 1 hour): the timer counts from the
+    // AGENT's last reply. Customer wrote 2h ago, agent replied
+    // 20 minutes ago -> still open (a full hour must pass). Agent
+    // replied 61 minutes ago with no customer answer -> closes.
+    const recentReply = seedConv(st, {
+      chat_identifier: '5'.repeat(32), visitor_key: '5'.repeat(32),
+      joined_agent_key: 'agent:1', joined_by_name: 'Agent',
+    });
+    seedMsg(st, recentReply.id, 'customer', 'price?', minsAgo(120));
+    seedMsg(st, recentReply.id, 'admin', 'here it is', minsAgo(20));
+    const staleReply = seedConv(st, {
+      chat_identifier: '6'.repeat(32), visitor_key: '6'.repeat(32),
+      joined_agent_key: 'agent:1', joined_by_name: 'Agent',
+    });
+    seedMsg(st, staleReply.id, 'customer', 'hello?', minsAgo(180));
+    seedMsg(st, staleReply.id, 'admin', 'yes, tell me', minsAgo(61));
+    const closed2 = await app.chatAutoCloseRun(Date.now() + 122 * 1000);
+    check('auto-close: 20m after agent reply (1h setting) stays open',
+      recentReply.status === 'open', recentReply.status);
+    check('auto-close: 61m after agent reply, no answer, closes + system message',
+      closed2 === 1 && staleReply.status === 'closed'
+      && staleReply.closed_by === 'auto'
+      && st.messages.some((m) => m.conversation_id === staleReply.id
+        && m.sender === 'system'
+        && m.message === 'Chat closed automatically due to inactivity'),
+      closed2 + '/' + staleReply.status);
   } finally {
     server.close();
   }
