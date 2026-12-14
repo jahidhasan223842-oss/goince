@@ -20,13 +20,7 @@
     <div class="chat-inbox-search">
       <label class="chat-search"><input type="search" id="chat-side-search" placeholder="Search conversations..." autocomplete="off"></label>
     </div>
-    <nav class="chat-view-tabs" aria-label="Inbox views">
-      <a href="/admin?status=all">All</a>
-      <a href="/admin?status=open" aria-current="true">Active</a>
-      <a href="/admin?status=open&amp;assign=mine">My chats</a>
-      <a href="/admin?status=open&amp;assign=unjoined">Unjoined</a>
-      <a href="/admin?status=closed">Closed</a>
-    </nav>
+    <%- include('partials/view-tabs', { filter: (typeof sideFilter !== 'undefined' ? sideFilter : { status: isClosed ? 'closed' : 'open', assign: 'all', unreadOnly: false }), basePath: '/admin/conversations/' + conversation.id }) %>
     <ul class="chat-conv-list" id="chat-side-list">
       <% (conversations || []).forEach(function (c) { %>
         <%- include('partials/conv-row', { c: c, activeId: conversation.id }) %>
@@ -47,7 +41,7 @@
       <div class="chat-thread-actions">
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="false">Details</button>
         <span class="chat-pill <%= isClosed ? 'chat-pill-closed' : 'chat-pill-open' %>" id="chat-status-pill"><%= isClosed ? 'Closed' : 'Open' %></span>
-        <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-leave-form"<%= _mine ? '' : ' hidden' %>>
+        <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-leave-form"<%= (_mine && !isClosed) ? '' : ' hidden' %>>
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-leave-btn" title="Leave this chat — it becomes unjoined and locked again">Leave chat</button>
         </form>
@@ -56,10 +50,19 @@
           <input type="hidden" name="status" id="chat-status-value" value="closed">
           <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-status-btn"<%= _canClose ? '' : ' disabled title="Join this chat first"' %>>Close chat</button>
         </form>
+        <form method="POST" action="/admin/conversations/<%= conversation.id %>/reopen" id="chat-reopen-form" style="margin: 0;"<%= isClosed ? '' : ' hidden' %> onsubmit="return confirm('Reopen this chat? It becomes active again for the customer, and you will be joined to it.');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-sm" id="chat-reopen-btn">Reopen chat</button>
+        </form>
       </div>
     </div>
 
-    <div class="chat-closed-banner" id="chat-closed-banner" role="status"<%= isClosed ? '' : ' hidden' %>>This chat has been closed<%= closedByText ? ' by ' + closedByText : '' %>. It cannot be reopened — the customer can start a new chat. You can still read and export it.</div>
+    <div class="chat-closed-banner" id="chat-closed-banner" role="status"<%= isClosed ? '' : ' hidden' %>><span id="chat-closed-banner-text">This chat has been closed<%= closedByText ? ' by ' + closedByText : '' %>. It is in History — you can read and export it, or reopen it to continue the conversation.</span>
+      <form method="POST" action="/admin/conversations/<%= conversation.id %>/reopen" id="chat-reopen-banner-form" style="display:inline-flex;margin-left:10px;" onsubmit="return confirm('Reopen this chat? It becomes active again for the customer, and you will be joined to it.');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-sm" id="chat-reopen-banner-btn">Reopen chat</button>
+      </form>
+    </div>
     <div class="chat-join-banner" id="chat-join-banner" role="alert" aria-live="polite"<%= (_mine || isClosed) ? ' hidden' : '' %>>
       <span id="chat-join-text"><%= _joined ? _joined.name + ' has already joined this chat. Join anyway to take over — until then you cannot reply or make changes.' : 'No agent has joined this chat yet. Join this chat to reply — until you join, the composer stays locked and the new-chat ring keeps sounding.' %></span>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/join" id="chat-join-form">
@@ -452,13 +455,16 @@
       var inBadge = document.getElementById('chat-in-badge');
       if (inBadge) { inBadge.textContent = closedState ? 'Closed' : 'In'; inBadge.classList.toggle('is-closed', closedState); }
       if (form) form.hidden = closedState;
+      var reopenForm = document.getElementById('chat-reopen-form');
+      if (reopenForm) reopenForm.hidden = !closedState;
       if (ctx) ctx.textContent = closedState ? 'Closed' : 'Open';
       var banner = document.getElementById('chat-closed-banner');
       if (banner) {
         var who = closedByState === 'customer' ? 'the customer'
           : (closedByNameState || (closedByState === 'agent' ? 'an agent' : null));
-        banner.textContent = 'This chat has been closed' + (who ? ' by ' + who : '')
-          + '. It cannot be reopened — the customer can start a new chat. You can still read and export it.';
+        var bannerText = document.getElementById('chat-closed-banner-text');
+        if (bannerText) bannerText.textContent = 'This chat has been closed' + (who ? ' by ' + who : '')
+          + '. It is in History — you can read and export it, or reopen it to continue the conversation.';
         banner.hidden = !closedState;
       }
       if (closedState && typeof updateDraftPreview === 'function') {
@@ -537,7 +543,7 @@
       if (ctxJoined) ctxJoined.textContent = joinedState ? joinedState.name : 'Unjoined';
       var mine = isMine();
       setLocked(!mine);
-      if (leaveForm) leaveForm.hidden = !mine;
+      if (leaveForm) leaveForm.hidden = !mine || closedState;
       if (closedState) {
         // A closed chat cannot be joined: no join popup, no ring.
         joinBanner.hidden = true;
@@ -868,7 +874,7 @@
         var text = input.value.trim();
         if (!text || sendingReply) return;
         if (closedState && !(noteValue && noteValue.value === '1')) {
-          showJoinError('This chat has been closed and cannot be reopened. Your text was not sent.');
+          showJoinError('This chat has been closed. Reopen it first — your text was not sent.');
           return;
         }
         if (!isMine()) {
@@ -958,7 +964,7 @@
     function stageChatFile(file, isVoice) {
         if (!file || !attachBtn) return;
         if (closedState) {
-          showJoinError('This chat has been closed and cannot be reopened. The file was not sent.');
+          showJoinError('This chat has been closed. Reopen it first — the file was not sent.');
           return;
         }
         if (!isMine()) {
@@ -1176,7 +1182,7 @@
       if (voiceRecorder && voiceRecorder.state === 'recording') return;
       if (closedState || !isMine()) {
         showJoinError(closedState
-          ? 'This chat has been closed and cannot be reopened.'
+          ? 'This chat has been closed. Reopen it first to send a voice note.'
           : 'Join this chat first to send a voice note.');
         return;
       }
@@ -1359,17 +1365,27 @@
           }
         }).catch(function () {});
       if (sideList) {
-        fetch('/admin/conversations.json?status=open', { credentials: 'same-origin' })
+        fetch('/admin/conversations.json?status=<%= (typeof sideFilter !== 'undefined' ? sideFilter.status : (isClosed ? 'closed' : 'open')) %><%= (typeof sideFilter !== 'undefined' && sideFilter.assign && sideFilter.assign !== 'all') ? '&assign=' + sideFilter.assign : '' %><%= (typeof sideFilter !== 'undefined' && sideFilter.unreadOnly) ? '&unread=1' : '' %>', { credentials: 'same-origin' })
           .then(function (r) { return r.json(); })
           .then(function (data) {
             if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
             // Rebuild rows with textContent-safe construction via the
             // server-rendered shape kept simple: name + preview only.
-            sideList.innerHTML = (data.conversations || []).map(function (c) {
+            var sideConvs = (data.conversations || []).slice();
+            if (!sideConvs.some(function (c) { return Number(c.id) === conversationId; })) {
+              // Keep the open thread's row present/highlighted even
+              // when the sidebar filter would exclude it.
+              var currentRow = sideList.querySelector('[data-conversation-id="' + conversationId + '"]');
+              if (currentRow) sideConvs.unshift({ __keepHtml: currentRow.outerHTML, id: conversationId });
+            }
+            sideList.innerHTML = sideConvs.map(function (c) {
+              if (c.__keepHtml) return c.__keepHtml;
               var name = c.customer_name || 'Guest';
               var unread = Number(c.unread_admin || 0);
-              return '<li data-conversation-id="' + c.id + '" data-search="' + escapeHtml((name + ' ' + (c.customer_phone || '') + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase()) + '" data-unread="' + (unread > 0 ? '1' : '0') + '" data-status="' + (c.status || 'open') + '">'
-                + '<a href="/admin/conversations/' + c.id + '"' + (Number(c.id) === conversationId ? ' class="is-active"' : '') + '>'
+              var closedRow = c.status === 'closed' || c.status === 'resolved';
+              var waiting = !closedRow && !(c.joined_by_name || c.joined_agent_key);
+              return '<li data-conversation-id="' + c.id + '"' + (waiting ? ' class="is-waiting" data-waiting="1"' : '') + ' data-search="' + escapeHtml((name + ' ' + (c.customer_phone || '') + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase()) + '" data-unread="' + (unread > 0 ? '1' : '0') + '" data-status="' + (c.status || 'open') + '">'
+                + '<a href="/admin/conversations/' + c.id + '?status=' + (closedRow ? 'closed' : 'open') + '"' + (Number(c.id) === conversationId ? ' class="is-active"' : '') + '>'
                 + (c.flag
                   ? '<span class="chat-avatar chat-avatar-flag" aria-hidden="true">' + escapeHtml(c.flag) + '</span>'
                   : '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(name.trim().charAt(0).toUpperCase() || 'G') + '</span>')
@@ -1386,13 +1402,22 @@
                     + (c.joinedAvatarUrl ? '<img src="' + escapeHtml(c.joinedAvatarUrl) + '" alt="">'
                       : escapeHtml((Array.from(String(c.joined_by_name || 'A').trim())[0] || 'A').toUpperCase()))
                     + '</span>' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
-                  : '<span class="chat-pill chat-pill-unjoined">Unjoined</span>')
+                  : (waiting ? '<span class="chat-pill chat-pill-waiting">Waiting — no agent yet</span>' : ''))
                 + (Number(c.blocked || 0) ? '<span class="chat-pill chat-pill-blocked">Blocked</span>' : '')
                 + (c.customerTyping ? '<span class="chat-pill chat-pill-typing">typing…</span>' : '')
                 + (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '')
                 + '</span></span></a></li>';
             }).join('');
             applySideFilter();
+            [['all', data.totalCount], ['open', data.openCount],
+             ['closed', data.closedCount], ['mine', data.mineCount],
+             ['unjoined', data.unjoinedCount], ['unread', data.unreadCount]
+            ].forEach(function (pair) {
+              if (pair[1] === undefined) return;
+              Array.prototype.forEach.call(
+                document.querySelectorAll('[data-filter-count="' + pair[0] + '"]'),
+                function (el) { el.textContent = String(pair[1] || 0); });
+            });
           }).catch(function () {});
       }
     }

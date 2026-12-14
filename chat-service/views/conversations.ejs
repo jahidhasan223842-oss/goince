@@ -11,14 +11,7 @@
         <input type="search" name="q" id="chat-search" placeholder="Search conversations..." autocomplete="off" value="<%= filter.q %>">
       </form>
     </div>
-    <nav class="chat-view-tabs" aria-label="Filter conversations">
-      <a href="/admin?status=all" data-filter-tab="all" <%= filter.status === 'all' && (!filter.assign || filter.assign === 'all') ? 'aria-current="true"' : '' %>>All<span class="chat-count" data-filter-count="all"><%= totalCount %></span></a>
-      <a href="/admin?status=open" data-filter-tab="open" <%= filter.status === 'open' && !filter.unreadOnly && (!filter.assign || filter.assign === 'all') ? 'aria-current="true"' : '' %>>Active<span class="chat-count" data-filter-count="open"><%= openCount %></span></a>
-      <a href="/admin?status=open&amp;assign=mine" data-filter-tab="mine" <%= filter.assign === 'mine' ? 'aria-current="true"' : '' %>>My chats<span class="chat-count" data-filter-count="mine"><%= typeof mineCount !== 'undefined' ? mineCount : 0 %></span></a>
-      <a href="/admin?status=open&amp;assign=unjoined" data-filter-tab="unjoined" <%= filter.assign === 'unjoined' ? 'aria-current="true"' : '' %>>Unjoined<span class="chat-count" data-filter-count="unjoined"><%= typeof unjoinedCount !== 'undefined' ? unjoinedCount : 0 %></span></a>
-      <a href="/admin?status=open&amp;unread=1" data-filter-tab="unread" <%= filter.unreadOnly ? 'aria-current="true"' : '' %>>Unread</a>
-      <a href="/admin?status=closed" data-filter-tab="closed" <%= filter.status === 'closed' ? 'aria-current="true"' : '' %>>Closed<span class="chat-count" data-filter-count="closed"><%= typeof closedCount !== 'undefined' ? closedCount : totalCount - openCount %></span></a>
-    </nav>
+    <%- include('partials/view-tabs', { filter: filter, basePath: '/admin' }) %>
     <% if (filter.assign === 'mine') { %><p class="chat-section-label">My chats &middot; <%= typeof mineCount !== 'undefined' ? mineCount : 0 %> &middot; Joined by you</p><% } %>
     <div class="chat-bulk-bar" id="chat-bulk-bar" hidden style="margin:0 14px 10px;">
       <span id="chat-bulk-count">0 selected</span>
@@ -32,8 +25,8 @@
   <% if (!conversations || conversations.length === 0) { %>
     <div class="chat-empty" id="chat-empty-state">
       <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-      <h2><%= filter.status === 'closed' ? 'No closed conversations' : (filter.unreadOnly ? 'No unread conversations' : 'No conversations yet') %></h2>
-      <p><%= filter.status === 'closed' ? 'Chats closed by you or by the customer will be listed here.' : (filter.unreadOnly ? 'All caught up — no unread customer messages.' : 'New customer messages will appear here as soon as a visitor writes in.') %></p>
+      <h2><%= filter.status === 'closed' ? 'No chats in History yet' : (filter.unreadOnly ? 'No unread conversations' : 'No conversations yet') %></h2>
+      <p><%= filter.status === 'closed' ? 'Chats closed by you or by the customer will be listed here. You can read them again or reopen them.' : (filter.unreadOnly ? 'All caught up — no unread customer messages.' : 'New customer messages will appear here as soon as a visitor writes in.') %></p>
     </div>
     <ul class="chat-conv-list" id="chat-conv-list" hidden></ul>
     <p class="chat-list-empty-note" id="chat-no-match" hidden>No conversations match your search.</p>
@@ -91,7 +84,7 @@
         row.hidden = !show;
         if (show) visible++;
       });
-      if (noMatch) noMatch.hidden = visible !== 0;
+      if (noMatch) noMatch.hidden = !(q && list.children.length && visible === 0);
     }
     if (search) search.addEventListener('input', applySearch);
     function escapeHtml(text) {
@@ -116,14 +109,16 @@
       var tags = String(c.tags || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean);
       var searchText = (name + ' ' + (c.customer_phone || '') + ' ' + (c.customer_email || '')
         + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase();
+      var waiting = !closed && !(c.joined_by_name || c.joined_agent_key);
       return '<li data-conversation-id="' + c.id + '"' +
+        (waiting ? ' class="is-waiting" data-waiting="1"' : '') +
         ' data-search="' + escapeHtml(searchText) + '"' +
         ' data-unread="' + (unread > 0 ? '1' : '0') + '"' +
         ' data-status="' + status + '">' +
         '<label class="chat-bulk-check"><input type="checkbox" data-bulk-id="' + c.id + '"'
         + (bulkSelected[c.id] ? ' checked' : '')
         + ' aria-label="Select chat with ' + escapeHtml(name) + '"></label>' +
-        '<a href="/admin/conversations/' + c.id + '">' +
+        '<a href="/admin/conversations/' + c.id + '?status=' + (closed ? 'closed' : 'open') + '">' +
         (c.flag
           ? '<span class="chat-avatar chat-avatar-flag" aria-hidden="true">' + escapeHtml(c.flag)
           : '<span class="chat-avatar" style="background: hsl(' + (Number(c.avatarHue) || 0) + ', 45%, 42%)" aria-hidden="true">' + escapeHtml(initials))
@@ -142,7 +137,7 @@
             + (c.joinedAvatarUrl ? '<img src="' + escapeHtml(c.joinedAvatarUrl) + '" alt="">'
               : escapeHtml((Array.from(String(c.joined_by_name || 'A').trim())[0] || 'A').toUpperCase()))
             + '</span>' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
-          : (status === 'open' ? '<span class="chat-pill chat-pill-unjoined">Unjoined</span>' : '')) +
+          : (waiting ? '<span class="chat-pill chat-pill-waiting">Waiting — no agent yet</span>' : '')) +
         (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '') +
         tags.map(function (t) { return '<span class="chat-tag">' + escapeHtml(t) + '</span>'; }).join('') +
         '</span></span></a></li>';
@@ -240,6 +235,7 @@
           setText('[data-filter-count="closed"]', data.closedCount !== undefined ? data.closedCount : (data.totalCount || 0) - (data.openCount || 0));
           setText('[data-filter-count="mine"]', data.mineCount || 0);
           setText('[data-filter-count="unjoined"]', data.unjoinedCount || 0);
+          setText('[data-filter-count="unread"]', data.unreadCount || 0);
         })
         .catch(function () { /* next poll retries */ });
     }
