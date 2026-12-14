@@ -18,8 +18,10 @@
   <nav class="chat-settings-nav" aria-label="Settings sections">
     <a href="#settings-messages">💬 Messages</a>
     <a href="#settings-hours">🕐 Hours</a>
+    <a href="#settings-inactivity">⏳ Auto-close</a>
     <a href="#settings-widget">🧩 Widget</a>
     <a href="#settings-features">✨ Features</a>
+    <a href="#settings-retention">🧹 History &amp; auto-clear</a>
     <a href="#settings-email">✉️ Email</a>
     <% if (typeof isOwner !== 'undefined' && isOwner) { %><a href="#sounds">🔔 Sounds &amp; alerts</a><% } %>
     <a href="#agents">👥 Agents</a>
@@ -33,40 +35,47 @@
     <section data-settings-section="messages" id="settings-messages">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>Greeting &amp; away message</h2>
       <p class="hint">The greeting is the first message customers see. The away message shows outside operating hours. You can use {name} and {shop}.</p></div></div>
-      <label class="chat-field">Greeting
+      <label class="chat-field">Greeting message
         <input type="text" name="greeting" value="<%= cfg.greeting %>" maxlength="500">
+        <small>The first message every customer sees when they open the chat.</small>
       </label>
       <label class="chat-field">Away message
         <textarea name="away_message" rows="2" maxlength="500"><%= cfg.awayMessage %></textarea>
+        <small>Shown outside operating hours and on holidays, so customers know you will reply later.</small>
       </label>
       <label class="chat-field">Expected reply text
         <input type="text" name="expected_reply" value="<%= cfg.expectedReply %>" maxlength="120">
+        <small>Shown after “Online —”, e.g. “typically replies within a few minutes”.</small>
       </label>
-      <p class="hint" style="margin-top:-6px;">Shown after “Online —”, e.g. “typically replies within a few minutes”.</p>
       <label class="chat-field">Greeting on product pages (optional)
         <input type="text" name="greeting_product" value="<%= cfg.greetingProduct || '' %>" maxlength="500" placeholder="Leave blank to use the main greeting">
+        <small>Used instead of the main greeting on product pages. Leave blank to use the main greeting.</small>
       </label>
       <label class="chat-field">Greeting on the cart page (optional)
         <input type="text" name="greeting_cart" value="<%= cfg.greetingCart || '' %>" maxlength="500" placeholder="Leave blank to use the main greeting">
+        <small>Used instead of the main greeting on the cart page. Leave blank to use the main greeting.</small>
       </label>
       <label class="chat-field">Greeting on the checkout page (optional)
         <input type="text" name="greeting_checkout" value="<%= cfg.greetingCheckout || '' %>" maxlength="500" placeholder="Leave blank to use the main greeting">
+        <small>Used instead of the main greeting on the checkout page. Leave blank to use the main greeting.</small>
       </label>
     </section>
 
     <section data-settings-section="chips">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚡</span><div><h2>Quick-reply chips</h2>
       <p class="hint">One chip per line (up to 8). Customers tap a chip to send it as their message. {delivery_inside} and {delivery_outside} always show the real delivery charges from the shop settings.</p></div></div>
-      <label class="chat-field">Chips
+      <label class="chat-field">Quick-reply chips (one per line)
         <textarea name="quick_chips" rows="4"><%= (cfg.quickChips || []).join('\n') %></textarea>
+        <small>Up to 8 short questions customers can tap instead of typing.</small>
       </label>
     </section>
 
     <section data-settings-section="guide">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📘</span><div><h2>Guide notes (for agents)</h2>
       <p class="hint">Shown to agents in the composer's Guide tab — delivery charges, policies, macros, anything the team should remember. Customers never see this.</p></div></div>
-      <label class="chat-field">Guide notes
+      <label class="chat-field">Guide notes for agents
         <textarea name="guide_notes" rows="6" maxlength="4000"><%= cfg.guideNotes || '' %></textarea>
+        <small>Only agents see this, in the composer's Guide tab. Customers never see it.</small>
       </label>
     </section>
 
@@ -89,20 +98,35 @@
     </section>
 
     <section data-settings-section="holidays">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🌴</span><div><h2>Holidays &amp; auto-close</h2>
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🌴</span><div><h2>Holidays</h2>
       <p class="hint">Holiday dates show “Away” all day (Asia/Dhaka), even inside operating hours — unless an agent is active in this console. One date per line, like 2026-12-25.</p></div></div>
       <label class="chat-field">Holiday / away dates (one per line)
         <textarea name="holiday_dates" rows="3" placeholder="2026-12-25"><%= (cfg.holidayDates || []).join('\n') %></textarea>
+        <small>On these dates the chat shows “Away” all day, even inside operating hours.</small>
       </label>
       <label class="chat-field">Holiday message (optional)
         <input type="text" name="holiday_message" value="<%= cfg.holidayMessage || '' %>" maxlength="500" placeholder="Leave blank to use the away message">
+        <small>Shown on holiday dates instead of the away message. Leave blank to use the away message.</small>
       </label>
-      <label class="chat-field">Auto-close inactive chats after (hours, 0 = off)
-        <input type="number" name="auto_close_hours" value="<%= cfg.autoCloseHours || 0 %>" min="0" max="720">
+    </section>
+
+    <section data-settings-section="inactivity" id="settings-inactivity">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⏳</span><div><h2>Auto-close inactive chats</h2>
+      <p class="hint">If an agent has replied and the customer does not answer for this long, the chat closes by itself. Chats still waiting for an agent to join are never auto-closed.</p></div></div>
+      <label class="chat-field">Close the chat if the customer does not reply for
+        <select name="auto_close_minutes">
+          <option value="15" <%= Number(cfg.autoCloseMinutes) === 15 ? 'selected' : '' %>>15 minutes</option>
+          <option value="30" <%= Number(cfg.autoCloseMinutes) === 30 ? 'selected' : '' %>>30 minutes</option>
+          <option value="60" <%= Number(cfg.autoCloseMinutes) === 60 || cfg.autoCloseMinutes === undefined ? 'selected' : '' %>>1 hour (default)</option>
+          <option value="180" <%= Number(cfg.autoCloseMinutes) === 180 ? 'selected' : '' %>>3 hours</option>
+          <option value="1440" <%= Number(cfg.autoCloseMinutes) === 1440 ? 'selected' : '' %>>24 hours</option>
+          <option value="0" <%= Number(cfg.autoCloseMinutes) === 0 ? 'selected' : '' %>>Never (do not auto-close)</option>
+        </select>
+        <small>Counted from the customer's last message, and only after an agent has joined and replied. The customer sees “Chat closed automatically due to inactivity” and can start a new chat; you can reopen it from History.</small>
       </label>
-      <p class="hint" style="margin-top:-6px;">0 keeps every chat open until someone closes it. With a number, a chat with no message for that many hours closes itself and the customer sees a plain notice and can start a new chat.</p>
       <label class="chat-field">First-response target (minutes, for Stats)
         <input type="number" name="first_response_target_minutes" value="<%= cfg.firstResponseTargetMinutes || 5 %>" min="1" max="1440">
+        <small>Only used on the Stats page to measure how fast agents first reply. It does not close or change any chat.</small>
       </label>
     </section>
 
@@ -114,6 +138,7 @@
           <option value="en" <%= cfg.widgetLanguage === 'en' ? 'selected' : '' %>>English</option>
           <option value="bn" <%= cfg.widgetLanguage === 'bn' ? 'selected' : '' %>>Bangla</option>
         </select>
+        <small>Language of the chat box buttons and labels customers see. Your own messages stay as you wrote them.</small>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="link_filter" value="1" <%= cfg.linkFilter ? 'checked' : '' %>>
@@ -128,14 +153,17 @@
         <input type="checkbox" name="proactive_enabled" value="1" <%= cfg.proactiveEnabled ? 'checked' : '' %>>
         <span>Enable proactive bubble<small>Show the invitation after the delay below.</small></span>
       </label>
-      <label class="chat-field">Message (most pages)
+      <label class="chat-field">Proactive message (most pages)
         <input type="text" name="proactive_message" value="<%= cfg.proactiveMessage %>" maxlength="200">
+        <small>The invitation text in the small bubble near the chat button.</small>
       </label>
-      <label class="chat-field">Message on product pages
+      <label class="chat-field">Proactive message on product pages
         <input type="text" name="proactive_product_message" value="<%= cfg.proactiveProductMessage %>" maxlength="200">
+        <small>Used instead of the message above when the visitor is on a product page.</small>
       </label>
-      <label class="chat-field">Delay (seconds on the page)
+      <label class="chat-field">Proactive delay (seconds on the page)
         <input type="number" name="proactive_delay_seconds" value="<%= cfg.proactiveDelaySeconds %>" min="0" max="600">
+        <small>How long a visitor must stay on the page before the invitation bubble appears.</small>
       </label>
     </section>
 
@@ -150,21 +178,34 @@
 
     <section data-settings-section="features" id="settings-features">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✨</span><div><h2>Photos, video, FAQ, ratings &amp; order lookup</h2>
-      <p class="hint">Turn each chat feature on or off. Customers can send product or damage photos and videos; you can send product photos, videos and price lists from the composer Attach button. Photos JPG, PNG, GIF, WebP; videos MP4 or WebM (MOV cannot be played in chat); PDF files too.</p></div></div>
+      <p class="hint">Turn each chat feature on or off. Every option below is separate — changing one does not change the others.</p></div></div>
+      <h3 class="chat-settings-subhead">Photos, videos, voice notes &amp; files</h3>
       <label class="chat-check">
         <input type="checkbox" name="uploads_enabled" value="1" <%= cfg.uploadsEnabled ? 'checked' : '' %>>
-        <span>Allow photo / video / PDF sending<small>Both ways: customer to you, and you to the customer.</small></span>
+        <span>Allow photo / video / PDF sending<small>Both ways: customer to you, and you to the customer. Photos JPG, PNG, GIF, WebP; videos MP4 or WebM (MOV cannot be played in chat); PDF files too. A preview with Send / Cancel always shows before anything is sent.</small></span>
       </label>
-      <label class="chat-field">Maximum photo / PDF size (MB, 1–10)
-        <input type="number" name="upload_max_mb" value="<%= cfg.uploadMaxMb %>" min="1" max="10">
+      <label class="chat-field">Maximum photo size (MB, 1–25)
+        <input type="number" name="upload_max_mb" value="<%= cfg.uploadMaxMb %>" min="1" max="25">
+        <small>Biggest photo a customer or agent can send. The same limit applies both ways.</small>
       </label>
+      <label class="chat-field">Maximum PDF / file size (MB, 1–100)
+        <input type="number" name="file_max_mb" value="<%= cfg.fileMaxMb || 100 %>" min="1" max="100">
+        <small>Biggest PDF / file a customer or agent can send. The same limit applies both ways.</small>
+      </label>
+      <label class="chat-field">Maximum voice note / audio size (MB, 1–50)
+        <input type="number" name="audio_max_mb" value="<%= cfg.audioMaxMb || 50 %>" min="1" max="50">
+        <small>Biggest voice note / audio file. The same limit applies both ways.</small>
+      </label>
+      <p class="hint">Very large uploads can still be cut off by hosting time limits on slow connections — if a big video fails, ask the customer to send a smaller one.</p>
       <label class="chat-check">
         <input type="checkbox" name="video_upload_enabled" value="1" <%= cfg.videoUploadEnabled !== false ? 'checked' : '' %>>
         <span>Allow video sending (MP4 / WebM)<small>Videos play inside the chat. Turn off to allow photos and PDF only.</small></span>
       </label>
-      <label class="chat-field">Maximum video size (MB, 1–50)
-        <input type="number" name="video_max_mb" value="<%= cfg.videoMaxMb || 20 %>" min="1" max="50">
+      <label class="chat-field">Maximum video size (MB, 1–200)
+        <input type="number" name="video_max_mb" value="<%= cfg.videoMaxMb || 200 %>" min="1" max="200">
+        <small>Biggest video a customer or agent can send. The same limit applies both ways.</small>
       </label>
+      <h3 class="chat-settings-subhead">FAQ, ratings &amp; order lookup</h3>
       <label class="chat-check">
         <input type="checkbox" name="faq_enabled" value="1" <%= cfg.faqEnabled ? 'checked' : '' %>>
         <span>Show FAQ on the chat home<small>Your questions and answers below; customers tap to read the answer in the chat.</small></span>
@@ -179,8 +220,30 @@
       </label>
     </section>
 
+    <section data-settings-section="retention" id="settings-retention">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧹</span><div><h2>Chat history &amp; auto-clear</h2>
+      <p class="hint">A customer's chat history is tied to their own browser storage: it stays visible in the chat box only while that storage remains. If the customer clears their browser/site storage, they get a new chat identity and the old history is not shown again — it is never restored from their IP address or device. Closed chats are also deleted automatically after the period below (messages and uploaded photos/videos/files included). Open chats are never auto-deleted, and blocked visitors stay blocked even after their chats are cleared.</p></div></div>
+      <label class="chat-field">Keep closed chats
+        <select name="retention_days">
+          <option value="7" <%= Number(cfg.retentionDays) === 7 ? 'selected' : '' %>>7 days</option>
+          <option value="30" <%= Number(cfg.retentionDays) === 30 || cfg.retentionDays === undefined ? 'selected' : '' %>>30 days (default)</option>
+          <option value="90" <%= Number(cfg.retentionDays) === 90 ? 'selected' : '' %>>90 days</option>
+          <option value="0" <%= Number(cfg.retentionDays) === 0 ? 'selected' : '' %>>Forever (never auto-delete)</option>
+        </select>
+        <small>Closed chats older than this are deleted automatically, with their messages and uploaded files. Open chats are never deleted, and blocked visitors stay blocked.</small>
+      </label>
+      <p class="hint">
+        <% if (cfg.lastRetentionCleanupAt) { %>
+          Last auto-clear: <%= new Date(cfg.lastRetentionCleanupAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) %> — deleted <%= cfg.lastRetentionDeleted || 0 %> closed chat(s). Next check: within a day (it also runs when the chat service restarts).
+        <% } else { %>
+          Auto-clear has not run yet. It runs shortly after the chat service starts, then once a day.
+        <% } %>
+      </p>
+    </section>
+
     <section data-settings-section="email" id="settings-email">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Email alerts &amp; transcripts</h2></div></div>
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Email alerts &amp; transcripts</h2>
+      <p class="hint">Each email option is separate — turn each one on or off by itself.</p></div></div>
       <% if (!cfg.emailConfigured) { %>
       <p class="hint"><strong>Email is not configured yet.</strong> Set EMAIL_USER and EMAIL_PASS (Gmail App Password) in the shop .env file — until then no alert or transcript emails will be sent. The chat itself works normally either way.</p>
       <% } else { %>
@@ -192,6 +255,7 @@
       </label>
       <label class="chat-field">Alert email address
         <input type="email" name="alert_email" value="<%= cfg.alertEmail %>" maxlength="254" placeholder="you@example.com">
+        <small>Where the “customer messaged while you were away” alert is sent. Leave blank for no alert emails.</small>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="transcript_enabled" value="1" <%= cfg.transcriptEnabled ? 'checked' : '' %>>
@@ -211,6 +275,7 @@
         <input type="checkbox" name="auto_open_enabled" value="1" <%= cfg.autoOpenEnabled !== false ? 'checked' : '' %>>
         <span>Auto-open the customer's chat box on a new agent message<small>When you send a message (including after reopening a chat from History) and the customer's chat box is minimized, it opens by itself with the widget sound below. Turn off to only show the unread badge.</small></span>
       </label>
+      <h3 class="chat-settings-subhead">Sound for each event</h3>
       <% const _soundEvents = [
         { name: 'ring_sound', id: 'chat-ring-sound', label: 'New chat ring (repeats until someone joins)', current: soundCfg.ringSound, allowNone: false },
         { name: 'message_sound', id: 'chat-message-sound', label: 'New customer message (console, joined chats)', current: soundCfg.messageSound, allowNone: true },
@@ -233,13 +298,16 @@
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="<%= ev.id %>">Preview</button>
       </div>
       <% }) %>
+      <h3 class="chat-settings-subhead">Volume &amp; ring repeat</h3>
       <label class="chat-field">Sound volume (<span id="chat-sound-volume-value"><%= soundCfg.soundVolume === undefined ? 80 : soundCfg.soundVolume %></span>%)
         <span class="chat-sound-volume">
           <input type="range" name="sound_volume" id="chat-sound-volume" min="0" max="100" step="5" value="<%= soundCfg.soundVolume === undefined ? 80 : soundCfg.soundVolume %>">
         </span>
+        <small>How loud every chat sound plays, in the console and the customer's chat box.</small>
       </label>
-      <label class="chat-field">Ring repeats every (seconds, 2–30)
+      <label class="chat-field">New-chat ring repeats every (seconds, 2–30)
         <input type="number" name="ring_interval_seconds" value="<%= cfg.ringIntervalSeconds || 4 %>" min="2" max="30">
+        <small>How often the new-chat ring sounds again until an agent joins the chat.</small>
       </label>
     </section>
     <% } %>

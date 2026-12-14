@@ -450,8 +450,14 @@ const ID2 = 'b'.repeat(32);
   };
   window.eval(widgetJs);
   await sleep(60);
-  check('widget: existing chat id survives on www (shared .goince.com cookie rewrite)',
-    doc.cookie.includes('goince_chat_id=' + 'c'.repeat(32)), doc.cookie);
+  // Batch 3: identity is localStorage-only; the legacy cookie id
+  // is NOT adopted and the cookie is expired, so clearing browser
+  // storage gives a new identity (www/apex keep separate ids).
+  check('widget: identity in localStorage, legacy cookie id not restored',
+    /^[a-f0-9]{32}$/.test(window.localStorage.getItem('glc-chat-id') || '')
+    && window.localStorage.getItem('glc-chat-id') !== 'c'.repeat(32)
+    && !doc.cookie.includes('goince_chat_id=' + 'c'.repeat(32)),
+    doc.cookie + ' ls=' + window.localStorage.getItem('glc-chat-id'));
   check('widget: presence shows Online only after the service answers',
     /Online/.test(doc.getElementById('glc-presence').textContent),
     doc.getElementById('glc-presence').textContent);

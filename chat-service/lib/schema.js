@@ -220,6 +220,21 @@ const STATEMENTS = [
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS current_page VARCHAR(255) NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS current_page_title VARCHAR(255) NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS current_page_at DATETIME NULL DEFAULT NULL",
+  // feat/chat-batch3 auto-clear: block records that outlive their
+  // conversation. Retention deletes old closed chats, but a blocked
+  // visitor stays blocked — the retention job copies visitor_key +
+  // ip_hash here before deleting, and the block check consults
+  // this table too. May already exist with unknown columns on a
+  // live DB, so create IF NOT EXISTS + guarded column adds.
+  'CREATE TABLE IF NOT EXISTS chat_blocked_visitors ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'visitor_key VARCHAR(64) NULL DEFAULT NULL, '
+    + 'ip_hash VARCHAR(64) NULL DEFAULT NULL, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'UNIQUE KEY uniq_visitor_key (visitor_key), '
+    + 'KEY idx_ip_hash (ip_hash)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_blocked_visitors ADD COLUMN IF NOT EXISTS visitor_key VARCHAR(64) NULL DEFAULT NULL",
+  "ALTER TABLE chat_blocked_visitors ADD COLUMN IF NOT EXISTS ip_hash VARCHAR(64) NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -287,6 +302,7 @@ const CHARSET_TABLES = [
   'chat_conversations', 'chat_messages', 'chat_admin_users',
   'chat_settings', 'chat_quick_replies', 'chat_sessions',
   'chat_faqs', 'chat_sounds', 'chat_visitor_profiles',
+  'chat_blocked_visitors',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];

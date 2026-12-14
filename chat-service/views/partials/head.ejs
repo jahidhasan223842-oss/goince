@@ -729,6 +729,34 @@
   .chat-field input:focus, .chat-field textarea:focus, .chat-field select:focus { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.20), 0 0 16px rgba(139,92,246,.30); outline: none; }
   ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #22d3ee, #8b5cf6, #d946ef); border: 2px solid var(--bg); }
   :focus-visible { outline: 2px solid #22d3ee; outline-offset: 1px; }
+  /* Attachment preview before send (feat/chat-batch3) */
+  .chat-attach-preview { border: 1px solid rgba(217,70,239,.50); background: rgba(9,13,30,.65); border-radius: 14px; padding: 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .chat-attach-preview[hidden] { display: none; }
+  .chat-attach-preview-media { display: flex; justify-content: center; }
+  .chat-attach-preview-media img { max-width: 320px; max-height: 240px; border-radius: 12px; border: 1px solid rgba(103,232,249,.45); }
+  .chat-attach-preview-media video { width: 360px; max-width: 100%; max-height: 260px; border-radius: 12px; background: #000; border: 1px solid rgba(103,232,249,.45); }
+  .chat-attach-preview-media audio { width: 320px; max-width: 100%; height: 40px; }
+  .chat-attach-preview-icon { font-size: 40px; line-height: 1.2; }
+  .chat-attach-preview-meta { text-align: center; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .chat-attach-preview-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  /* Settings: one card per setting (feat/chat-batch3) — every
+     option is its own clearly labelled row with its own control
+     and one-line help, grouped under section headings. */
+  .chat-settings section > .chat-field,
+  .chat-settings section > .chat-check,
+  .chat-settings section > .chat-sound-row {
+    display: block; border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 12px; background: var(--surface-2, transparent);
+  }
+  .chat-settings section > .chat-check { display: flex; }
+  .chat-settings section > .chat-sound-row { display: flex; gap: 10px; align-items: flex-end; }
+  .chat-settings .chat-field small,
+  .chat-settings .chat-setting-help {
+    display: block; font-weight: 400; font-size: 12.5px;
+    color: var(--muted); margin-top: 6px; line-height: 1.45;
+  }
+  .chat-settings-subhead { font-size: 14px; margin: 18px 0 10px; color: var(--accent); }
+  .chat-settings-subhead:first-of-type { margin-top: 4px; }
 </style>
 </head>
 <body>

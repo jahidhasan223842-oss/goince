@@ -227,6 +227,19 @@ function makeDb() {
     if (s.startsWith('SELECT id, created_at') && s.includes('FROM chat_conversations')) {
       return [st.conversations.map((c) => ({ ...c }))];
     }
+    if (s.startsWith('SELECT conversation_id, sender, MAX(created_at) AS last_at FROM chat_messages')) {
+      const out = new Map();
+      for (const m of st.messages) {
+        if (!p.map(String).includes(String(m.conversation_id))) continue;
+        if (!['customer', 'admin'].includes(m.sender) || m.event_type) continue;
+        const key = m.conversation_id + ':' + m.sender;
+        const prev = out.get(key);
+        if (!prev || new Date(m.created_at) > new Date(prev.last_at)) {
+          out.set(key, { conversation_id: m.conversation_id, sender: m.sender, last_at: m.created_at });
+        }
+      }
+      return [[...out.values()]];
+    }
     if (s.startsWith('SELECT conversation_id, sender, created_at FROM chat_messages')) {
       return [st.messages.filter((m) => ['customer', 'admin'].includes(m.sender))
         .map((m) => ({ conversation_id: m.conversation_id, sender: m.sender, created_at: m.created_at }))];
@@ -321,7 +334,7 @@ async function boot(db, webhooks) {
     };
     return client;
   }
-  return { server, base, makeClient };
+  return { server, base, makeClient, app };
 }
 
 (async () => {
@@ -369,7 +382,7 @@ async function boot(db, webhooks) {
 
   const db = makeDb();
   const webhooks = [];
-  const { server, makeClient } = await boot(db, webhooks);
+  const { server, makeClient, app } = await boot(db, webhooks);
   const anon = makeClient();
   const owner = makeClient();
   const manager = makeClient();
@@ -533,13 +546,18 @@ async function boot(db, webhooks) {
     r = await anon.get(`/api/conversations/${'d'.repeat(32)}/transcript`);
     check('transcript download: unknown visitor gets 404, nothing leaked', r.status === 404);
 
-    // ---------- auto-close ----------
+    // ---------- auto-close on client inactivity (batch 3) ----------
+    // conv2 is UNJOINED and idle 3h: never auto-closed (waiting
+    // for an agent, not for the customer).
     conv2.last_message_at = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    for (const m of db.state.messages.filter((x) => x.conversation_id === conv2.id)) {
+      m.created_at = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    }
     ({ csrf } = await owner.csrfFrom('/admin/settings'));
     await owner.postForm('/admin/settings', {
       _csrf: csrf, greeting: 'Hello from Goince', away_message: 'Away now',
       expected_reply: 'soon', quick_chips: 'Order status?',
-      holiday_dates: '', auto_close_hours: '1', first_response_target_minutes: '5',
+      holiday_dates: '', auto_close_minutes: '60', first_response_target_minutes: '5',
       widget_language: 'en', faq_enabled: '1', csat_enabled: '1',
       uploads_enabled: '1', upload_max_mb: '5', video_upload_enabled: '1',
       video_max_mb: '20', order_lookup_enabled: '1', alert_email: '',
@@ -547,16 +565,33 @@ async function boot(db, webhooks) {
     });
     r = await anon.get('/api/presence');
     await sleep(150);
-    check('auto-close: idle chat closed by sweep with customer-visible notice',
+    check('auto-close: unjoined idle chat is NOT auto-closed',
+      conv2.status === 'open', conv2.status);
+    // Agent joins + replies; customer last spoke 2h ago, agent
+    // reply 90m ago -> waiting on the customer past the 1h limit.
+    ({ csrf } = await owner.csrfFrom(`/admin/conversations/${conv2.id}`));
+    await owner.postForm(`/admin/conversations/${conv2.id}/join`,
+      { _csrf: csrf, takeover: '0' }, { headers: { Accept: 'application/json' } });
+    ({ csrf } = await owner.csrfFrom(`/admin/conversations/${conv2.id}`));
+    await owner.postForm(`/admin/conversations/${conv2.id}/reply`,
+      { _csrf: csrf, message: 'Any update?', note: '0' },
+      { headers: { Accept: 'application/json' } });
+    for (const m of db.state.messages.filter((x) => x.conversation_id === conv2.id)) {
+      if (m.sender === 'customer') m.created_at = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      if (m.sender === 'admin') m.created_at = new Date(Date.now() - 90 * 60 * 1000);
+    }
+    // Sweep directly with a clock past the 60s throttle.
+    await app.chatAutoCloseRun(Date.now() + 61 * 1000);
+    check('auto-close: joined + agent replied + client silent 1h+ closes with exact notice',
       conv2.status === 'closed' && conv2.closed_by === 'auto'
       && db.state.messages.some((m) => m.conversation_id === conv2.id
-        && m.sender === 'system' && /closed automatically/.test(m.message)),
+        && m.sender === 'system'
+        && m.message === 'Chat closed automatically due to inactivity'),
       conv2.status + '/' + conv2.closed_by);
     r = await anon.get(`/api/conversations/${ident2}/messages`);
-    check('auto-close: widget poll sees closed + the notice, no internal event',
+    check('auto-close: widget poll sees closed + the notice',
       r.json.status === 'closed'
-      && r.json.messages.some((m) => /closed automatically/.test(m.message))
-      && !r.json.messages.some((m) => /auto-closed after inactivity/.test(m.message)));
+      && r.json.messages.some((m) => m.message === 'Chat closed automatically due to inactivity'));
 
     // ---------- stats page ----------
     r = await owner.get('/admin/stats');

@@ -56,6 +56,7 @@ const { ensureChatSchema } = require('./lib/schema');
 const chatConfig = require('./lib/chat-config');
 const phase2 = require('./lib/chat-phase2');
 const consoleUi = require('./lib/chat-console-ui');
+const chatRetention = require('./lib/chat-retention');
 const { MysqlSessionStore } = require('./lib/session-store');
 
 // CORS allowlist (fix/chat-www-cors): the shop answers on BOTH the
@@ -162,11 +163,16 @@ function createApp(db, options) {
   // files base64-in-JSON because cross-origin multipart POSTs to this
   // host never reach the app (LiteSpeed lsnode dispatch mangles them;
   // text/JSON sends work). It needs a far larger body limit than the
-  // global 64kb — base64 inflates ~33%, and the owner video cap can
-  // be up to 50 MB (~67 MB of base64) — so this one path gets its own
-  // parser BEFORE the global one. Per-kind size caps are still
-  // enforced exactly after decoding/sniffing in the route.
-  const attachJsonParser = express.json({ limit: '72mb' });
+  // global 64kb — base64 inflates ~37% with JSON overhead, and the
+  // largest cap (video, owner-set up to 200 MB) is ~267 MB of
+  // base64 — so this one path gets its own 280 MB parser BEFORE the
+  // global one. Per-kind size caps (photo 25 / video 200 / voice
+  // 50 / PDF-file 100 MB at most) are still enforced exactly after
+  // decoding/sniffing in the route, with the exact limit in the
+  // error. NOTE: a near-200 MB upload is buffered in memory here;
+  // shared-hosting request timeouts may still cut very large
+  // uploads on slow connections (see chat-service/README.md).
+  const attachJsonParser = express.json({ limit: '280mb' });
   app.use((req, res, next) => {
     if (req.method === 'POST'
       && /^\/api\/conversations\/[^/]+\/attach-json$/.test(req.path)) {
@@ -174,7 +180,8 @@ function createApp(db, options) {
         if (err) {
           if (err.type === 'entity.too.large') {
             return res.status(413).json({
-              error: 'That file is too large. Please send a smaller file.',
+              error: 'That file is too large. Maximum size is 25 MB for photos, '
+                + '200 MB for video, 50 MB for voice notes and 100 MB for PDF files.',
             });
           }
           return res.status(400).json({
@@ -523,34 +530,71 @@ function createApp(db, options) {
       joined: { agentId: identity.agentId || null, key, name, joinedAt: new Date() },
     };
   }
-  // Auto-close inactive chats (owner-set hours, 0 = off). Lazy
-  // sweep, throttled to once a minute, triggered by ordinary
-  // traffic (widget poll / console list / presence) — no timer
-  // that a Passenger/LiteSpeed host can kill. The customer gets a
-  // plain system line in the thread BEFORE the close (visible in
-  // widget + transcript), then the normal close path runs
-  // (transcript email included). Only chats idle past the limit
-  // close; a chat with no messages uses its creation time.
+  // Auto-close on client inactivity (feat/chat-batch3, aligning
+  // the older idle-hours sweep — same lazy mechanism, new rule):
+  // a chat closes automatically when the customer has not replied
+  // for the owner's chosen time (15m/30m/1h/3h/24h/Never, default
+  // 1 hour after the last customer message) AND an agent has
+  // joined and replied, so the chat is waiting on the customer.
+  // Unjoined chats waiting for an agent NEVER auto-close, and a
+  // chat where the customer spoke last is waiting on us, not them.
+  // Lazy sweep, throttled to once a minute, triggered by ordinary
+  // traffic (widget poll / console list / presence) plus a minute
+  // timer below — the widget then shows closed + Start new chat,
+  // the console moves it to History, and reopen still works. The
+  // customer sees the plain system line before the normal close
+  // path runs (transcript email included).
   let lastAutoCloseSweepAt = 0;
-  async function maybeAutoCloseInactive() {
+  async function maybeAutoCloseInactive(nowMs) {
     try {
       const cfg = await getConfig();
-      const hours = Number(cfg.autoCloseHours) || 0;
-      if (!hours) return 0;
-      if (Date.now() - lastAutoCloseSweepAt < 60 * 1000) return 0;
-      lastAutoCloseSweepAt = Date.now();
-      const cutoff = Date.now() - hours * 60 * 60 * 1000;
+      const minutes = cfg.autoCloseMinutes === undefined
+        ? 60 : Number(cfg.autoCloseMinutes);
+      if (!minutes) return 0; // Never
+      const now = nowMs || Date.now();
+      if (now - lastAutoCloseSweepAt < 60 * 1000) return 0;
+      lastAutoCloseSweepAt = now;
+      const cutoff = now - minutes * 60 * 1000;
       const all = await listConversations({ status: 'open' });
+      // Only joined chats can be waiting on the customer.
+      const joined = all.filter((c) => !isUnjoinedRow(c));
+      if (!joined.length) return 0;
+      // Last customer / agent message time per joined chat, one
+      // query. event_type rows (join/leave) and notes never count
+      // as a reply from either side.
+      const lastByConv = new Map();
+      try {
+        const ids = joined.map((c) => Number(c.id)).filter(Boolean);
+        const [rows] = await db.query(
+          'SELECT conversation_id, sender, MAX(created_at) AS last_at '
+          + 'FROM chat_messages WHERE conversation_id IN ('
+          + ids.map(() => '?').join(', ') + ') '
+          + "AND sender IN ('customer', 'admin') AND event_type IS NULL "
+          + 'GROUP BY conversation_id, sender', ids);
+        for (const row of rows || []) {
+          const key = Number(row.conversation_id);
+          const entry = lastByConv.get(key) || {};
+          entry[row.sender] = row.last_at ? new Date(row.last_at).getTime() : 0;
+          lastByConv.set(key, entry);
+        }
+      } catch (e) {
+        // Without per-sender times we cannot prove the chat is
+        // waiting on the customer — close nothing.
+        return 0;
+      }
       let closed = 0;
-      for (const c of all) {
-        const last = new Date(c.last_message_at || c.created_at || 0).getTime();
-        if (!last || last > cutoff) continue;
+      for (const c of joined) {
+        const entry = lastByConv.get(Number(c.id)) || {};
+        const lastCustomer = entry.customer || 0;
+        const lastAdmin = entry.admin || 0;
+        // Waiting on the customer: agent replied after the
+        // customer's last message, and that message is older
+        // than the owner's inactivity limit.
+        if (!lastCustomer || !lastAdmin || lastAdmin < lastCustomer) continue;
+        if (lastCustomer > cutoff) continue;
         try {
           await insertChatMessage(c.id, 'system',
-            'This chat was closed automatically after ' + hours
-            + (hours === 1 ? ' hour' : ' hours')
-            + ' without a message. Please start a new chat if you still need help.',
-            null, null);
+            'Chat closed automatically due to inactivity', null, null);
         } catch (e) { /* close still proceeds */ }
         const fresh = await getConversationById(c.id).catch(() => c);
         if (fresh && !isClosedConversation(fresh)) {
@@ -565,6 +609,7 @@ function createApp(db, options) {
       return 0;
     }
   }
+  app.chatAutoCloseRun = maybeAutoCloseInactive;
   function closedRefusal() {
     return {
       ok: false, closed: true, status: 'closed',
@@ -999,8 +1044,11 @@ function createApp(db, options) {
       csatEnabled: !!cfg.csatEnabled,
       uploadsEnabled: !!cfg.uploadsEnabled,
       uploadMaxMb: cfg.uploadMaxMb,
+      photoMaxMb: cfg.uploadMaxMb,
       videoUploadEnabled: cfg.videoUploadEnabled !== false,
-      videoMaxMb: cfg.videoMaxMb || 20,
+      videoMaxMb: cfg.videoMaxMb || 200,
+      audioMaxMb: cfg.audioMaxMb || 50,
+      fileMaxMb: cfg.fileMaxMb || 100,
       orderLookupEnabled: !!cfg.orderLookupEnabled,
       typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
       // Auto-open minimized widget on a new agent message (owner
@@ -1221,27 +1269,94 @@ function createApp(db, options) {
   // ---------- uploads (Phase 2, no new dependency) ----------
   const uploadDir = opts.uploadDir || path.join(__dirname, '..', 'chat-uploads');
   try { fs.mkdirSync(uploadDir, { recursive: true }); } catch (e) { /* surfaced on first upload */ }
+  // ---------- auto-clear / retention (feat/chat-batch3) ----------
+  // Closed chats older than the owner's retention setting (default
+  // 30 days; 7/30/90/Forever in console Settings) are deleted with
+  // their messages + uploaded files; open chats are never deleted
+  // and block records are kept (lib/chat-retention.js). Runs once
+  // shortly after boot and then daily. Timers are unref'd so they
+  // never keep a process (or a test) alive; on a host that restarts
+  // the app often, the boot run is the one that matters. Counts
+  // only are logged, and the last run is stamped into config so
+  // Settings can show last/next cleanup honestly.
+  let retentionRunning = false;
+  async function runRetentionNow(now) {
+    if (retentionRunning) return { deleted: 0, skipped: 'already-running' };
+    retentionRunning = true;
+    try {
+      const cfg = await getConfig(true);
+      const result = await chatRetention.runRetentionCleanup({
+        db, uploadDir, retentionDays: cfg.retentionDays, now,
+      });
+      try {
+        await updateConfig({
+          lastRetentionCleanupAt: now ? new Date(now).getTime() : Date.now(),
+          lastRetentionDeleted: result.deleted || 0,
+        });
+      } catch (e) { /* stamp is display-only; cleanup already ran */ }
+      return result;
+    } catch (e) {
+      console.error('Chat service: retention cleanup failed:', e && e.message);
+      return { deleted: 0, skipped: 'failed' };
+    } finally {
+      retentionRunning = false;
+    }
+  }
+  app.chatRetentionRun = runRetentionNow;
+  if (!opts.disableRetentionTimer) {
+    const bootTimer = setTimeout(() => { runRetentionNow().catch(() => {}); },
+      opts.retentionBootDelayMs === undefined ? 30000 : opts.retentionBootDelayMs);
+    if (bootTimer.unref) bootTimer.unref();
+    const dailyTimer = setInterval(() => { runRetentionNow().catch(() => {}); },
+      opts.retentionIntervalMs || 24 * 60 * 60 * 1000);
+    if (dailyTimer.unref) dailyTimer.unref();
+    // Client-inactivity auto-close also ticks every minute (the
+    // sweep itself throttles and is lazy-triggered by traffic too).
+    const inactivityTimer = setInterval(
+      () => { maybeAutoCloseInactive().catch(() => {}); }, 60 * 1000);
+    if (inactivityTimer.unref) inactivityTimer.unref();
+  }
   // Parse + validate + store one uploaded file; returns the message
   // attachment metadata, or throws {status, message} for the route
   // to render as a plain notice. Type comes from magic bytes only.
+  // Per-type caps (feat/chat-batch3): photo / video / voice-audio /
+  // PDF-file, equal on the widget and console sides, owner-lowerable
+  // in Settings. Defaults are the maximums (25 / 200 / 50 / 100 MB).
+  function uploadCapsMb(cfg) {
+    return {
+      image: cfg.uploadMaxMb || 25,
+      video: cfg.videoMaxMb || 200,
+      audio: cfg.audioMaxMb || 50,
+      pdf: cfg.fileMaxMb || 100,
+      file: cfg.fileMaxMb || 100,
+    };
+  }
+  function uploadCapsText(cfg) {
+    const caps = uploadCapsMb(cfg);
+    return 'Maximum size is ' + caps.image + ' MB for photos, '
+      + caps.video + ' MB for video, ' + caps.audio
+      + ' MB for voice notes and ' + caps.pdf + ' MB for PDF files.';
+  }
+  function uploadParseCapBytes(cfg) {
+    const caps = uploadCapsMb(cfg);
+    const kinds = [caps.image, caps.audio, caps.pdf];
+    if (cfg.videoUploadEnabled !== false) kinds.push(caps.video);
+    return Math.max(...kinds) * 1024 * 1024;
+  }
   async function receiveUpload(req, cfg) {
-    const photoMaxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
-    const videoMaxBytes = (cfg.videoMaxMb || 20) * 1024 * 1024;
-    const videoEnabled = cfg.videoUploadEnabled !== false;
     // The multipart cap must fit the largest allowed kind; each
     // kind's own cap is enforced exactly after sniffing, so a big
     // photo cannot ride in under the video cap (or vice versa).
     // The parser buffers in memory up to this cap and stops storing
-    // beyond it — with the default 20 MB video cap that is the
+    // beyond it — with the default 200 MB video cap that is the
     // documented memory bound per upload.
-    const parseCap = Math.max(photoMaxBytes, videoEnabled ? videoMaxBytes : 0);
+    const parseCap = uploadParseCapBytes(cfg);
     let parsed;
     try {
       parsed = await phase2.parseMultipart(req, parseCap + 64 * 1024);
     } catch (e) {
       if (e && e.status === 413) {
-        e.message = 'That file is too large. Maximum size is ' + (cfg.uploadMaxMb || 5)
-          + ' MB for photos/PDF and ' + (cfg.videoMaxMb || 20) + ' MB for video.';
+        e.message = 'That file is too large. ' + uploadCapsText(cfg);
       }
       throw e;
     }
@@ -1264,15 +1379,30 @@ function createApp(db, options) {
       err.status = 400;
       throw err;
     }
-    const photoMaxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
-    const videoMaxBytes = (cfg.videoMaxMb || 20) * 1024 * 1024;
-    const videoEnabled = cfg.videoUploadEnabled !== false;
-    const parseCap = Math.max(photoMaxBytes, videoEnabled ? videoMaxBytes : 0);
+    const parseCap = uploadParseCapBytes(cfg);
     // Reject before decoding when even the encoded length proves the
     // file is over the largest cap (decoded is ~3/4 of encoded).
     if (Math.floor(dataBase64.length * 3 / 4) > parseCap + 3) {
-      const err = new Error('That file is too large. Maximum size is ' + (cfg.uploadMaxMb || 5)
-        + ' MB for photos/PDF and ' + (cfg.videoMaxMb || 20) + ' MB for video.');
+      // Sniff just the header bytes so the refusal names the exact
+      // per-type limit, without decoding the whole file.
+      let message = 'That file is too large. ' + uploadCapsText(cfg);
+      try {
+        const head = Buffer.from(dataBase64.slice(0, 128), 'base64');
+        let sniffed = phase2.sniffFileType(head);
+        const isVoice = b.voice === true || b.voice === '1' || b.voice === 1;
+        if (sniffed && isVoice && (sniffed.ext === 'webm' || sniffed.ext === 'mp4')) {
+          sniffed = { kind: 'audio' };
+        }
+        if (sniffed) {
+          const caps = uploadCapsMb(cfg);
+          const label = sniffed.kind === 'video' ? 'video'
+            : sniffed.kind === 'audio' ? 'voice note'
+            : sniffed.kind === 'image' ? 'photo' : 'file';
+          message = 'That ' + label + ' is too large. Maximum size is '
+            + (caps[sniffed.kind] || caps.file) + ' MB.';
+        }
+      } catch (e) { /* generic caps text above */ }
+      const err = new Error(message);
       err.status = 413;
       throw err;
     }
@@ -1300,8 +1430,7 @@ function createApp(db, options) {
   // store one uploaded file's bytes. Shared by multipart /upload and
   // JSON /attach-json so the two paths can never drift apart.
   async function storeUploadedFile(data, filename, fields, cfg) {
-    const photoMaxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
-    const videoMaxBytes = (cfg.videoMaxMb || 20) * 1024 * 1024;
+    const capsMb = uploadCapsMb(cfg);
     const videoEnabled = cfg.videoUploadEnabled !== false;
     let type = phase2.sniffFileType(data);
     // Voice note recorded in the browser: Chrome's MediaRecorder
@@ -1339,10 +1468,12 @@ function createApp(db, options) {
       err.status = 403;
       throw err;
     }
-    const maxBytes = type.kind === 'video' ? videoMaxBytes : photoMaxBytes;
-    const maxMb = type.kind === 'video' ? (cfg.videoMaxMb || 20) : cfg.uploadMaxMb;
-    if (data.length > maxBytes) {
-      const err = new Error('That ' + (type.kind === 'video' ? 'video' : type.kind === 'audio' ? 'voice note' : 'file')
+    const maxMb = capsMb[type.kind] || capsMb.file;
+    if (data.length > maxMb * 1024 * 1024) {
+      const label = type.kind === 'video' ? 'video'
+        : type.kind === 'audio' ? 'voice note'
+        : type.kind === 'image' ? 'photo' : 'file';
+      const err = new Error('That ' + label
         + ' is too large. Maximum size is ' + maxMb + ' MB.');
       err.status = 413;
       throw err;
@@ -1607,7 +1738,17 @@ function createApp(db, options) {
     try {
       const [hit] = await db.query(
         'SELECT id FROM chat_conversations WHERE ip_hash = ? AND blocked = 1 LIMIT 1', [ipHash]);
-      return hit.length > 0;
+      if (hit.length > 0) return true;
+    } catch (e) { /* fall through to the kept block records */ }
+    // Kept block records (feat/chat-batch3): retention deletes old
+    // closed chats, but their blocks were copied here first — a
+    // cleared browser or a new chat must not undo a block. This is
+    // spam control only; it never restores any chat history.
+    try {
+      const [kept] = await db.query(
+        'SELECT id FROM chat_blocked_visitors WHERE visitor_key = ? OR ip_hash = ? LIMIT 1',
+        [identifier || '', ipHash || '']);
+      return kept.length > 0;
     } catch (e) { return false; }
   }
 
@@ -3051,6 +3192,8 @@ function createApp(db, options) {
         agentsPanel: agentsPanel(identity),
         agentAvatarByKey: Object.fromEntries(avatarByKey),
         uploadsEnabled: !!cfg.uploadsEnabled, uploadMaxMb: cfg.uploadMaxMb,
+        photoMaxMb: cfg.uploadMaxMb, audioMaxMb: cfg.audioMaxMb || 50,
+        fileMaxMb: cfg.fileMaxMb || 100,
         // Live typing preview first paint (the fast poll below
         // keeps it current); gated exactly like the poll payload.
         typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
@@ -3058,7 +3201,7 @@ function createApp(db, options) {
           && !isClosedConversation(conversation)
           && !Number(conversation.blocked || 0)
           ? customerDraft(conversation.id) : null,
-        videoUploadEnabled: cfg.videoUploadEnabled !== false, videoMaxMb: cfg.videoMaxMb || 20,
+        videoUploadEnabled: cfg.videoUploadEnabled !== false, videoMaxMb: cfg.videoMaxMb || 200,
         joined: joinedState(conversation, avatarByKey),
         pageError: req.query.error ? String(req.query.error).slice(0, 300) : null,
         tags: chatConfig.cleanTags(conversation.tags || ''),
@@ -3586,6 +3729,21 @@ function createApp(db, options) {
           await db.query('UPDATE chat_conversations SET blocked = ? WHERE chat_identifier = ?',
             [blocked, visitorId]);
         }
+        // Kept block record (feat/chat-batch3): blocking writes it
+        // now so retention can delete the chats later without
+        // unblocking; unblocking removes this visitor's record (a
+        // different blocked visitor on the same IP keeps theirs).
+        try {
+          if (blocked && visitorId) {
+            await db.query(
+              'INSERT INTO chat_blocked_visitors (visitor_key, ip_hash) VALUES (?, ?) '
+              + 'ON DUPLICATE KEY UPDATE ip_hash = VALUES(ip_hash)',
+              [visitorId, (conversation && conversation.ip_hash) || null]);
+          } else if (!blocked && visitorId) {
+            await db.query('DELETE FROM chat_blocked_visitors WHERE visitor_key = ?',
+              [visitorId]);
+          }
+        } catch (e) { /* table not migrated yet — flag above still applies */ }
       } catch (e) { /* the row itself already updated */ }
       if (wantsJson) {
         if (Number(result.affectedRows || 0) === 0) {
@@ -3765,12 +3923,25 @@ function createApp(db, options) {
         transcriptEnabled: body.transcript_enabled === '1',
         videoUploadEnabled: body.video_upload_enabled === '1',
         videoMaxMb: body.video_max_mb,
+        audioMaxMb: body.audio_max_mb,
+        fileMaxMb: body.file_max_mb,
+        retentionDays: body.retention_days,
         holidayDates: body.holiday_dates,
         holidayMessage: body.holiday_message,
         greetingProduct: body.greeting_product,
         greetingCart: body.greeting_cart,
         greetingCheckout: body.greeting_checkout,
-        autoCloseHours: body.auto_close_hours,
+        // New inactivity select; the legacy auto_close_hours field
+        // (old form/tests) maps onto the nearest choice.
+        autoCloseMinutes: body.auto_close_minutes !== undefined
+          ? body.auto_close_minutes
+          : (body.auto_close_hours !== undefined
+            ? (Number(body.auto_close_hours) > 0
+              ? [15, 30, 60, 180, 1440].reduce((best, v) =>
+                (Math.abs(v - Number(body.auto_close_hours) * 60)
+                  < Math.abs(best - Number(body.auto_close_hours) * 60) ? v : best), 60)
+              : 0)
+            : undefined),
         firstResponseTargetMinutes: body.first_response_target_minutes,
         guideNotes: body.guide_notes,
       };
