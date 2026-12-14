@@ -614,6 +614,37 @@
     .chat-attachment video { width: 260px; }
     .chat-login-card { padding: 22px; }
   }
+
+  /* ===== modern digital chat (owner: tall-pill bubble fix) =====
+     ROOT CAUSE of the tall narrow pill bubbles: .chat-bubble had
+     white-space:pre-wrap while the EJS template indents the
+     sender/message/time nodes — the preserved indentation wrapped
+     into many blank lines inside a shrink-to-fit bubble, making a
+     ~90px-wide, ~300px-tall pill for a short "hi". Fix: pre-wrap
+     lives ONLY on .chat-text (the message itself); the bubble is
+     normal-flow, content-sized, never stretched. */
+  .chat-box { background: radial-gradient(900px 480px at 85% -10%, rgba(13,148,136,.10), transparent 60%), radial-gradient(700px 420px at -10% 110%, rgba(8,145,178,.08), transparent 60%), var(--thread-bg); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .chat-box::-webkit-scrollbar { width: 6px; }
+  .chat-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  .chat-msg-row { align-items: flex-end; }
+  .chat-msg-row .chat-bubble { flex: 0 1 auto; min-width: 0; }
+  .chat-bubble { white-space: normal; height: auto; min-height: 0; width: fit-content; max-width: min(75%, 560px); }
+  .chat-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .chat-text:empty { display: none; }
+  .chat-sender { margin-bottom: 2px; }
+  .chat-admin-bubble { background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); box-shadow: 0 6px 18px rgba(13,148,136,.32), inset 0 1px 0 rgba(255,255,255,.18); }
+  .chat-customer { background: var(--customer-bubble); box-shadow: 0 2px 10px rgba(2,12,20,.10), inset 0 1px 0 rgba(255,255,255,.05); }
+  html[data-theme="dark"] .chat-customer { background: linear-gradient(160deg, #1e2a38, #18222e); border-color: #263646; }
+  .chat-note-bubble { width: auto; max-width: 100%; align-self: stretch; }
+  .chat-system-bubble { width: fit-content; }
+  .chat-msg-row .chat-avatar { box-shadow: 0 0 0 2px var(--thread-bg), 0 2px 8px rgba(2,12,20,.18); }
+  .chat-attachment img { width: 320px; }
+  .chat-attachment audio { width: 260px; }
+  .chat-composer-inner { backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(2,12,20,.12); }
+  .chat-thread-head { backdrop-filter: blur(10px); }
+  .chat-conv-list a { transition: background .15s; border-radius: 14px; margin: 2px 8px; }
+  .chat-primary-tabs a.chat-primary-tab.is-active, .chat-primary-tabs a.chat-primary-tab[aria-current="page"] { background: linear-gradient(135deg, #0d9488, #0891b2); color: #fff; box-shadow: 0 4px 14px rgba(13,148,136,.35); }
+  @media (max-width: 860px) { .chat-bubble { max-width: 84%; } .chat-attachment img { width: 240px; } }
 </style>
 </head>
 <body>

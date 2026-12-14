@@ -107,8 +107,7 @@
         <% } else if (m.sender === 'system' || m.sender === 'note') { %>
         <div class="chat-bubble <%= m.sender === 'note' ? 'chat-note-bubble' : 'chat-system-bubble' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
           <% if (!grouped && m.sender !== 'system') { %><span class="chat-sender"><%= 'Internal note' + (m.sender_name ? ' by ' + m.sender_name : '') + ' — only agents can see this' %></span><% } %>
-          <%= m.message %>
-          <time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><span data-live-ago data-live-format="bubble" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></span></time>
+<span class="chat-text"><%= m.message %></span><time class="chat-time" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><span data-live-ago data-live-format="bubble" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>"><%= m.created_at ? new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '' %></span></time>
         </div>
         <% } else { %>
         <% const _agentAvatar = m.sender === 'admin' && m.sender_agent_id && typeof agentAvatarByKey !== 'undefined' ? agentAvatarByKey['agent:' + m.sender_agent_id] : null; %>
@@ -117,8 +116,7 @@
           <% if (m.sender === 'admin') { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'You' %>" aria-hidden="true"><% if (_agentAvatar) { %><img src="<%= _agentAvatar %>" alt=""><% } else { %><%= (m.sender_name || 'Y').trim().charAt(0).toUpperCase() %><% } %></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag<%= grouped ? ' is-spacer' : '' %>" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" aria-hidden="true"><%= (conversation.customer_name || 'G').trim().charAt(0).toUpperCase() %></span><% } %>
           <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
             <% if (!grouped) { %><span class="chat-sender"><%= m.sender === 'admin' ? (m.sender_name || 'You') : (conversation.customer_name || 'Guest') %></span><% } %>
-            <%= m.message %>
-            <% if (m.attachment_name) { %>
+<span class="chat-text"><%= m.message %></span><% if (m.attachment_name) { %>
               <% if (String(m.attachment_type || '').startsWith('image/')) { %>
               <span class="chat-attachment"><img src="/uploads/<%= m.attachment_name %>" alt="<%= m.attachment_original || 'Photo' %>" data-lightbox loading="lazy"></span>
               <% } else if (String(m.attachment_type || '').startsWith('video/')) { %>
@@ -389,7 +387,7 @@
       }
       var bubble = '<div class="chat-bubble ' + cls + (grouped ? ' is-grouped' : '') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '" data-sender="' + m.sender + '" data-ts="' + escapeHtml(m.created_at || '') + '">'
         + (grouped || m.sender === 'system' ? '' : '<span class="chat-sender">' + escapeHtml(who) + '</span>')
-        + escapeHtml(m.message) + attachmentHtml
+        + '<span class="chat-text">' + escapeHtml(m.message) + '</span>' + attachmentHtml
         + '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '"><span data-live-ago data-live-format="bubble" data-ts="' + escapeHtml(m.created_at || '') + '">'
         + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(m.created_at, 'bubble') : timeLabel(m.created_at)) + '</span>'
         + (m.sender === 'admin' ? ' <span class="chat-ticks" title="Sent">✓</span>' : '')

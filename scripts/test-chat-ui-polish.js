@@ -10,6 +10,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const widgetCss = fs.readFileSync(path.join(root, 'public/css/style.css'), 'utf8');
 const consoleCss = fs.readFileSync(path.join(root, 'chat-service/views/partials/head.ejs'), 'utf8');
+const consoleView = fs.readFileSync(path.join(root, 'chat-service/views/conversation.ejs'), 'utf8');
 let passed = 0; let failed = 0;
 function check(name, ok) {
   if (ok) { passed += 1; console.log('  PASS  ' + name); }
@@ -32,5 +33,14 @@ check('console: timestamp not floated, bottom-right', /\.chat-bubble \.chat-time
 check('console: attachment media sized + rounded', consoleCss.includes('.chat-attachment img { max-width: 100%; width: 300px; border-radius: 14px') && consoleCss.includes('.chat-attachment audio { width: 280px'));
 check('console: composer + tabs + login polish', consoleCss.includes('.chat-composer-inner { border-radius: 20px') && consoleCss.includes('.chat-login-card { border-radius: 20px') && consoleCss.includes('.chat-primary-tabs { border-radius: 14px'));
 check('console: waiting rows + Active/History kept', consoleCss.includes('.chat-conv-list li.is-waiting') && consoleCss.includes('.chat-primary-tabs a.chat-primary-tab'));
+
+// Tall-pill regression: pre-wrap only on message text, bubble content-sized
+check('console: bubble white-space normal, height auto, max-width 75%', /\.chat-bubble \{ white-space: normal; height: auto; min-height: 0; width: fit-content; max-width: min\(75%, 560px\)/.test(consoleCss));
+check('console: pre-wrap only on .chat-text', /\.chat-text \{ display: block; white-space: pre-wrap/.test(consoleCss));
+check('console: message wrapped in chat-text (server + JS render)', (consoleView.match(/chat-text/g) || []).length >= 3);
+check('console: bubble not stretched in row', consoleCss.includes('.chat-msg-row .chat-bubble { flex: 0 1 auto; min-width: 0; }') && !/\.chat-bubble \{[^}]*height: 100%/.test(consoleCss));
+check('widget: bubble white-space normal, pre-wrap on glc-text', /\.glc-bubble \{ white-space: normal; height: auto/.test(widgetCss) && /\.glc-bubble \.glc-text \{ display: block; white-space: pre-wrap/.test(widgetCss));
+check('modern: gradient own bubble both sides', consoleCss.includes('linear-gradient(135deg, #0d9488 0%, #0891b2 100%)') && widgetCss.includes('linear-gradient(135deg, #0d9488 0%, #0891b2 100%)'));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

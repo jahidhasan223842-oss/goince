@@ -6237,3 +6237,19 @@ html[data-theme="dark"] .glc-notice { background: #3b1212; border-color: #7f1d1d
   .glc-attachment img { width: 220px; }
   .glc-attachment video { width: 240px; }
 }
+
+/* ===== modern digital widget (tall-pill guard) =====
+   pre-wrap belongs to the message text only, never the bubble,
+   so template/DOM whitespace can never stretch a short message
+   into a tall narrow pill. */
+.glc-bubble { white-space: normal; height: auto; min-height: 0; flex: none; }
+.glc-bubble .glc-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.glc-bubble .glc-text:empty { display: none; }
+.glc-messages { background: radial-gradient(420px 260px at 90% -5%, rgba(13,148,136,.10), transparent 60%), radial-gradient(360px 240px at -10% 105%, rgba(8,145,178,.08), transparent 60%), var(--glc-surface); }
+.glc-customer { background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); box-shadow: 0 6px 18px rgba(13,148,136,.32), inset 0 1px 0 rgba(255,255,255,.18); }
+.glc-admin { box-shadow: 0 2px 10px rgba(2,12,20,.08), inset 0 1px 0 rgba(255,255,255,.05); }
+.glc-header { background: linear-gradient(120deg, #0f766e 0%, #0d9488 55%, #0891b2 100%); }
+.glc-attachment img { width: 260px; }
+.glc-attachment audio { width: 260px; max-width: 100%; }
+.glc-form { backdrop-filter: blur(10px); }
+@media (max-width: 640px) { .glc-attachment img { width: 220px; } }
