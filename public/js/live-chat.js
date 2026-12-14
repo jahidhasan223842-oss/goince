@@ -742,8 +742,8 @@
             setClosed(true);
           } else if (!statusClosed && chatClosed && data && data.status === 'open'
             && data.conversationId && conversationId === data.conversationId) {
-            // Same conversation reported open again should not
-            // happen (closed is final); trust the server anyway.
+            // Same conversation open again: an agent reopened it
+            // from History — composer unlocks on this poll.
             setClosed(false);
           }
         }
@@ -1385,7 +1385,7 @@
         showNotice(t('fileType'));
         return;
       }
-      if (!serviceUrl || typeof fetch !== 'function' || typeof FormData === 'undefined') {
+      if (!serviceUrl || typeof fetch !== 'function' || typeof FileReader === 'undefined') {
         showNotice(t('unavailable'));
         return;
       }
@@ -1429,6 +1429,19 @@
       if (previewBar) previewBar.hidden = false;
       if (previewSend) previewSend.focus();
   }
+  function readFileAsBase64(file) {
+    return new Promise(function (resolve, reject) {
+      if (typeof FileReader === 'undefined') { reject(new Error('no FileReader')); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result || '');
+        var comma = result.indexOf(',');
+        resolve(comma === -1 ? result : result.slice(comma + 1));
+      };
+      reader.onerror = function () { reject(reader.error || new Error('read failed')); };
+      reader.readAsDataURL(file);
+    });
+  }
   function uploadPendingWidgetFile() {
       var file = pendingFile;
       var isVoice = pendingIsVoice;
@@ -1439,13 +1452,24 @@
       showNotice(isVoice ? t('sendingVoice') : isVideo ? t('sendingVideo') : t('sendingFile'));
       attachBtn.disabled = true;
       if (previewSend) previewSend.disabled = true;
-      var data = new FormData();
-      data.append('file', file);
-      if (isVoice) data.append('voice', '1');
-      if (caption) data.append('message', caption);
-      fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/upload', {
-        method: 'POST', headers: { 'Accept': 'application/json' }, body: data,
-      }, isVideo ? 180000 : 60000)
+      // Send as base64-in-JSON, NOT multipart: cross-origin multipart
+      // POSTs to the chat host never reach the app (hosting-layer
+      // dispatch mangles them — "Could not send" for every photo/
+      // video/voice note), while JSON sends work. FileReader does
+      // the base64 conversion natively, so even a 20 MB video never
+      // builds a giant string by hand or blows the stack.
+      readFileAsBase64(file).then(function (dataBase64) {
+        return fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/attach-json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            fileName: file.name || 'file',
+            dataBase64: dataBase64,
+            voice: !!isVoice,
+            message: caption,
+          }),
+        }, isVideo ? 180000 : 60000);
+      })
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (resp) {
             attachBtn.disabled = false;

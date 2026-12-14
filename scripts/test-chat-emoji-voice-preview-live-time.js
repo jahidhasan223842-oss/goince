@@ -572,7 +572,7 @@ async function boot(db, webhooks, extraOptions) {
         ok: true, status: 200,
         json: async () => (String(url).includes('/api/config')
           ? { ok: true, config: { uploadsEnabled: true, greeting: 'Hi' } }
-          : String(url).includes('/upload')
+          : String(url).includes('/attach-json')
             ? { ok: true, message: { id: 99, sender: 'customer', message: '', created_at: new Date().toISOString() } }
             : { messages: [], status: 'open', profile: null }),
       });
@@ -589,7 +589,7 @@ async function boot(db, webhooks, extraOptions) {
     await sleep(10);
     const bar = w.document.getElementById('glc-attach-preview');
     check('widget jsdom: selecting a video stages preview, uploads nothing',
-      bar && !bar.hidden && !calls.some((c) => c.url.includes('/upload')));
+      bar && !bar.hidden && !calls.some((c) => c.url.includes('/attach-json')));
     check('widget jsdom: preview shows a video player + caption + Send',
       !!bar.querySelector('video')
       && !!w.document.getElementById('glc-attach-preview-caption')
@@ -597,17 +597,19 @@ async function boot(db, webhooks, extraOptions) {
     // Cancel: still nothing uploaded, bar hides.
     w.document.getElementById('glc-attach-preview-cancel').click();
     check('widget jsdom: Cancel discards the staged file',
-      bar.hidden && !calls.some((c) => c.url.includes('/upload')));
+      bar.hidden && !calls.some((c) => c.url.includes('/attach-json')));
     // Stage again, caption, explicit Send uploads once with caption.
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new w.Event('change', { bubbles: true }));
     w.document.getElementById('glc-attach-preview-caption').value = 'my video 🎬';
     w.document.getElementById('glc-attach-preview-send').click();
     await sleep(30);
-    const uploadCall = calls.find((c) => c.url.includes('/upload'));
-    check('widget jsdom: explicit Send uploads the staged video with caption',
-      !!uploadCall && uploadCall.body instanceof w.FormData
-      && uploadCall.body.get('message') === 'my video 🎬');
+    const uploadCall = calls.find((c) => c.url.includes('/attach-json'));
+    const uploadBody = uploadCall ? JSON.parse(uploadCall.body) : {};
+    check('widget jsdom: explicit Send uploads the staged video as base64 JSON with caption',
+      !!uploadCall && uploadBody.fileName === 'clip.mp4'
+      && typeof uploadBody.dataBase64 === 'string' && uploadBody.dataBase64.length > 0
+      && uploadBody.message === 'my video 🎬');
     dom.window.close();
   }
 

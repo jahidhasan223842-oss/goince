@@ -128,11 +128,13 @@ const adminBaseLocals = {
   // in the website widget (voice "cannot be heard", 2026-12-13).
   check('CSP media-src allows blob: previews and https: media (expert.goince.com voice/video)',
     csp.includes("media-src 'self' blob: https:"), csp);
+  check('CSP img-src allows blob: attachment preview thumbnails in the widget',
+    csp.includes("img-src 'self' data: blob: https:"), csp);
   check('CSP existing directives unchanged by the media-src fix',
     csp.includes("default-src 'self'")
     && csp.includes("script-src 'self' 'unsafe-inline' https:")
     && csp.includes("style-src 'self' 'unsafe-inline' https:")
-    && csp.includes("img-src 'self' data: https:")
+    && csp.includes("img-src 'self' data: blob: https:")
     && csp.includes("font-src 'self' data: https:")
     && csp.includes("connect-src 'self' https:")
     && csp.includes('frame-src https:')

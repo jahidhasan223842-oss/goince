@@ -7,7 +7,8 @@
 //
 // Boots the real chat service on an in-memory DB and checks:
 // customer close / agent close / owner close, no reopen by
-// message/reply/status/join, explicit new chat (fresh unjoined
+// message/reply/join (explicit agent reopen from History works),
+// explicit new chat (fresh unjoined
 // thread, same visitor, ring), remembered profile (save, skip,
 // edit, legacy derivation, signed-in merge), CSAT on close,
 // transcript once, blocked visitor stays blocked, closed list
@@ -398,7 +399,7 @@ async function boot(db, webhooks) {
       && webhooks.filter((w) => w.body.type === 'transcript').length === 1
       && db.state.messages.filter((m) => m.event_type === 'close').length === 1);
 
-    // ---------- closed is final ----------
+    // ---------- closed: no implicit reopen ----------
     const msgCount = db.state.messages.length;
     r = await anon.postJson(`/api/conversations/${ident}/messages`, { message: 'hello again' });
     check('closed: customer message refused 409, nothing stored, no reopen',
@@ -411,24 +412,38 @@ async function boot(db, webhooks) {
 
     // Console sees it closed; join popup must not appear; cannot join.
     let { page, csrf } = await manager.csrfFrom(`/admin/conversations/${conv1.id}`);
-    check('console: closed banner + Closed pill, no join banner, composer locked',
+    check('console: closed banner + Closed pill + Reopen chat, no join banner, composer locked',
       page.text.includes('id="chat-closed-banner"') && page.text.includes('closed by the customer')
       && page.text.includes('>Closed</span>')
       && /id="chat-join-banner"[^>]*hidden/.test(page.text)
       && page.text.includes('placeholder="This chat has been closed"')
-      && !page.text.includes('>Resolve<') && !page.text.includes('>Reopen<'));
+      && page.text.includes('Reopen chat') && !page.text.includes('cannot be reopened'));
     r = await manager.postForm(`/admin/conversations/${conv1.id}/join`, { _csrf: csrf, takeover: '0' }, jsonH);
     check('console: closed chat cannot be joined', r.status === 409 && r.json.closed === true);
     r = await manager.postForm(`/admin/conversations/${conv1.id}/status`, { _csrf: csrf, status: 'open' }, jsonH);
-    check('console: reopen refused plainly', r.status === 409 && /cannot be reopened/.test(r.json.error));
+    check('console: agent reopen from History works, reopening agent joined',
+      r.status === 200 && r.json.status === 'open' && conv1.status === 'open'
+      && conv1.joined_by_name === 'Mina Manager' && !conv1.closed_by
+      && db.state.messages.some((m) => m.event_type === 'reopen'
+        && m.message === 'Mina Manager reopened the chat'), r.text.slice(0, 160));
+    r = await anon.get(`/api/conversations/${ident}/messages`);
+    check('console: widget poll sees reopened chat open again',
+      r.json.status === 'open' && r.json.conversationId === conv1.id);
+    // Close it again so the History/list checks below run on a
+    // closed chat (second close sends a second transcript).
+    r = await manager.postForm(`/admin/conversations/${conv1.id}/status`, { _csrf: csrf, status: 'closed' }, jsonH);
+    check('console: reopened chat can be closed again by the joined agent',
+      r.status === 200 && conv1.status === 'closed' && conv1.closed_by === 'agent');
+    await sleep(80);
     const decision = chatSounds.decideAlerts(
       [{ id: conv1.id, status: conv1.status, blocked: 0, joined_agent_key: null, last_customer_message_id: 1, last_sender: 'customer' }],
       {});
     check('ring: closed unjoined chat never rings', decision.ring === false);
     r = await manager.get(`/admin/conversations/${conv1.id}/export`);
     check('export: closed transcript exports with closed-by line',
-      r.status === 200 && r.text.includes('Status: Closed by the customer')
-      && r.text.includes('Customer closed the chat'));
+      r.status === 200 && r.text.includes('Status: Closed by Mina Manager')
+      && r.text.includes('Customer closed the chat')
+      && r.text.includes('Mina Manager reopened the chat'));
     r = await manager.get('/admin?status=closed');
     check('list: Closed filter shows it, Open hides it',
       r.text.includes('Rahim Uddin') && r.text.includes('data-filter-tab="closed"'));
@@ -493,8 +508,8 @@ async function boot(db, webhooks) {
     check('closed: internal note never reaches the widget',
       !r.json.messages.some((m) => /internal follow-up/.test(m.message)));
     await sleep(80);
-    check('transcript: agent close also sends once',
-      webhooks.filter((w) => w.body.type === 'transcript').length === 2);
+    check('transcript: agent close also sends once (3rd incl. reopen re-close)',
+      webhooks.filter((w) => w.body.type === 'transcript').length === 3);
 
     // Owner can close an unjoined chat.
     r = await anon.postJson(`/api/conversations/${ident}/new`, {});

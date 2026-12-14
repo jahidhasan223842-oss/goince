@@ -25,6 +25,7 @@
     --hover: #f2f7f9; --input-border: #cbd8e0;
     --shadow: 0 10px 30px rgba(13, 60, 70, .10);
     --thread-bg: #e8eff2;
+    --waiting-bg: #fff4d6; --waiting-border: #e8a20b; --waiting-text: #8a5a00;
   }
   html[data-theme="dark"] {
     --bg: #0a0e13; --surface: #10161e; --surface-2: #151d27;
@@ -37,6 +38,7 @@
     --hover: #16202c; --input-border: #2a394a;
     --shadow: 0 14px 36px rgba(0, 0, 0, .45);
     --thread-bg: #0a0e13;
+    --waiting-bg: #3a2a08; --waiting-border: #e8a20b; --waiting-text: #fcd34d;
   }
   * { box-sizing: border-box; }
   /* hidden must always win: .chat-join-banner form{display:inline-flex}
@@ -383,6 +385,20 @@
   .chat-view-tabs a:hover { text-decoration: none; background: var(--hover); color: var(--text); }
   .chat-view-tabs a[aria-current="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
   .chat-view-tabs .chat-count { color: inherit; opacity: .75; margin-left: 3px; }
+  /* Active / History primary tabs (owner screenshot spec): two
+     prominent segmented buttons; All/My/Unjoined/Unread secondary. */
+  .chat-view-tabs { flex-direction: column; align-items: stretch; gap: 6px; }
+  .chat-primary-tabs { display: flex; gap: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+  .chat-primary-tabs a.chat-primary-tab { flex: 1; text-align: center; font-size: 13.5px; padding: 8px 10px; border-radius: 9px; white-space: nowrap; }
+  .chat-primary-tabs a.chat-primary-tab.is-context { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.14); }
+  .chat-primary-tabs a.chat-primary-tab[aria-current="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .chat-secondary-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  /* Waiting rows: open chat, no agent joined yet — amber at a
+     glance in both themes, normal colour once an agent joins. */
+  .chat-conv-list li.is-waiting { background: var(--waiting-bg); box-shadow: inset 4px 0 0 var(--waiting-border); }
+  .chat-conv-list li.is-waiting a:hover { background: var(--waiting-bg); filter: brightness(1.03); }
+  .chat-conv-list li.is-waiting a.is-active { background: var(--waiting-bg); box-shadow: inset 4px 0 0 var(--waiting-border); }
+  .chat-pill-waiting { background: var(--waiting-border); color: #1a1200; }
   .chat-section-label { padding: 8px 16px 4px; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); }
   .chat-conv-list li { border-bottom: none; margin: 2px 8px; border-radius: 14px; }
   .chat-conv-list a { border-radius: 14px; padding: 11px 12px; transition: background .12s; }

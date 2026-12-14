@@ -158,6 +158,34 @@ function createApp(db, options) {
     res.setHeader('Referrer-Policy', 'same-origin');
     next();
   });
+  // Customer attachment JSON endpoint (attach-json): the widget sends
+  // files base64-in-JSON because cross-origin multipart POSTs to this
+  // host never reach the app (LiteSpeed lsnode dispatch mangles them;
+  // text/JSON sends work). It needs a far larger body limit than the
+  // global 64kb — base64 inflates ~33%, and the owner video cap can
+  // be up to 50 MB (~67 MB of base64) — so this one path gets its own
+  // parser BEFORE the global one. Per-kind size caps are still
+  // enforced exactly after decoding/sniffing in the route.
+  const attachJsonParser = express.json({ limit: '72mb' });
+  app.use((req, res, next) => {
+    if (req.method === 'POST'
+      && /^\/api\/conversations\/[^/]+\/attach-json$/.test(req.path)) {
+      return attachJsonParser(req, res, (err) => {
+        if (err) {
+          if (err.type === 'entity.too.large') {
+            return res.status(413).json({
+              error: 'That file is too large. Please send a smaller file.',
+            });
+          }
+          return res.status(400).json({
+            error: 'That file could not be read. Please try again.',
+          });
+        }
+        return next();
+      });
+    }
+    return next();
+  });
   app.use(express.json({ limit: '64kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(session({
@@ -203,11 +231,12 @@ function createApp(db, options) {
   // visitor_key yet — they match on chat_identifier, which WAS the
   // visitor identifier before this feature.
   //
-  // Closed is final from both sides (owner's rule): status
-  // 'closed' (legacy 'resolved' rows count as closed everywhere),
-  // closed_by 'customer' | 'agent'. Nothing reopens a closed chat —
-  // not a customer message, not an agent reply, not a status post.
-  // The customer explicitly starts a NEW conversation instead.
+  // Closed from both sides: status 'closed' (legacy 'resolved'
+  // rows count as closed everywhere), closed_by 'customer' |
+  // 'agent'. A customer message or agent reply never reopens a
+  // closed chat by itself; the customer starts a NEW conversation,
+  // or an agent explicitly reopens the closed chat from History
+  // (owner ask, 2026-12-14 — see reopenConversation).
   function isClosedStatus(status) {
     return status === 'closed' || status === 'resolved';
   }
@@ -423,6 +452,76 @@ function createApp(db, options) {
     }
     maybeSendTranscript(forTranscript).catch(() => { /* logged inside */ });
     return { closed: true, alreadyClosed: false };
+  }
+  // Reopen a closed chat from History (owner ask, 2026-12-14:
+  // closed chats stay readable in History and can be reopened).
+  // The reopening agent becomes the joined agent, so their composer
+  // unlocks at once; other agents see the usual joined-by state and
+  // the Join-anyway rule. Conditional UPDATE on the closed status so
+  // a double-reopen lands exactly once. Blocked visitors stay
+  // blocked — reopening is refused plainly. If the customer already
+  // started a NEWER chat, that newer thread is their current one
+  // (the widget follows it), so reopening this older thread would
+  // be invisible to them — refuse and say so instead of faking it.
+  async function reopenConversation(conversation, identity) {
+    if (!isClosedConversation(conversation)) {
+      return { ok: true, alreadyOpen: true, joined: joinedState(conversation) };
+    }
+    if (await isBlockedVisitor(conversation, conversation.ip_hash || '')) {
+      return {
+        ok: false, status: 403, blocked: true,
+        error: 'This visitor is blocked, so the chat cannot be reopened. Unblock the visitor first.',
+      };
+    }
+    const visitorId = visitorKeyOf(conversation);
+    if (visitorId) {
+      const siblings = await findVisitorConversations(visitorId).catch(() => []);
+      if (siblings.length && Number(siblings[0].id) !== Number(conversation.id)) {
+        return {
+          ok: false, status: 409, newerChat: true,
+          error: 'The customer already started a newer chat, so this older chat cannot be reopened. Please use the newer chat instead.',
+        };
+      }
+    }
+    const name = String(identity.name || identity.email || 'Agent').slice(0, 120);
+    const key = String(identity.key || '').slice(0, 190);
+    let affected = 0;
+    try {
+      const [result] = await db.query(
+        "UPDATE chat_conversations SET status = 'open', closed_by = NULL, closed_at = NULL, closed_by_name = NULL, resolved_at = NULL, joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW(), last_message_at = NOW() WHERE id = ? AND status IN ('closed', 'resolved')",
+        [identity.agentId || null, key, name, conversation.id]);
+      affected = Number(result.affectedRows || 0);
+    } catch (e) {
+      // DB the boot migration has not reached yet (no closed_*/
+      // joined_* columns): reopen with what exists.
+      const [result] = await db.query(
+        "UPDATE chat_conversations SET status = 'open', resolved_at = NULL WHERE id = ? AND status IN ('closed', 'resolved')",
+        [conversation.id]);
+      affected = Number(result.affectedRows || 0);
+    }
+    if (!affected) {
+      const fresh = await getConversationById(conversation.id).catch(() => null);
+      if (fresh && !isClosedConversation(fresh)) {
+        return { ok: true, alreadyOpen: true, joined: joinedState(fresh) };
+      }
+      return { ok: false, status: 500, error: 'Could not reopen this chat. Please try again.' };
+    }
+    conversation.status = 'open';
+    conversation.closed_by = null;
+    conversation.closed_at = null;
+    conversation.closed_by_name = null;
+    conversation.resolved_at = null;
+    conversation.joined_agent_id = identity.agentId || null;
+    conversation.joined_agent_key = key;
+    conversation.joined_by_name = name;
+    try {
+      await insertChatMessage(conversation.id, 'system',
+        name + ' reopened the chat', identity, 'reopen');
+    } catch (e) { /* the reopen itself already landed */ }
+    return {
+      ok: true, alreadyOpen: false,
+      joined: { agentId: identity.agentId || null, key, name, joinedAt: new Date() },
+    };
   }
   // Auto-close inactive chats (owner-set hours, 0 = off). Lazy
   // sweep, throttled to once a minute, triggered by ordinary
@@ -1079,7 +1178,60 @@ function createApp(db, options) {
       err.status = 400;
       throw err;
     }
-    let type = phase2.sniffFileType(parsed.file.data);
+    return storeUploadedFile(parsed.file.data, parsed.file.filename, parsed.fields, cfg);
+  }
+  // JSON twin of receiveUpload (attach-json): { fileName, dataBase64,
+  // voice, message }. Same validation/storage below; only the wire
+  // format differs. Base64 is validated strictly — garbage is a plain
+  // 400, never a crash or a silently truncated file.
+  async function receiveJsonUpload(body, cfg) {
+    const b = body && typeof body === 'object' ? body : {};
+    const dataBase64 = typeof b.dataBase64 === 'string' ? b.dataBase64.trim() : '';
+    if (!dataBase64) {
+      const err = new Error('Please choose a photo, video, PDF or voice note to send.');
+      err.status = 400;
+      throw err;
+    }
+    const photoMaxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
+    const videoMaxBytes = (cfg.videoMaxMb || 20) * 1024 * 1024;
+    const videoEnabled = cfg.videoUploadEnabled !== false;
+    const parseCap = Math.max(photoMaxBytes, videoEnabled ? videoMaxBytes : 0);
+    // Reject before decoding when even the encoded length proves the
+    // file is over the largest cap (decoded is ~3/4 of encoded).
+    if (Math.floor(dataBase64.length * 3 / 4) > parseCap + 3) {
+      const err = new Error('That file is too large. Maximum size is ' + (cfg.uploadMaxMb || 5)
+        + ' MB for photos/PDF and ' + (cfg.videoMaxMb || 20) + ' MB for video.');
+      err.status = 413;
+      throw err;
+    }
+    if (dataBase64.length % 4 !== 0
+      || !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64)) {
+      const err = new Error('That file could not be read. Please try again.');
+      err.status = 400;
+      throw err;
+    }
+    const data = Buffer.from(dataBase64, 'base64');
+    // Canonical round-trip: catches non-canonical padding bits that
+    // Buffer.from would otherwise silently accept.
+    if (!data.length || data.toString('base64') !== dataBase64) {
+      const err = new Error('That file could not be read. Please try again.');
+      err.status = 400;
+      throw err;
+    }
+    const fields = {
+      message: typeof b.message === 'string' ? b.message : '',
+      voice: (b.voice === true || b.voice === '1' || b.voice === 1) ? '1' : undefined,
+    };
+    return storeUploadedFile(data, typeof b.fileName === 'string' ? b.fileName : 'file', fields, cfg);
+  }
+  // Validate (magic-byte sniff, voice downgrade, per-kind caps) and
+  // store one uploaded file's bytes. Shared by multipart /upload and
+  // JSON /attach-json so the two paths can never drift apart.
+  async function storeUploadedFile(data, filename, fields, cfg) {
+    const photoMaxBytes = (cfg.uploadMaxMb || 5) * 1024 * 1024;
+    const videoMaxBytes = (cfg.videoMaxMb || 20) * 1024 * 1024;
+    const videoEnabled = cfg.videoUploadEnabled !== false;
+    let type = phase2.sniffFileType(data);
     // Voice note recorded in the browser: Chrome's MediaRecorder
     // produces audio/webm — the same EBML container the sniffer
     // reads as video/webm. When the sender declares a voice note
@@ -1087,7 +1239,7 @@ function createApp(db, options) {
     // audio (.weba, audio/webm) so it plays in an <audio> player.
     // The declaration can only downgrade video->audio, never
     // smuggle another type past the magic-byte sniff.
-    if (type && parsed.fields && parsed.fields.voice === '1') {
+    if (type && fields && fields.voice === '1') {
       // Safari/iOS records audio/mp4 whose ftyp brand is often
       // isom/mp42, which the sniffer reads as video/mp4 — the same
       // downgrade as WebM, or the voice note lands as a "video"
@@ -1101,7 +1253,7 @@ function createApp(db, options) {
       }
     }
     if (!type) {
-      const unsupported = phase2.unsupportedVideoKind(parsed.file.data);
+      const unsupported = phase2.unsupportedVideoKind(data);
       const err = new Error(unsupported === 'mov'
         ? 'MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.'
         : unsupported === 'mkv'
@@ -1117,7 +1269,7 @@ function createApp(db, options) {
     }
     const maxBytes = type.kind === 'video' ? videoMaxBytes : photoMaxBytes;
     const maxMb = type.kind === 'video' ? (cfg.videoMaxMb || 20) : cfg.uploadMaxMb;
-    if (parsed.file.data.length > maxBytes) {
+    if (data.length > maxBytes) {
       const err = new Error('That ' + (type.kind === 'video' ? 'video' : type.kind === 'audio' ? 'voice note' : 'file')
         + ' is too large. Maximum size is ' + maxMb + ' MB.');
       err.status = 413;
@@ -1125,15 +1277,15 @@ function createApp(db, options) {
     }
     const storedName = phase2.newStoredName(type.ext);
     await fs.promises.mkdir(uploadDir, { recursive: true });
-    await fs.promises.writeFile(path.join(uploadDir, storedName), parsed.file.data);
+    await fs.promises.writeFile(path.join(uploadDir, storedName), data);
     return {
-      fields: parsed.fields,
+      fields: fields || {},
       attachment: {
         name: storedName,
         type: type.mime,
         kind: type.kind,
-        size: parsed.file.data.length,
-        original: phase2.cleanOriginalName(parsed.file.filename),
+        size: data.length,
+        original: phase2.cleanOriginalName(filename),
       },
     };
   }
@@ -2108,7 +2260,7 @@ function createApp(db, options) {
         } catch (e) { /* column missing — identifier block still applies */ }
       }
       if (blocked) return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
-      // Closed is final: a message never reopens the old chat. The
+      // A message never reopens a closed chat by itself. The
       // widget replaces the composer with Start new chat; a stale
       // composer gets this plain refusal (and no quota is eaten).
       if (isClosedConversation(conversation)) {
@@ -2153,11 +2305,15 @@ function createApp(db, options) {
     }
   });
 
-  // Customer sends a photo/PDF (Phase 2). Multipart, one file field
-  // named "file" plus an optional caption in "message". Blocked
-  // visitors cannot upload; type is sniffed from magic bytes; size
-  // is capped by the owner setting (default 5 MB).
-  app.post('/api/conversations/:identifier/upload', async (req, res) => {
+  // Customer sends a photo/video/PDF/voice note. Two wire formats,
+  // one handler: multipart /upload (kept working; console/API clients)
+  // and JSON /attach-json { fileName, dataBase64, voice, message },
+  // which the website widget uses because cross-origin multipart
+  // POSTs to this host never reach the app (LiteSpeed lsnode
+  // dispatch), while JSON sends work. Blocked visitors cannot
+  // upload; type is sniffed from magic bytes; size is capped by the
+  // owner setting (default 5 MB photos/PDF, 20 MB video).
+  async function handleCustomerUpload(req, res, receive) {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
@@ -2179,7 +2335,7 @@ function createApp(db, options) {
         || !actionAllowed('upload-ip', uploadIpHash, 60)) {
         return res.status(429).json({ error: 'Too many files. Please wait a minute and try again.' });
       }
-      const { fields, attachment } = await receiveUpload(req, cfg);
+      const { fields, attachment } = await receive(req, cfg);
       actionCommit('upload', identifier, 60 * 1000);
       actionCommit('upload-ip', uploadIpHash, 60 * 1000);
       const caption = chatConfig.cleanText(fields.message, MAX_MESSAGE_LENGTH);
@@ -2213,7 +2369,12 @@ function createApp(db, options) {
       console.error('Chat service: customer upload error:', err);
       res.status(500).json({ error: 'The file could not be sent. Please try again.' });
     }
-  });
+  }
+  app.post('/api/conversations/:identifier/upload',
+    (req, res) => handleCustomerUpload(req, res, receiveUpload));
+  app.post('/api/conversations/:identifier/attach-json',
+    (req, res) => handleCustomerUpload(req, res,
+      (r, cfg) => receiveJsonUpload(r.body, cfg)));
 
   // CSAT: one thumbs up/down after the conversation is closed
   // (either side closed it; legacy resolved counts). A second
@@ -2712,8 +2873,29 @@ function createApp(db, options) {
       // The thread view is the full console: the conversation list
       // stays on the left so the admin never leaves the page to
       // switch chats, and the right panel shows the customer context.
-      const conversations = await listConversations({ status: 'open' });
-      const openCount = conversations.length;
+      // The sidebar keeps the inbox context (Active vs History):
+      // opening a closed chat from History keeps the History list
+      // with that row present/highlighted instead of resetting to
+      // Active (live-found inconsistency). An explicit ?status=
+      // wins; otherwise the thread's own state decides.
+      const identityForList = currentIdentity(req);
+      const sideFilter = {
+        status: req.query.status === 'all' ? 'all'
+          : (req.query.status === 'closed' || req.query.status === 'resolved') ? 'closed'
+            : req.query.status === 'open' ? 'open'
+              : (isClosedConversation(conversation) ? 'closed' : 'open'),
+        unreadOnly: req.query.unread === '1',
+        assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
+        agentKey: identityForList.key,
+        q: '',
+      };
+      const allConversations = await listConversations();
+      let conversations = await listConversations(sideFilter);
+      if (!conversations.some((c) => Number(c.id) === Number(conversation.id))) {
+        const self = allConversations.find((c) => Number(c.id) === Number(conversation.id));
+        if (self) conversations = [self, ...conversations];
+      }
+      const openCount = allConversations.filter((c) => (c.status || 'open') === 'open').length;
       const cfg = await getConfig();
       const canned = (await listCanned()).map((c) => ({
         id: c.id, title: c.title,
@@ -2753,6 +2935,12 @@ function createApp(db, options) {
       const identity = currentIdentity(req);
       res.render('conversation', {
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
+        sideFilter,
+        totalCount: allConversations.length,
+        closedCount: allConversations.filter((c) => isClosedConversation(c)).length,
+        unreadCount: allConversations.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
+        mineCount: allConversations.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identityForList.key).length,
+        unjoinedCount: allConversations.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
         visitedPages: consoleUi.parseVisitedPages(conversation.visited_pages_json),
         visitorFlag: consoleUi.flagEmoji(conversation.country_code, conversation.country),
         guideNotes: cfg.guideNotes || '',
@@ -2906,12 +3094,13 @@ function createApp(db, options) {
     }
   });
 
-  // Close a conversation (the old Resolve, renamed to match the
-  // owner's words). Only the joined agent — or the owner — can
-  // close. Closed is final from both sides: there is NO reopen
-  // (status=open on a closed chat is refused plainly); the
-  // customer starts a new chat instead. The legacy status value
-  // 'resolved' is still accepted as "close" for old clients.
+  // Close / reopen a conversation. Only the joined agent — or the
+  // owner — can close. Reopening (status=open on a closed chat, or
+  // the /reopen twin the History button posts to) is an explicit
+  // agent action: the reopening agent becomes joined. Blocked
+  // visitors and older threads superseded by a newer chat are
+  // refused plainly (see reopenConversation). The legacy status
+  // value 'resolved' is still accepted as "close" for old clients.
   app.post('/admin/conversations/:id/status', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     const fail = (status, body) => {
@@ -2929,15 +3118,26 @@ function createApp(db, options) {
       }
       const identity = currentIdentity(req);
       if (wanted === 'open') {
-        if (isClosedConversation(conversation)) {
-          return fail(409, {
+        if (!isClosedConversation(conversation)) {
+          if (wantsJson) return res.json({ ok: true, status: 'open', joinedBy: joinedState(conversation) });
+          return res.redirect('/admin/conversations/' + req.params.id + '?status=open');
+        }
+        const reopened = await reopenConversation(conversation, identity);
+        if (!reopened.ok) {
+          return fail(reopened.status || 409, {
             ok: false, closed: true, status: 'closed',
-            error: 'This chat has been closed and cannot be reopened. The customer can start a new chat.',
-            joinedBy: joinedState(conversation),
+            blocked: !!reopened.blocked, newerChat: !!reopened.newerChat,
+            error: reopened.error, joinedBy: joinedState(conversation),
           });
         }
-        if (wantsJson) return res.json({ ok: true, status: 'open', joinedBy: joinedState(conversation) });
-        return res.redirect('/admin/conversations/' + req.params.id);
+        if (wantsJson) {
+          return res.json({
+            ok: true, status: 'open', reopened: !reopened.alreadyOpen,
+            joinedBy: reopened.joined,
+            unjoinedCount: await unjoinedOpenCount(),
+          });
+        }
+        return res.redirect('/admin/conversations/' + req.params.id + '?status=open');
       }
       const gate = requireJoinedOrOwner(conversation, identity);
       if (!gate.ok) return fail(409, gateErrorBody(gate));
@@ -2954,6 +3154,44 @@ function createApp(db, options) {
     } catch (err) {
       console.error('Chat service: admin status error:', err);
       return fail(500, { ok: false, error: 'Could not close the chat. Please try again.' });
+    }
+  });
+
+  // Reopen a closed chat from History (button in the thread head /
+  // closed banner). Same handler logic as status=open above.
+  app.post('/admin/conversations/:id/reopen', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?status=closed&error=' + encodeURIComponent(body.error || 'That could not be done. Please try again.'));
+    };
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin?status=closed');
+      }
+      const identity = currentIdentity(req);
+      const reopened = await reopenConversation(conversation, identity);
+      if (!reopened.ok) {
+        return fail(reopened.status || 409, {
+          ok: false, closed: true, status: 'closed',
+          blocked: !!reopened.blocked, newerChat: !!reopened.newerChat,
+          error: reopened.error, joinedBy: joinedState(conversation),
+        });
+      }
+      if (wantsJson) {
+        return res.json({
+          ok: true, status: 'open', reopened: !reopened.alreadyOpen,
+          joinedBy: reopened.joined,
+          unjoinedCount: await unjoinedOpenCount(),
+        });
+      }
+      return res.redirect('/admin/conversations/' + req.params.id + '?status=open');
+    } catch (err) {
+      console.error('Chat service: admin reopen error:', err);
+      return fail(500, { ok: false, error: 'Could not reopen this chat. Please try again.' });
     }
   });
 
@@ -3094,7 +3332,7 @@ function createApp(db, options) {
         if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
         return res.redirect('/admin');
       }
-      // Closed is final: no customer-visible reply into a closed
+      // No customer-visible reply into a closed chat (reopen first):
       // chat (the composer is locked in the UI; this is the server
       // saying the same). An internal note is still allowed for
       // the joined agent / owner — it never reaches the customer

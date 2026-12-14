@@ -1,0 +1,22 @@
+<% /* Inbox views — shared by the inbox list and the thread sidebar.
+     Primary tabs are the owner's Active / History (screenshot spec):
+     Active = open chats, History = closed chats (readable, reopenable).
+     Secondary filters (All / My chats / Unjoined / Unread) stay
+     available underneath. Every tab carries its count, Unread too.
+     basePath is '/admin' on the inbox page and the thread URL in the
+     thread sidebar, so switching views there keeps the thread open. */ %>
+<% const _base = (typeof basePath !== 'undefined' && basePath) ? basePath : '/admin'; %>
+<% const _assign = (filter && filter.assign) || 'all'; %>
+<% const _plain = !_assign || _assign === 'all'; %>
+<nav class="chat-view-tabs" aria-label="Filter conversations">
+  <span class="chat-primary-tabs" role="group" aria-label="Active or History">
+    <a href="<%= _base %>?status=open" data-filter-tab="open" class="chat-primary-tab<%- filter.status === 'open' ? ' is-context' : '' %>" <%- filter.status === 'open' && !filter.unreadOnly && _plain ? 'aria-current="true"' : '' %>>Active<span class="chat-count" data-filter-count="open"><%= openCount %></span></a>
+    <a href="<%= _base %>?status=closed" data-filter-tab="closed" class="chat-primary-tab<%- filter.status === 'closed' ? ' is-context' : '' %>" <%- filter.status === 'closed' ? 'aria-current="true"' : '' %>>History<span class="chat-count" data-filter-count="closed"><%= typeof closedCount !== 'undefined' ? closedCount : totalCount - openCount %></span></a>
+  </span>
+  <span class="chat-secondary-tabs">
+    <a href="<%= _base %>?status=all" data-filter-tab="all" <%- filter.status === 'all' && _plain ? 'aria-current="true"' : '' %>>All<span class="chat-count" data-filter-count="all"><%= totalCount %></span></a>
+    <a href="<%= _base %>?status=open&amp;assign=mine" data-filter-tab="mine" <%- _assign === 'mine' ? 'aria-current="true"' : '' %>>My chats<span class="chat-count" data-filter-count="mine"><%= typeof mineCount !== 'undefined' ? mineCount : 0 %></span></a>
+    <a href="<%= _base %>?status=open&amp;assign=unjoined" data-filter-tab="unjoined" <%- _assign === 'unjoined' ? 'aria-current="true"' : '' %>>Unjoined<span class="chat-count" data-filter-count="unjoined"><%= typeof unjoinedCount !== 'undefined' ? unjoinedCount : 0 %></span></a>
+    <a href="<%= _base %>?status=open&amp;unread=1" data-filter-tab="unread" <%- filter.unreadOnly ? 'aria-current="true"' : '' %>>Unread<span class="chat-count" data-filter-count="unread"><%= typeof unreadCount !== 'undefined' ? unreadCount : 0 %></span></a>
+  </span>
+</nav>

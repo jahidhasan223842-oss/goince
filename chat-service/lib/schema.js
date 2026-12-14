@@ -30,8 +30,9 @@
 // installs):
 //   chat_conversations.status    VARCHAR(20) NOT NULL DEFAULT 'open'
 //     — 'open' | 'closed' (legacy 'resolved' rows count as closed).
-//     Closed is final from both sides; nothing reopens it — the
-//     customer starts a new conversation (visitor_key links them).
+//     Either side can close; an agent can explicitly reopen from
+//     History, otherwise the customer starts a new conversation
+//     (visitor_key links them).
 //   chat_conversations.last_page VARCHAR(255) NULL DEFAULT NULL
 //     — the last shop page path the customer was on (the widget sends
 //     window.location.pathname); shown in the admin context panel.
