@@ -251,10 +251,28 @@ function verifyContextToken(token, secret, nowMs) {
   return payload;
 }
 
+// A signed-in customer's profile photo is only ever a shop-uploads
+// image PATH (/uploads/customer-photo-<id>-<ts>.webp, written by the
+// shop's profile-photo upload). The shop signs the relative path;
+// this service re-validates the exact shape here (defence in depth —
+// even a correctly-signed or secret-pushed payload cannot smuggle an
+// external URL) and the console URL is built from the configured
+// shop origin, never from client input. Absolute/protocol-relative
+// URLs, traversal, queries and non-images are all dropped.
+const CUSTOMER_PHOTO_PATH_RE = /^\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*\.(webp|jpg|jpeg|png|gif)$/i;
+function cleanCustomerPhotoPath(value) {
+  const path = String(value == null ? '' : value).trim();
+  if (!path || path.length > 255 || path.includes('..')) return null;
+  return CUSTOMER_PHOTO_PATH_RE.test(path) ? path : null;
+}
+
 // Sanitise a verified token payload (or a secret-guarded push body)
 // into the exact context shape the panel renders. Orders are capped
 // at 5 and reduced to number/date/total/status — nothing else about
-// the customer ever reaches this service.
+// the customer ever reaches this service. Account identity (name +
+// photo) is kept ONLY with a user id: a guest payload can never
+// carry a name/photo, so the console's account identity always
+// traces to a signed-in shop account.
 function cleanShopContext(payload) {
   const p = payload || {};
   const text = (v, max) => {
@@ -267,9 +285,11 @@ function cleanShopContext(payload) {
     total: Number.isFinite(Number(o && o.total)) ? Number(o.total) : null,
     status: text(o && o.status, 50),
   })).filter((o) => o.id);
+  const userId = Number(p.userId) || null;
   return {
-    userId: Number(p.userId) || null,
-    customerName: text(p.customerName, 120),
+    userId,
+    customerName: userId ? text(p.customerName, 120) : null,
+    customerPhotoUrl: userId ? cleanCustomerPhotoPath(p.customerPhotoUrl) : null,
     country: text(p.country, 100),
     countryCode: /^[A-Z]{2}$/.test(String(p.countryCode || '').trim().toUpperCase())
       ? String(p.countryCode).trim().toUpperCase() : null,
@@ -400,6 +420,6 @@ module.exports = {
   parseUserAgent,
   sniffFileType, unsupportedVideoKind, attachmentKind, MIME_BY_EXT, STORED_NAME_RE, newStoredName, cleanOriginalName,
   parseMultipart,
-  verifyContextToken, cleanShopContext,
+  verifyContextToken, cleanShopContext, cleanCustomerPhotoPath,
   dhakaDateKey, computeStats, formatDuration,
 };

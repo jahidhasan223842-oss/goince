@@ -1,6 +1,7 @@
 <% /* One conversation row — shared by the inbox list and the thread
-     side list. Avatar colour is derived from the chat identifier so
-     each customer keeps their colour; initials when a name is known. */ %>
+     side list. Avatar: the signed-in account's profile photo when
+     known, else the country flag, else initials on a colour derived
+     from the chat identifier so each customer keeps their colour. */ %>
 <% const _name = c.customer_name || 'Guest'; %>
 <% const _initials = _name.trim().split(/\s+/).slice(0, 2).map(function (w) { return (Array.from(w)[0] || '').toUpperCase(); }).join('') || 'G'; %>
 <% let _hash = 0; const _seed = String(c.chat_identifier || c.id || ''); for (let i = 0; i < _seed.length; i++) _hash = (_hash * 31 + _seed.charCodeAt(i)) % 360; %>
@@ -15,7 +16,7 @@
     data-status="<%= c.status || 'open' %>">
   <% if (typeof activeId === 'undefined' || activeId === null) { %><label class="chat-bulk-check"><input type="checkbox" data-bulk-id="<%= c.id %>" aria-label="Select chat with <%= _name %>"></label><% } %>
   <a href="/admin/conversations/<%= c.id %>?status=<%= _closed ? 'closed' : 'open' %>" class="<%= (typeof activeId !== 'undefined' && activeId === c.id) ? 'is-active' : '' %>">
-    <% if (c.flag) { %><span class="chat-avatar chat-avatar-flag" title="<%= c.country || '' %>" aria-hidden="true"><%= c.flag %><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } else { %><span class="chat-avatar" style="background: hsl(<%= _hash %>, 45%, 42%)" aria-hidden="true"><%= _initials %><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } %>
+    <% if (c.customerPhotoUrl) { %><span class="chat-avatar" aria-hidden="true"><img src="<%= c.customerPhotoUrl %>" alt=""><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } else if (c.flag) { %><span class="chat-avatar chat-avatar-flag" title="<%= c.country || '' %>" aria-hidden="true"><%= c.flag %><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } else { %><span class="chat-avatar" style="background: hsl(<%= _hash %>, 45%, 42%)" aria-hidden="true"><%= _initials %><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } %>
     <span class="chat-conv-main">
       <span class="chat-conv-top">
         <span class="chat-conv-name"><%= _name %> <span class="chat-pill <%= (c.status === 'closed' || c.status === 'resolved') ? 'chat-pill-closed' : 'chat-pill-open' %>"><%= (c.status === 'closed' || c.status === 'resolved') ? 'Closed' : 'Open' %></span><% if (Number(c.blocked || 0)) { %> <span class="chat-pill chat-pill-blocked">Blocked</span><% } %></span>

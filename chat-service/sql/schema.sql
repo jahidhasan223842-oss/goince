@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
 -- ALTER TABLE chat_conversations ADD COLUMN first_seen_at DATETIME NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN shop_user_id INT NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN shop_customer_name VARCHAR(255) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN shop_customer_photo_url VARCHAR(255) NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN shop_context_json TEXT NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN shop_context_at DATETIME NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN csat_rating TINYINT NULL;

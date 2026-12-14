@@ -132,7 +132,9 @@
         + (bulkSelected[c.id] ? ' checked' : '')
         + ' aria-label="Select chat with ' + escapeHtml(name) + '"></label>' +
         '<a href="/admin/conversations/' + c.id + '?status=' + (closed ? 'closed' : 'open') + '">' +
-        (c.flag
+        (c.customerPhotoUrl
+          ? '<span class="chat-avatar" aria-hidden="true"><img src="' + escapeHtml(c.customerPhotoUrl) + '" alt="">'
+          : c.flag
           ? '<span class="chat-avatar chat-avatar-flag" aria-hidden="true">' + escapeHtml(c.flag)
           : '<span class="chat-avatar" style="background: hsl(' + (Number(c.avatarHue) || 0) + ', 45%, 42%)" aria-hidden="true">' + escapeHtml(initials))
         + '<span class="chat-status-dot' + (closed ? ' is-closed' : '') + '"></span></span>' +

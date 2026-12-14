@@ -33,10 +33,10 @@
   <section class="chat-thread" aria-label="Conversation">
     <div class="chat-thread-head">
       <a class="chat-back" href="/admin">&larr; All</a>
-      <% if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag" title="<%= conversation.country || '' %>" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar" aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
+      <% if (conversation.customerPhotoUrl) { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag" id="chat-customer-avatar-head" data-customer-avatar title="<%= conversation.country || '' %>" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
       <div class="chat-thread-who">
-        <h2><%= conversation.customer_name || 'Guest' %><span class="chat-in-badge<%= isClosed ? ' is-closed' : '' %>" id="chat-in-badge"><%= isClosed ? 'Closed' : 'In' %></span><% if (Number(conversation.csat_rating) === 1) { %> <span class="chat-csat-badge" title="Customer rated this chat helpful">👍 Happy</span><% } else if (Number(conversation.csat_rating) === -1) { %> <span class="chat-csat-badge" title="Customer rated this chat not helpful">👎 Not happy</span><% } %></h2>
-        <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
+        <h2><span id="chat-customer-name-head"><%= conversation.customer_name || 'Guest' %></span><span class="chat-in-badge<%= isClosed ? ' is-closed' : '' %>" id="chat-in-badge"><%= isClosed ? 'Closed' : 'In' %></span><% if (Number(conversation.csat_rating) === 1) { %> <span class="chat-csat-badge" title="Customer rated this chat helpful">👍 Happy</span><% } else if (Number(conversation.csat_rating) === -1) { %> <span class="chat-csat-badge" title="Customer rated this chat not helpful">👎 Not happy</span><% } %></h2>
+        <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="false">Details</button>
@@ -116,9 +116,9 @@
         <% const _agentAvatar = m.sender === 'admin' && m.sender_agent_id && typeof agentAvatarByKey !== 'undefined' ? agentAvatarByKey['agent:' + m.sender_agent_id] : null; %>
         <% const _read = m.sender === 'admin' && conversation.customer_seen_at && m.created_at && new Date(conversation.customer_seen_at) >= new Date(m.created_at); %>
         <div class="chat-msg-row<%= m.sender === 'admin' ? ' is-admin' : '' %><%= grouped ? ' is-grouped' : '' %>">
-          <% if (m.sender === 'admin') { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'You' %>" aria-hidden="true"><% if (_agentAvatar) { %><img src="<%= _agentAvatar %>" alt=""><% } else { %><%= (m.sender_name || 'Y').trim().charAt(0).toUpperCase() %><% } %></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag<%= grouped ? ' is-spacer' : '' %>" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" aria-hidden="true"><%= (conversation.customer_name || 'G').trim().charAt(0).toUpperCase() %></span><% } %>
+          <% if (m.sender === 'admin') { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'You' %>" aria-hidden="true"><% if (_agentAvatar) { %><img src="<%= _agentAvatar %>" alt=""><% } else { %><%= (m.sender_name || 'Y').trim().charAt(0).toUpperCase() %><% } %></span><% } else if (conversation.customerPhotoUrl) { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'G').trim().charAt(0).toUpperCase() %></span><% } %>
           <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
-            <% if (!grouped) { %><span class="chat-sender"><%= m.sender === 'admin' ? (m.sender_name || 'You') : (conversation.customer_name || 'Guest') %></span><% } %>
+            <% if (!grouped) { %><span class="chat-sender"<% if (m.sender !== 'admin') { %> data-customer-sender<% } %>><%= m.sender === 'admin' ? (m.sender_name || 'You') : (conversation.customer_name || 'Guest') %></span><% } %>
 <span class="chat-text"><%= m.message %></span><% if (m.attachment_name) { %>
               <% if (String(m.attachment_type || '').startsWith('image/')) { %>
               <span class="chat-attachment"><img src="/uploads/<%= m.attachment_name %>" alt="<%= m.attachment_original || 'Photo' %>" data-lightbox loading="lazy"></span>
@@ -207,8 +207,8 @@
   <aside class="chat-context" id="chat-context" aria-label="Customer details">
     <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-context-close" id="chat-context-close">Close ✕</button>
     <div class="chat-context-who">
-      <% if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-lg chat-avatar-flag" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar chat-avatar-lg" aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
-      <h3><%= conversation.customer_name || 'Guest' %></h3>
+      <% if (conversation.customerPhotoUrl) { %><span class="chat-avatar chat-avatar-lg" id="chat-customer-avatar-context" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-lg chat-avatar-flag" id="chat-customer-avatar-context" data-customer-avatar aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar chat-avatar-lg" id="chat-customer-avatar-context" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
+      <h3 id="chat-customer-name-context"><%= conversation.customer_name || 'Guest' %></h3>
       <p><%= conversation.customer_phone || 'No phone shared' %><% if (conversation.customer_email) { %><br><%= conversation.customer_email %><% } %></p>
       <% if (phoneDigits) { %>
       <div class="chat-contact-btns">
@@ -255,7 +255,7 @@
       <div class="chat-fact"><span>Came from</span><span><%= conversation.referrer || 'Direct / not available' %></span></div>
       <div class="chat-fact"><span>First seen</span><span><%= conversation.first_seen_at ? new Date(conversation.first_seen_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not available' %></span></div>
       <div class="chat-fact"><span>Visits</span><span><%= Number(conversation.visit_count || 0) || 'Not available' %></span></div>
-      <div class="chat-fact"><span>Customer account</span><span><%= conversation.shop_customer_name || (conversation.user_id ? 'Signed-in customer' : 'Guest (not signed in)') %></span></div>
+      <div class="chat-fact"><span>Customer account</span><span id="chat-context-account"><%= conversation.shop_customer_name || (conversation.user_id ? 'Signed-in customer' : 'Guest (not signed in)') %></span></div>
       <div class="chat-fact"><span>Language</span><span><%= conversation.visitor_language || 'Not available' %></span></div>
       <div class="chat-fact"><span>Timezone</span><span><%= conversation.visitor_timezone || 'Not available' %></span></div>
       <div class="chat-fact"><span>Rating</span><span><%= Number(conversation.csat_rating) === 1 ? '👍 Happy' : Number(conversation.csat_rating) === -1 ? '👎 Not happy' : 'Not rated yet' %></span></div>
@@ -330,6 +330,8 @@
     var conversationId = <%= conversation.id %>;
     var visitorFlag = <%- JSON.stringify(typeof visitorFlag !== 'undefined' ? visitorFlag : '').replace(/</g, '\u003c') %>;
     var customerName = <%- JSON.stringify(conversation.customer_name || 'Guest').replace(/</g, '\\u003c') %>;
+    var customerPhotoUrl = <%- JSON.stringify(conversation.customerPhotoUrl || null).replace(/</g, '\\u003c') %>;
+    var customerSignedIn = <%= conversation.user_id ? 'true' : 'false' %>;
     var csrfToken = '';
     var csrfInput = document.querySelector('#chat-reply-form input[name="_csrf"]');
     if (csrfInput) csrfToken = csrfInput.value;
@@ -386,7 +388,7 @@
         }
       }
       var bubble = '<div class="chat-bubble ' + cls + (grouped ? ' is-grouped' : '') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '" data-sender="' + m.sender + '" data-ts="' + escapeHtml(m.created_at || '') + '">'
-        + (grouped || m.sender === 'system' ? '' : '<span class="chat-sender">' + escapeHtml(who) + '</span>')
+        + (grouped || m.sender === 'system' ? '' : '<span class="chat-sender"' + (m.sender === 'customer' ? ' data-customer-sender' : '') + '>' + escapeHtml(who) + '</span>')
         + '<span class="chat-text">' + escapeHtml(m.message) + '</span>' + attachmentHtml
         + '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '"><span data-live-ago data-live-format="bubble" data-ts="' + escapeHtml(m.created_at || '') + '">'
         + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(m.created_at, 'bubble') : timeLabel(m.created_at)) + '</span>'
@@ -398,10 +400,12 @@
           avatarHtml = '<span class="chat-avatar' + (grouped ? ' is-spacer' : '') + '" aria-hidden="true">'
             + (m.senderAvatarUrl ? '<img src="' + escapeHtml(m.senderAvatarUrl) + '" alt="">'
               : escapeHtml((Array.from(String(who || 'Y').trim())[0] || 'Y').toUpperCase())) + '</span>';
+        } else if (customerPhotoUrl) {
+          avatarHtml = '<span class="chat-avatar' + (grouped ? ' is-spacer' : '') + '" data-customer-avatar aria-hidden="true"><img src="' + escapeHtml(customerPhotoUrl) + '" alt=""></span>';
         } else if (visitorFlag) {
-          avatarHtml = '<span class="chat-avatar chat-avatar-flag' + (grouped ? ' is-spacer' : '') + '" aria-hidden="true">' + escapeHtml(visitorFlag) + '</span>';
+          avatarHtml = '<span class="chat-avatar chat-avatar-flag' + (grouped ? ' is-spacer' : '') + '" data-customer-avatar aria-hidden="true">' + escapeHtml(visitorFlag) + '</span>';
         } else {
-          avatarHtml = '<span class="chat-avatar' + (grouped ? ' is-spacer' : '') + '" aria-hidden="true">'
+          avatarHtml = '<span class="chat-avatar' + (grouped ? ' is-spacer' : '') + '" data-customer-avatar aria-hidden="true">'
             + escapeHtml((Array.from(String(customerName || 'G').trim())[0] || 'G').toUpperCase()) + '</span>';
         }
         html += '<div class="chat-msg-row' + (m.sender === 'admin' ? ' is-admin' : '')
@@ -411,6 +415,47 @@
       }
       lastDay = dayKey || lastDay; lastSender = m.sender; lastTs = ts;
       return html;
+    }
+    // Account identity live update: a guest who signs in mid-chat
+    // becomes their account name/photo in the header, context panel
+    // and every message avatar/sender label within one poll.
+    function updateCustomerIdentity(customer) {
+      if (!customer) return;
+      var nextName = customer.name || 'Guest';
+      var nextPhoto = customer.photoUrl || null;
+      if (nextName === customerName && nextPhoto === customerPhotoUrl
+        && !!customer.signedIn === customerSignedIn) return;
+      customerName = nextName;
+      customerPhotoUrl = nextPhoto;
+      customerSignedIn = !!customer.signedIn;
+      ['chat-customer-name-head', 'chat-customer-name-context'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = customerName;
+      });
+      var signedEl = document.getElementById('chat-customer-signedin');
+      if (signedEl) signedEl.textContent = customer.signedIn ? 'Signed-in customer' : 'Guest';
+      var accountEl = document.getElementById('chat-context-account');
+      if (accountEl) {
+        accountEl.textContent = customer.signedIn ? customerName : 'Guest (not signed in)';
+      }
+      Array.prototype.forEach.call(
+        document.querySelectorAll('[data-customer-sender]'), function (el) {
+          el.textContent = customerName;
+        });
+      Array.prototype.forEach.call(
+        document.querySelectorAll('[data-customer-avatar]'), function (el) {
+          el.classList.toggle('chat-avatar-flag', !customerPhotoUrl && !!visitorFlag);
+          if (customerPhotoUrl) {
+            el.innerHTML = '';
+            var img = document.createElement('img');
+            img.src = customerPhotoUrl;
+            img.alt = '';
+            el.appendChild(img);
+          } else {
+            el.textContent = visitorFlag
+              || (Array.from(String(customerName || 'G').trim())[0] || 'G').toUpperCase();
+          }
+        });
     }
     function updateSeen(customerSeenAt) {
       // Read ticks on every agent bubble (✓ sent, ✓✓ seen).
@@ -1473,6 +1518,7 @@
           if (newCustomer) updateDraftPreview(null, false);
           if (added && stick) box.scrollTop = box.scrollHeight;
           if (data.currentAgent) currentAgent = data.currentAgent;
+          if (data.customer) updateCustomerIdentity(data.customer);
           if ('joined' in data) { joinedState = data.joined; updateJoinBanner(); }
           if (data.status) setStatus(data.status, data.closedBy, data.closedByName);
           if ('currentPage' in data) updateNowViewing(data.currentPage);
@@ -1510,7 +1556,9 @@
               var waiting = !closedRow && !(c.joined_by_name || c.joined_agent_key);
               return '<li data-conversation-id="' + c.id + '"' + (waiting ? ' class="is-waiting" data-waiting="1"' : '') + ' data-search="' + escapeHtml((name + ' ' + (c.customer_phone || '') + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase()) + '" data-unread="' + (unread > 0 ? '1' : '0') + '" data-status="' + (c.status || 'open') + '">'
                 + '<a href="/admin/conversations/' + c.id + '?status=' + (closedRow ? 'closed' : 'open') + '"' + (Number(c.id) === conversationId ? ' class="is-active"' : '') + '>'
-                + (c.flag
+                + (c.customerPhotoUrl
+                  ? '<span class="chat-avatar" aria-hidden="true"><img src="' + escapeHtml(c.customerPhotoUrl) + '" alt=""></span>'
+                  : c.flag
                   ? '<span class="chat-avatar chat-avatar-flag" aria-hidden="true">' + escapeHtml(c.flag) + '</span>'
                   : '<span class="chat-avatar" aria-hidden="true">' + escapeHtml(name.trim().charAt(0).toUpperCase() || 'G') + '</span>')
                 + '<span class="chat-conv-main"><span class="chat-conv-top"><span class="chat-conv-name">' + escapeHtml(name)

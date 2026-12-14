@@ -31,6 +31,7 @@
       <div class="glc-home-avatar" id="glc-home-avatar" aria-hidden="true">G</div>
       <div class="glc-home-name" id="glc-home-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></div>
       <p class="glc-home-greeting" id="glc-home-greeting">Hello! How can I help you?</p>
+      <p class="glc-home-account" id="glc-home-account" hidden><img id="glc-home-account-photo" alt="" hidden><span id="glc-home-account-text"></span></p>
       <div class="glc-chips" id="glc-chips">
         <button type="button" class="glc-chip">Order status?</button>
         <button type="button" class="glc-chip">Delivery charge?</button>
@@ -46,7 +47,7 @@
 
     <div id="glc-thread" class="glc-thread" hidden>
       <div id="glc-identity" class="glc-identity" hidden>
-        <span id="glc-identity-text"></span>
+        <span class="glc-identity-who"><img id="glc-identity-photo" class="glc-identity-photo" alt="" hidden><span id="glc-identity-text"></span></span>
         <button type="button" id="glc-identity-edit" class="glc-identity-edit">Edit</button>
       </div>
       <div id="glc-profile" class="glc-profile" hidden>
