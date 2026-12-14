@@ -40,7 +40,13 @@ check('console: pre-wrap only on .chat-text', /\.chat-text \{ display: block; wh
 check('console: message wrapped in chat-text (server + JS render)', (consoleView.match(/chat-text/g) || []).length >= 3);
 check('console: bubble not stretched in row', consoleCss.includes('.chat-msg-row .chat-bubble { flex: 0 1 auto; min-width: 0; }') && !/\.chat-bubble \{[^}]*height: 100%/.test(consoleCss));
 check('widget: bubble white-space normal, pre-wrap on glc-text', /\.glc-bubble \{ white-space: normal; height: auto/.test(widgetCss) && /\.glc-bubble \.glc-text \{ display: block; white-space: pre-wrap/.test(widgetCss));
-check('modern: gradient own bubble both sides', consoleCss.includes('linear-gradient(135deg, #0d9488 0%, #0891b2 100%)') && widgetCss.includes('linear-gradient(135deg, #0d9488 0%, #0891b2 100%)'));
+check('neon: colourful gradient own bubble both sides', consoleCss.includes('linear-gradient(130deg, #06b6d4 0%, #3b82f6 34%, #8b5cf6 70%, #d946ef 100%)') && widgetCss.includes('linear-gradient(130deg, #06b6d4 0%, #3b82f6 34%, #8b5cf6 70%, #d946ef 100%)'));
+check('neon: widget deep-space panel + neon border/glow', widgetCss.includes('--glc-bg: #070b16') && /#glc-panel \{[^}]*rgba\(217,70,239/.test(widgetCss) && widgetCss.includes('#glc-toggle { background: var(--glc-neon-grad)'));
+check('neon: widget header cyan-violet-magenta gradient', widgetCss.includes('linear-gradient(115deg, #0891b2 0%, #2563eb 34%, #7c3aed 70%, #c026d3 100%)'));
+check('neon: console dark bg + glass + glow tokens', consoleCss.includes('--bg: #05070f') && consoleCss.includes('--neon-grad: linear-gradient(120deg, #06b6d4') && consoleCss.includes('backdrop-filter: blur(14px)'));
+check('neon: console Active tab + send gradient, waiting amber kept', /\.chat-primary-tabs a\.chat-primary-tab\[aria-current="true"\][^}]*background: var\(--neon-grad\)/.test(consoleCss) && consoleCss.includes('#chat-send-btn { background: var(--neon-grad)') && consoleCss.includes('--waiting-border: #f59e0b'));
+check('neon: login neon glass card', /html\[data-theme="dark"\] \.chat-login-card \{[^}]*rgba\(34,211,238/.test(consoleCss));
+check('neon: lime presence + magenta unread', consoleCss.includes('--online: #a3e635') && widgetCss.includes('.glc-dot { background: #a3e635') && consoleCss.includes('--unread: #f472b6'));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
