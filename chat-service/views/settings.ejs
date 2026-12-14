@@ -12,7 +12,7 @@
 <div class="chat-scroll">
 <div class="chat-settings">
   <% if (saved) { %><div class="chat-saved">Chat settings saved.</div><% } %>
-  <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own Online/Away status is the button at the top.</div><% } %>
+  <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own two-factor authentication is in the 🔐 Security tab, and your Online/Away status is the button at the top.</div><% } %>
   <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= settingsError %></div><% } %>
 
   <div class="chat-settings-tabs" id="chat-settings-tabs">
@@ -25,7 +25,9 @@
       <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="retention">🧹 History &amp; auto-clear</button>
       <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="email">✉️ Email</button>
       <% if (typeof isOwner !== 'undefined' && isOwner) { %><button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="sounds">🔔 Sounds &amp; alerts</button><% } %>
+      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="branding">🎨 Branding</button>
       <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="agents">👥 Agents</button>
+      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="security">🔐 Security</button>
       <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="canned">⚡ Saved replies</button>
       <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="faq">❓ FAQ</button>
       <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="delivery">🚚 Delivery</button>
@@ -337,6 +339,7 @@
         <% if (a.isOwner) { %><span class="chat-pill chat-pill-joined">Owner</span><% } %>
         <% if (a.shopManaged) { %><span class="chat-pill chat-pill-resolved">Chat Login (shop panel)</span><% } %>
         <% if (!a.isActive) { %><span class="chat-pill chat-pill-blocked">Disabled</span><% } %>
+        <span class="chat-pill <%= a.twoFactorEnabled ? 'chat-pill-open' : 'chat-pill-closed' %>"><%= a.twoFactorEnabled ? '2FA on' : '2FA off' %></span>
         <span class="chat-pill <%= a.presenceStatus === 'online' ? 'chat-pill-open' : a.presenceStatus === 'away' ? 'chat-pill-unjoined' : 'chat-pill-closed' %>"><%= a.presenceStatus === 'online' ? 'Online now' : a.presenceStatus === 'away' ? 'Away now' : 'Offline' %></span>
       </div>
       <div class="chat-agent-forms">
@@ -360,6 +363,12 @@
           <label>New password <input type="password" name="password" minlength="8" autocomplete="new-password" required></label>
           <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Reset password</button>
         </form>
+        <% if (a.twoFactorEnabled) { %>
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/two-factor/reset" onsubmit="return confirm('Reset 2FA for <%= a.name %>? They will sign in with email + password only, and can turn 2FA on again in Settings > Security.');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Reset 2FA</button>
+        </form>
+        <% } %>
         <% if (!a.shopManaged) { %>
         <form method="POST" action="/admin/settings/agents/<%= a.id %>/active">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -458,12 +467,196 @@
       volumeValue.textContent = volumeInput.value;
     });
   }
+  function wireCopy(id, getText) {
+    var btn = document.getElementById(id);
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var text = getText();
+      function done() { btn.textContent = 'Copied ✓'; setTimeout(function () { btn.textContent = btn.getAttribute('data-label') || 'Copy'; }, 1600); }
+      btn.setAttribute('data-label', btn.textContent);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () {});
+      }
+    });
+  }
+  wireCopy('chat-2fa-copy-secret', function () {
+    var el = document.getElementById('chat-2fa-secret');
+    return el ? el.textContent.replace(/\s+/g, '') : '';
+  });
+  wireCopy('chat-2fa-copy-otpauth', function () {
+    var el = document.getElementById('chat-2fa-otpauth');
+    return el ? el.value : '';
+  });
+  wireCopy('chat-2fa-copy-codes', function () {
+    var list = document.getElementById('chat-2fa-code-list');
+    return list ? Array.prototype.map.call(list.querySelectorAll('code'), function (c) { return c.textContent; }).join('\n') : '';
+  });
   document.querySelectorAll('[data-preview-selection]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       if (window.glcAdminAlerts) window.glcAdminAlerts.preview(btn.getAttribute('data-preview-selection'));
     });
   });
 </script>
+
+
+  <section id="branding" data-settings-section="branding" data-settings-panel="branding">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎨</span><div><h2>Branding — logo &amp; name</h2>
+    <p class="hint">Your logo and brand name show in this console's top bar, on the sign-in page, and in the chat box header on the website. Upload a PNG, JPG or WebP image (maximum 2 MB). SVG is not accepted for safety — please export it as PNG. Remove the logo any time to go back to the default 💬 mark.</p></div></div>
+    <% const _branding = (typeof branding !== 'undefined' && branding) ? branding : { name: 'Goince Live Chat', widgetName: 'Goince', brandName: '', logoUrl: null }; %>
+    <div class="chat-agent-row">
+      <div class="chat-agent-head">
+        <% if (_branding.logoUrl) { %>
+        <img class="chat-brand-logo-preview" src="<%= _branding.logoUrl %>" alt="Current logo">
+        <% } else { %>
+        <span class="chat-avatar chat-agent-avatar-preview" aria-hidden="true">💬</span>
+        <span class="hint" style="margin:0;">No logo uploaded yet — the default mark is showing.</span>
+        <% } %>
+        <strong><%= _branding.name %></strong>
+        <span class="chat-agent-email">Website chat box shows: <%= _branding.widgetName %></span>
+      </div>
+      <% if (typeof isOwner !== 'undefined' && isOwner) { %>
+      <form method="POST" action="/admin/settings/branding/logo?_csrf=<%= csrfToken %>" enctype="multipart/form-data">
+        <label class="chat-field">Logo image (PNG, JPG or WebP, max 2 MB)
+          <input type="file" name="file" accept="image/png,image/jpeg,image/webp" required>
+          <small>Shown in the console top bar, the sign-in page and the website chat box header. A square or wide logo both work — it is fitted, never stretched.</small>
+        </label>
+        <label class="chat-field">Brand name
+          <input type="text" name="brand_name" value="<%= _branding.brandName || '' %>" maxlength="80" placeholder="Goince Live Chat">
+          <small>Leave blank for the defaults: “Goince Live Chat” here and on the sign-in page, and your shop name in the website chat box.</small>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm"><%= _branding.logoUrl ? 'Change logo' : 'Upload logo' %></button>
+      </form>
+      <div class="chat-agent-forms" style="margin-top:12px;">
+        <form method="POST" action="/admin/settings/branding/name">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Brand name only <input type="text" name="brand_name" value="<%= _branding.brandName || '' %>" maxlength="80" placeholder="Goince Live Chat"></label>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save name</button>
+        </form>
+        <% if (_branding.logoUrl) { %>
+        <form method="POST" action="/admin/settings/branding/logo/remove" onsubmit="return confirm('Remove the logo and go back to the default mark?');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Remove logo (reset to default)</button>
+        </form>
+        <% } %>
+      </div>
+      <% } else { %>
+      <p class="hint">Only the owner can change the logo and brand name.</p>
+      <% } %>
+    </div>
+  </section>
+
+  <section id="security" data-settings-section="security" data-settings-panel="security" data-agent-allowed="1">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔐</span><div><h2>Security — two-factor authentication (2FA)</h2>
+    <p class="hint">2FA adds a second step to <strong>your own</strong> sign-in: after your password, you enter a 6-digit code from an authenticator app on your phone. Even if someone learns your password, they cannot sign in without your phone. Each agent turns it on for their own account — it never affects other agents.</p></div></div>
+    <% const _sec = (typeof security !== 'undefined' && security) ? security : { hasAgent: false, enabled: false, backupCodesLeft: 0, setup: null, newBackupCodes: null, email: '', recoverySql: '' }; %>
+    <% if (_sec.newBackupCodes && _sec.newBackupCodes.length) { %>
+    <div class="chat-agent-row">
+      <p><strong>Save these backup codes now — they are shown only once.</strong></p>
+      <p class="hint">If you lose your phone or your authenticator app, a backup code is the only way back in (each code works once). Keep them somewhere safe — not on this computer alone.</p>
+      <ul class="chat-2fa-codes" id="chat-2fa-code-list">
+        <% _sec.newBackupCodes.forEach(function (c) { %><li><code><%= c %></code></li><% }); %>
+      </ul>
+      <div class="chat-agent-forms">
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-2fa-copy-codes">Copy all codes</button>
+        <a class="chat-btn chat-btn-secondary chat-btn-sm" href="data:text/plain;charset=utf-8,<%= encodeURIComponent(_sec.newBackupCodes.join('\n')) %>" download="goince-chat-backup-codes.txt">Download (.txt)</a>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" onclick="window.print()">Print codes</button>
+      </div>
+    </div>
+    <% } %>
+    <% if (!_sec.hasAgent) { %>
+    <div class="chat-agent-row">
+      <p class="hint"><strong>2FA is for chat agent accounts.</strong> You signed in with a shop admin account that has no chat agent, so there is no chat 2FA to turn on here. Ask the owner to add you in Settings &gt; Agents (then turn 2FA on here), or turn on 2FA for your shop admin account in the shop admin panel (My Profile &gt; Two-Factor).</p>
+    </div>
+    <% } else if (_sec.enabled) { %>
+    <div class="chat-agent-row">
+      <p class="hint"><strong>2FA is ON for your account (<%= _sec.email %>).</strong> After your password, sign-in asks for the 6-digit code from your authenticator app. You have <strong><%= _sec.backupCodesLeft %> backup code(s)</strong> left.</p>
+      <% if (_sec.backupCodesLeft <= 0) { %>
+      <p class="chat-2fa-warning">You have no backup codes left. If you lose your phone, you will not be able to sign in — get new backup codes below before that happens.</p>
+      <% } else if (_sec.backupCodesLeft <= 2) { %>
+      <p class="chat-2fa-warning">Only <%= _sec.backupCodesLeft %> backup code(s) left — get new backup codes below while you still can.</p>
+      <% } %>
+      <h3 class="chat-settings-subhead">Get new backup codes</h3>
+      <p class="hint">Makes 10 brand-new backup codes. Your old backup codes stop working immediately — save the new ones when they appear above.</p>
+      <form method="POST" action="/admin/settings/security/two-factor/backup-codes/regenerate">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">Current password
+          <input type="password" name="password" required autocomplete="current-password">
+        </label>
+        <label class="chat-field">6-digit code (from your authenticator app)
+          <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm">Get new backup codes</button>
+      </form>
+      <h3 class="chat-settings-subhead">Turn off 2FA</h3>
+      <p class="hint">Needs your current password and a code from your authenticator app (or one backup code). After this, sign-in goes back to email + password only.</p>
+      <form method="POST" action="/admin/settings/security/two-factor/disable">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">Current password
+          <input type="password" name="password" required autocomplete="current-password">
+        </label>
+        <label class="chat-field">6-digit code or backup code
+          <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456" required>
+        </label>
+        <label class="chat-check">
+          <input type="checkbox" name="confirm_disable" value="1" required>
+          <span>Yes, turn off two-factor authentication for my account</span>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Turn off 2FA</button>
+      </form>
+    </div>
+    <% } else if (_sec.setup) { %>
+    <div class="chat-agent-row">
+      <p class="hint"><strong>Step 2 — Add this account to your authenticator app.</strong> In Google Authenticator or Microsoft Authenticator, tap <strong>+</strong>, choose <strong>“Enter a setup key”</strong>, and type the key below (account: <%= _sec.email %>, key type: Time-based). Or copy the setup link and open it on your phone.</p>
+      <code class="chat-2fa-secret" id="chat-2fa-secret"><%= _sec.setup.secretGrouped %></code>
+      <div class="chat-agent-forms" style="margin:10px 0;">
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-2fa-copy-secret">Copy setup key</button>
+      </div>
+      <label class="chat-field">Setup link (otpauth)
+        <input type="text" id="chat-2fa-otpauth" value="<%= _sec.setup.otpauthUrl %>" readonly>
+        <small>Copy this link and open it on the phone with your authenticator app, or paste it into the app if it asks for a setup link.</small>
+      </label>
+      <div class="chat-agent-forms" style="margin-bottom:12px;">
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-2fa-copy-otpauth">Copy setup link</button>
+      </div>
+      <p class="hint"><strong>Step 3 — Enter the code from the app.</strong> 2FA turns on only after the code is correct, and you will get 10 backup codes to save.</p>
+      <form method="POST" action="/admin/settings/security/two-factor/confirm">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">6-digit code (from your authenticator app)
+          <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required autofocus>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm">Confirm &amp; turn on 2FA</button>
+      </form>
+      <form method="POST" action="/admin/settings/security/two-factor/cancel" style="margin-top:10px;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Cancel setup</button>
+      </form>
+    </div>
+    <% } else { %>
+    <div class="chat-agent-row">
+      <p class="hint"><strong>Step 1 — Get an authenticator app.</strong> Install Google Authenticator or Microsoft Authenticator on your phone (both free). Then confirm your password to start setup for <strong><%= _sec.email %></strong>.</p>
+      <form method="POST" action="/admin/settings/security/two-factor/start">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">Current password
+          <input type="password" name="password" required autocomplete="current-password">
+          <small>Your chat agent password (or your shop admin password if you signed in with it).</small>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm">Enable two-factor authentication</button>
+      </form>
+    </div>
+    <% } %>
+    <% if (_sec.hasAgent) { %>
+    <details class="chat-agent-row">
+      <summary><strong>Locked out? How to get back in</strong></summary>
+      <p class="hint">There are two ways back in — no other way exists:</p>
+      <ol>
+        <li><strong>Backup codes.</strong> Use one of the 10 backup codes shown when you set up 2FA (each works once). On the sign-in page, after your password, click “Use a backup code instead”. After signing in with a backup code, come here and get new backup codes or turn 2FA off.</li>
+        <li><strong>phpMyAdmin (owner only).</strong> In cPanel, open phpMyAdmin, pick the <strong>chat</strong> database, and run this SQL — it is already filled in with this account's email (<%= _sec.email %>):</li>
+      </ol>
+      <pre class="chat-2fa-secret"><%= _sec.recoverySql %></pre>
+      <p class="hint">After that SQL runs, sign in with email + password as normal — no code is asked for. Then turn 2FA back on here if you want it. There is no email reset for 2FA itself.</p>
+    </details>
+    <% } %>
+  </section>
 
   <section data-settings-section="canned" id="settings-canned" data-settings-panel="canned">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚡</span><div><h2>Canned replies</h2>
@@ -560,7 +753,13 @@
   // Read-only for agents (server also refuses the saves): disable
   // every settings control so nothing looks editable-but-fails.
   document.querySelectorAll('.chat-settings input, .chat-settings textarea, .chat-settings select, .chat-settings button')
-    .forEach(function (el) { el.disabled = true; });
+    .forEach(function (el) {
+      // Tab buttons must stay clickable, and every agent manages
+      // their OWN 2FA in the Security tab (server enforces both).
+      if (el.hasAttribute('data-settings-tab')) return;
+      if (el.closest && el.closest('[data-agent-allowed]')) return;
+      el.disabled = true;
+    });
 </script>
 <% } %>
 
@@ -576,7 +775,8 @@
     var legacy = { 'settings-messages': 'messages', 'settings-hours': 'hours',
       'settings-inactivity': 'inactivity', 'settings-widget': 'widget',
       'settings-features': 'features', 'settings-retention': 'retention',
-      'settings-email': 'email', 'settings-canned': 'canned', 'settings-faq': 'faq' };
+      'settings-email': 'email', 'settings-canned': 'canned', 'settings-faq': 'faq',
+      'settings-branding': 'branding', 'settings-security': 'security', 'two-factor': 'security' };
     function known(name) { return tabs.some(function (t) { return t.getAttribute('data-settings-tab') === name; }); }
     function activate(name, updateHash) {
       if (!known(name)) name = tabs[0].getAttribute('data-settings-tab');

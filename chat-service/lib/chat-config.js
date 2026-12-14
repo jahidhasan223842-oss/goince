@@ -14,6 +14,7 @@
 
 const crypto = require('crypto');
 const chatSounds = require('./chat-sounds');
+const chatBranding = require('./chat-branding');
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_LABELS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
@@ -39,6 +40,13 @@ const DEFAULT_CONFIG = {
   deliveryInside: null,
   deliveryOutside: null,
   shopName: 'Goince',
+  // Branding (feat/chat-2fa-logo): owner-set logo + brand name from
+  // console Settings > Branding. brandName '' = not customised
+  // (console/login default 'Goince Live Chat', widget shows the
+  // shop name); brandLogoName '' = default mark. See
+  // lib/chat-branding.js for the payload + file rules.
+  brandName: '',
+  brandLogoName: '',
   // Proactive bubble (Phase 2 widget behaviour): per-page-type text
   // — the product-page wording wins on /product/... pages.
   proactiveEnabled: false,
@@ -202,6 +210,8 @@ function sanitizeConfig(input) {
     cfg.deliveryOutside = Number.isFinite(n) && n >= 0 ? n : null;
   }
   if (src.shopName !== undefined) cfg.shopName = cleanText(src.shopName, 80) || 'Goince';
+  if (src.brandName !== undefined) cfg.brandName = chatBranding.cleanBrandName(src.brandName);
+  if (src.brandLogoName !== undefined) cfg.brandLogoName = chatBranding.cleanLogoName(src.brandLogoName);
   if (src.proactiveEnabled !== undefined) cfg.proactiveEnabled = src.proactiveEnabled === true || src.proactiveEnabled === '1' || src.proactiveEnabled === 'on';
   if (src.proactiveMessage !== undefined) cfg.proactiveMessage = cleanText(src.proactiveMessage, 200);
   if (src.proactiveProductMessage !== undefined) {

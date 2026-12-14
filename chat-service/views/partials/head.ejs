@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><%= title %> — Goince Live Chat</title>
+<% const _brand = (typeof brand !== 'undefined' && brand) ? brand : { name: 'Goince Live Chat', logoUrl: null }; %>
+<title><%= title %> — <%= _brand.name %></title>
 <script>
   // Theme copied from the shop admin panel (admin-header.ejs):
   // light is the default, the 🌙/☀️ toggle choice is remembered
@@ -1101,6 +1102,20 @@
     .admin-topnav-menu-link:active, .admin-dropdown-menu a:active { transform: none; filter: none; }
     .chat-settings-tab { transition: none; animation: none; }
   }
+
+  /* --- branding + security (feat/chat-2fa-logo) --- */
+  .admin-logo-img { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; background: #fff; flex: none; }
+  .admin-sidebar-brand { display: flex; align-items: center; gap: 8px; }
+  .admin-sidebar-brand img { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; background: #fff; }
+  .chat-brand-logo-preview { max-width: 180px; max-height: 80px; object-fit: contain; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+  .admin-login-logo-img { width: 64px; height: 64px; object-fit: contain; margin: 0 auto 12px; display: block; }
+  .chat-2fa-digits { display: flex; gap: 8px; justify-content: center; margin: 6px 0 14px; }
+  .chat-2fa-digit { width: 44px; height: 52px; text-align: center; font-size: 22px; font-weight: 700; border: 1px solid var(--border-strong, var(--border)); border-radius: 10px; background: var(--surface); color: var(--text); }
+  .chat-2fa-digit:focus { outline: none; border-color: #4f8cff; box-shadow: 0 0 0 3px rgba(79,140,255,.18); }
+  .chat-2fa-secret { font-size: 16px; letter-spacing: 1px; word-break: break-all; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: block; }
+  .chat-2fa-codes { columns: 2; font-size: 16px; line-height: 1.9; margin: 8px 0; padding-left: 20px; }
+  .chat-2fa-warning { background: var(--note-bg); border: 1px solid var(--note-border); color: var(--note-text); border-radius: 8px; padding: 10px 14px; }
+  .chat-settings-subhead { margin: 18px 0 8px; }
 </style>
 </head>
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
@@ -1134,12 +1149,14 @@
     { href: '/admin/settings#features', label: '✨ Features & sizes' },
     { href: '/admin/settings#sounds', label: '🔔 Sounds & alerts' },
     { href: '/admin/settings#retention', label: '🧹 History & auto-clear' },
+    { href: '/admin/settings#branding', label: '🎨 Branding (logo)' },
+    { href: '/admin/settings#security', label: '🔐 Security (2FA)' },
     { href: '/admin/settings', label: '⚙️ All settings' },
   ] },
 ]; %>
 <div class="admin-wrapper">
   <aside class="admin-sidebar" id="admin-sidebar" aria-label="Chat console navigation">
-    <h2>💬 Goince</h2>
+    <h2 class="admin-sidebar-brand"><% if (_brand.logoUrl) { %><img src="<%= _brand.logoUrl %>" alt=""><% } else { %>💬<% } %> <%= _brand.name %></h2>
     <nav>
       <a href="/admin"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
       <% for (const _g of _navGroups) { %>
@@ -1157,7 +1174,7 @@
   <div class="admin-main-col">
     <header class="admin-topbar">
       <button type="button" class="admin-menu-btn" id="admin-menu-btn" aria-expanded="false" aria-controls="admin-sidebar" aria-label="Menu">☰</button>
-      <a class="admin-topbar-brand" href="/admin"><span class="admin-logo-mark" aria-hidden="true">💬</span> <span class="admin-brand-name">Goince Live Chat</span></a>
+      <a class="admin-topbar-brand" href="/admin"><% if (_brand.logoUrl) { %><img class="admin-logo-img" src="<%= _brand.logoUrl %>" alt=""><% } else { %><span class="admin-logo-mark" aria-hidden="true">💬</span><% } %> <span class="admin-brand-name"><%= _brand.name %></span></a>
       <nav class="admin-topnav" aria-label="Chat console navigation">
         <a href="/admin" class="admin-topnav-link<%= _t === 'Inbox' ? ' is-active' : '' %>"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
         <% for (const _g of _navGroups) { %>
@@ -1205,6 +1222,8 @@
               </span>
             </div>
             <a class="admin-profile-menu-link" href="/admin/settings#agents">👤 My Profile</a>
+            <a class="admin-profile-menu-link" href="/admin/settings#security">🔐 Security (2FA)</a>
+            <a class="admin-profile-menu-link" href="/admin/settings#branding">🎨 Branding (logo)</a>
             <a class="admin-profile-menu-link" href="/admin/settings">⚙️ Settings</a>
             <form method="POST" action="/admin/presence">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
