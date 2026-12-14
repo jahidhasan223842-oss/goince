@@ -338,7 +338,11 @@ function createApp(db, options) {
   async function createConversationForVisitor(identifier, customerName, profile, previous) {
     const prof = profile || await loadVisitorProfile(identifier);
     const prev = previous || null;
-    const name = prof.name || chatConfig.cleanName(customerName)
+    // A known signed-in account name wins over a remembered/typed
+    // chat name (feat/chat-account-identity); guests keep the
+    // remembered name, else Guest.
+    const name = (prev && chatConfig.cleanName(prev.shop_customer_name))
+      || prof.name || chatConfig.cleanName(customerName)
       || (prev && chatConfig.cleanName(prev.customer_name)) || 'Guest';
     // First conversation keeps chat_identifier = visitor identifier
     // (existing rows/links keep meaning what they meant); a new chat
@@ -366,20 +370,30 @@ function createApp(db, options) {
         [identifier, conversation.customer_phone, conversation.customer_email,
           conversation.blocked, conversation.id]);
     } catch (e) { /* columns not migrated yet */ }
-    if (prev && (prev.shop_user_id || prev.shop_customer_name || prev.country || prev.city || prev.country_code)) {
+    if (prev && (prev.shop_user_id || prev.shop_customer_name || prev.shop_customer_photo_url || prev.country || prev.city || prev.country_code)) {
       // Carry the signed-in shop identity/context into the new chat
       // so the agent panel does not go blank between conversations.
       conversation.shop_user_id = prev.shop_user_id || null;
       conversation.shop_customer_name = prev.shop_customer_name || null;
+      conversation.shop_customer_photo_url =
+        phase2.cleanCustomerPhotoPath(prev.shop_customer_photo_url);
       conversation.country = prev.country || null;
       conversation.city = prev.city || null;
       conversation.country_code = prev.country_code || null;
       try {
         await db.query(
-          'UPDATE chat_conversations SET shop_user_id = ?, shop_customer_name = ?, country = ?, city = ?, country_code = ? WHERE id = ?',
+          'UPDATE chat_conversations SET shop_user_id = ?, shop_customer_name = ?, shop_customer_photo_url = ?, country = ?, city = ?, country_code = ? WHERE id = ?',
           [conversation.shop_user_id, conversation.shop_customer_name,
+            conversation.shop_customer_photo_url,
             conversation.country, conversation.city, conversation.country_code, conversation.id]);
-      } catch (e) { /* columns not migrated yet */ }
+      } catch (e) {
+        try {
+          await db.query(
+            'UPDATE chat_conversations SET shop_user_id = ?, shop_customer_name = ?, country = ?, city = ?, country_code = ? WHERE id = ?',
+            [conversation.shop_user_id, conversation.shop_customer_name,
+              conversation.country, conversation.city, conversation.country_code, conversation.id]);
+        } catch (e2) { /* columns not migrated yet */ }
+      }
     }
     return conversation;
   }
@@ -789,6 +803,42 @@ function createApp(db, options) {
       at: c.current_page_at || null,
     };
   }
+  // Signed-in account identity (feat/chat-account-identity): the
+  // stored photo is a validated shop-uploads PATH; the console URL
+  // is built from this service's configured shop origin
+  // (CHAT_SHOP_API_URL), never from anything the client sent. A
+  // stored value that fails validation renders as no photo (flag /
+  // initials fallback), even if it somehow reached the DB.
+  function customerPhotoUrlOf(c) {
+    const path = phase2.cleanCustomerPhotoPath(c && c.shop_customer_photo_url);
+    if (!path) return null;
+    const base = String(opts.shopApiUrl || 'https://goince.com').replace(/\/+$/, '');
+    return /^https?:\/\/[^/\s]+$/i.test(base) ? base + path : null;
+  }
+  // Display identity for console renders: a known account name wins
+  // over the chat's typed/Guest name (also fixes legacy rows where
+  // the account name was stored but customer_name stayed Guest),
+  // and customerPhotoUrl is the absolute console-ready photo.
+  function decorateCustomerIdentity(c) {
+    if (!c) return c;
+    const accountName = chatConfig.cleanName(c.shop_customer_name);
+    if (accountName) c.customer_name = accountName;
+    c.customerPhotoUrl = customerPhotoUrlOf(c);
+    return c;
+  }
+  // What the customer's own widget may know about its account
+  // identity (their own conversation only): name + RELATIVE photo
+  // path (the widget runs on the shop origin), so it can show
+  // "Chatting as <name>" with the photo and skip the name form.
+  function accountPayload(c) {
+    if (!c) return { signedIn: false, name: null, photoUrl: null };
+    const name = chatConfig.cleanName(c.shop_customer_name);
+    return {
+      signedIn: !!(c.shop_user_id || c.user_id),
+      name: name || null,
+      photoUrl: phase2.cleanCustomerPhotoPath(c.shop_customer_photo_url),
+    };
+  }
   function publicConversationRow(c) {
     if (!c) return c;
     const out = { ...c };
@@ -799,11 +849,13 @@ function createApp(db, options) {
     out.currentPage = currentPageOf(c);
     out.countryCode = consoleUi.countryCodeFor(c.country_code, c.country);
     out.flag = consoleUi.flagEmoji(c.country_code, c.country);
+    decorateCustomerIdentity(out);
     delete out.visited_pages_json;
     delete out.chat_identifier;
     delete out.visitor_key;
     delete out.ip_hash;
     delete out.shop_context_json;
+    delete out.shop_customer_photo_url;
     delete out.user_agent;
     return out;
   }
@@ -1111,6 +1163,71 @@ function createApp(db, options) {
       sent: resolve(cfg.sentSound, chatSounds.DEFAULT_SENT_SOUND),
     };
   }
+  // Signed-in account identity (feat/chat-account-identity), from a
+  // verified shop token or the secret-guarded shop push ONLY — the
+  // widget can never supply a name/photo directly. The account name
+  // wins over a typed/Guest chat name (login after starting as a
+  // guest updates the console on the next context push), the photo
+  // path is stored exactly as validated (null clears a removed
+  // photo), and a different account signing in on the same browser
+  // replaces the identity — including dropping the previous
+  // account's remembered phone/email from the visitor profile.
+  // Guests (no user id) change nothing here and stay Guest.
+  async function applyShopIdentity(conversation, shop) {
+    if (!conversation || !shop || !shop.userId) return;
+    const accountName = chatConfig.cleanName(shop.customerName);
+    const photoPath = phase2.cleanCustomerPhotoPath(shop.customerPhotoUrl);
+    const previousUserId = Number(conversation.shop_user_id || conversation.user_id) || null;
+    const switchedAccount = !!(previousUserId && previousUserId !== shop.userId);
+    try {
+      await db.query(
+        'UPDATE chat_conversations SET shop_user_id = ?, user_id = ?, '
+        + 'shop_customer_photo_url = ?, '
+        + 'shop_customer_name = COALESCE(?, shop_customer_name), '
+        + 'customer_name = COALESCE(?, customer_name) WHERE id = ?',
+        [shop.userId, shop.userId, photoPath, accountName, accountName, conversation.id]);
+    } catch (e) {
+      // Photo column not migrated yet — identity name still lands.
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET shop_user_id = ?, user_id = ?, '
+          + 'shop_customer_name = COALESCE(?, shop_customer_name), '
+          + 'customer_name = COALESCE(?, customer_name) WHERE id = ?',
+          [shop.userId, shop.userId, accountName, accountName, conversation.id]);
+      } catch (e2) { /* best effort — chat still works */ }
+    }
+    conversation.shop_user_id = shop.userId;
+    conversation.user_id = shop.userId;
+    conversation.shop_customer_photo_url = photoPath;
+    if (accountName) {
+      conversation.shop_customer_name = accountName;
+      conversation.customer_name = accountName;
+      // Merge into the remembered profile (never overwritten by a
+      // blank): the customer is not asked for a name the shop
+      // already knows, on this or future chats.
+      const identifier = visitorKeyOf(conversation);
+      if (identifier) {
+        const existing = await loadVisitorProfile(identifier).catch(() => null);
+        await saveVisitorProfile(identifier, {
+          name: accountName,
+          phone: switchedAccount ? null : (existing ? existing.phone : null),
+          email: switchedAccount ? null : (existing ? existing.email : null),
+          asked: true,
+        });
+      }
+    }
+    if (switchedAccount) {
+      // The previous account's phone/email must not ride into the
+      // new account's chat (console Call/WhatsApp links included).
+      conversation.customer_phone = null;
+      conversation.customer_email = null;
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET customer_phone = NULL, customer_email = NULL WHERE id = ?',
+          [conversation.id]);
+      } catch (e) { /* columns not migrated yet */ }
+    }
+  }
   // Customer context (Phase 2): device/browser parsed HERE from the
   // request UA; page title/referrer/visit count reported by the
   // widget (display-only); country/city + signed-in customer +
@@ -1187,33 +1304,15 @@ function createApp(db, options) {
              user_id = COALESCE(?, user_id)
            WHERE id = ?`,
           [shop.country, shop.city, shop.countryCode, shop.userId, shop.customerName,
-            JSON.stringify({ customerName: shop.customerName, orders: shop.orders }),
+            JSON.stringify({
+              customerName: shop.customerName,
+              customerPhotoUrl: shop.customerPhotoUrl || null,
+              orders: shop.orders,
+            }),
             shop.userId, conversation.id]);
       } catch (e) { /* columns not migrated yet */ }
     }
-    if (shop && shop.customerName) {
-      // Signed-in shop identity wins/merges into the remembered
-      // profile (never overwritten by a blank): the customer is not
-      // asked for a name the shop already knows, and the console
-      // shows the account name on this and future chats.
-      const identifier = visitorKeyOf(conversation);
-      if (identifier) {
-        const existing = await loadVisitorProfile(identifier).catch(() => null);
-        await saveVisitorProfile(identifier, {
-          name: shop.customerName,
-          phone: existing ? existing.phone : null,
-          email: existing ? existing.email : null,
-          asked: true,
-        });
-      }
-      if (!chatConfig.cleanName(conversation.customer_name)) {
-        conversation.customer_name = shop.customerName;
-        try {
-          await db.query('UPDATE chat_conversations SET customer_name = ? WHERE id = ?',
-            [shop.customerName, conversation.id]);
-        } catch (e) { /* best effort */ }
-      }
-    }
+    await applyShopIdentity(conversation, shop);
     return shop;
   }
   // Save name/phone/email to BOTH the current conversation (what
@@ -2255,6 +2354,40 @@ function createApp(db, options) {
     }
   });
 
+  // Identity/context refresh (feat/chat-account-identity): the
+  // widget pushes its shop-signed context token here when it opens
+  // (and after a login page-load), so a customer who started as a
+  // guest and then signed in shows their account name/photo in the
+  // console on the next poll — without having to send another
+  // message. Only an EXISTING conversation is updated (opening the
+  // widget alone never creates an inbox row); identity inside the
+  // token is trusted only after signature verification in
+  // saveContext, exactly like a send. Returns the account identity
+  // + remembered profile so the widget can skip the name form.
+  app.post('/api/conversations/:identifier/context', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const current = await findCurrentConversation(identifier).catch(() => null);
+      if (!current) {
+        return res.json({
+          ok: true, tracked: false, conversationId: null,
+          account: { signedIn: false, name: null, photoUrl: null },
+          profile: profilePayload(await loadVisitorProfile(identifier).catch(() => null)),
+        });
+      }
+      await saveCurrentPage(current, req.body || {});
+      await saveContext(current, req, req.body || {});
+      res.json({
+        ok: true, tracked: true, conversationId: current.id,
+        account: accountPayload(current),
+        profile: profilePayload(await loadVisitorProfile(identifier).catch(() => null)),
+      });
+    } catch (err) {
+      res.status(500).json({ error: 'Could not save. Please try again.' });
+    }
+  });
+
   // Customer closes the chat. Closed from BOTH sides: the console
   // sees it closed on its next poll (ring stops, composer locks),
   // and this customer must explicitly start a new chat — sending
@@ -2488,7 +2621,10 @@ function createApp(db, options) {
       const profile = validIdentifier(identifier)
         ? profilePayload(await loadVisitorProfile(identifier).catch(() => null)) : null;
       if (!current) {
-        return res.json({ messages: [], status: 'open', conversationId: null, profile });
+        return res.json({
+          messages: [], status: 'open', conversationId: null, profile,
+          account: { signedIn: false, name: null, photoUrl: null },
+        });
       }
       let messages = (await getMessages(current.id)).filter((m) => !isInternalMessage(m));
       const sinceId = parseInt(req.query.since_id, 10);
@@ -2506,6 +2642,10 @@ function createApp(db, options) {
         // reload (the widget also gets it from /api/config).
         autoOpenEnabled: (await getConfig()).autoOpenEnabled !== false,
         profile,
+        // Account identity rides the poll too: after signing in,
+        // the widget shows "Chatting as <account name>" + photo and
+        // never asks for a name the shop already knows.
+        account: accountPayload(current),
       });
     } catch (err) {
       console.error('Chat service: fetch messages error:', err);
@@ -2951,8 +3091,13 @@ function createApp(db, options) {
            user_id = COALESCE(?, user_id)
          WHERE id = ?`,
         [shop.country, shop.city, shop.countryCode, shop.userId, shop.customerName,
-          JSON.stringify({ customerName: shop.customerName, orders: shop.orders }),
+          JSON.stringify({
+            customerName: shop.customerName,
+            customerPhotoUrl: shop.customerPhotoUrl || null,
+            orders: shop.orders,
+          }),
           shop.userId, rows[0].id]);
+      await applyShopIdentity(rows[0], shop);
       res.json({ success: true });
     } catch (err) {
       console.error('Chat service: customer-context error:', err);
@@ -3202,6 +3347,7 @@ function createApp(db, options) {
       const avatarByKey = await agentAvatarMap();
       conversations.forEach((c) => {
         c.flag = consoleUi.flagEmoji(c.country_code, c.country);
+        decorateCustomerIdentity(c);
         c.joinedAvatarUrl = (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null;
       });
       res.render('conversations', {
@@ -3317,6 +3463,7 @@ function createApp(db, options) {
           ? phase2.cleanShopContext({
             userId: conversation.shop_user_id,
             customerName: conversation.shop_customer_name,
+            customerPhotoUrl: conversation.shop_customer_photo_url,
             country: conversation.country, city: conversation.city,
             orders: (JSON.parse(conversation.shop_context_json) || {}).orders,
           })
@@ -3336,8 +3483,10 @@ function createApp(db, options) {
       const avatarByKey = await agentAvatarMap();
       conversations.forEach((c) => {
         c.flag = consoleUi.flagEmoji(c.country_code, c.country);
+        decorateCustomerIdentity(c);
         c.joinedAvatarUrl = (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null;
       });
+      decorateCustomerIdentity(conversation);
       const identity = currentIdentity(req);
       res.render('conversation', {
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
@@ -3410,6 +3559,15 @@ function createApp(db, options) {
         closedByName: (conversation && conversation.closed_by_name) || null,
         customerSeenAt: (conversation && conversation.customer_seen_at) || null,
         blocked: !!(conversation && Number(conversation.blocked || 0)),
+        // Account identity rides the thread poll: a guest who signs
+        // in mid-chat becomes their account name/photo here within
+        // one poll, no console reload needed.
+        customer: conversation ? {
+          name: chatConfig.cleanName(conversation.shop_customer_name)
+            || conversation.customer_name || 'Guest',
+          photoUrl: customerPhotoUrlOf(conversation),
+          signedIn: !!(conversation.shop_user_id || conversation.user_id),
+        } : null,
         currentPage: currentPageOf(conversation),
         joined: joinedState(conversation, await agentAvatarMap()),
         agents: agentsPanel(identity).agents,

@@ -200,6 +200,13 @@
   var awayMessage = null;
   // Phase 2 state
   var contextToken = null;
+  var contextFetchedAt = 0;
+  var contextAttemptedAt = 0;
+  var contextPushedToken = null;
+  // Signed-in shop account identity (feat/chat-account-identity),
+  // learned from the chat service (which verified the shop-signed
+  // token) — never from anything typed into the widget.
+  var accountIdentity = { signedIn: false, name: null, photoUrl: null };
   var proactiveCfg = null;
   var proactiveTimer = null;
   var hasOpened = false;
@@ -349,18 +356,63 @@
     };
   }
   // Signed context token from the shop (own session only): country +
-  // signed-in customer + recent orders for the console panel.
+  // signed-in customer (account name + profile-photo path) + recent
+  // orders for the console panel. The token lives 30 minutes; it is
+  // refetched when stale so a long-lived page (or a login that
+  // reloaded the page) always presents current identity.
   var contextPromise = null;
+  function contextStale() {
+    if (contextToken) return Date.now() - contextFetchedAt > 20 * 60 * 1000;
+    // No token (shop secret unset / fetch failed): retry at most
+    // once a minute, and never block sending on it.
+    return Date.now() - contextAttemptedAt > 60 * 1000;
+  }
   function loadContext() {
     if (contextPromise) return contextPromise;
+    if (!contextStale()) return Promise.resolve();
     if (typeof fetch !== 'function') return Promise.resolve();
     // Lazy: only fetched when the chat is first opened (or first
     // sent from), so ordinary shop pages pay nothing for it.
+    contextAttemptedAt = Date.now();
     contextPromise = fetchWithTimeout('/api/chat/context', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' }, 8000)
       .then(function (res) { return res.json(); })
-      .then(function (data) { if (data && data.token) contextToken = data.token; })
-      .catch(function () { /* context is a bonus, chat still works */ });
+      .then(function (data) {
+        if (data && data.token) {
+          contextToken = data.token;
+          contextFetchedAt = Date.now();
+        }
+      })
+      .catch(function () { /* context is a bonus, chat still works */ })
+      .then(function () {
+        contextPromise = null;
+        maybePushContext();
+      });
     return contextPromise;
+  }
+  // Push the signed token to the chat service for the EXISTING
+  // conversation (once per token): a guest who signed in and came
+  // back shows their account name/photo in the console on the next
+  // poll, without sending another message. No conversation yet =
+  // nothing to push; the token rides the first send instead.
+  function maybePushContext() {
+    if (!serviceUrl || typeof fetch !== 'function') return;
+    if (!contextToken || contextPushedToken === contextToken) return;
+    if (!conversationId) return;
+    var token = contextToken;
+    contextPushedToken = token;
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/context', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(contextFields()),
+    }, 8000).then(function (res) {
+      return res.json().catch(function () { return {}; });
+    }).then(function (data) {
+      if (data && data.account) applyAccountIdentity(data.account);
+      if (data && data.profile) applyServerProfile(data.profile);
+    }).catch(function () {
+      // Retry on the next open/poll instead of losing the update.
+      if (contextPushedToken === token) contextPushedToken = null;
+    });
   }
 
   // Customer identity (feat/chat-batch3): the chat identifier
@@ -838,6 +890,7 @@
         setBlocked(!!(data && data.blocked));
         if (data && data.csatRating) csatRating = data.csatRating;
         if (data && data.profile) applyServerProfile(data.profile);
+        if (data && data.account) applyAccountIdentity(data.account);
         // Agent closed it (or another tab started a new chat):
         // reflect within one poll, composer locked / fresh thread.
         var statusClosed = data && (data.status === 'closed' || data.status === 'resolved');
@@ -867,6 +920,7 @@
             setClosed(false);
           }
         }
+        maybePushContext();
         maybeShowCsat(data && data.status, Object.keys(renderedIds).length);
         updateSeen(data && data.adminSeenAt);
         // New agent message (incl. after an agent reopened a chat
@@ -929,7 +983,7 @@
       showNotice(t('closedTitle') + '. ' + t('closedText'));
       return Promise.resolve(false);
     }
-    if (!contextToken && !contextPromise && typeof fetch === 'function') {
+    if (contextStale() && !contextPromise && typeof fetch === 'function') {
       return loadContext().then(function () { return sendNow(text); });
     }
     if (!serviceUrl || typeof fetch !== 'function') {
@@ -981,15 +1035,67 @@
   function profileHasDetails() {
     return !!(profile && (profile.name || profile.phone || profile.email));
   }
+  // Signed-in account identity from the chat service: the account
+  // name/photo win over typed details, the name form is skipped
+  // (the shop already knows the name), and the home + thread show
+  // "Chatting as <name>" with the profile photo. The photo is only
+  // ever a shop-uploads path on this origin — anything else is
+  // ignored here too, not just on the servers.
+  function applyAccountIdentity(account) {
+    if (!account) return;
+    var photo = typeof account.photoUrl === 'string'
+      && /^\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*\.(webp|jpg|jpeg|png|gif)$/i.test(account.photoUrl)
+      && account.photoUrl.indexOf('..') === -1
+      ? account.photoUrl : null;
+    accountIdentity = {
+      signedIn: !!account.signedIn,
+      name: account.name ? String(account.name).slice(0, 120) : null,
+      photoUrl: photo,
+    };
+    if (accountIdentity.name) {
+      profile = {
+        name: accountIdentity.name,
+        phone: (profile && profile.phone) || '',
+        email: (profile && profile.email) || '',
+      };
+      try { localStorage.setItem('glc-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
+      profileAsked = true;
+      try { localStorage.setItem('glc-profile-asked', '1'); } catch (e) { /* ignore */ }
+    }
+    updateIdentity();
+    if (inThread && !editingProfile) maybeAskProfile();
+  }
   // "Chatting as <name>" + Edit: details are remembered, so this
   // is how the customer corrects them without being asked again.
+  // A signed-in account shows its profile photo beside the name.
   function updateIdentity() {
+    var homeAccount = document.getElementById('glc-home-account');
+    if (homeAccount) {
+      var homeText = document.getElementById('glc-home-account-text');
+      var homePhoto = document.getElementById('glc-home-account-photo');
+      if (accountIdentity.name) {
+        if (homeText) homeText.textContent = t('chattingAs') + ' ' + accountIdentity.name;
+        if (homePhoto) {
+          if (accountIdentity.photoUrl) { homePhoto.src = accountIdentity.photoUrl; homePhoto.hidden = false; }
+          else { homePhoto.hidden = true; homePhoto.removeAttribute('src'); }
+        }
+        homeAccount.hidden = false;
+      } else {
+        homeAccount.hidden = true;
+      }
+    }
     var bar = document.getElementById('glc-identity');
     var text = document.getElementById('glc-identity-text');
     if (!bar || !text) return;
-    var who = profile && (profile.name || profile.email || profile.phone);
+    var who = accountIdentity.name
+      || (profile && (profile.name || profile.email || profile.phone));
     if (!who || !inThread) { bar.hidden = true; return; }
     text.textContent = t('chattingAs') + ' ' + who;
+    var photoEl = document.getElementById('glc-identity-photo');
+    if (photoEl) {
+      if (accountIdentity.photoUrl) { photoEl.src = accountIdentity.photoUrl; photoEl.hidden = false; }
+      else { photoEl.hidden = true; photoEl.removeAttribute('src'); }
+    }
     bar.hidden = false;
   }
   // Server-remembered profile wins over local blanks: once name /
@@ -1026,8 +1132,9 @@
     if (!boxEl) return;
     if (editingProfile) { boxEl.hidden = false; return; }
     // Asked at most once per visitor, ever: saved details, a skip,
-    // or a closed chat all mean no form. Edit is the only way back.
-    if (chatClosed || profileHasDetails() || profileAsked) { boxEl.hidden = true; return; }
+    // a closed chat, or a signed-in account whose name the shop
+    // already knows all mean no form. Edit is the only way back.
+    if (chatClosed || profileHasDetails() || profileAsked || accountIdentity.name) { boxEl.hidden = true; return; }
     boxEl.hidden = false;
     var text = document.getElementById('glc-profile-text');
     if (text) text.textContent = t('profile');
@@ -1191,6 +1298,15 @@
   function startNewChat() {
     var btn = document.getElementById('glc-start-new');
     if (btn) btn.disabled = true;
+    // Fresh signed token first, so the new chat carries the current
+    // account identity even if this page has been open a while.
+    if (contextStale() && !contextPromise && typeof fetch === 'function') {
+      loadContext().then(function () {
+        if (btn) btn.disabled = false;
+        startNewChat();
+      });
+      return;
+    }
     var payload = Object.assign({}, contextFields());
     if (profile) {
       if (profile.name) payload.name = profile.name;
@@ -2034,5 +2150,5 @@
   loadConfig();
   refresh();
 
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound };
 })();

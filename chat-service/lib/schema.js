@@ -244,6 +244,12 @@ const STATEMENTS = [
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_backup_codes TEXT NULL",
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_failed_attempts INT NOT NULL DEFAULT 0",
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS two_factor_locked_until DATETIME NULL DEFAULT NULL",
+  // feat/chat-account-identity: the signed-in shop customer's
+  // profile-photo PATH (/uploads/... on the shop origin, validated
+  // in lib/chat-phase2.js), carried by the shop-signed context
+  // token next to shop_customer_name so the console can show the
+  // account photo. Relative path only — never a full URL.
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS shop_customer_photo_url VARCHAR(255) NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

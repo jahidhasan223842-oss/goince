@@ -1295,6 +1295,13 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #10161e; --glc-surface: #0
 .glc-end-chat[hidden] { display: none; }
 .glc-identity { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--glc-border); background: var(--glc-surface); color: var(--glc-muted); font-size: 13px; flex: none; }
 .glc-identity[hidden] { display: none; }
+.glc-identity-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.glc-identity-photo { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; }
+.glc-identity-photo[hidden] { display: none; }
+.glc-home-account { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--glc-muted); font-size: 13px; margin: -8px 0 18px; }
+.glc-home-account[hidden] { display: none; }
+.glc-home-account img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.glc-home-account img[hidden] { display: none; }
 .glc-identity-edit { background: none; border: 1px solid var(--glc-border); color: var(--glc-text); border-radius: 999px; padding: 6px 14px; min-height: 36px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; flex-shrink: 0; }
 .glc-closed-panel { padding: 16px; background: var(--glc-surface); border-top: 1px solid var(--glc-border); text-align: center; flex: none; }
 .glc-closed-panel[hidden] { display: none; }

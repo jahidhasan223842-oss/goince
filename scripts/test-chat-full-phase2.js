@@ -691,7 +691,7 @@ function uploadBody(filename, bytes, caption) {
     { identifier: identForged, country: 'Bangladesh', orders: [] });
   check('context push: refused without secret', r.status === 401);
   r = await client.postJson('/api/admin/customer-context',
-    { identifier: identForged, country: 'Bangladesh', city: 'Khulna', customerName: 'Pushed Name', orders: [{ id: 55, date: '2026-12-10', total: 700, status: 'Pending' }] },
+    { identifier: identForged, country: 'Bangladesh', city: 'Khulna', userId: 42, customerName: 'Pushed Name', orders: [{ id: 55, date: '2026-12-10', total: 700, status: 'Pending' }] },
     { headers: { 'x-chat-service-secret': SECRET } });
   check('context push: secret push stored',
     r.status === 200 && forged.country === 'Bangladesh' && forged.shop_customer_name === 'Pushed Name');
