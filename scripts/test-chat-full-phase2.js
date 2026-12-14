@@ -326,6 +326,11 @@ function makeDb() {
       } else if (s.includes('csat_rating = ?')) {
         if (!c.csat_rating) { c.csat_rating = p[0]; c.csat_at = new Date(); }
       } else if (s.includes('SET ip_hash = ?')) c.ip_hash = p[0];
+      else if (s.includes('SET current_page = ?')) {
+        c.current_page = p[0]; c.current_page_title = p[1];
+        c.current_page_at = new Date(); c.last_page = p[2];
+        if (p[3]) c.page_title = p[3];
+      }
       else if (s.includes('SET last_page = ?')) c.last_page = p[0];
       else if (s.includes('SET tags = ?')) c.tags = p[0];
       else if (s.includes('SET blocked = ?')) c.blocked = p[0];

@@ -96,8 +96,6 @@
       micDenied: 'Microphone access was denied. Please allow the microphone for this site, then try again.',
       micUnsupported: 'Voice recording is not supported in this browser. Please type your message instead.',
       sendingVoice: 'Sending voice note...',
-      send: 'Send', caption: 'Add a caption (optional)',
-      previewVoice: 'Voice note — listen, then Send',
       stopRecording: 'Stop recording',
       agoSeconds: 's ago', agoMinutes: 'm ago',
       noSound: 'No sound detected — please check your microphone, then record again.',
@@ -158,8 +156,6 @@
       micDenied: 'মাইক্রোফোনের অনুমতি দেওয়া হয়নি। অনুগ্রহ করে এই সাইটের জন্য মাইক্রোফোনের অনুমতি দিয়ে আবার চেষ্টা করুন।',
       micUnsupported: 'এই ব্রাউজারে ভয়েস রেকর্ড করা যাবে না। অনুগ্রহ করে লিখে বার্তা পাঠান।',
       sendingVoice: 'ভয়েস নোট পাঠানো হচ্ছে...',
-      send: 'পাঠান', caption: 'ক্যাপশন লিখুন (ঐচ্ছিক)',
-      previewVoice: 'ভয়েস নোট — শুনে তারপর পাঠান',
       stopRecording: 'রেকর্ড বন্ধ করুন',
       agoSeconds: ' সেকেন্ড আগে', agoMinutes: ' মিনিট আগে',
       noSound: 'কোনো শব্দ পাওয়া যায়নি — অনুগ্রহ করে মাইক্রোফোন পরীক্ষা করে আবার রেকর্ড করুন।',
@@ -220,6 +216,64 @@
   // stays off here until the chat config says otherwise, so a
   // draft is never sent before the owner's setting is known.
   var typingPreviewEnabled = false;
+  // Auto-open + widget sounds (owner Settings > Sounds & alerts):
+  // a new agent message opens the minimized widget (default ON)
+  // and plays the owner's chosen widget sound; sending plays the
+  // soft sent pop. Sounds come from /api/config (built-in note
+  // pattern or uploaded file URL). Browsers only allow audio
+  // after a user gesture, so the context unlocks on the first
+  // tap/keypress anywhere on the page and stays silent (never an
+  // error) until then.
+  var autoOpenEnabled = true;
+  var widgetSounds = null;
+  var audioCtx = null;
+  var pollBaselineDone = false;
+  function unlockAudio() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended' && audioCtx.resume) {
+        audioCtx.resume().catch(function () { /* still locked */ });
+      }
+    } catch (e) { /* audio unavailable — chat still works */ }
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('pointerdown', unlockAudio);
+    document.addEventListener('keydown', unlockAudio);
+  }
+  function playWidgetSound(kind) {
+    try {
+      if (!widgetSounds || widgetSounds.enabled === false) return;
+      var sel = widgetSounds[kind];
+      if (!sel || !sel.selection || sel.selection === 'none') return;
+      var volume = widgetSounds.volume === undefined ? 0.8
+        : Math.min(1, Math.max(0, (Number(widgetSounds.volume) || 0) / 100));
+      if (volume <= 0) return;
+      if (sel.url) {
+        var audio = new Audio(serviceUrl + sel.url);
+        audio.volume = volume;
+        var played = audio.play();
+        if (played && played.catch) played.catch(function () { /* autoplay locked */ });
+        return;
+      }
+      if (!sel.notes || !sel.notes.length) return;
+      unlockAudio();
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      sel.notes.forEach(function (note) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = note[3] || 'sine';
+        osc.frequency.value = note[0];
+        var start = audioCtx.currentTime + note[1];
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.16 * volume), start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + note[2]);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + note[2] + 0.05);
+      });
+    } catch (e) { /* sound is a bonus, never break the chat */ }
+  }
   var draftTimer = null;
   var draftPendingSince = 0;
   var lastDraftSentText = null;
@@ -276,6 +330,8 @@
       timezone: tz,
       page: window.location.pathname,
       pageTitle: document.title || '',
+      currentPage: window.location.pathname,
+      currentPageTitle: document.title || '',
       referrer: referrer,
       visitCount: visitCount,
       firstSeenAt: firstSeenAt,
@@ -572,6 +628,8 @@
     csatEnabled = cfg.csatEnabled !== false;
     typingPreviewEnabled = cfg.typingPreviewEnabled !== false;
     if (!typingPreviewEnabled) cancelDraftSync();
+    if (typeof cfg.autoOpenEnabled === 'boolean') autoOpenEnabled = cfg.autoOpenEnabled;
+    if (cfg.sounds) widgetSounds = cfg.sounds;
     // Phase 2: proactive bubble scheduling
     if (cfg.proactive) {
       proactiveCfg = cfg.proactive;
@@ -702,6 +760,11 @@
       .then(function (data) {
         var messages = (data && data.messages) || [];
         var sawAdmin = false;
+        var newAdminCount = 0;
+        // First poll after load (or after a conversation switch)
+        // renders history — old agent messages must not auto-open
+        // the widget or play a sound. Only later polls count.
+        var isBaselinePoll = !pollBaselineDone;
         messages.forEach(function (m) {
           if (renderedIds[m.id]) return;
           renderedIds[m.id] = true;
@@ -712,6 +775,7 @@
           }
           if (m.sender === 'admin') {
             sawAdmin = true;
+            newAdminCount += 1;
             if (!open) unseenAdmin += 1;
           }
         });
@@ -726,12 +790,17 @@
         // Agent closed it (or another tab started a new chat):
         // reflect within one poll, composer locked / fresh thread.
         var statusClosed = data && (data.status === 'closed' || data.status === 'resolved');
-        if (data && data.conversationId && conversationId
-          && data.conversationId !== conversationId) {
+        if (data && typeof data.autoOpenEnabled === 'boolean') {
+          autoOpenEnabled = data.autoOpenEnabled;
+        }
+        var switchedConversation = !!(data && data.conversationId && conversationId
+          && data.conversationId !== conversationId);
+        if (switchedConversation) {
           // A different conversation than the one on screen (new
           // chat started in another tab): fresh thread, full reload
           // of its messages, never a mix of two chats.
           conversationId = data.conversationId;
+          pollBaselineDone = false;
           resetThreadForNewChat();
           setClosed(statusClosed);
           setTimeout(refresh, 100);
@@ -749,6 +818,21 @@
         }
         maybeShowCsat(data && data.status, Object.keys(renderedIds).length);
         updateSeen(data && data.adminSeenAt);
+        // New agent message (incl. after an agent reopened a chat
+        // the customer had ended): play the widget sound, and
+        // auto-open the minimized box when the owner toggle is on.
+        // Never for history (baseline poll), a conversation switch,
+        // or a closed chat.
+        if (!isBaselinePoll && !switchedConversation && newAdminCount > 0
+          && !statusClosed) {
+          playWidgetSound('widget');
+          if (!open && autoOpenEnabled) {
+            setOpen(true);
+            showThread();
+          }
+        }
+        if (!switchedConversation) pollBaselineDone = true;
+        reportCurrentPage(false);
         setBadge();
         if (open) {
           fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/typing', {
@@ -831,6 +915,8 @@
             addBubble('customer', message, null);
           }
           hideNotice();
+          playWidgetSound('sent');
+          reportCurrentPage(true);
           setTimeout(refresh, 800);
           return true;
         });
@@ -1334,30 +1420,25 @@
   // ---- Phase 2: photo/PDF attach ----
   var attachBtn = document.getElementById('glc-attach-btn');
   var attachInput = document.getElementById('glc-attach-input');
-  // Preview-before-send (owner sweep): selecting/pasting/dropping
-  // a file — or stopping a voice recording — stages it in the
-  // preview bar with a playable/viewable preview, an optional
-  // caption and explicit Send / Cancel. Voice especially: it used
-  // to need a second tap on the mic with no visible Send button,
-  // so customers recorded and could not send.
-  var pendingFile = null;
-  var pendingIsVoice = false;
-  var pendingUrl = null;
-  var previewBar = document.getElementById('glc-attach-preview');
-  var previewMedia = document.getElementById('glc-attach-preview-media');
-  var previewName = document.getElementById('glc-attach-preview-name');
-  var previewCaption = document.getElementById('glc-attach-preview-caption');
-  var previewSend = document.getElementById('glc-attach-preview-send');
-  var previewCancel = document.getElementById('glc-attach-preview-cancel');
-  function clearPendingFile() {
-    pendingFile = null; pendingIsVoice = false;
-    if (pendingUrl && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(pendingUrl);
-    pendingUrl = null;
-    if (previewMedia) previewMedia.innerHTML = '';
-    if (previewCaption) previewCaption.value = '';
-    if (previewBar) previewBar.hidden = true;
+  // Direct send (owner ask, reversing the old preview bar):
+  // selecting, pasting or dropping a photo/video/PDF — or stopping
+  // a voice recording — sends it straight away. There is no
+  // caption/preview bar; text already typed in the composer rides
+  // along as the caption, and error notices still show plainly.
+  function readFileAsBase64(file) {
+    return new Promise(function (resolve, reject) {
+      if (typeof FileReader === 'undefined') { reject(new Error('no FileReader')); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result || '');
+        var comma = result.indexOf(',');
+        resolve(comma === -1 ? result : result.slice(comma + 1));
+      };
+      reader.onerror = function () { reject(reader.error || new Error('read failed')); };
+      reader.readAsDataURL(file);
+    });
   }
-  function stageWidgetFile(file, isVoice) {
+  function sendWidgetFile(file, isVoice) {
       if (!file || !attachBtn) return;
       // Voice is never a "video" (Chrome names it voice-note.webm;
       // that misread refused voice when video sending is off).
@@ -1389,69 +1470,11 @@
         showNotice(t('unavailable'));
         return;
       }
-      clearPendingFile();
-      pendingFile = file;
-      pendingIsVoice = !!isVoice;
-      if (previewName) {
-        previewName.textContent = (isVoice ? '🎙 ' + t('previewVoice')
-          : (file.name || t('photo'))) + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
-      }
-      if (previewMedia) {
-        previewMedia.innerHTML = '';
-        var url = (window.URL && URL.createObjectURL) ? URL.createObjectURL(file) : null;
-        pendingUrl = url;
-        var kind = isVoice ? 'audio'
-          : String(file.type || '').indexOf('image/') === 0 ? 'image'
-          : isVideo ? 'video' : 'file';
-        if (url && kind === 'image') {
-          var img = document.createElement('img'); img.src = url; img.alt = file.name || t('photo');
-          previewMedia.appendChild(img);
-        } else if (url && kind === 'video') {
-          var vid = document.createElement('video');
-          vid.controls = true; vid.playsInline = true; vid.preload = 'metadata'; vid.src = url;
-          previewMedia.appendChild(vid);
-        } else if (url && kind === 'audio') {
-          var aud = document.createElement('audio');
-          aud.controls = true; aud.preload = 'metadata'; aud.src = url;
-          aud.setAttribute('aria-label', t('voiceNote'));
-          previewMedia.appendChild(aud);
-        } else {
-          previewMedia.textContent = '📄';
-        }
-      }
-      if (previewCaption) {
-        previewCaption.value = (!isVoice && input.value.trim()) ? input.value.trim() : '';
-        previewCaption.placeholder = t('caption');
-        previewCaption.setAttribute('aria-label', t('caption'));
-      }
-      if (previewSend) previewSend.textContent = isVoice ? t('sendVoice') : t('send');
-      if (previewCancel) previewCancel.textContent = t('cancel');
-      if (previewBar) previewBar.hidden = false;
-      if (previewSend) previewSend.focus();
-  }
-  function readFileAsBase64(file) {
-    return new Promise(function (resolve, reject) {
-      if (typeof FileReader === 'undefined') { reject(new Error('no FileReader')); return; }
-      var reader = new FileReader();
-      reader.onload = function () {
-        var result = String(reader.result || '');
-        var comma = result.indexOf(',');
-        resolve(comma === -1 ? result : result.slice(comma + 1));
-      };
-      reader.onerror = function () { reject(reader.error || new Error('read failed')); };
-      reader.readAsDataURL(file);
-    });
-  }
-  function uploadPendingWidgetFile() {
-      var file = pendingFile;
-      var isVoice = pendingIsVoice;
-      if (!file || !attachBtn) return;
-      var isVideo = !isVoice && (file.type === 'video/mp4' || file.type === 'video/webm'
-        || /\.(mp4|webm)$/i.test(file.name || ''));
-      var caption = previewCaption ? previewCaption.value.trim() : '';
+      // Typed composer text becomes the caption (voice notes send
+      // bare); it is only cleared once the upload succeeds.
+      var caption = (!isVoice && input.value.trim()) ? input.value.trim() : '';
       showNotice(isVoice ? t('sendingVoice') : isVideo ? t('sendingVideo') : t('sendingFile'));
       attachBtn.disabled = true;
-      if (previewSend) previewSend.disabled = true;
       // Send as base64-in-JSON, NOT multipart: cross-origin multipart
       // POSTs to the chat host never reach the app (hosting-layer
       // dispatch mangles them — "Could not send" for every photo/
@@ -1473,18 +1496,19 @@
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (resp) {
             attachBtn.disabled = false;
-            if (previewSend) previewSend.disabled = false;
             if (!res.ok) {
               if (resp && resp.closed) setClosed(true);
               // Caption text stays in the box so nothing is lost.
               showNotice((resp && resp.error) || t('couldNotSend'));
               return;
             }
-            input.value = '';
-            autoGrow();
-            queueDraftSync();
-            clearPendingFile();
+            if (caption && input.value.trim() === caption) {
+              input.value = '';
+              autoGrow();
+              queueDraftSync();
+            }
             hideNotice();
+            playWidgetSound('sent');
             var saved = resp && resp.message;
             if (saved && saved.id && !renderedIds[saved.id]) {
               renderedIds[saved.id] = true;
@@ -1494,27 +1518,49 @@
             setTimeout(refresh, 800);
           });
         })
-        .catch(function () { attachBtn.disabled = false; if (previewSend) previewSend.disabled = false; showNotice(t('couldNotSend')); });
+        .catch(function () { attachBtn.disabled = false; showNotice(t('couldNotSend')); });
   }
-  if (previewSend) previewSend.addEventListener('click', uploadPendingWidgetFile);
-  if (previewCancel) previewCancel.addEventListener('click', clearPendingFile);
-  if (previewCaption) previewCaption.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter') { ev.preventDefault(); uploadPendingWidgetFile(); }
-    if (ev.key === 'Escape') clearPendingFile();
-  });
+  // Copy-paste a photo: clipboard files, with the items fallback
+  // some browsers need (files empty, items carry the image).
+  function pasteFileFromEvent(ev) {
+    var data = ev && ev.clipboardData;
+    if (!data) return null;
+    if (data.files && data.files.length) return data.files[0];
+    var items = data.items || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] && items[i].kind === 'file' && items[i].getAsFile) {
+        var f = items[i].getAsFile();
+        if (f) return f;
+      }
+    }
+    return null;
+  }
   if (attachBtn && attachInput) {
     attachBtn.addEventListener('click', function () { attachInput.click(); });
     attachInput.addEventListener('change', function () {
       var file = attachInput.files && attachInput.files[0];
       attachInput.value = '';
-      stageWidgetFile(file);
+      sendWidgetFile(file);
     });
-    // Paste a screenshot / drag a file onto the panel.
+    // Paste a screenshot into the composer — sends directly.
     input.addEventListener('paste', function (ev) {
-      var files = (ev.clipboardData && ev.clipboardData.files) || [];
-      if (files.length && uploadsEnabled && !chatClosed) {
-        ev.preventDefault(); stageWidgetFile(files[0]);
+      var file = pasteFileFromEvent(ev);
+      if (file && uploadsEnabled && !chatClosed) {
+        ev.preventDefault(); sendWidgetFile(file);
       }
+    });
+    // ...or paste anywhere while the chat is open (focus may be
+    // on the panel, not the composer). Other form fields on the
+    // shop page keep their own paste behaviour.
+    document.addEventListener('paste', function (ev) {
+      if (!open || !inThread || !uploadsEnabled || chatClosed) return;
+      var target = ev.target;
+      if (target === input) return; // composer listener above
+      var tag = (target && target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+        || (target && target.isContentEditable)) return;
+      var file = pasteFileFromEvent(ev);
+      if (file) { ev.preventDefault(); sendWidgetFile(file); }
     });
     ['dragenter', 'dragover'].forEach(function (name) {
       panel.addEventListener(name, function (ev) {
@@ -1528,7 +1574,7 @@
     });
     panel.addEventListener('drop', function (ev) {
       var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
-      if (files.length && uploadsEnabled && !chatClosed) stageWidgetFile(files[0]);
+      if (files.length && uploadsEnabled && !chatClosed) sendWidgetFile(files[0]);
     });
   }
 
@@ -1621,7 +1667,7 @@
         var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
         var blob = new Blob(micChunks, { type: type });
         var file = new File([blob], 'voice-note.' + ext, { type: type });
-        stageWidgetFile(file, true);
+        sendWidgetFile(file, true);
       };
       micRecorder.start();
       micBtn.classList.add('glc-mic-recording');
@@ -1762,8 +1808,53 @@
       if (document.visibilityState === 'visible') refresh();
     });
   }
+  // Live current page: report the shop page this customer is on
+  // (path + title only, never the query string) so the console
+  // shows "Now viewing: ..." in real time. Reported on navigation
+  // (popstate/hashchange + the poll noticing a path change) and on
+  // a 30s heartbeat while the tab is visible, so the console's
+  // freshness label stays honest. Only once a conversation exists
+  // — browsing alone never creates a chat.
+  var lastReportedPageKey = '';
+  var lastPageReportAt = 0;
+  function reportCurrentPage(force) {
+    if (!serviceUrl || typeof fetch !== 'function' || !conversationId) return;
+    var path = window.location.pathname;
+    var title = document.title || '';
+    var key = path + '|' + title;
+    var now = Date.now();
+    if (!force && key === lastReportedPageKey && now - lastPageReportAt < 30000) return;
+    lastReportedPageKey = key;
+    lastPageReportAt = now;
+    var lastVisited = visitedPages[visitedPages.length - 1];
+    if (!lastVisited || lastVisited.path !== path) {
+      visitedPages.push({ title: String(title).slice(0, 160), path: path, ts: now });
+      visitedPages = visitedPages.slice(-10);
+      try { localStorage.setItem('glc-visited-pages', JSON.stringify(visitedPages)); } catch (e) { /* ignore */ }
+    }
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/page', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        page: path, pageTitle: title,
+        currentPage: path, currentPageTitle: title,
+        visitedPages: visitedPages,
+      }),
+    }, 8000).catch(function () { /* best effort; heartbeat retries */ });
+  }
+  if (typeof setInterval === 'function') {
+    setInterval(function () {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        reportCurrentPage(false);
+      }
+    }, 10000);
+  }
+  if (window.addEventListener) {
+    window.addEventListener('popstate', function () { reportCurrentPage(true); });
+    window.addEventListener('hashchange', function () { reportCurrentPage(true); });
+  }
   loadConfig();
   refresh();
 
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, endChat: endChat, startNewChat: startNewChat };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound };
 })();

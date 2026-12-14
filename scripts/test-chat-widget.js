@@ -370,17 +370,17 @@ function csrfFrom(html) {
     check('widget: clicking a quick-reply chip sends that question',
       fetchCalls.length > callsBefore && fetchCalls.slice(callsBefore).some((c) => c.method === 'POST' && String(c.body).includes('Cash on Delivery')),
       JSON.stringify(fetchCalls.slice(callsBefore)));
-    // Unread badge while closed: a new admin message arrives, badge counts it.
+    // Auto-open (feat/chat-batch2, owner default ON): a new admin
+    // message while minimized opens the panel itself (badge clears).
     toggle.click(); // close
     await sleep(10);
     svcMessages.push({ id: svcNextId++, sender: 'admin', message: 'Anything else I can help with?', created_at: new Date().toISOString() });
     if (window.GoinceLiveChat && window.GoinceLiveChat.refresh) await window.GoinceLiveChat.refresh();
     await sleep(30);
     const badge = doc.getElementById('glc-badge');
-    check('widget: unread badge counts new admin messages while the panel is closed',
-      !!badge && !badge.hidden && Number(badge.textContent) >= 1,
-      'badge=' + (badge ? badge.textContent + ' hidden=' + badge.hidden : 'missing'));
-    toggle.click(); // re-open clears the badge
+    check('widget: new admin message auto-opens the minimized panel',
+      doc.getElementById('glc-panel').classList.contains('glc-open'),
+      'panel=' + doc.getElementById('glc-panel').className);
     await sleep(30);
     check('widget: opening the panel clears the unread badge',
       !badge || badge.hidden || badge.textContent === '0',

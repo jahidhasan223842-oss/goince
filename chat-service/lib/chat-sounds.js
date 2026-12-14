@@ -5,8 +5,11 @@
 // AudioContext. The owner can also upload their own mp3/wav/ogg
 // (magic-byte sniffed, stored beside the chat uploads in a sounds/
 // subfolder so the deploy copy-over cannot wipe them) and pick any
-// built-in or uploaded sound for (a) the new-chat ring that repeats
-// until someone joins, and (b) the single new-message sound.
+// built-in or uploaded sound for each event separately: (a) the
+// new-chat ring that repeats until someone joins, (b) each new
+// customer message in the console, (c) each new agent message in
+// the customer's widget, and (d) a soft message-sent pop on both
+// sides. 'none' is a valid selection for (b)/(c)/(d).
 'use strict';
 
 const crypto = require('crypto');
@@ -37,15 +40,71 @@ const BUILTIN_SOUNDS = [
     id: 'urgent-triple', name: 'Urgent triple',
     notes: [[880, 0, 0.13, 'square'], [880, 0.18, 0.13, 'square'], [880, 0.36, 0.2, 'square']],
   },
+  // feat/chat-batch2: a bigger beautiful library — chimes, bells,
+  // marimba/music-box tones, soft pops and little arpeggios, all
+  // synthesized in the browser (no audio files, no CDN).
+  {
+    id: 'marimba', name: 'Marimba',
+    notes: [[659, 0, 0.22, 'triangle'], [880, 0.12, 0.26, 'triangle'], [1318, 0.24, 0.34, 'sine']],
+  },
+  {
+    id: 'wind-chime', name: 'Wind chime',
+    notes: [[1568, 0, 0.6, 'sine'], [1975, 0.14, 0.55, 'sine'], [2637, 0.3, 0.5, 'sine'], [2093, 0.46, 0.45, 'sine']],
+  },
+  {
+    id: 'harp-arpeggio', name: 'Harp arpeggio',
+    notes: [[523, 0, 0.4, 'triangle'], [659, 0.1, 0.4, 'triangle'], [784, 0.2, 0.42, 'triangle'], [1046, 0.3, 0.55, 'sine']],
+  },
+  {
+    id: 'music-box', name: 'Music box',
+    notes: [[1046, 0, 0.5, 'sine'], [784, 0.22, 0.45, 'sine'], [880, 0.44, 0.5, 'sine'], [1046, 0.66, 0.7, 'sine']],
+  },
+  {
+    id: 'bubble-pop', name: 'Bubble pop',
+    notes: [[520, 0, 0.08, 'sine'], [780, 0.07, 0.1, 'sine'], [1040, 0.15, 0.14, 'sine']],
+  },
+  {
+    id: 'soft-pop', name: 'Soft pop (sent)',
+    notes: [[740, 0, 0.07, 'sine'], [988, 0.06, 0.1, 'sine']],
+  },
+  {
+    id: 'crystal', name: 'Crystal',
+    notes: [[2093, 0, 0.55, 'sine'], [2637, 0.08, 0.5, 'sine'], [3136, 0.16, 0.45, 'sine']],
+  },
+  {
+    id: 'doorbell', name: 'Doorbell',
+    notes: [[659, 0, 0.35, 'triangle'], [523, 0.32, 0.5, 'triangle']],
+  },
+  {
+    id: 'two-tone', name: 'Two tone',
+    notes: [[880, 0, 0.18, 'sine'], [1175, 0.2, 0.28, 'sine']],
+  },
+  {
+    id: 'happy-arpeggio', name: 'Happy arpeggio',
+    notes: [[784, 0, 0.18, 'triangle'], [988, 0.11, 0.18, 'triangle'], [1175, 0.22, 0.2, 'triangle'], [1568, 0.33, 0.4, 'sine']],
+  },
+  {
+    id: 'gentle-bell', name: 'Gentle bell',
+    notes: [[1318, 0, 0.7, 'triangle'], [1975, 0.03, 0.5, 'sine']],
+  },
+  {
+    id: 'ping', name: 'Ping',
+    notes: [[1568, 0, 0.22, 'sine']],
+  },
 ];
 const BUILTIN_IDS = BUILTIN_SOUNDS.map((s) => s.id);
 const DEFAULT_RING_SOUND = 'builtin:classic-ring';
 const DEFAULT_MESSAGE_SOUND = 'builtin:pop';
+// New agent message in the customer's widget / message-sent pop.
+const DEFAULT_WIDGET_SOUND = 'builtin:marimba';
+const DEFAULT_SENT_SOUND = 'builtin:soft-pop';
 const SOUND_MAX_BYTES = 2 * 1024 * 1024;
 
-// A stored selection is 'builtin:<id>' or 'upload:<chat_sounds id>'.
+// A stored selection is 'builtin:<id>', 'upload:<chat_sounds id>'
+// or 'none' (that event stays silent).
 function cleanSoundSelection(value, fallback) {
   const v = String(value || '').trim();
+  if (v === 'none') return 'none';
   if (v.startsWith('builtin:') && BUILTIN_IDS.includes(v.slice(8))) return v;
   if (/^upload:\d+$/.test(v)) return v;
   return fallback;
@@ -110,7 +169,12 @@ function decideAlerts(conversations, seen) {
     if ((c.status || 'open') !== 'open' || Number(c.blocked || 0)) continue;
     const joined = !!(c.joined_agent_key || c.joined_by_name);
     if (!joined) { ring = true; continue; }
-    const isNewCustomer = c.last_sender ? c.last_sender === 'customer' : Number(c.unread_admin || 0) > 0;
+    // The marker is the last CUSTOMER message id, so an increase
+    // is a new customer message even when the agent already
+    // replied after it within the same poll window (last_sender
+    // would hide that message's sound). Without an id marker the
+    // unread count is the fallback signal.
+    const isNewCustomer = idMarker ? true : Number(c.unread_admin || 0) > 0;
     if (isNewCustomer && prev[id] !== undefined && marker > Number(prev[id] || 0)) {
       messageSoundFor.push(c.id);
     }
@@ -120,6 +184,7 @@ function decideAlerts(conversations, seen) {
 
 module.exports = {
   BUILTIN_SOUNDS, BUILTIN_IDS, DEFAULT_RING_SOUND, DEFAULT_MESSAGE_SOUND,
+  DEFAULT_WIDGET_SOUND, DEFAULT_SENT_SOUND,
   SOUND_MAX_BYTES, cleanSoundSelection,
   sniffAudioType, AUDIO_MIME_BY_EXT, STORED_SOUND_RE, newStoredSoundName, cleanSoundName,
   decideAlerts,

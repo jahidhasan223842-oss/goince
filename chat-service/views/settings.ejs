@@ -15,12 +15,24 @@
   <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own Online/Away status is the button at the top.</div><% } %>
   <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= settingsError %></div><% } %>
 
+  <nav class="chat-settings-nav" aria-label="Settings sections">
+    <a href="#settings-messages">💬 Messages</a>
+    <a href="#settings-hours">🕐 Hours</a>
+    <a href="#settings-widget">🧩 Widget</a>
+    <a href="#settings-features">✨ Features</a>
+    <a href="#settings-email">✉️ Email</a>
+    <% if (typeof isOwner !== 'undefined' && isOwner) { %><a href="#sounds">🔔 Sounds &amp; alerts</a><% } %>
+    <a href="#agents">👥 Agents</a>
+    <a href="#settings-canned">⚡ Saved replies</a>
+    <a href="#settings-faq">❓ FAQ</a>
+  </nav>
+
   <form method="POST" action="/admin/settings" style="display:contents;">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
-    <section>
-      <h2>Greeting &amp; away message</h2>
-      <p class="hint">The greeting is the first message customers see. The away message shows outside operating hours. You can use {name} and {shop}.</p>
+    <section data-settings-section="messages" id="settings-messages">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>Greeting &amp; away message</h2>
+      <p class="hint">The greeting is the first message customers see. The away message shows outside operating hours. You can use {name} and {shop}.</p></div></div>
       <label class="chat-field">Greeting
         <input type="text" name="greeting" value="<%= cfg.greeting %>" maxlength="500">
       </label>
@@ -42,17 +54,27 @@
       </label>
     </section>
 
-    <section>
-      <h2>Quick-reply chips</h2>
-      <p class="hint">One chip per line (up to 8). Customers tap a chip to send it as their message. {delivery_inside} and {delivery_outside} always show the real delivery charges from the shop settings.</p>
+    <section data-settings-section="chips">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚡</span><div><h2>Quick-reply chips</h2>
+      <p class="hint">One chip per line (up to 8). Customers tap a chip to send it as their message. {delivery_inside} and {delivery_outside} always show the real delivery charges from the shop settings.</p></div></div>
       <label class="chat-field">Chips
         <textarea name="quick_chips" rows="4"><%= (cfg.quickChips || []).join('\n') %></textarea>
       </label>
     </section>
 
-    <section>
-      <h2>Operating hours (Asia/Dhaka)</h2>
-      <p class="hint">Inside these hours the chat shows “Online”. Outside them it shows “Away” with your away message — unless you are active in this console, which also counts as online. The Go away / Go online button at the top overrides this.</p>
+    <section data-settings-section="guide">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📘</span><div><h2>Guide notes (for agents)</h2>
+      <p class="hint">Shown to agents in the composer's Guide tab — delivery charges, policies, macros, anything the team should remember. Customers never see this.</p></div></div>
+      <label class="chat-field">Guide notes
+        <textarea name="guide_notes" rows="6" maxlength="4000"><%= cfg.guideNotes || '' %></textarea>
+      </label>
+    </section>
+
+    
+
+    <section data-settings-section="hours" id="settings-hours">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🕐</span><div><h2>Operating hours (Asia/Dhaka)</h2>
+      <p class="hint">Inside these hours the chat shows “Online”. Outside them it shows “Away” with your away message — unless you are active in this console, which also counts as online. The Go away / Go online button at the top overrides this.</p></div></div>
       <table class="chat-hours-table">
         <tr><th>Day</th><th>Opens</th><th>Closes</th><th>Closed all day</th></tr>
         <% days.forEach(function (d) { %>
@@ -66,9 +88,9 @@
       </table>
     </section>
 
-    <section>
-      <h2>Holidays &amp; auto-close</h2>
-      <p class="hint">Holiday dates show “Away” all day (Asia/Dhaka), even inside operating hours — unless an agent is active in this console. One date per line, like 2026-12-25.</p>
+    <section data-settings-section="holidays">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🌴</span><div><h2>Holidays &amp; auto-close</h2>
+      <p class="hint">Holiday dates show “Away” all day (Asia/Dhaka), even inside operating hours — unless an agent is active in this console. One date per line, like 2026-12-25.</p></div></div>
       <label class="chat-field">Holiday / away dates (one per line)
         <textarea name="holiday_dates" rows="3" placeholder="2026-12-25"><%= (cfg.holidayDates || []).join('\n') %></textarea>
       </label>
@@ -84,9 +106,9 @@
       </label>
     </section>
 
-    <section>
-      <h2>Widget language &amp; safety</h2>
-      <p class="hint">The chat box language for customers. English is the default. Bangla translates the built-in chat box labels (buttons, placeholders, notices) — your own greeting, chips, FAQ and away message always stay exactly as you wrote them.</p>
+    <section data-settings-section="widget" id="settings-widget">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧩</span><div><h2>Widget language &amp; safety</h2>
+      <p class="hint">The chat box language for customers. English is the default. Bangla translates the built-in chat box labels (buttons, placeholders, notices) — your own greeting, chips, FAQ and away message always stay exactly as you wrote them.</p></div></div>
       <label class="chat-field">Widget language (customer chat box)
         <select name="widget_language">
           <option value="en" <%= cfg.widgetLanguage === 'en' ? 'selected' : '' %>>English</option>
@@ -99,9 +121,9 @@
       </label>
     </section>
 
-    <section>
-      <h2>Proactive message</h2>
-      <p class="hint">A small bubble near the chat button that invites visitors to chat. It never shows while the chat is open or after the visitor has a conversation, and a visitor who closes it will not see it again.</p>
+    <section data-settings-section="proactive">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👋</span><div><h2>Proactive message</h2>
+      <p class="hint">A small bubble near the chat button that invites visitors to chat. It never shows while the chat is open or after the visitor has a conversation, and a visitor who closes it will not see it again.</p></div></div>
       <label class="chat-check">
         <input type="checkbox" name="proactive_enabled" value="1" <%= cfg.proactiveEnabled ? 'checked' : '' %>>
         <span>Enable proactive bubble<small>Show the invitation after the delay below.</small></span>
@@ -117,18 +139,18 @@
       </label>
     </section>
 
-    <section>
-      <h2>Live typing preview</h2>
-      <p class="hint">See the customer's message while they are still typing it, before they press send.</p>
+    <section data-settings-section="typing-preview">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⌨️</span><div><h2>Live typing preview</h2>
+      <p class="hint">See the customer's message while they are still typing it, before they press send.</p></div></div>
       <label class="chat-check">
         <input type="checkbox" name="typing_preview_enabled" value="1" <%= cfg.typingPreviewEnabled !== false ? 'checked' : '' %>>
         <span>Show what customers are typing (live preview)<small>In the chat thread, agents see the customer's unsent text as they type. It is only shown live in this console — it is never saved, and never appears in transcripts or exports. Turn this off and customers' drafts are not sent or shown at all.</small></span>
       </label>
     </section>
 
-    <section>
-      <h2>Photos, video, FAQ, ratings &amp; order lookup</h2>
-      <p class="hint">Turn each chat feature on or off. Customers can send product or damage photos and videos; you can send product photos, videos and price lists from the composer Attach button. Photos JPG, PNG, GIF, WebP; videos MP4 or WebM (MOV cannot be played in chat); PDF files too.</p>
+    <section data-settings-section="features" id="settings-features">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✨</span><div><h2>Photos, video, FAQ, ratings &amp; order lookup</h2>
+      <p class="hint">Turn each chat feature on or off. Customers can send product or damage photos and videos; you can send product photos, videos and price lists from the composer Attach button. Photos JPG, PNG, GIF, WebP; videos MP4 or WebM (MOV cannot be played in chat); PDF files too.</p></div></div>
       <label class="chat-check">
         <input type="checkbox" name="uploads_enabled" value="1" <%= cfg.uploadsEnabled ? 'checked' : '' %>>
         <span>Allow photo / video / PDF sending<small>Both ways: customer to you, and you to the customer.</small></span>
@@ -157,8 +179,8 @@
       </label>
     </section>
 
-    <section>
-      <h2>Email alerts &amp; transcripts</h2>
+    <section data-settings-section="email" id="settings-email">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Email alerts &amp; transcripts</h2></div></div>
       <% if (!cfg.emailConfigured) { %>
       <p class="hint"><strong>Email is not configured yet.</strong> Set EMAIL_USER and EMAIL_PASS (Gmail App Password) in the shop .env file — until then no alert or transcript emails will be sent. The chat itself works normally either way.</p>
       <% } else { %>
@@ -178,70 +200,67 @@
     </section>
 
     <% if (typeof isOwner !== 'undefined' && isOwner && typeof soundCfg !== 'undefined' && soundCfg) { %>
-    <section id="sounds">
-      <h2>Sounds</h2>
-      <p class="hint">A new customer chat rings again and again until an agent joins it. Later messages in a joined chat play the message sound once. Each agent turns sound on in their own browser with the Sound button at the top (browsers need that tap before any sound can play). Upload your own sounds below, then pick them here.</p>
+    <section id="sounds" data-settings-section="sounds">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔔</span><div><h2>Sounds &amp; alerts</h2>
+      <p class="hint">Every event has its own sound — pick from the built-in library or your uploaded sounds (My sounds, below), and tap Preview to listen. A new customer chat rings again and again until an agent joins it; every later customer message sounds in the console, every agent message sounds in the customer's chat box, and sending plays a soft pop. Each agent turns sound on in their own browser with the Sound button at the top (browsers need that tap before any sound can play); the customer's box plays after their first tap on the page.</p></div></div>
       <label class="chat-check">
         <input type="checkbox" name="sounds_enabled" value="1" <%= cfg.soundsEnabled !== false ? 'checked' : '' %>>
-        <span>Enable alert sounds<small>Turns the ring and message sound off for every agent.</small></span>
+        <span>Enable alert sounds<small>Master switch for the ring, message, widget and sent sounds.</small></span>
       </label>
+      <label class="chat-check">
+        <input type="checkbox" name="auto_open_enabled" value="1" <%= cfg.autoOpenEnabled !== false ? 'checked' : '' %>>
+        <span>Auto-open the customer's chat box on a new agent message<small>When you send a message (including after reopening a chat from History) and the customer's chat box is minimized, it opens by itself with the widget sound below. Turn off to only show the unread badge.</small></span>
+      </label>
+      <% const _soundEvents = [
+        { name: 'ring_sound', id: 'chat-ring-sound', label: 'New chat ring (repeats until someone joins)', current: soundCfg.ringSound, allowNone: false },
+        { name: 'message_sound', id: 'chat-message-sound', label: 'New customer message (console, joined chats)', current: soundCfg.messageSound, allowNone: true },
+        { name: 'widget_sound', id: 'chat-widget-sound', label: "New agent message (customer's chat box)", current: soundCfg.widgetSound, allowNone: true },
+        { name: 'sent_sound', id: 'chat-sent-sound', label: 'Message sent pop (both sides)', current: soundCfg.sentSound, allowNone: true },
+      ]; %>
+      <% _soundEvents.forEach(function (ev) { %>
       <div class="chat-sound-row">
-        <label class="chat-field">New chat ring (until someone joins)
-          <select name="ring_sound" id="chat-ring-sound">
+        <label class="chat-field"><%= ev.label %>
+          <select name="<%= ev.name %>" id="<%= ev.id %>">
+            <% if (ev.allowNone) { %><option value="none" <%= ev.current === 'none' ? 'selected' : '' %>>No sound</option><% } %>
             <% soundCfg.builtin.forEach(function (snd) { %>
-            <option value="builtin:<%= snd.id %>" <%= soundCfg.ringSound === 'builtin:' + snd.id ? 'selected' : '' %>><%= snd.name %></option>
+            <option value="builtin:<%= snd.id %>" <%= ev.current === 'builtin:' + snd.id ? 'selected' : '' %>><%= snd.name %></option>
             <% }) %>
             <% soundCfg.uploaded.forEach(function (snd) { %>
-            <option value="<%= snd.selection %>" <%= soundCfg.ringSound === snd.selection ? 'selected' : '' %>>My sound: <%= snd.name %></option>
+            <option value="<%= snd.selection %>" <%= ev.current === snd.selection ? 'selected' : '' %>>My sound: <%= snd.name %></option>
             <% }) %>
           </select>
         </label>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="chat-ring-sound">Preview</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="<%= ev.id %>">Preview</button>
       </div>
-      <div class="chat-sound-row">
-        <label class="chat-field">New message sound (joined chats)
-          <select name="message_sound" id="chat-message-sound">
-            <% soundCfg.builtin.forEach(function (snd) { %>
-            <option value="builtin:<%= snd.id %>" <%= soundCfg.messageSound === 'builtin:' + snd.id ? 'selected' : '' %>><%= snd.name %></option>
-            <% }) %>
-            <% soundCfg.uploaded.forEach(function (snd) { %>
-            <option value="<%= snd.selection %>" <%= soundCfg.messageSound === snd.selection ? 'selected' : '' %>>My sound: <%= snd.name %></option>
-            <% }) %>
-          </select>
-        </label>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="chat-message-sound">Preview</button>
-      </div>
+      <% }) %>
+      <label class="chat-field">Sound volume (<span id="chat-sound-volume-value"><%= soundCfg.soundVolume === undefined ? 80 : soundCfg.soundVolume %></span>%)
+        <span class="chat-sound-volume">
+          <input type="range" name="sound_volume" id="chat-sound-volume" min="0" max="100" step="5" value="<%= soundCfg.soundVolume === undefined ? 80 : soundCfg.soundVolume %>">
+        </span>
+      </label>
       <label class="chat-field">Ring repeats every (seconds, 2–30)
         <input type="number" name="ring_interval_seconds" value="<%= cfg.ringIntervalSeconds || 4 %>" min="2" max="30">
       </label>
     </section>
     <% } %>
 
-    <section>
-      <h2>Guide notes (for agents)</h2>
-      <p class="hint">Shown to agents in the composer's Guide tab — delivery charges, policies, macros, anything the team should remember. Customers never see this.</p>
-      <label class="chat-field">Guide notes
-        <textarea name="guide_notes" rows="6" maxlength="4000"><%= cfg.guideNotes || '' %></textarea>
-      </label>
-    </section>
-
-    <section>
-      <h2>Delivery charges in chat</h2>
+    <section data-settings-section="delivery">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🚚</span><div><h2>Delivery charges in chat</h2>
       <p class="hint">
         <% if (cfg.deliveryInside !== null && cfg.deliveryOutside !== null) { %>
           Currently ৳<%= cfg.deliveryInside %> inside Dhaka and ৳<%= cfg.deliveryOutside %> outside Dhaka — pushed automatically from the shop Settings whenever they are saved. {delivery_inside} and {delivery_outside} in canned replies and chips use these amounts.
         <% } else { %>
           Not received from the shop yet. Save the shop Settings (Delivery or Messages tab) once and the real charges will appear here; until then {delivery_inside} renders as a plain phrase, never a guessed amount.
         <% } %>
-      </p>
-      <button type="submit" class="chat-btn">Save chat settings</button>
+      </p></div></div>
+      <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away.</span></div>
     </section>
   </form>
 
   <% if (typeof isOwner !== 'undefined' && isOwner) { %>
-  <section id="agents">
-    <h2>Agents</h2>
-    <p class="hint">People who can sign in to this chat console with their own email and password. When an agent joins a chat, other agents see who joined it. Only you (the owner) can add, disable or remove agents. The Chat Login set from the shop admin panel is the owner agent below — change or remove that one in shop Settings &gt; Messages &gt; Chat Login.</p>
+  <section id="agents" data-settings-section="agents">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents</h2>
+    <p class="hint">People who can sign in to this chat console with their own email and password. When an agent joins a chat, other agents see who joined it. Only you (the owner) can add, disable or remove agents. The Chat Login set from the shop admin panel is the owner agent below — change or remove that one in shop Settings &gt; Messages &gt; Chat Login.</p></div></div>
     <% (typeof agents !== 'undefined' ? agents : []).forEach(function (a) { %>
     <div class="chat-agent-row">
       <div class="chat-agent-head">
@@ -306,9 +325,9 @@
     </div>
   </section>
 
-  <section>
-    <h2>My sounds</h2>
-    <p class="hint">Upload your own ring or message sound (MP3, WAV or OGG, maximum 2 MB). It appears in the Sounds pickers above as “My sound”, and you can switch between built-in and uploaded sounds any time. Deleting a sound that is in use switches back to a built-in default.</p>
+  <section data-settings-section="my-sounds">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎵</span><div><h2>My sounds</h2>
+    <p class="hint">Upload your own ring or message sound (MP3, WAV or OGG, maximum 2 MB). It appears in the Sounds pickers above as “My sound”, and you can switch between built-in and uploaded sounds any time. Deleting a sound that is in use switches back to a built-in default.</p></div></div>
     <% if (typeof soundCfg !== 'undefined' && soundCfg && soundCfg.uploaded.length) { %>
       <% soundCfg.uploaded.forEach(function (snd) { %>
       <div class="chat-agent-row">
@@ -336,9 +355,9 @@
     </form>
   </section>
   <% } else { %>
-  <section>
-    <h2>Agents &amp; sounds</h2>
-    <p class="hint">Only the owner can add agents and change the alert sounds. You are signed in as <%= (typeof adminName !== 'undefined' && adminName) ? adminName : adminEmail %> — ask the owner if you need an agent added or a sound changed. Turn sound on for this browser with the Sound button at the top.</p>
+  <section data-settings-section="agents">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents &amp; sounds</h2>
+    <p class="hint">Only the owner can add agents and change the alert sounds. You are signed in as <%= (typeof adminName !== 'undefined' && adminName) ? adminName : adminEmail %> — ask the owner if you need an agent added or a sound changed. Turn sound on for this browser with the Sound button at the top.</p></div></div>
     <% if (typeof currentAgent !== 'undefined' && currentAgent && currentAgent.agentId) { %>
     <h3 style="margin:14px 0 8px;font-size:15px;">My photo</h3>
     <p class="hint">Your photo shows next to your messages and in the Agents panel.</p>
@@ -365,6 +384,13 @@
       if (select && window.glcAdminAlerts) window.glcAdminAlerts.preview(select.value);
     });
   });
+  var volumeInput = document.getElementById('chat-sound-volume');
+  var volumeValue = document.getElementById('chat-sound-volume-value');
+  if (volumeInput && volumeValue) {
+    volumeInput.addEventListener('input', function () {
+      volumeValue.textContent = volumeInput.value;
+    });
+  }
   document.querySelectorAll('[data-preview-selection]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       if (window.glcAdminAlerts) window.glcAdminAlerts.preview(btn.getAttribute('data-preview-selection'));
@@ -372,9 +398,9 @@
   });
 </script>
 
-  <section>
-    <h2>Canned replies</h2>
-    <p class="hint">Ready-made replies in the composer. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges.</p>
+  <section data-settings-section="canned" id="settings-canned">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚡</span><div><h2>Canned replies</h2>
+    <p class="hint">Ready-made replies in the composer. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges.</p></div></div>
     <% canned.forEach(function (c) { %>
     <div class="chat-canned-row">
       <form method="POST" action="/admin/settings/canned">
@@ -408,9 +434,9 @@
     </div>
   </section>
 
-  <section>
-    <h2>FAQ (chat home)</h2>
-    <p class="hint">Questions customers see when they open the chat. Tapping one shows your answer in the chat, with a “Talk to us” button. Use Move up / Move down to reorder; untick “Show” to hide one without deleting it.</p>
+  <section data-settings-section="faq" id="settings-faq">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">❓</span><div><h2>FAQ (chat home)</h2>
+    <p class="hint">Questions customers see when they open the chat. Tapping one shows your answer in the chat, with a “Talk to us” button. Use Move up / Move down to reorder; untick “Show” to hide one without deleting it.</p></div></div>
     <% (typeof faqs !== 'undefined' ? faqs : []).forEach(function (f) { %>
     <div class="chat-faq-row">
       <form method="POST" action="/admin/settings/faq">

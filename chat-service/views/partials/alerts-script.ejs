@@ -4,9 +4,14 @@
   //   - NEW CHAT RING: repeats while any open chat is unjoined,
   //     stops as soon as someone joins it (or it is closed /
   //     blocked / deleted).
-  //   - NEW MESSAGE: one short sound for each later customer
-  //     message in a joined chat (whoever joined it). Messages in
+  //   - NEW MESSAGE: a sound for each later customer message in
+  //     a joined chat (whoever joined it; a poll that batches
+  //     several chats staggers up to three plays). Messages in
   //     unjoined chats are covered by the ring — never both.
+  //   - SENT POP: a soft pop when this agent sends a message
+  //     (window.glcAdminAlerts.sent(), called by the thread).
+  // Every event's sound + the volume are owner choices in
+  // Settings > Sounds & alerts.
   // Which sounds play is the owner's choice in Settings > Sounds
   // (built-in patterns or their own uploads), fetched from
   // /admin/sound-config.json. Whether THIS browser makes noise is
@@ -96,7 +101,9 @@
         osc.frequency.value = note[0];
         var start = audioCtx.currentTime + note[1];
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+        var volume = cfg && cfg.soundVolume !== undefined
+          ? Math.min(100, Math.max(0, Number(cfg.soundVolume) || 0)) / 100 : 0.8;
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.16 * volume), start + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, start + note[2]);
         osc.connect(gain); gain.connect(audioCtx.destination);
         osc.start(start); osc.stop(start + note[2] + 0.05);
@@ -113,6 +120,8 @@
       var audio = uploadAudio[selection] || new Audio(found.url);
       uploadAudio[selection] = audio;
       audio.currentTime = 0;
+      audio.volume = cfg && cfg.soundVolume !== undefined
+        ? Math.min(1, Math.max(0, (Number(cfg.soundVolume) || 0) / 100)) : 0.8;
       currentUpload = audio;
       var played = audio.play();
       if (played && played.catch) played.catch(function () {
@@ -122,7 +131,7 @@
     } catch (e) { return false; }
   }
   function playSelection(selection) {
-    if (!selection) return;
+    if (!selection || selection === 'none') return;
     if (selection.indexOf('upload:') === 0) {
       if (playUpload(selection)) return;
       selection = 'builtin:pop';
@@ -170,7 +179,10 @@
       if ((c.status || 'open') !== 'open' || Number(c.blocked || 0)) return;
       var joined = !!(c.joined_agent_key || c.joined_by_name);
       if (!joined) { ring = true; return; }
-      var isNewCustomer = c.last_sender ? c.last_sender === 'customer' : Number(c.unread_admin || 0) > 0;
+      // Marker = last CUSTOMER message id: an increase sounds
+      // even if the agent already replied after it in this poll
+      // window (mirror of lib/chat-sounds.js decideAlerts).
+      var isNewCustomer = idMarker ? true : Number(c.unread_admin || 0) > 0;
       if (isNewCustomer && prev[id] !== undefined && marker > Number(prev[id] || 0)) {
         messageFor.push(c);
       }
@@ -202,7 +214,17 @@
         else if (!decision.ring) stopRing();
         else render();
         if (!first && decision.messageFor.length && canPlay()) {
-          playSelection(cfg.messageSound);
+          // Every new customer message sounds: stagger up to
+          // three plays when one poll batches several chats.
+          var plays = Math.min(3, decision.messageFor.length);
+          for (var pi = 0; pi < plays; pi++) {
+            (function (delay) {
+              if (!delay) playSelection(cfg.messageSound);
+              else setTimeout(function () {
+                if (canPlay()) playSelection(cfg.messageSound);
+              }, delay);
+            })(pi * 220);
+          }
           var c = decision.messageFor[0];
           notify('New chat message', (c.customer_name || 'Guest') + ': ' + (c.last_message || ''));
         }
@@ -224,6 +246,8 @@
   window.glcAdminAlerts = {
     enabled: function () { return enabled && canPlay(); },
     beep: function () { if (canPlay()) playSelection(cfg.messageSound); },
+    // Soft pop when this agent sends a message/attachment.
+    sent: function () { if (canPlay()) playSelection(cfg.sentSound); },
     notify: notify,
     preview: function (selection) {
       var ready = cfg ? Promise.resolve() : loadConfig();

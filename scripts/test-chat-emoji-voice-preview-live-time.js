@@ -372,33 +372,32 @@ async function boot(db, webhooks, extraOptions) {
   const thread = read('chat-service/views/conversation.ejs');
   check('sidebar rebuild (thread) includes the time element (red-box fix)',
     thread.includes("data-conv-time data-live-ago"));
-  check('preview: console preview bar with caption + Send + Cancel',
-    thread.includes('id="chat-attach-preview"')
-    && thread.includes('id="chat-attach-preview-caption"')
-    && thread.includes('id="chat-attach-preview-send"')
-    && thread.includes('id="chat-attach-preview-cancel"')
-    && thread.includes('stageChatFile'));
-  check('preview: console select/paste/drop/voice all stage, none send directly',
-    (thread.match(/stageChatFile\(/g) || []).length >= 4
-    && !thread.includes('sendChatFile'));
-  check('voice: console level meter + no-sound warning + Stop & preview',
+  // feat/chat-batch2 owner reversal: NO caption/preview bar —
+  // selecting/pasting/dropping/stopping voice sends directly.
+  check('direct send: console has no caption/preview bar',
+    !thread.includes('chat-attach-preview')
+    && thread.includes('function sendChatFile'));
+  check('direct send: console select/paste/drop/voice all send directly',
+    (thread.match(/sendChatFile\(/g) || []).length >= 5
+    && !thread.includes('stageChatFile'));
+  check('voice: console level meter + no-sound warning + Stop & send',
     thread.includes('chat-voice-level-fill')
     && thread.includes('No sound detected')
-    && thread.includes('Stop &amp; preview'));
+    && thread.includes('Stop &amp; send'));
   const widgetJs = read('public/js/live-chat.js');
   const widgetEjs = read('views/partials/live-chat-widget.ejs');
-  check('preview: widget preview bar with caption + Send + Cancel',
-    widgetEjs.includes('id="glc-attach-preview"')
-    && widgetJs.includes('stageWidgetFile')
-    && widgetJs.includes('uploadPendingWidgetFile'));
+  check('direct send: widget has no caption/preview bar, sends directly',
+    !widgetEjs.includes('glc-attach-preview')
+    && !widgetJs.includes('stageWidgetFile')
+    && widgetJs.includes('function sendWidgetFile'));
   check('voice: widget voice is never misread as video',
     widgetJs.includes('var isVideo = !isVoice &&')
     && thread.includes('var isVideo = !isVoice &&'));
   check('live time: widget bubbles + Seen tick every second',
     widgetJs.includes('setInterval(tickWidgetTimes, 1000)')
     && widgetJs.includes('data-glc-ts'));
-  check('i18n: Bangla preview/voice/live-time strings present, no mojibake',
-    widgetJs.includes('ভয়েস নোট — শুনে তারপর পাঠান')
+  check('i18n: Bangla voice/live-time strings present, no mojibake',
+    widgetJs.includes('ভয়েস নোট পাঠানো হচ্ছে')
     && widgetJs.includes('সেকেন্ড আগে')
     && !widgetJs.includes('\ufffd'));
 
@@ -432,8 +431,8 @@ async function boot(db, webhooks, extraOptions) {
       r.text.includes('😊') && r.text.includes('রহিম'));
     check('live time: thread bubbles carry data-live-ago spans',
       r.text.includes('data-live-ago data-live-format="bubble"'));
-    check('preview: thread HTML has the preview bar (hidden until staged)',
-      r.text.includes('id="chat-attach-preview" hidden'));
+    check('direct send: thread HTML has no caption/preview bar',
+      !r.text.includes('chat-attach-preview'));
     await owner.postForm('/admin/conversations/' + convId + '/join',
       { _csrf: csrf, takeover: '0' }, { headers: { Accept: 'application/json' } });
     r = await owner.postForm('/admin/conversations/' + convId + '/reply',
@@ -558,7 +557,7 @@ async function boot(db, webhooks, extraOptions) {
     server.close();
   }
 
-  // ---------- widget jsdom: preview + explicit voice send ----------
+  // ---------- widget jsdom: direct send (no preview bar) ----------
   {
     const widgetHtml = read('views/partials/live-chat-widget.ejs')
       .replace(/<%[\s\S]*?%>/g, 'https://expert.goince.com');
@@ -577,39 +576,24 @@ async function boot(db, webhooks, extraOptions) {
             : { messages: [], status: 'open', profile: null }),
       });
     };
-    w.URL.createObjectURL = () => 'blob:preview';
-    w.URL.revokeObjectURL = () => {};
     w.eval(widgetJs);
     await sleep(30);
-    // Stage a video via the file input: must NOT upload yet.
+    // Typed composer text rides along as the caption; selecting a
+    // video sends it immediately — no preview bar, no extra tap.
+    w.document.getElementById('glc-input').value = 'my video 🎬';
     const input = w.document.getElementById('glc-attach-input');
     const file = new w.File([new Uint8Array([0, 0, 0, 24])], 'clip.mp4', { type: 'video/mp4' });
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new w.Event('change', { bubbles: true }));
-    await sleep(10);
-    const bar = w.document.getElementById('glc-attach-preview');
-    check('widget jsdom: selecting a video stages preview, uploads nothing',
-      bar && !bar.hidden && !calls.some((c) => c.url.includes('/attach-json')));
-    check('widget jsdom: preview shows a video player + caption + Send',
-      !!bar.querySelector('video')
-      && !!w.document.getElementById('glc-attach-preview-caption')
-      && w.document.getElementById('glc-attach-preview-send').textContent === 'Send');
-    // Cancel: still nothing uploaded, bar hides.
-    w.document.getElementById('glc-attach-preview-cancel').click();
-    check('widget jsdom: Cancel discards the staged file',
-      bar.hidden && !calls.some((c) => c.url.includes('/attach-json')));
-    // Stage again, caption, explicit Send uploads once with caption.
-    Object.defineProperty(input, 'files', { value: [file], configurable: true });
-    input.dispatchEvent(new w.Event('change', { bubbles: true }));
-    w.document.getElementById('glc-attach-preview-caption').value = 'my video 🎬';
-    w.document.getElementById('glc-attach-preview-send').click();
-    await sleep(30);
+    await sleep(40);
     const uploadCall = calls.find((c) => c.url.includes('/attach-json'));
     const uploadBody = uploadCall ? JSON.parse(uploadCall.body) : {};
-    check('widget jsdom: explicit Send uploads the staged video as base64 JSON with caption',
+    check('widget jsdom: selecting a video sends directly as base64 JSON',
       !!uploadCall && uploadBody.fileName === 'clip.mp4'
-      && typeof uploadBody.dataBase64 === 'string' && uploadBody.dataBase64.length > 0
-      && uploadBody.message === 'my video 🎬');
+      && typeof uploadBody.dataBase64 === 'string' && uploadBody.dataBase64.length > 0);
+    check('widget jsdom: typed text rides as caption, no preview bar exists',
+      uploadBody.message === 'my video 🎬'
+      && !w.document.getElementById('glc-attach-preview'));
     dom.window.close();
   }
 
