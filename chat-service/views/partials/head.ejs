@@ -313,9 +313,14 @@
   .chat-now-path { color: var(--faint); font-size: 11.5px; }
   /* Settings tidy (feat/chat-batch2): sticky section nav like the
      shop admin panel, grouped cards with clear headings. */
-  .chat-settings-nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0; background: var(--bg, transparent); }
-  .chat-settings-nav a { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13.5px; font-weight: 700; text-decoration: none; }
-  .chat-settings-nav a:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+  /* Settings tabs like the shop admin panel: one group visible. */
+  .chat-settings-tabs { position: sticky; top: 0; z-index: 20; padding: 12px 0; background: var(--bg, transparent); }
+  .chat-settings-tablist { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+  .chat-settings-tab { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .chat-settings-tab:hover { border-color: var(--accent); color: var(--accent); }
+  .chat-settings-tab.is-active, .chat-settings-tab[aria-selected="true"] { background: linear-gradient(90deg, #0891b2, #7c3aed, #db2777); border-color: transparent; color: #fff; box-shadow: 0 0 14px rgba(124,58,237,.55); }
+  .chat-settings [data-settings-panel][hidden] { display: none !important; }
+  @media (min-width: 900px) { .chat-settings-tablist { flex-wrap: wrap; overflow-x: visible; } }
   .chat-settings section { scroll-margin-top: 76px; }
   .chat-settings-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
   .chat-settings-head .chat-settings-icon { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 19px; background: var(--accent-soft); }
@@ -757,6 +762,57 @@
   }
   .chat-settings-subhead { font-size: 14px; margin: 18px 0 10px; color: var(--accent); }
   .chat-settings-subhead:first-of-type { margin-top: 4px; }
+
+  /* ===== Admin-panel shell (owner: whole console like the shop
+     admin panel) — top header + sidebar menu sections +
+     breadcrumb + floating shadowed cards, dark neon kept. ===== */
+  .chat-layout { flex: 1; min-height: 0; display: flex; }
+  .chat-admin-sidebar { flex: none; width: 228px; overflow-y: auto; padding: 16px 12px 20px; border-right: 1px solid var(--border); background: var(--surface); }
+  html[data-theme="dark"] .chat-admin-sidebar { background: rgba(8,11,26,.88); border-right: 1px solid rgba(34,211,238,.30); backdrop-filter: blur(14px); }
+  .chat-side-section { font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); margin: 18px 10px 8px; }
+  .chat-side-section:first-child { margin-top: 2px; }
+  .chat-side-link { display: flex; align-items: center; gap: 9px; padding: 9px 11px; margin: 2px 0; border-radius: 11px; color: var(--text); font-size: 14px; font-weight: 600; border: 1px solid transparent; }
+  .chat-side-link:hover { background: var(--hover); text-decoration: none; }
+  .chat-side-link.is-active { background: var(--neon-grad); color: #fff; border-color: rgba(103,232,249,.55); box-shadow: 0 6px 20px rgba(124,58,237,.42), 0 0 16px rgba(34,211,238,.25); }
+  .chat-side-link .chat-side-ico { flex: none; width: 20px; text-align: center; }
+  .chat-main-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .chat-breadcrumb { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 20px 0; font-size: 13px; color: var(--muted); }
+  .chat-breadcrumb b { color: var(--text); }
+  .chat-breadcrumb .chat-crumb-sep { color: var(--faint); }
+  /* Floating cards like the admin panel: panes lift off the
+     background with radius, border and soft shadow. */
+  .chat-inbox, .chat-inbox-page { gap: 14px; padding: 14px; background: transparent; }
+  .chat-inbox-list, .chat-thread, .chat-context, .chat-welcome {
+    border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow);
+    overflow: hidden; min-height: 0;
+  }
+  html[data-theme="dark"] .chat-inbox-list, html[data-theme="dark"] .chat-context {
+    border: 1px solid rgba(99,102,241,.45);
+  }
+  html[data-theme="dark"] .chat-thread { border: 1px solid rgba(34,211,238,.32); }
+  .chat-context { overflow-y: auto; }
+  .chat-inbox-list { display: flex; flex-direction: column; }
+  .chat-card, .chat-settings section, .chat-stat-card, .chat-welcome-card {
+    border-radius: 18px; box-shadow: var(--shadow);
+  }
+  .chat-page-head { padding: 14px 20px 12px; }
+  .chat-page-head h1 { font-size: 22px; letter-spacing: -.02em; }
+  .chat-scroll { padding: 4px 20px 28px; }
+  .chat-settings { max-width: 880px; }
+  @media (max-width: 980px) {
+    .chat-inbox { grid-template-columns: 320px minmax(0, 1fr); }
+    .chat-context { display: none; }
+  }
+  @media (max-width: 860px) {
+    .chat-layout { flex-direction: column; }
+    .chat-admin-sidebar { width: auto; overflow-x: auto; overflow-y: hidden; padding: 8px 10px; display: flex; align-items: center; gap: 4px; border-right: none; border-bottom: 1px solid var(--border); }
+    .chat-side-section { margin: 0 4px 0 10px; white-space: nowrap; }
+    .chat-side-section:first-child { margin-left: 0; }
+    .chat-side-link { white-space: nowrap; padding: 7px 11px; }
+    .chat-admin-email { display: none; }
+    .chat-inbox, .chat-inbox-page { padding: 8px; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+    .chat-breadcrumb { padding: 8px 14px 0; }
+  }
 </style>
 </head>
 <body>
@@ -782,6 +838,32 @@
     <% } %>
   </div>
 </header>
+<% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
+<% const _t = String(typeof title !== 'undefined' ? title : ''); %>
+<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Stats' : 'Chats'; %>
+<div class="chat-layout">
+  <nav class="chat-admin-sidebar" aria-label="Chat console menu">
+    <div class="chat-side-section">Chats</div>
+    <a class="chat-side-link<%= _section === 'Chats' ? ' is-active' : '' %>" href="/admin?status=open"><span class="chat-side-ico" aria-hidden="true">💬</span>Active chats</a>
+    <a class="chat-side-link" href="/admin?status=closed"><span class="chat-side-ico" aria-hidden="true">🗂️</span>History</a>
+    <a class="chat-side-link" href="/admin?status=open&amp;assign=unjoined"><span class="chat-side-ico" aria-hidden="true">⏳</span>Waiting to join</a>
+    <a class="chat-side-link" href="/admin?status=open&amp;assign=mine"><span class="chat-side-ico" aria-hidden="true">🙋</span>My chats</a>
+    <a class="chat-side-link" href="/admin?status=open&amp;unread=1"><span class="chat-side-ico" aria-hidden="true">🔴</span>Unread</a>
+    <div class="chat-side-section">Manage</div>
+    <a class="chat-side-link<%= _section === 'Stats' ? ' is-active' : '' %>" href="/admin/stats"><span class="chat-side-ico" aria-hidden="true">📊</span>Stats</a>
+    <a class="chat-side-link" href="/admin/settings#agents"><span class="chat-side-ico" aria-hidden="true">👥</span>Agents</a>
+    <a class="chat-side-link" href="/admin/settings#canned"><span class="chat-side-ico" aria-hidden="true">⚡</span>Saved replies</a>
+    <a class="chat-side-link" href="/admin/settings#faq"><span class="chat-side-ico" aria-hidden="true">❓</span>FAQ</a>
+    <div class="chat-side-section">Settings</div>
+    <a class="chat-side-link<%= _section === 'Settings' ? ' is-active' : '' %>" href="/admin/settings#messages"><span class="chat-side-ico" aria-hidden="true">✉️</span>Messages</a>
+    <a class="chat-side-link" href="/admin/settings#hours"><span class="chat-side-ico" aria-hidden="true">🕐</span>Hours &amp; auto-close</a>
+    <a class="chat-side-link" href="/admin/settings#features"><span class="chat-side-ico" aria-hidden="true">✨</span>Features &amp; sizes</a>
+    <a class="chat-side-link" href="/admin/settings#sounds"><span class="chat-side-ico" aria-hidden="true">🔔</span>Sounds &amp; alerts</a>
+    <a class="chat-side-link" href="/admin/settings#retention"><span class="chat-side-ico" aria-hidden="true">🧹</span>History &amp; auto-clear</a>
+  </nav>
+  <div class="chat-main-col">
+    <div class="chat-breadcrumb" aria-label="Breadcrumb"><a href="/admin">Live Chat</a><span class="chat-crumb-sep">›</span><span><%= _section %></span><span class="chat-crumb-sep">›</span><b><%= _t %></b></div>
+<% } %>
 <main class="chat-shell">
 <script>
 (function () {

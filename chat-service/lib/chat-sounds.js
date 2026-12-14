@@ -110,6 +110,19 @@ function cleanSoundSelection(value, fallback) {
   return fallback;
 }
 
+
+// Continuous ring loop: a built-in pattern repeats back-to-back
+// with only this short breath between cycles, until an agent
+// joins (or the chat closes). Uploaded ring sounds loop with
+// audio.loop instead. The console script mirrors this period.
+const RING_LOOP_GAP_MS = 150;
+function ringLoopPeriodMs(sound) {
+  const notes = (sound && sound.notes) || [];
+  let end = 0;
+  for (const note of notes) end = Math.max(end, (note[1] || 0) + (note[2] || 0));
+  return Math.round(end * 1000) + RING_LOOP_GAP_MS;
+}
+
 // ---------- uploaded sound sniffing (magic bytes only) ----------
 const AUDIO_TYPES = [
   {
@@ -185,7 +198,7 @@ function decideAlerts(conversations, seen) {
 module.exports = {
   BUILTIN_SOUNDS, BUILTIN_IDS, DEFAULT_RING_SOUND, DEFAULT_MESSAGE_SOUND,
   DEFAULT_WIDGET_SOUND, DEFAULT_SENT_SOUND,
-  SOUND_MAX_BYTES, cleanSoundSelection,
+  SOUND_MAX_BYTES, cleanSoundSelection, RING_LOOP_GAP_MS, ringLoopPeriodMs,
   sniffAudioType, AUDIO_MIME_BY_EXT, STORED_SOUND_RE, newStoredSoundName, cleanSoundName,
   decideAlerts,
 };

@@ -3955,7 +3955,11 @@ function createApp(db, options) {
         patch.sentSound = body.sent_sound;
         patch.soundVolume = body.sound_volume;
         patch.autoOpenEnabled = body.auto_open_enabled === '1';
-        patch.ringIntervalSeconds = body.ring_interval_seconds;
+        // Ring is continuous now (no repeat-interval field in
+        // Settings); keep the stored value if an old form sends it.
+        if (body.ring_interval_seconds !== undefined) {
+          patch.ringIntervalSeconds = body.ring_interval_seconds;
+        }
       }
       await updateConfig(patch);
       // Turning the live preview off forgets every draft at once.

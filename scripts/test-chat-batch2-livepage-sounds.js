@@ -401,8 +401,9 @@ async function boot(db, webhooks, extraOptions) {
     && widgetJs.includes('autoOpenEnabled')
     && widgetJs.includes("playWidgetSound('widget')")
     && widgetJs.includes("playWidgetSound('sent')"));
-  check('settings: tidy nav + grouped sections render in source',
-    settingsEjs.includes('chat-settings-nav')
+  check('settings: admin-style tabs + grouped sections render in source',
+    settingsEjs.includes('chat-settings-tablist')
+    && settingsEjs.includes('data-settings-panel="sounds"')
     && ['messages', 'hours', 'widget', 'features', 'email', 'sounds', 'agents', 'canned', 'faq']
       .every((k) => settingsEjs.includes(`data-settings-section="${k}"`)));
   check('settings: per-event sound pickers + volume + auto-open toggle',
@@ -533,8 +534,8 @@ async function boot(db, webhooks, extraOptions) {
     // ---------- settings save: sounds per event + auto-open off ----------
     ({ csrf } = await owner.csrfFrom('/admin/settings'));
     r = await owner.get('/admin/settings');
-    check('settings page: nav + sections + 4 sound pickers + previews render',
-      r.text.includes('chat-settings-nav')
+    check('settings page: tabs + sections + 4 sound pickers + previews render',
+      r.text.includes('chat-settings-tablist')
       && r.text.includes('data-settings-section="sounds"')
       && r.text.includes('name="widget_sound"') && r.text.includes('name="sent_sound"')
       && r.text.includes('name="sound_volume"') && r.text.includes('name="auto_open_enabled"')
