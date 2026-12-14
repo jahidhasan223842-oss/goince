@@ -1,9 +1,10 @@
 <script>
 (function () {
   // Alert sounds, shared by every console page:
-  //   - NEW CHAT RING: repeats while any open chat is unjoined,
-  //     stops as soon as someone joins it (or it is closed /
-  //     blocked / deleted).
+  //   - NEW CHAT RING: plays CONTINUOUSLY (looped back-to-back,
+  //     no long silence gaps) while any open chat is unjoined,
+  //     stops immediately as soon as someone joins it (or it is
+  //     closed / blocked / deleted).
   //   - NEW MESSAGE: a sound for each later customer message in
   //     a joined chat (whoever joined it; a poll that batches
   //     several chats staggers up to three plays). Messages in
@@ -27,6 +28,7 @@
   var audioCtx = null;
   var audioReady = false;
   var ringTimer = null;
+  var ringNodes = [];
   var ringing = false;
   var seen = null;
   var uploadAudio = {};
@@ -91,15 +93,16 @@
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
   }
-  function playBuiltin(sound) {
+  function playBuiltin(sound, atTime, track) {
     if (!sound || !audioCtx) return;
+    var base = typeof atTime === 'number' ? atTime : audioCtx.currentTime;
     sound.notes.forEach(function (note) {
       try {
         var osc = audioCtx.createOscillator();
         var gain = audioCtx.createGain();
         osc.type = note[3] || 'sine';
         osc.frequency.value = note[0];
-        var start = audioCtx.currentTime + note[1];
+        var start = base + note[1];
         gain.gain.setValueAtTime(0.0001, start);
         var volume = cfg && cfg.soundVolume !== undefined
           ? Math.min(100, Math.max(0, Number(cfg.soundVolume) || 0)) / 100 : 0.8;
@@ -107,22 +110,37 @@
         gain.gain.exponentialRampToValueAtTime(0.001, start + note[2]);
         osc.connect(gain); gain.connect(audioCtx.destination);
         osc.start(start); osc.stop(start + note[2] + 0.05);
+        if (track) ringNodes.push({ osc: osc, gain: gain });
       } catch (e) { /* audio unavailable */ }
     });
   }
-  function playUpload(selection) {
+  // Mirror of lib/chat-sounds.js ringLoopPeriodMs: pattern length
+  // plus a 150ms breath — continuous, never a multi-second gap.
+  function ringLoopPeriodSeconds(sound) {
+    var end = 0;
+    ((sound && sound.notes) || []).forEach(function (note) {
+      end = Math.max(end, (note[1] || 0) + (note[2] || 0));
+    });
+    return end + 0.15;
+  }
+  function playUpload(selection, loop) {
     var list = (cfg && cfg.uploaded) || [];
     var found = null;
     for (var i = 0; i < list.length; i++) if (list[i].selection === selection) found = list[i];
     if (!found) return false;
     try {
-      if (currentUpload) currentUpload.pause();
+      // A looping ring upload keeps ringing under a one-off
+      // message sound instead of being paused by it.
+      var ringUploadBusy = ringing && currentUpload && currentUpload.loop
+        && uploadAudio[selection] !== currentUpload;
+      if (currentUpload && !ringUploadBusy) currentUpload.pause();
       var audio = uploadAudio[selection] || new Audio(found.url);
       uploadAudio[selection] = audio;
+      audio.loop = !!loop;
       audio.currentTime = 0;
       audio.volume = cfg && cfg.soundVolume !== undefined
         ? Math.min(1, Math.max(0, (Number(cfg.soundVolume) || 0) / 100)) : 0.8;
-      currentUpload = audio;
+      if (!ringUploadBusy || loop) currentUpload = audio;
       var played = audio.play();
       if (played && played.catch) played.catch(function () {
         audioReady = false; render();
@@ -147,19 +165,50 @@
     try { new Notification(title, { body: body }); } catch (e) { /* blocked */ }
   }
   function startRing() {
-    if (ringTimer !== null || !canPlay()) return;
+    if (ringing || !canPlay()) return;
     ringing = true; render();
-    playSelection(cfg.ringSound);
     notify('New chat waiting', 'A customer is waiting — open the chat and join it.');
-    var seconds = Math.max(2, Number(cfg.ringIntervalSeconds) || 4);
-    ringTimer = setInterval(function () {
+    var selection = cfg.ringSound;
+    if (selection && selection.indexOf('upload:') === 0
+        && playUpload(selection, true)) {
+      // Uploaded ring loops itself until stopRing pauses it.
+      ringTimer = setInterval(function () {
+        if (!canPlay()) stopRing();
+      }, 500);
+      return;
+    }
+    var sound = builtinById(String(selection || '').replace('builtin:', ''))
+      || builtinById('pop');
+    if (!sound || !audioCtx) { ringing = false; render(); return; }
+    // Continuous loop: schedule cycles back-to-back with a short
+    // lookahead so there is never a long silence between rings.
+    var period = ringLoopPeriodSeconds(sound);
+    var nextAt = audioCtx.currentTime + 0.02;
+    var schedule = function () {
       if (!canPlay()) { stopRing(); return; }
-      playSelection(cfg.ringSound);
-    }, seconds * 1000);
+      while (nextAt < audioCtx.currentTime + 0.35) {
+        playBuiltin(sound, nextAt, true);
+        nextAt += period;
+      }
+      // Drop finished nodes so a long ring cannot pile them up.
+      ringNodes = ringNodes.filter(function (n) {
+        return n.osc && n.osc.playbackState !== 3;
+      }).slice(-64);
+    };
+    schedule();
+    ringTimer = setInterval(schedule, 100);
   }
   function stopRing() {
     if (ringTimer !== null) { clearInterval(ringTimer); ringTimer = null; }
-    if (currentUpload) { try { currentUpload.pause(); } catch (e) { /* ignore */ } }
+    // Silence already-scheduled ring notes THIS moment (join).
+    ringNodes.forEach(function (n) {
+      try { n.gain.disconnect(); } catch (e) { /* ignore */ }
+      try { n.osc.stop(); } catch (e) { /* ignore */ }
+    });
+    ringNodes = [];
+    if (currentUpload) {
+      try { currentUpload.loop = false; currentUpload.pause(); } catch (e) { /* ignore */ }
+    }
     if (ringing) { ringing = false; render(); }
   }
 

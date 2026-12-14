@@ -166,6 +166,18 @@ function sanitizeHours(input) {
   return out;
 }
 
+
+// One attachment size cap, parsed on its own: the exact number
+// entered, clamped only to that cap's own range (photo 1-25,
+// video 1-200, voice 1-50, file 1-100 MB). Caps never influence
+// each other — saving photo 25 + video 200 stores 25 and 200.
+function cleanCapMb(value, max, fallback) {
+  const raw = Array.isArray(value) ? value[value.length - 1] : value;
+  const n = parseInt(String(raw == null ? '' : raw).trim(), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(1, n));
+}
+
 function sanitizeConfig(input) {
   const src = input || {};
   const cfg = { ...DEFAULT_CONFIG, hours: defaultHours() };
@@ -206,17 +218,17 @@ function sanitizeConfig(input) {
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
   if (src.capsVersion !== undefined) cfg.capsVersion = 2;
   if (src.uploadMaxMb !== undefined) {
-    cfg.uploadMaxMb = Math.min(25, Math.max(1, parseInt(src.uploadMaxMb, 10) || DEFAULT_CONFIG.uploadMaxMb));
+    cfg.uploadMaxMb = cleanCapMb(src.uploadMaxMb, 25, DEFAULT_CONFIG.uploadMaxMb);
   }
   if (src.videoUploadEnabled !== undefined) cfg.videoUploadEnabled = bool(src.videoUploadEnabled);
   if (src.videoMaxMb !== undefined) {
-    cfg.videoMaxMb = Math.min(200, Math.max(1, parseInt(src.videoMaxMb, 10) || DEFAULT_CONFIG.videoMaxMb));
+    cfg.videoMaxMb = cleanCapMb(src.videoMaxMb, 200, DEFAULT_CONFIG.videoMaxMb);
   }
   if (src.audioMaxMb !== undefined) {
-    cfg.audioMaxMb = Math.min(50, Math.max(1, parseInt(src.audioMaxMb, 10) || DEFAULT_CONFIG.audioMaxMb));
+    cfg.audioMaxMb = cleanCapMb(src.audioMaxMb, 50, DEFAULT_CONFIG.audioMaxMb);
   }
   if (src.fileMaxMb !== undefined) {
-    cfg.fileMaxMb = Math.min(100, Math.max(1, parseInt(src.fileMaxMb, 10) || DEFAULT_CONFIG.fileMaxMb));
+    cfg.fileMaxMb = cleanCapMb(src.fileMaxMb, 100, DEFAULT_CONFIG.fileMaxMb);
   }
   if (src.retentionDays !== undefined) {
     const days = parseInt(src.retentionDays, 10);
@@ -432,7 +444,7 @@ function cleanTags(value) {
 
 module.exports = {
   DAYS, DAY_LABELS, DEFAULT_CONFIG, DEFAULT_CANNED,
-  sanitizeConfig, sanitizeHours, configFromRows, configToRows,
+  sanitizeConfig, sanitizeHours, configFromRows, configToRows, cleanCapMb,
   loadConfig, saveConfig, isWithinHours, dhakaNow,
   substituteVariables, normalizeBdPhone, cleanPhone, cleanEmail,
   cleanName, containsLink, hashIp, cleanTags, cleanText,
