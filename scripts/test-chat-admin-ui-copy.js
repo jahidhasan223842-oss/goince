@@ -45,8 +45,8 @@ check('dark admin palette copied (#0b1120 bg, #111c2f surface, gold primary)',
 check('floating cards use admin elevation + 12px radius',
   headSrc.includes('--admin-elev: 0 6px 20px rgba(15, 23, 42, 0.12)')
   && /\.chat-card, \.chat-settings section, \.chat-stat-card, \.chat-welcome-card, \.chat-visited \{[^}]*border-radius: 12px; box-shadow: var\(--admin-elev\)/.test(headSrc));
-check('settings tabs copied (gold active pill, navy text)',
-  /\.chat-settings-tab\.is-active, \.chat-settings-tab\[aria-selected="true"\] \{ background: var\(--accent-gold\); color: var\(--navy-ink\)/.test(headSrc)
+check('settings tab pills row removed by owner (no tab CSS left)',
+  !headSrc.includes('.chat-settings-tab')
   && adminCss.includes('.settings-tab[aria-selected="true"] { background: var(--accent); color: var(--navy);'));
 check('no neon console identity left (no gradient send/active, no glow bg)',
   !headSrc.includes('--neon-grad') && !headSrc.includes('#05070f')
@@ -186,8 +186,9 @@ check('features: join-gated composer + Now viewing still in thread',
 check('features: Active/History primary tabs + Waiting/My/Unread kept',
   tabs.includes('Active') && tabs.includes('History')
   && /Waiting|Unjoined/.test(tabs) && tabs.includes('My') && tabs.includes('Unread'));
-check('features: settings one-tab-at-a-time + caps + retention + auto-close kept',
-  settings.includes('data-settings-tab') && settings.includes('video_max_mb')
+check('features: settings one-section-at-a-time (hash) + caps + retention + auto-close kept, no tab pills',
+  !settings.includes('data-settings-tab') && settings.includes('hashchange')
+  && settings.includes('video_max_mb')
   && settings.includes('data-settings-panel="retention"')
   && settings.includes('data-settings-panel="inactivity"'));
 

@@ -245,15 +245,17 @@ async function main() {
     return '999999';
   };
 
-  console.log('Settings tabs + branding defaults');
+  console.log('Settings sections (no tab pills) + branding defaults');
   const owner = client();
   let r = await login(owner, 'owner@example.com', 'owner-pass-123');
   check('owner password login (no 2FA yet) redirects to inbox',
     r.status === 302 && r.location === '/admin', `${r.status} ${r.location}`);
   r = await settings(owner);
-  check('settings renders Branding tab', r.text.includes('data-settings-tab="branding"')
-    && r.text.includes('data-settings-panel="branding"'));
-  check('settings renders Security tab', r.text.includes('data-settings-tab="security"')
+  check('settings renders Branding section, no tab pills row', !r.text.includes('data-settings-tab')
+    && !r.text.includes('chat-settings-tablist')
+    && r.text.includes('data-settings-panel="branding"')
+    && r.text.includes('/admin/settings#branding'));
+  check('settings renders Security section via menubar link', r.text.includes('/admin/settings#security')
     && r.text.includes('data-settings-panel="security"')
     && r.text.includes('two-factor authentication (2FA)'));
   check('security shows enable step 1 + password confirm',
@@ -502,12 +504,12 @@ async function main() {
   r = await login(agent, 'agent@example.com', 'agent-pass-123');
   check('agent login ok', r.status === 302);
   r = await settings(agent, '#security');
-  check('agent sees Security tab + own enable form',
-    r.text.includes('data-settings-tab="security"')
+  check('agent sees Security section + own enable form',
+    r.text.includes('data-settings-panel="security"')
     && r.text.includes('agent@example.com')
     && r.text.includes('Enable two-factor authentication'));
-  check('agent read-only script exempts security + tabs',
-    r.text.includes("data-agent-allowed") && r.text.includes('data-settings-tab'));
+  check('agent read-only script exempts security section',
+    r.text.includes("data-agent-allowed") && !r.text.includes('data-settings-tab'));
   csrf = csrfOf(r.text);
   r = await agent.req('POST', '/admin/settings/security/two-factor/start', {
     form: { _csrf: csrf, password: 'agent-pass-123' },
