@@ -1107,7 +1107,7 @@
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
 <% const _t = String(typeof title !== 'undefined' ? title : ''); %>
-<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Manage' : 'Chats'; %>
+<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Manage' : _t === 'My Profile' ? 'Profile' : 'Chats'; %>
 <% const _crumbTitle = _t === 'Inbox' ? 'Active chats' : _t; %>
 <% const _name = (typeof adminName !== 'undefined' && adminName) ? String(adminName) : String(adminEmail).split('@')[0]; %>
 <% const _initial = _name ? _name.charAt(0).toUpperCase() : 'A'; %>
@@ -1213,7 +1213,7 @@
                 <span class="chat-presence-line"><span class="chat-online-dot"></span><%= _online ? 'Online' : 'Away' %></span>
               </span>
             </div>
-            <a class="admin-profile-menu-link" href="/admin/settings#agents">👤 My Profile</a>
+            <a class="admin-profile-menu-link" href="/admin/profile">👤 My Profile</a>
             <form method="POST" action="/admin/presence">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button type="submit" class="admin-profile-menu-link" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? '🟢 Go online' : '🌙 Go away' %></button>
