@@ -1222,9 +1222,6 @@
               </span>
             </div>
             <a class="admin-profile-menu-link" href="/admin/settings#agents">👤 My Profile</a>
-            <a class="admin-profile-menu-link" href="/admin/settings#security">🔐 Security (2FA)</a>
-            <a class="admin-profile-menu-link" href="/admin/settings#branding">🎨 Branding (logo)</a>
-            <a class="admin-profile-menu-link" href="/admin/settings">⚙️ Settings</a>
             <form method="POST" action="/admin/presence">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button type="submit" class="admin-profile-menu-link" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? '🟢 Go online' : '🌙 Go away' %></button>

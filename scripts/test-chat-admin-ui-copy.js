@@ -66,7 +66,7 @@ for (const marker of ['<header class="admin-topbar">', 'admin-topnav',
   'id="admin-bell-btn"', 'admin-bell-badge', 'View Site',
   'class="theme-toggle-btn admin-topbar-theme-btn"', 'onclick="toggleGoinceTheme()"',
   'admin-user-btn', 'admin-profile-menu', 'admin-profile-role-badge',
-  '👤 My Profile', '⚙️ Settings', '🚪 Logout', 'admin-breadcrumb',
+  '👤 My Profile', '🚪 Logout', 'admin-breadcrumb',
   'id="admin-sidebar"', 'admin-nav-group-btn', 'id="admin-menu-btn"',
   'id="chat-alert-toggle"', 'Go away']) {
   check('shell markup: ' + marker, ownerHtml.includes(marker));
@@ -75,6 +75,19 @@ check('profile shows photo, name, email, Owner role',
   ownerHtml.includes('https://goince.com/uploads/a.jpg')
   && ownerHtml.includes('>Jahid<') && ownerHtml.includes('owner@goince.com')
   && ownerHtml.includes('>Owner<'));
+const profileMenuHtml = ownerHtml.slice(
+  ownerHtml.indexOf('id="admin-user-menu"'),
+  ownerHtml.indexOf('</header>'));
+check('profile menu has no Settings/Security/Branding links (owner request)',
+  !profileMenuHtml.includes('⚙️ Settings')
+  && !profileMenuHtml.includes('Security (2FA)')
+  && !profileMenuHtml.includes('Branding (logo)')
+  && !profileMenuHtml.includes('href="/admin/settings"')
+  && !profileMenuHtml.includes('href="/admin/settings#security"')
+  && !profileMenuHtml.includes('href="/admin/settings#branding"')
+  && profileMenuHtml.includes('👤 My Profile')
+  && profileMenuHtml.includes('Go away')
+  && profileMenuHtml.includes('🚪 Logout'));
 check('menubar groups are Chats / Manage / Settings like admin groups',
   ['>Chats ', '>Manage ', '>Settings '].every((g) => ownerHtml.includes(g))
   && adminHeader.includes('admin-topnav-btn'));
