@@ -57,6 +57,9 @@
       </div>
     </div>
 
+    <% const _cp = (typeof currentPage !== 'undefined' && currentPage) ? currentPage : null; %>
+    <% const _cpFresh = _cp && _cp.at && (Date.now() - new Date(_cp.at).getTime() < 90000); %>
+    <div class="chat-now-bar" id="chat-now-viewing" role="status"<%= _cp ? '' : ' hidden' %>><% if (_cp) { %>👀 <span data-now-label><%= _cpFresh ? 'Now viewing:' : 'Last viewing:' %></span> <a href="https://goince.com<%= _cp.path %>" target="_blank" rel="noopener"><b><%= _cp.title %></b></a> <span class="chat-now-path"><%= _cp.path %></span><% if (_cp.at) { %> &middot; <span data-live-ago data-ts="<%= new Date(_cp.at).toISOString() %>"></span><% } %><% } %></div>
     <div class="chat-closed-banner" id="chat-closed-banner" role="status"<%= isClosed ? '' : ' hidden' %>><span id="chat-closed-banner-text">This chat has been closed<%= closedByText ? ' by ' + closedByText : '' %>. It is in History — you can read and export it, or reopen it to continue the conversation.</span>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/reopen" id="chat-reopen-banner-form" style="display:inline-flex;margin-left:10px;" onsubmit="return confirm('Reopen this chat? It becomes active again for the customer, and you will be joined to it.');">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -157,19 +160,8 @@
         <span>Recording voice note… <span id="chat-voice-time">0:00</span></span>
         <span class="chat-voice-level" aria-hidden="true"><span class="chat-voice-level-fill" id="chat-voice-level-fill" style="display:block"></span></span>
         <span class="chat-voice-no-sound" id="chat-voice-no-sound" hidden>No sound detected — check your microphone</span>
-        <button type="button" class="chat-btn chat-btn-sm" id="chat-voice-send">Stop &amp; preview</button>
+        <button type="button" class="chat-btn chat-btn-sm" id="chat-voice-send">Stop &amp; send</button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-voice-cancel">Cancel</button>
-      </div>
-      <div class="chat-attach-preview" id="chat-attach-preview" hidden>
-        <div class="chat-attach-preview-media" id="chat-attach-preview-media"></div>
-        <div class="chat-attach-preview-main">
-          <span class="chat-attach-preview-name" id="chat-attach-preview-name"></span>
-          <input type="text" class="chat-attach-preview-caption" id="chat-attach-preview-caption" placeholder="Add a caption (optional)" aria-label="Caption (optional)" maxlength="2000" autocomplete="off">
-          <span class="chat-attach-preview-btns">
-            <button type="button" class="chat-btn chat-btn-sm" id="chat-attach-preview-send">Send</button>
-            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-attach-preview-cancel">Cancel</button>
-          </span>
-        </div>
       </div>
       <div class="chat-composer-tools">
         <div class="chat-emoji-wrap">
@@ -247,8 +239,8 @@
       <div class="chat-fact"><span>Messages</span><span><%= messageCount %></span></div>
       <div class="chat-fact"><span>First message</span><span><%= firstMessage && firstMessage.created_at ? new Date(firstMessage.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
       <div class="chat-fact"><span>Last message</span><span><%= lastMessage && lastMessage.created_at ? new Date(lastMessage.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' %></span></div>
-      <div class="chat-fact"><span>Last page</span><span><%= conversation.last_page || 'Not available' %></span></div>
-      <div class="chat-fact"><span>Page title</span><span><%= conversation.page_title || 'Not available' %></span></div>
+      <div class="chat-fact"><span>Now viewing</span><span id="chat-context-now-viewing"><%= _cp ? (_cp.title + ' (' + _cp.path + ')') : 'Not available' %></span></div>
+      <div class="chat-fact"><span>Page reported</span><span id="chat-context-now-at"><% if (_cp && _cp.at) { %><span data-live-ago data-ts="<%= new Date(_cp.at).toISOString() %>"></span><% } else { %>Not available<% } %></span></div>
       <div class="chat-fact"><span>Device</span><span><%= conversation.device || 'Not available' %></span></div>
       <div class="chat-fact"><span>Browser</span><span><%= conversation.browser || 'Not available' %></span></div>
       <div class="chat-fact"><span>Country</span><span><%= conversation.country ? conversation.country + (conversation.city ? ' · ' + conversation.city : '') : 'Not available' %></span></div>
@@ -912,7 +904,9 @@
               return;
             }
             if (res.body.joinedBy) { joinedState = res.body.joinedBy; updateJoinBanner(); }
-            input.value = ''; autoGrow(); input.focus(); refresh();
+            input.value = ''; autoGrow(); input.focus();
+            if (window.glcAdminAlerts && window.glcAdminAlerts.sent) window.glcAdminAlerts.sent();
+            refresh();
           }).catch(function () {
             sendingReply = false;
             if (sendBtn) sendBtn.disabled = !isMine() || closedState;
@@ -937,29 +931,12 @@
     // because the body is not parsed before the route runs).
     var attachBtn = document.getElementById('chat-attach-btn');
     var attachInput = document.getElementById('chat-attach-input');
-    // Preview-before-send (owner: "when a video is selected it
-    // goes directly"): selecting/pasting/dropping a file — or
-    // stopping a voice recording — stages it in the preview bar
-    // with a playable/viewable preview, an optional caption and
-    // explicit Send / Cancel. Nothing uploads until Send.
-    var pendingFile = null;
-    var pendingIsVoice = false;
-    var pendingUrl = null;
-    var previewBar = document.getElementById('chat-attach-preview');
-    var previewMedia = document.getElementById('chat-attach-preview-media');
-    var previewName = document.getElementById('chat-attach-preview-name');
-    var previewCaption = document.getElementById('chat-attach-preview-caption');
-    var previewSend = document.getElementById('chat-attach-preview-send');
-    var previewCancel = document.getElementById('chat-attach-preview-cancel');
-    function clearPendingFile() {
-      pendingFile = null; pendingIsVoice = false;
-      if (pendingUrl && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(pendingUrl);
-      pendingUrl = null;
-      if (previewMedia) previewMedia.innerHTML = '';
-      if (previewCaption) previewCaption.value = '';
-      if (previewBar) previewBar.hidden = true;
-    }
-    function stageChatFile(file, isVoice) {
+    // Direct send (owner ask, reversing the old preview bar):
+    // selecting/pasting/dropping a file — or stopping a voice
+    // recording — sends it straight away. No caption/preview bar;
+    // text already typed in the reply box rides along as the
+    // caption, and error notices still show plainly.
+    function sendChatFile(file, isVoice) {
         if (!file || !attachBtn) return;
         if (closedState) {
           showJoinError('This chat has been closed. Reopen it first — the file was not sent.');
@@ -987,49 +964,7 @@
           if (sendError) { sendError.textContent = 'That ' + (isVideo ? 'video' : 'file') + ' is too large. Maximum size is ' + maxMb + ' MB.'; sendError.hidden = false; }
           return;
         }
-        clearPendingFile();
-        pendingFile = file;
-        pendingIsVoice = !!isVoice;
-        if (previewName) {
-          previewName.textContent = (isVoice ? '🎙 Voice note — listen, then Send'
-            : (file.name || 'File')) + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
-        }
-        if (previewMedia) {
-          previewMedia.innerHTML = '';
-          var url = (window.URL && URL.createObjectURL) ? URL.createObjectURL(file) : null;
-          pendingUrl = url;
-          var kind = isVoice ? 'audio'
-            : String(file.type || '').indexOf('image/') === 0 ? 'image'
-            : isVideo ? 'video' : 'file';
-          if (url && kind === 'image') {
-            var img = document.createElement('img'); img.src = url; img.alt = file.name || 'Photo';
-            previewMedia.appendChild(img);
-          } else if (url && kind === 'video') {
-            var vid = document.createElement('video');
-            vid.controls = true; vid.playsInline = true; vid.preload = 'metadata'; vid.src = url;
-            previewMedia.appendChild(vid);
-          } else if (url && kind === 'audio') {
-            var aud = document.createElement('audio');
-            aud.controls = true; aud.preload = 'metadata'; aud.src = url;
-            aud.setAttribute('aria-label', 'Voice note preview');
-            previewMedia.appendChild(aud);
-          } else {
-            previewMedia.textContent = '📄';
-          }
-        }
-        if (previewCaption) {
-          previewCaption.value = (!isVoice && input && input.value.trim()) ? input.value.trim() : '';
-          previewCaption.placeholder = isVoice ? 'Add a caption (optional)' : 'Add a caption (optional)';
-        }
-        if (previewBar) previewBar.hidden = false;
-        if (previewSend) previewSend.focus();
-    }
-    function uploadPendingFile() {
-        var file = pendingFile;
-        var isVoice = pendingIsVoice;
-        if (!file) return;
-        var caption = previewCaption ? previewCaption.value.trim() : '';
-        if (previewSend) previewSend.disabled = true;
+        var caption = (!isVoice && input && input.value.trim()) ? input.value.trim() : '';
         attachBtn.disabled = true;
         attachBtn.textContent = 'Sending...';
         var data = new FormData();
@@ -1042,48 +977,65 @@
           .then(function (res) {
             attachBtn.disabled = !isMine() || closedState;
             attachBtn.textContent = '📎 Attach photo/video';
-            if (previewSend) previewSend.disabled = false;
             if (!res.ok || !res.body || !res.body.ok) {
               if (res.body && 'joinedBy' in res.body) joinedState = res.body.joinedBy;
               if (res.body && res.body.closed) setStatus('closed');
               updateJoinBanner();
               if (sendError) {
                 sendError.textContent = ((res.body && res.body.error) || 'The file could not be sent. Please try again.')
-                  + (res.body && res.body.needsTakeover ? ' The file was not sent — choose Join anyway above if you want to take over. Your caption text is still in the box.' : '')
-                  + (res.body && res.body.needsJoin ? ' The file was not sent. Your caption text is still in the box.' : '');
+                  + (res.body && res.body.needsTakeover ? ' The file was not sent — choose Join anyway above if you want to take over. Your text is still in the box.' : '')
+                  + (res.body && res.body.needsJoin ? ' The file was not sent. Your text is still in the box.' : '');
                 sendError.hidden = false;
               }
               return;
             }
             if (res.body.joinedBy) { joinedState = res.body.joinedBy; updateJoinBanner(); }
-            if (input) { input.value = ''; autoGrow(); }
-            clearPendingFile();
+            if (caption && input && input.value.trim() === caption) { input.value = ''; autoGrow(); }
+            if (window.glcAdminAlerts && window.glcAdminAlerts.sent) window.glcAdminAlerts.sent();
             refresh();
           }).catch(function () {
             attachBtn.disabled = !isMine() || closedState;
             attachBtn.textContent = '📎 Attach photo/video';
-            if (previewSend) previewSend.disabled = false;
             if (sendError) { sendError.textContent = 'The file could not be sent. Please check your connection and try again.'; sendError.hidden = false; }
           });
     }
-    if (previewSend) previewSend.addEventListener('click', uploadPendingFile);
-    if (previewCancel) previewCancel.addEventListener('click', clearPendingFile);
-    if (previewCaption) previewCaption.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); uploadPendingFile(); }
-      if (ev.key === 'Escape') clearPendingFile();
-    });
+    // Copy-paste a photo: clipboard files, with the items fallback
+    // some browsers need (files empty, items carry the image).
+    function pasteFileFromEvent(ev) {
+      var data = ev && ev.clipboardData;
+      if (!data) return null;
+      if (data.files && data.files.length) return data.files[0];
+      var items = data.items || [];
+      for (var i = 0; i < items.length; i++) {
+        if (items[i] && items[i].kind === 'file' && items[i].getAsFile) {
+          var f = items[i].getAsFile();
+          if (f) return f;
+        }
+      }
+      return null;
+    }
     if (attachBtn && attachInput) {
       attachBtn.addEventListener('click', function () { attachInput.click(); });
       attachInput.addEventListener('change', function () {
         var file = attachInput.files && attachInput.files[0];
         attachInput.value = '';
-        stageChatFile(file);
+        sendChatFile(file);
       });
-      // Paste a screenshot / drag a file onto the composer
-      // (completion build) — same validation + join gate.
+      // Paste a screenshot into the composer — sends directly.
       if (input) input.addEventListener('paste', function (ev) {
-        var items = (ev.clipboardData && ev.clipboardData.files) || [];
-        if (items.length) { ev.preventDefault(); stageChatFile(items[0]); }
+        var file = pasteFileFromEvent(ev);
+        if (file) { ev.preventDefault(); sendChatFile(file); }
+      });
+      // ...or paste anywhere on the thread page (focus may be on
+      // the message list). Other fields keep their own paste.
+      document.addEventListener('paste', function (ev) {
+        var target = ev.target;
+        if (target === input) return;
+        var tag = (target && target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+          || (target && target.isContentEditable)) return;
+        var file = pasteFileFromEvent(ev);
+        if (file) { ev.preventDefault(); sendChatFile(file); }
       });
       var composerEl = document.getElementById('chat-composer-inner');
       if (composerEl) {
@@ -1099,7 +1051,7 @@
         });
         composerEl.addEventListener('drop', function (ev) {
           var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
-          if (files.length) stageChatFile(files[0]);
+          if (files.length) sendChatFile(files[0]);
         });
       }
     }
@@ -1214,9 +1166,9 @@
           var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
           var blob = new Blob(voiceChunks, { type: type });
           var file = new File([blob], 'voice-note.' + ext, { type: type });
-          stageChatFile(file, true);
+          sendChatFile(file, true);
           if (voicePeak > 0 && voicePeak < 0.02) {
-            showJoinError('That recording looks silent — please listen to the preview before sending, and check your microphone if you cannot hear yourself.');
+            showJoinError('That recording may be silent — it was sent, please check your microphone if the customer cannot hear it.');
           }
         };
         voiceRecorder.start();
@@ -1261,6 +1213,50 @@
         lightbox.hidden = false;
       });
       lightbox.addEventListener('click', function () { lightbox.hidden = true; lightboxImg.src = ''; });
+    }
+    // Live current page: "Now viewing: <page>" in the thread bar,
+    // the context panel and each list row, updated by the fast
+    // typing poll (~1.5s) and the 10s refresh. Fresh (<90s) says
+    // Now; older honestly says Last, with a ticking freshness.
+    function nowViewingHtml(c) {
+      var cp = c && c.currentPage;
+      if (!cp || !cp.path) return '';
+      var at = cp.at ? Date.parse(cp.at) : 0;
+      var fresh = at && (Date.now() - at < 90000);
+      return '<span class="chat-now-viewing" data-now-viewing>👀 '
+        + (fresh ? 'Now viewing: ' : 'Last viewing: ')
+        + '<b>' + escapeHtml(cp.title || cp.path) + '</b> '
+        + '<span class="chat-now-path">' + escapeHtml(cp.path) + '</span>'
+        + (at ? ' · <span data-live-ago data-ts="' + escapeHtml(cp.at) + '">'
+          + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(cp.at) : '') + '</span>' : '')
+        + '</span>';
+    }
+    function updateNowViewing(cp) {
+      var bar = document.getElementById('chat-now-viewing');
+      if (bar) {
+        if (!cp || !cp.path) { bar.hidden = true; bar.innerHTML = ''; }
+        else {
+          var at = cp.at ? Date.parse(cp.at) : 0;
+          var fresh = at && (Date.now() - at < 90000);
+          bar.hidden = false;
+          bar.innerHTML = '👀 <span data-now-label>' + (fresh ? 'Now viewing:' : 'Last viewing:') + '</span> '
+            + '<a href="https://goince.com' + escapeHtml(cp.path) + '" target="_blank" rel="noopener"><b>'
+            + escapeHtml(cp.title || cp.path) + '</b></a> '
+            + '<span class="chat-now-path">' + escapeHtml(cp.path) + '</span>'
+            + (at ? ' · <span data-live-ago data-ts="' + escapeHtml(cp.at) + '">'
+              + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(cp.at) : '') + '</span>' : '');
+        }
+      }
+      var ctxNow = document.getElementById('chat-context-now-viewing');
+      if (ctxNow) ctxNow.textContent = cp && cp.path
+        ? ((cp.title || cp.path) + ' (' + cp.path + ')') : 'Not available';
+      var ctxAt = document.getElementById('chat-context-now-at');
+      if (ctxAt) {
+        ctxAt.innerHTML = cp && cp.at
+          ? '<span data-live-ago data-ts="' + escapeHtml(cp.at) + '">'
+            + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(cp.at) : '') + '</span>'
+          : 'Not available';
+      }
     }
     var sideList = document.getElementById('chat-side-list');
     var sideSearch = document.getElementById('chat-side-search');
@@ -1320,6 +1316,7 @@
         .then(function (r) { return r.json(); })
         .then(function (data) {
           typingPreviewEnabled = !data || data.enabled !== false;
+          if (data && 'currentPage' in data) updateNowViewing(data.currentPage);
           updateDraftPreview(data && data.customerDraft,
             !!(data && data.customerTyping));
           scheduleDraftPoll(!typingPreviewEnabled ? 10000
@@ -1350,6 +1347,7 @@
           if (data.currentAgent) currentAgent = data.currentAgent;
           if ('joined' in data) { joinedState = data.joined; updateJoinBanner(); }
           if (data.status) setStatus(data.status, data.closedBy, data.closedByName);
+          if ('currentPage' in data) updateNowViewing(data.currentPage);
           updateSeen(data.customerSeenAt);
           if (Array.isArray(data.agents)) renderAgentsPanel(data.agents, data.agentsOnlineCount);
           if ('typingPreviewEnabled' in data) {
@@ -1404,7 +1402,7 @@
                 + (Number(c.blocked || 0) ? '<span class="chat-pill chat-pill-blocked">Blocked</span>' : '')
                 + (c.customerTyping ? '<span class="chat-pill chat-pill-typing">typing…</span>' : '')
                 + (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '')
-                + '</span></span></a></li>';
+                + '</span>' + nowViewingHtml(c) + '</span></a></li>';
             }).join('');
             applySideFilter();
             [['all', data.totalCount], ['open', data.openCount],

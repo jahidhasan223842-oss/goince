@@ -211,6 +211,15 @@ const STATEMENTS = [
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS country_code VARCHAR(2) NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS visited_pages_json TEXT NULL",
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS avatar_name VARCHAR(80) NULL DEFAULT NULL",
+  // feat/chat-batch2 live current page: the shop page the customer
+  // is on RIGHT NOW (widget reports path + title on navigation and
+  // on a heartbeat; path only, never a query string) + when it was
+  // reported, so the console can show "Now viewing: ..." live with
+  // an honest freshness label. last_page/page_title stay as the
+  // older last-known fields and are kept in sync.
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS current_page VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS current_page_title VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS current_page_at DATETIME NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

@@ -30,6 +30,8 @@
         <% if (c.customer_phone) { %><span class="chat-tag"><%= c.customer_phone %></span><% } %>
         <% _tags.forEach(function (t) { %><span class="chat-tag"><%= t %></span><% }) %>
       </span>
+      <% const _cp = c.currentPage || (c.current_page || c.last_page ? { path: c.current_page || c.last_page, title: c.current_page_title || c.page_title || c.current_page || c.last_page, at: c.current_page_at || null } : null); %>
+      <% if (_cp && _cp.path) { const _cpAt = _cp.at ? new Date(_cp.at) : null; const _cpFresh = _cpAt && (Date.now() - _cpAt.getTime() < 90000); %><span class="chat-now-viewing" data-now-viewing>👀 <%= _cpFresh ? 'Now viewing:' : 'Last viewing:' %> <b><%= _cp.title %></b> <span class="chat-now-path"><%= _cp.path %></span><% if (_cpAt) { %> &middot; <span data-live-ago data-ts="<%= _cpAt.toISOString() %>"></span><% } %></span><% } %>
     </span>
   </a>
 </li>

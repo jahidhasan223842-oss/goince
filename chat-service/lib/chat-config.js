@@ -62,7 +62,16 @@ const DEFAULT_CONFIG = {
   soundsEnabled: true,
   ringSound: chatSounds.DEFAULT_RING_SOUND,
   messageSound: chatSounds.DEFAULT_MESSAGE_SOUND,
+  // Per-event sounds (feat/chat-batch2): new agent message in the
+  // customer's widget, and the soft message-sent pop both sides.
+  // Volume is a percentage applied to built-ins and uploads alike.
+  widgetSound: chatSounds.DEFAULT_WIDGET_SOUND,
+  sentSound: chatSounds.DEFAULT_SENT_SOUND,
+  soundVolume: 80,
   ringIntervalSeconds: 4,
+  // Auto-open the minimized widget when an agent message arrives
+  // (owner ask, default ON; toggle in Settings > Sounds & alerts).
+  autoOpenEnabled: true,
   orderLookupEnabled: true,
   // Live typing preview (owner ask): while ON, the widget sends
   // the customer's unsent draft text (debounced) so agents see
@@ -184,6 +193,17 @@ function sanitizeConfig(input) {
   if (src.messageSound !== undefined) {
     cfg.messageSound = chatSounds.cleanSoundSelection(src.messageSound, DEFAULT_CONFIG.messageSound);
   }
+  if (src.widgetSound !== undefined) {
+    cfg.widgetSound = chatSounds.cleanSoundSelection(src.widgetSound, DEFAULT_CONFIG.widgetSound);
+  }
+  if (src.sentSound !== undefined) {
+    cfg.sentSound = chatSounds.cleanSoundSelection(src.sentSound, DEFAULT_CONFIG.sentSound);
+  }
+  if (src.soundVolume !== undefined) {
+    const v = parseInt(src.soundVolume, 10);
+    cfg.soundVolume = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : DEFAULT_CONFIG.soundVolume;
+  }
+  if (src.autoOpenEnabled !== undefined) cfg.autoOpenEnabled = bool(src.autoOpenEnabled);
   if (src.ringIntervalSeconds !== undefined) {
     cfg.ringIntervalSeconds = Math.min(30, Math.max(2, parseInt(src.ringIntervalSeconds, 10) || DEFAULT_CONFIG.ringIntervalSeconds));
   }

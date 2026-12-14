@@ -298,3 +298,40 @@ preview bar (play/view + caption + explicit Send/Cancel) on both
 console and widget; voice recording shows a level meter and warns
 on a silent microphone. Sidebar/bubble/Seen times tick live every
 second ("36s ago", then minutes).
+
+## Live page, auto-open, sounds, direct send, settings (feat/chat-batch2)
+
+- **Live current page**: the widget reports the shop page the
+  customer is on right now (path + title only, query strings never
+  stored) on navigation and a 30s heartbeat to
+  `POST /api/conversations/:identifier/page` (existing conversations
+  only — browsing never creates a chat). The console thread bar,
+  context panel and list rows show "Now viewing: <page>" with a
+  ticking freshness label ("Last viewing" once the report is over
+  90s old), updated on the fast typing poll. Guarded migration adds
+  `current_page`, `current_page_title`, `current_page_at`.
+- **Auto-open**: a new agent message (including after reopening a
+  chat from History) auto-opens the minimized widget with a sound.
+  Owner toggle in Settings → Sounds & alerts, default ON; the flag
+  rides `/api/config` and every widget poll. History on first load
+  never auto-opens.
+- **Sounds everywhere**: 18 built-in WebAudio tones (chimes, bells,
+  marimba, music box, pops, arpeggios — no audio files/CDN) plus
+  owner uploads, selectable per event in Settings → Sounds &
+  alerts with Preview: new-chat ring (until join), each new
+  customer message in the console, each new agent message in the
+  widget, and a message-sent pop on both sides. Volume control
+  included; "No sound" is available per event except the ring. An
+  uploaded widget/sent sound is served to the shop page from
+  `/sounds/file/<unguessable name>`; the console copy stays
+  signed-in only.
+- **Direct send, no caption bar**: selecting/pasting/dropping a
+  photo, video or PDF — or stopping a voice recording — sends it
+  immediately on both widget and console (reverses the preview
+  bar). Text already typed in the composer rides along as the
+  caption; error notices still show. Copy-paste a photo works in
+  the composer and anywhere on the open widget / thread page.
+- **Settings tidy**: sticky section nav (Messages, Hours, Widget,
+  Features, Email, Sounds & alerts, Agents, Saved replies, FAQ)
+  with grouped cards, icons and help text, neon design kept; every
+  existing setting keeps working.

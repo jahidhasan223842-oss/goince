@@ -160,3 +160,9 @@ CREATE TABLE IF NOT EXISTS chat_visitor_profiles (
 -- ALTER TABLE chat_conversations ADD COLUMN country_code VARCHAR(2) NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN visited_pages_json TEXT NULL;
 -- ALTER TABLE chat_admin_users ADD COLUMN avatar_name VARCHAR(80) NULL;
+
+-- feat/chat-batch2 live current page (also added by the guarded
+-- boot migration in lib/schema.js on existing databases):
+-- ALTER TABLE chat_conversations ADD COLUMN current_page VARCHAR(255) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN current_page_title VARCHAR(255) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN current_page_at DATETIME NULL;

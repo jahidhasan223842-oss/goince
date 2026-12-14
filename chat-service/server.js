@@ -641,6 +641,31 @@ function createApp(db, options) {
     if (p.length > 255) p = p.slice(0, 255);
     return p || null;
   }
+  // Record the customer's live current page. Path only (cleanPage
+  // strips any query string / fragment, so no secrets can ride
+  // along), title capped. Best-effort with a last_page fallback so
+  // a DB the boot migration has not reached still records the page.
+  async function saveCurrentPage(conversation, body) {
+    const b = body || {};
+    const page = cleanPage(b.currentPage || b.page);
+    if (!page || !conversation) return null;
+    const title = chatConfig.cleanText(b.currentPageTitle || b.pageTitle || b.page_title, 255) || null;
+    try {
+      await db.query(
+        'UPDATE chat_conversations SET current_page = ?, current_page_title = ?, current_page_at = NOW(), last_page = ?, page_title = COALESCE(?, page_title) WHERE id = ?',
+        [page, title, page, title, conversation.id]);
+    } catch (e) {
+      try {
+        await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]);
+      } catch (e2) { /* column missing — ignore */ }
+    }
+    conversation.current_page = page;
+    conversation.current_page_title = title;
+    conversation.current_page_at = new Date();
+    conversation.last_page = page;
+    if (title) conversation.page_title = title;
+    return currentPageOf(conversation);
+  }
   async function getMessages(conversationId) {
     try {
       const [rows] = await db.query(
@@ -695,6 +720,21 @@ function createApp(db, options) {
   // read/post as that customer), ip_hash and the shop-context
   // JSON. Console/secret list payloads go through this stripper;
   // the avatar colour seed becomes a plain hue number.
+  // Live current page (feat/chat-batch2): the shop page the
+  // customer is on right now, as reported by the widget (path +
+  // title only, never a query string). Falls back to the older
+  // last_page/page_title fields for rows reported before this
+  // feature, with no timestamp (freshness then stays unclaimed).
+  function currentPageOf(c) {
+    if (!c) return null;
+    const path = cleanPage(c.current_page) || cleanPage(c.last_page);
+    if (!path) return null;
+    return {
+      path,
+      title: chatConfig.cleanText(c.current_page_title || c.page_title, 255) || path,
+      at: c.current_page_at || null,
+    };
+  }
   function publicConversationRow(c) {
     if (!c) return c;
     const out = { ...c };
@@ -702,6 +742,7 @@ function createApp(db, options) {
     let hash = 0;
     for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) % 360;
     out.avatarHue = hash;
+    out.currentPage = currentPageOf(c);
     out.countryCode = consoleUi.countryCodeFor(c.country_code, c.country);
     out.flag = consoleUi.flagEmoji(c.country_code, c.country);
     delete out.visited_pages_json;
@@ -962,6 +1003,37 @@ function createApp(db, options) {
       videoMaxMb: cfg.videoMaxMb || 20,
       orderLookupEnabled: !!cfg.orderLookupEnabled,
       typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
+      // Auto-open minimized widget on a new agent message (owner
+      // toggle, default ON) + the per-event sounds the widget
+      // plays. A built-in selection ships its note pattern; an
+      // uploaded selection ships the public sound-file URL (the
+      // stored name is unguessable; the console copy stays
+      // signed-in only). A deleted upload falls back to default.
+      autoOpenEnabled: cfg.autoOpenEnabled !== false,
+      sounds: await widgetSoundPayload(cfg),
+    };
+  }
+  async function widgetSoundPayload(cfg) {
+    const uploaded = await listUploadedSounds().catch(() => []);
+    const resolve = (selection, fallback) => {
+      if (selection === 'none') return { selection: 'none' };
+      if (String(selection || '').startsWith('upload:')) {
+        const found = uploaded.find((u) => u.selection === selection);
+        if (found) return { selection, url: '/sounds/file/' + found.storedName };
+        selection = fallback;
+      }
+      const id = String(selection || fallback).replace('builtin:', '');
+      const builtin = chatSounds.BUILTIN_SOUNDS.find((b) => b.id === id)
+        || chatSounds.BUILTIN_SOUNDS.find((b) => b.id === String(fallback).replace('builtin:', ''));
+      return builtin
+        ? { selection: 'builtin:' + builtin.id, notes: builtin.notes }
+        : { selection: 'none' };
+    };
+    return {
+      enabled: cfg.soundsEnabled !== false,
+      volume: Math.min(100, Math.max(0, Number(cfg.soundVolume) || 0)),
+      widget: resolve(cfg.widgetSound, chatSounds.DEFAULT_WIDGET_SOUND),
+      sent: resolve(cfg.sentSound, chatSounds.DEFAULT_SENT_SOUND),
     };
   }
   // Customer context (Phase 2): device/browser parsed HERE from the
@@ -1895,10 +1967,16 @@ function createApp(db, options) {
     // A selection pointing at a deleted upload falls back to the
     // default instead of silently playing nothing.
     const ringSound = known.has(cfg.ringSound) ? cfg.ringSound : chatSounds.DEFAULT_RING_SOUND;
-    const messageSound = known.has(cfg.messageSound) ? cfg.messageSound : chatSounds.DEFAULT_MESSAGE_SOUND;
+    const pick = (selection, fallback) => (selection === 'none' || known.has(selection)
+      ? selection : fallback);
+    const messageSound = pick(cfg.messageSound, chatSounds.DEFAULT_MESSAGE_SOUND);
+    const widgetSound = pick(cfg.widgetSound, chatSounds.DEFAULT_WIDGET_SOUND);
+    const sentSound = pick(cfg.sentSound, chatSounds.DEFAULT_SENT_SOUND);
     return {
       soundsEnabled: cfg.soundsEnabled !== false,
-      ringSound, messageSound,
+      ringSound, messageSound, widgetSound, sentSound,
+      soundVolume: Math.min(100, Math.max(0, Number(cfg.soundVolume) || 0)),
+      autoOpenEnabled: cfg.autoOpenEnabled !== false,
       ringIntervalSeconds: cfg.ringIntervalSeconds || 4,
       builtin: chatSounds.BUILTIN_SOUNDS,
       uploaded,
@@ -1939,10 +2017,7 @@ function createApp(db, options) {
       // The widget reports the shop page the customer is on; store it
       // (best effort — the column may not exist yet on a DB the boot
       // migration has not reached, and the chat must still open).
-      const page = cleanPage(req.body && req.body.page);
-      if (page) {
-        try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* column missing — ignore */ }
-      }
+      await saveCurrentPage(conversation, req.body || {});
       await saveContext(conversation, req, req.body || {});
       const presence = await presenceState();
       res.json({
@@ -2072,10 +2147,7 @@ function createApp(db, options) {
         identifier, req.body && (req.body.customer_name || req.body.name), profile, current);
       conversation = await saveProfile(conversation, req.body || {});
       try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
-      const page = cleanPage(req.body && req.body.page);
-      if (page) {
-        try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
-      }
+      await saveCurrentPage(conversation, req.body || {});
       await saveContext(conversation, req, req.body || {});
       const presence = await presenceState();
       res.status(201).json({
@@ -2103,6 +2175,36 @@ function createApp(db, options) {
       }
       res.json({ ok: true });
     } catch (err) { res.json({ ok: true }); }
+  });
+
+  // Live current page: the widget reports the shop page the
+  // customer is on (navigation + heartbeat). Only an EXISTING
+  // conversation is updated — browsing alone never creates a chat
+  // or an inbox row. Path + title only; cleanPage strips any
+  // query string, so no secrets are stored. The visited trail
+  // rides along and merges exactly like the context save.
+  app.post('/api/conversations/:identifier/page', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.json({ ok: true, tracked: false });
+      const current = await findCurrentConversation(identifier).catch(() => null);
+      if (!current) return res.json({ ok: true, tracked: false });
+      const page = await saveCurrentPage(current, req.body || {});
+      const visited = req.body && req.body.visitedPages;
+      if (Array.isArray(visited) && visited.length) {
+        try {
+          const merged = consoleUi.mergeVisitedPages(
+            consoleUi.parseVisitedPages(current.visited_pages_json), visited);
+          if (merged.length) {
+            await db.query('UPDATE chat_conversations SET visited_pages_json = ? WHERE id = ?',
+              [JSON.stringify(merged), current.id]);
+          }
+        } catch (e) { /* column not migrated yet */ }
+      }
+      res.json({ ok: true, tracked: !!page, currentPage: page });
+    } catch (e) {
+      res.json({ ok: true, tracked: false });
+    }
   });
 
   // Real admin typing indicator (polling): the widget polls this
@@ -2231,6 +2333,10 @@ function createApp(db, options) {
         closedBy: current.closed_by || null,
         conversationId: current.id,
         csatRating: current.csat_rating ? Number(current.csat_rating) : null,
+        // Auto-open setting rides the poll too, so toggling it in
+        // Settings reaches an already-open shop page without a
+        // reload (the widget also gets it from /api/config).
+        autoOpenEnabled: (await getConfig()).autoOpenEnabled !== false,
         profile,
       });
     } catch (err) {
@@ -2288,10 +2394,7 @@ function createApp(db, options) {
       }
       // The page they are on is recorded for the admin context
       // panel (best-effort — the chat must not fail on an old DB).
-      const page = cleanPage(req.body && req.body.page);
-      if (page) {
-        try { await db.query('UPDATE chat_conversations SET last_page = ? WHERE id = ?', [page, conversation.id]); } catch (e) { /* ignore */ }
-      }
+      await saveCurrentPage(conversation, req.body || {});
       await saveContext(conversation, req, req.body || {});
       // Phase 3 away alert (fire-and-forget; never blocks the send).
       maybeSendAwayAlert(conversation, check.text).catch(() => { /* logged inside */ });
@@ -2942,6 +3045,7 @@ function createApp(db, options) {
         mineCount: allConversations.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identityForList.key).length,
         unjoinedCount: allConversations.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
         visitedPages: consoleUi.parseVisitedPages(conversation.visited_pages_json),
+        currentPage: currentPageOf(conversation),
         visitorFlag: consoleUi.flagEmoji(conversation.country_code, conversation.country),
         guideNotes: cfg.guideNotes || '',
         agentsPanel: agentsPanel(identity),
@@ -3001,6 +3105,7 @@ function createApp(db, options) {
         closedByName: (conversation && conversation.closed_by_name) || null,
         customerSeenAt: (conversation && conversation.customer_seen_at) || null,
         blocked: !!(conversation && Number(conversation.blocked || 0)),
+        currentPage: currentPageOf(conversation),
         joined: joinedState(conversation, await agentAvatarMap()),
         agents: agentsPanel(identity).agents,
         agentsOnlineCount: agentsPanel(identity).onlineCount,
@@ -3020,22 +3125,30 @@ function createApp(db, options) {
     try {
       const cfg = await getConfig();
       if (cfg.typingPreviewEnabled === false) {
+        const convOff = await getConversationById(req.params.id).catch(() => null);
         return res.json({
           enabled: false,
           customerTyping: isCustomerTyping(req.params.id),
           customerDraft: null,
+          currentPage: currentPageOf(convOff),
         });
       }
       const conversation = await getConversationById(req.params.id).catch(() => null);
       if (!conversation || isClosedConversation(conversation)
         || Number(conversation.blocked || 0)) {
         if (conversation) clearCustomerDraft(conversation.id);
-        return res.json({ enabled: true, customerTyping: false, customerDraft: null });
+        return res.json({
+          enabled: true, customerTyping: false, customerDraft: null,
+          currentPage: currentPageOf(conversation),
+        });
       }
       res.json({
         enabled: true,
         customerTyping: isCustomerTyping(conversation.id),
         customerDraft: customerDraft(conversation.id),
+        // Live current page on the fast poll, so "Now viewing"
+        // follows the customer within ~1.5s, not the 10s refresh.
+        currentPage: currentPageOf(conversation),
       });
     } catch (err) {
       res.json({ enabled: true, customerTyping: false, customerDraft: null });
@@ -3667,6 +3780,10 @@ function createApp(db, options) {
         patch.soundsEnabled = body.sounds_enabled === '1';
         patch.ringSound = body.ring_sound;
         patch.messageSound = body.message_sound;
+        patch.widgetSound = body.widget_sound;
+        patch.sentSound = body.sent_sound;
+        patch.soundVolume = body.sound_volume;
+        patch.autoOpenEnabled = body.auto_open_enabled === '1';
         patch.ringIntervalSeconds = body.ring_interval_seconds;
       }
       await updateConfig(patch);
@@ -3930,6 +4047,22 @@ function createApp(db, options) {
       if (err && !res.headersSent) res.status(404).send('Not found');
     });
   });
+  // Public copy for the customer widget: an owner-uploaded sound
+  // chosen for widget/sent events must be playable on the shop
+  // page, where there is no console session. The stored name is
+  // 32 hex chars (unguessable) and the file is an owner-chosen
+  // alert tone; the console route above stays signed-in only.
+  app.get('/sounds/file/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!chatSounds.STORED_SOUND_RE.test(name)) return res.status(404).send('Not found');
+    const ext = name.split('.').pop();
+    res.setHeader('Content-Type', chatSounds.AUDIO_MIME_BY_EXT[ext] || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(path.join(soundDir, name), (err) => {
+      if (err && !res.headersSent) res.status(404).send('Not found');
+    });
+  });
   app.post('/admin/settings/sounds/upload', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     try {
@@ -3990,6 +4123,8 @@ function createApp(db, options) {
         const patch = {};
         if (cfg.ringSound === target.selection) patch.ringSound = chatSounds.DEFAULT_RING_SOUND;
         if (cfg.messageSound === target.selection) patch.messageSound = chatSounds.DEFAULT_MESSAGE_SOUND;
+        if (cfg.widgetSound === target.selection) patch.widgetSound = chatSounds.DEFAULT_WIDGET_SOUND;
+        if (cfg.sentSound === target.selection) patch.sentSound = chatSounds.DEFAULT_SENT_SOUND;
         if (Object.keys(patch).length) await updateConfig(patch);
       }
       return res.redirect('/admin/settings?saved=1#sounds');
