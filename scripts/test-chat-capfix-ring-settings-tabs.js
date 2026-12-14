@@ -394,18 +394,23 @@ function capFieldValue(html, name) {
     !settingsEjs.includes('ring_interval_seconds')
     && settingsEjs.includes('plays continuously until someone joins'));
 
-  // ---------- 3. settings tabs source contract ----------
-  check('tabs: tablist buttons + panels, save bar outside panels',
-    settingsEjs.includes('role="tablist"')
-    && settingsEjs.includes('data-settings-tab="features"')
+  // ---------- 3. settings sections source contract (tab pills removed) ----------
+  check('sections: no tab pills row, panels + save bar present',
+    !settingsEjs.includes('role="tablist"')
+    && !settingsEjs.includes('data-settings-tab')
+    && !settingsEjs.includes('chat-settings-tablist')
     && settingsEjs.includes('data-settings-panel="features"')
     && settingsEjs.includes('data-settings-panel="sounds"')
-    && settingsEjs.includes('hidden tabs keep their values'));
+    && settingsEjs.includes('hidden sections keep their values')
+    && settingsEjs.includes('hashchange'));
   const headEjs = read('chat-service/views/partials/head.ejs');
-  check('tabs: hidden panels display none, tablist scrolls on mobile',
+  check('sections: hidden panels display none, no tab pill CSS',
     headEjs.includes('[data-settings-panel][hidden]')
-    && headEjs.includes('.chat-settings-tablist')
-    && headEjs.includes('overflow-x: auto'));
+    && !headEjs.includes('.chat-settings-tab'));
+  check('menubar Settings menu lists every section',
+    ['messages', 'hours', 'inactivity', 'widget', 'features', 'retention',
+     'email', 'sounds', 'branding', 'agents', 'security', 'canned', 'faq', 'delivery']
+      .every((k) => headEjs.includes(`href: '/admin/settings#${k}'`)));
 
   // ---------- HTTP: save all four caps together, read back ----------
   const db = makeDb();
@@ -500,7 +505,7 @@ function capFieldValue(html, name) {
       && headSrc.includes('border-radius: 12px; box-shadow: var(--admin-elev)')
       && headSrc.includes('.admin-sidebar { display: flex; flex-direction: column; position: fixed'));
 
-    // ---------- tabs behaviour in a DOM ----------
+    // ---------- sections behaviour in a DOM (hash-driven) ----------
     const page = await owner.get('/admin/settings');
     const dom = new JSDOM(page.text, {
       url: 'https://expert.goince.com/admin/settings',
@@ -510,19 +515,22 @@ function capFieldValue(html, name) {
     const doc = dom.window.document;
     const visiblePanels = () => [...doc.querySelectorAll('[data-settings-panel]')]
       .filter((p) => !p.hidden).map((p) => p.getAttribute('data-settings-panel'));
-    check('tabs dom: only Messages group visible on load',
+    check('sections dom: no tab pills in page', !doc.querySelector('[data-settings-tab]'));
+    check('sections dom: only Messages group visible on load',
       visiblePanels().length > 0
       && visiblePanels().every((n) => n === 'messages'),
       visiblePanels().join(','));
-    doc.querySelector('[data-settings-tab="features"]').click();
-    check('tabs dom: clicking Features shows only Features',
+    dom.window.location.hash = '#features';
+    dom.window.dispatchEvent(new dom.window.Event('hashchange'));
+    check('sections dom: #features hash shows only Features',
       visiblePanels().join(',') === 'features', visiblePanels().join(','));
-    check('tabs dom: cap fields still in form while other tabs hidden',
+    check('sections dom: cap fields still in form while other sections hidden',
       !!doc.querySelector('input[name="video_max_mb"]')
       && !!doc.querySelector('input[name="greeting"]')
       && doc.querySelector('input[name="video_max_mb"]').value === '200');
-    doc.querySelector('[data-settings-tab="sounds"]').click();
-    check('tabs dom: clicking Sounds shows only Sounds group',
+    dom.window.location.hash = '#sounds';
+    dom.window.dispatchEvent(new dom.window.Event('hashchange'));
+    check('sections dom: #sounds hash shows only Sounds group',
       visiblePanels().length > 0
       && visiblePanels().every((n) => n === 'sounds'),
       visiblePanels().join(','));

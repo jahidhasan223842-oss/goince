@@ -12,27 +12,9 @@
 <div class="chat-scroll">
 <div class="chat-settings">
   <% if (saved) { %><div class="chat-saved">Chat settings saved.</div><% } %>
-  <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own two-factor authentication is in the 🔐 Security tab, and your Online/Away status is the button at the top.</div><% } %>
+  <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own two-factor authentication is under Settings → 🔐 Security (2FA) in the top menu, and your Online/Away status is the button at the top.</div><% } %>
   <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= settingsError %></div><% } %>
 
-  <div class="chat-settings-tabs" id="chat-settings-tabs">
-    <div class="chat-settings-tablist" role="tablist" aria-label="Settings groups">
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="true" data-settings-tab="messages">💬 Messages</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="hours">🕐 Hours</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="inactivity">⏳ Auto-close</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="widget">🧩 Widget</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="features">✨ Features</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="retention">🧹 History &amp; auto-clear</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="email">✉️ Email</button>
-      <% if (typeof isOwner !== 'undefined' && isOwner) { %><button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="sounds">🔔 Sounds &amp; alerts</button><% } %>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="branding">🎨 Branding</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="agents">👥 Agents</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="security">🔐 Security</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="canned">⚡ Saved replies</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="faq">❓ FAQ</button>
-      <button type="button" class="chat-settings-tab" role="tab" aria-selected="false" data-settings-tab="delivery">🚚 Delivery</button>
-    </div>
-  </div>
 
   <form method="POST" action="/admin/settings" style="display:contents;">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -323,7 +305,7 @@
         <% } %>
       </p></div></div>
     </section>
-    <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every tab saves together — hidden tabs keep their values.</span></div>
+    <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from the Settings menu at the top.</span></div>
   </form>
 
   <% if (typeof isOwner !== 'undefined' && isOwner) { %>
@@ -754,9 +736,8 @@
   // every settings control so nothing looks editable-but-fails.
   document.querySelectorAll('.chat-settings input, .chat-settings textarea, .chat-settings select, .chat-settings button')
     .forEach(function (el) {
-      // Tab buttons must stay clickable, and every agent manages
-      // their OWN 2FA in the Security tab (server enforces both).
-      if (el.hasAttribute('data-settings-tab')) return;
+      // Every agent manages their OWN 2FA in the Security
+      // section (server enforces it).
       if (el.closest && el.closest('[data-agent-allowed]')) return;
       el.disabled = true;
     });
@@ -764,40 +745,38 @@
 <% } %>
 
 <script>
-  // Settings tabs, like the shop admin panel: clicking a tab shows
-  // ONLY that group; every other group is hidden. All fields stay
-  // in the one form (hidden, not removed), so Save posts every
-  // tab's values and hidden tabs are never wiped.
+  // Settings sections: the owner removed the tab pills row — the
+  // top menubar Settings dropdown (and the mobile drawer) link to
+  // /admin/settings#<section>, and ONLY that section shows. All
+  // fields stay in the one form (hidden, not removed), so Save
+  // posts every section's values and hidden sections are never
+  // wiped.
   (function () {
-    var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-settings-tab]'));
     var panels = Array.prototype.slice.call(document.querySelectorAll('[data-settings-panel]'));
-    if (!tabs.length || !panels.length) return;
+    if (!panels.length) return;
+    var names = [];
+    panels.forEach(function (p) {
+      var n = p.getAttribute('data-settings-panel');
+      if (names.indexOf(n) === -1) names.push(n);
+    });
     var legacy = { 'settings-messages': 'messages', 'settings-hours': 'hours',
       'settings-inactivity': 'inactivity', 'settings-widget': 'widget',
       'settings-features': 'features', 'settings-retention': 'retention',
-      'settings-email': 'email', 'settings-canned': 'canned', 'settings-faq': 'faq',
-      'settings-branding': 'branding', 'settings-security': 'security', 'two-factor': 'security' };
-    function known(name) { return tabs.some(function (t) { return t.getAttribute('data-settings-tab') === name; }); }
-    function activate(name, updateHash) {
-      if (!known(name)) name = tabs[0].getAttribute('data-settings-tab');
-      tabs.forEach(function (t) {
-        var on = t.getAttribute('data-settings-tab') === name;
-        t.setAttribute('aria-selected', on ? 'true' : 'false');
-        t.classList.toggle('is-active', on);
-      });
+      'settings-email': 'email', 'settings-sounds': 'sounds',
+      'settings-branding': 'branding', 'settings-agents': 'agents',
+      'settings-security': 'security', 'settings-canned': 'canned',
+      'settings-faq': 'faq', 'settings-delivery': 'delivery',
+      'two-factor': 'security', 'auto-close': 'inactivity',
+      'history': 'retention', 'saved-replies': 'canned' };
+    function activate(name) {
+      if (names.indexOf(name) === -1) name = names.indexOf('messages') !== -1 ? 'messages' : names[0];
       panels.forEach(function (p) {
         p.hidden = p.getAttribute('data-settings-panel') !== name;
       });
-      if (updateHash && window.history && history.replaceState) {
-        history.replaceState(null, '', '#' + name);
-      }
     }
-    tabs.forEach(function (t) {
-      t.addEventListener('click', function () { activate(t.getAttribute('data-settings-tab'), true); });
-    });
     function fromHash() {
       var h = String(window.location.hash || '').replace('#', '');
-      activate(legacy[h] || h, false);
+      activate(legacy[h] || h);
     }
     window.addEventListener('hashchange', fromHash);
     fromHash();
