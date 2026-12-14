@@ -166,3 +166,16 @@ CREATE TABLE IF NOT EXISTS chat_visitor_profiles (
 -- ALTER TABLE chat_conversations ADD COLUMN current_page VARCHAR(255) NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN current_page_title VARCHAR(255) NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN current_page_at DATETIME NULL;
+
+-- feat/chat-batch3 auto-clear (also added by the guarded boot
+-- migration in lib/schema.js on existing databases): block records
+-- that outlive their conversation, so retention deleting an old
+-- closed chat can never unblock a spammer.
+CREATE TABLE IF NOT EXISTS chat_blocked_visitors (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  visitor_key VARCHAR(64) NULL DEFAULT NULL,
+  ip_hash VARCHAR(64) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_visitor_key (visitor_key),
+  KEY idx_ip_hash (ip_hash)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

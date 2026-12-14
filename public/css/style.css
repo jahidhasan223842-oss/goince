@@ -6301,3 +6301,17 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 #glc-panel.glc-dragover { outline-color: #e879f9; }
 #goince-live-chat button:focus-visible, #goince-live-chat input:focus-visible, #goince-live-chat textarea:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
 @media (max-width: 640px) { #glc-panel { border: none; } }
+/* Attachment preview before send (feat/chat-batch3): dark neon bar
+   above the composer — thumbnail / video / voice player, file meta,
+   Send (neon gradient) + Cancel. No caption field. */
+.glc-attach-preview { flex: none; background: rgba(9,13,30,.94); border-top: 1px solid rgba(217,70,239,.45); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.glc-attach-preview[hidden] { display: none; }
+.glc-attach-preview-media { display: flex; justify-content: center; }
+.glc-attach-preview-media img { max-width: 100%; max-height: 220px; border-radius: 14px; border: 1px solid rgba(103,232,249,.45); box-shadow: 0 6px 22px rgba(0,0,0,.5); }
+.glc-attach-preview-media video { width: 280px; max-width: 100%; max-height: 240px; border-radius: 14px; background: #000; border: 1px solid rgba(103,232,249,.45); }
+.glc-attach-preview-media audio { width: 260px; max-width: 100%; height: 40px; }
+.glc-attach-preview-icon { font-size: 40px; line-height: 1.2; }
+.glc-attach-preview-meta { text-align: center; font-size: 12.5px; color: #a5b4fc; overflow-wrap: anywhere; }
+.glc-attach-preview-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.glc-attach-cancel { background: rgba(15,23,48,.9); color: #e0e7ff; border: 1px solid rgba(139,92,246,.55); border-radius: 12px; padding: 9px 18px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.glc-attach-send { background: var(--glc-neon-grad, linear-gradient(120deg,#06b6d4,#8b5cf6,#d946ef)); color: #fff; border: 1px solid rgba(103,232,249,.55); border-radius: 12px; padding: 9px 22px; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(124,58,237,.45); }

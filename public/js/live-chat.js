@@ -90,7 +90,9 @@
       csatSend: 'Send feedback',
       invalidEmail: 'That email address does not look valid. Please check it and try again.',
       invalidPhone: 'That mobile number does not look valid. Please check it and try again.',
-      dropFile: 'Drop the file to send it',
+      dropFile: 'Drop the file to preview it',
+      attachPreview: 'Preview before sending', sendAttachment: 'Send',
+      removeAttachment: 'Cancel',
       voiceLabel: 'Record a voice note', voiceNote: 'Voice note',
       recording: 'Recording…', sendVoice: 'Send voice note',
       micDenied: 'Microphone access was denied. Please allow the microphone for this site, then try again.',
@@ -151,6 +153,8 @@
       invalidEmail: 'ইমেইল ঠিকানাটি সঠিক মনে হচ্ছে না। অনুগ্রহ করে পরীক্ষা করে আবার চেষ্টা করুন।',
       invalidPhone: 'মোবাইল নম্বরটি সঠিক মনে হচ্ছে না। অনুগ্রহ করে পরীক্ষা করে আবার চেষ্টা করুন।',
       dropFile: 'ফাইলটি ছেড়ে দিন পাঠানোর জন্য',
+      attachPreview: 'পাঠানোর আগে দেখুন', sendAttachment: 'পাঠান',
+      removeAttachment: 'বাতিল',
       voiceLabel: 'ভয়েস নোট রেকর্ড করুন', voiceNote: 'ভয়েস নোট',
       recording: 'রেকর্ড হচ্ছে…', sendVoice: 'ভয়েস নোট পাঠান',
       micDenied: 'মাইক্রোফোনের অনুমতি দেওয়া হয়নি। অনুগ্রহ করে এই সাইটের জন্য মাইক্রোফোনের অনুমতি দিয়ে আবার চেষ্টা করুন।',
@@ -277,9 +281,14 @@
   var draftTimer = null;
   var draftPendingSince = 0;
   var lastDraftSentText = null;
-  var uploadMaxMb = 5;
+  // Per-type caps (feat/chat-batch3), equal both sides; /api/config
+  // overwrites these with the owner's Settings values. Defaults are
+  // the maximums: photo 25 / video 200 / voice 50 / PDF-file 100 MB.
+  var uploadMaxMb = 25;
   var videoUploadEnabled = true;
-  var videoMaxMb = 20;
+  var videoMaxMb = 200;
+  var audioMaxMb = 50;
+  var fileMaxMb = 100;
   // Visit count / first seen (remembered per visitor; a "visit" is
   // one browser session, not every page view).
   var visitCount = 1;
@@ -354,12 +363,23 @@
     return contextPromise;
   }
 
+  // Customer identity (feat/chat-batch3): the chat identifier
+  // lives ONLY in this browser's localStorage ('glc-chat-id').
+  // History is therefore visible only while that browser storage
+  // remains — clearing site/browser storage makes a brand-new
+  // identity with an empty history, and nothing (no cookie, no IP
+  // address, no device fingerprint) restores the old chat. The
+  // legacy goince_chat_id cookie is expired and never read, so it
+  // cannot resurrect an identity after storage is cleared. Note:
+  // localStorage is per host, so www and the apex now keep
+  // separate chat identities in the same browser.
   function chatId() {
-    var match = String(document.cookie || '').match(/(?:^|;\s*)goince_chat_id=([^;]+)/);
     var id = '';
-    if (match && /^[a-f0-9]{32}$/i.test(decodeURIComponent(match[1]))) {
-      id = decodeURIComponent(match[1]);
-    } else {
+    try {
+      var stored = localStorage.getItem('glc-chat-id') || '';
+      if (/^[a-f0-9]{32}$/i.test(stored)) id = stored.toLowerCase();
+    } catch (e) { /* storage unavailable — session-only identity below */ }
+    if (!id) {
       var hex = '0123456789abcdef';
       if (window.crypto && window.crypto.getRandomValues) {
         var bytes = new Uint8Array(16);
@@ -368,17 +388,16 @@
       } else {
         for (var j = 0; j < 32; j++) id += hex[Math.floor(Math.random() * 16)];
       }
+      try { localStorage.setItem('glc-chat-id', id); } catch (e) { /* private mode */ }
     }
-    // Always (re)write the cookie with Domain=.goince.com on a
-    // goince.com host (fix/chat-www-cors): a visitor whose cookie
-    // was first set host-only on www (or apex) otherwise gets a
-    // DIFFERENT identifier — and an empty history — on the other
-    // host. Rewriting the same value under the shared domain makes
-    // www and apex see one conversation; it also refreshes expiry.
-    var cookie = 'goince_chat_id=' + id + '; max-age=' + (365 * 24 * 60 * 60) + '; path=/; SameSite=Lax';
-    if (window.location.protocol === 'https:') cookie += '; Secure';
-    if (/(^|\.)goince\.com$/.test(window.location.hostname)) cookie += '; Domain=.goince.com';
-    document.cookie = cookie;
+    // Expire the legacy identity cookie (host-only and shared-domain
+    // shapes) so it can never be used to restore this identity.
+    try {
+      document.cookie = 'goince_chat_id=; max-age=0; path=/; SameSite=Lax';
+      if (/(^|\.)goince\.com$/.test(window.location.hostname)) {
+        document.cookie = 'goince_chat_id=; max-age=0; path=/; SameSite=Lax; Domain=.goince.com';
+      }
+    } catch (e) { /* ignore */ }
     return id;
   }
   var identifier = chatId();
@@ -612,8 +631,11 @@
     // Phase 2: attach + order lookup visibility
     uploadsEnabled = !!cfg.uploadsEnabled;
     if (cfg.uploadMaxMb) uploadMaxMb = cfg.uploadMaxMb;
+    if (cfg.photoMaxMb) uploadMaxMb = cfg.photoMaxMb;
     videoUploadEnabled = cfg.videoUploadEnabled !== false;
     if (cfg.videoMaxMb) videoMaxMb = cfg.videoMaxMb;
+    if (cfg.audioMaxMb) audioMaxMb = cfg.audioMaxMb;
+    if (cfg.fileMaxMb) fileMaxMb = cfg.fileMaxMb;
     var attachInputEl = document.getElementById('glc-attach-input');
     if (attachInputEl) {
       attachInputEl.accept = 'image/jpeg,image/png,image/gif,image/webp,application/pdf'
@@ -1420,11 +1442,13 @@
   // ---- Phase 2: photo/PDF attach ----
   var attachBtn = document.getElementById('glc-attach-btn');
   var attachInput = document.getElementById('glc-attach-input');
-  // Direct send (owner ask, reversing the old preview bar):
-  // selecting, pasting or dropping a photo/video/PDF — or stopping
-  // a voice recording — sends it straight away. There is no
-  // caption/preview bar; text already typed in the composer rides
-  // along as the caption, and error notices still show plainly.
+  // Attachment preview before send (feat/chat-batch3, owner ask,
+  // superseding batch-2 direct send): selecting, pasting or
+  // dropping a photo/video/PDF — or stopping a voice recording —
+  // shows a preview first (photo thumbnail, video player, voice
+  // player with duration, PDF name) with Send and Cancel buttons.
+  // There is NO caption field; the attachment sends bare and any
+  // text typed in the composer stays untouched in the box.
   function readFileAsBase64(file) {
     return new Promise(function (resolve, reject) {
       if (typeof FileReader === 'undefined') { reject(new Error('no FileReader')); return; }
@@ -1438,49 +1462,176 @@
       reader.readAsDataURL(file);
     });
   }
+  function widgetFileKind(file, isVoice) {
+    if (isVoice) return 'audio';
+    var type = String(file.type || '');
+    if (type.indexOf('image/') === 0) return 'image';
+    if (type === 'video/mp4' || type === 'video/webm'
+      || /\.(mp4|webm)$/i.test(file.name || '')) return 'video';
+    if (type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) return 'pdf';
+    if (type.indexOf('audio/') === 0) return 'audio';
+    return 'file';
+  }
+  function widgetCapMb(kind) {
+    if (kind === 'video') return videoMaxMb;
+    if (kind === 'audio') return audioMaxMb;
+    if (kind === 'pdf' || kind === 'file') return fileMaxMb;
+    return uploadMaxMb;
+  }
+  // Early, plain-language validation (the server still sniffs magic
+  // bytes and enforces the same per-type caps exactly). Returns the
+  // kind, or null after showing why the file cannot be sent.
+  function validateWidgetFile(file, isVoice) {
+    if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
+      showNotice(t('movType'));
+      return null;
+    }
+    var kind = widgetFileKind(file, isVoice);
+    if (kind === 'video' && !videoUploadEnabled) {
+      showNotice(t('fileType'));
+      return null;
+    }
+    var maxMb = widgetCapMb(kind);
+    if (file.size > maxMb * 1024 * 1024) {
+      showNotice((kind === 'video' ? t('videoTooLarge') : t('fileTooLarge'))
+        + ' ' + t('maximum') + ' ' + maxMb + ' MB.');
+      return null;
+    }
+    var okTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf', 'video/mp4', 'video/webm'];
+    if (!isVoice && file.type && okTypes.indexOf(file.type) === -1) {
+      showNotice(t('fileType'));
+      return null;
+    }
+    return kind;
+  }
+  function formatAttachSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return (Math.round(n / 1024 / 1024 * 10) / 10) + ' MB';
+    return Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+  function formatAttachDuration(seconds) {
+    var secs = Math.max(0, Math.round(Number(seconds) || 0));
+    return Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2);
+  }
+  var stagedWidgetFile = null; // { file, isVoice, kind, objectUrl }
+  function clearWidgetPreview() {
+    var bar = document.getElementById('glc-attach-preview');
+    var media = document.getElementById('glc-attach-preview-media');
+    if (stagedWidgetFile && stagedWidgetFile.objectUrl
+      && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+      try { URL.revokeObjectURL(stagedWidgetFile.objectUrl); } catch (e) { /* ignore */ }
+    }
+    stagedWidgetFile = null;
+    if (media) media.innerHTML = '';
+    if (bar) bar.hidden = true;
+  }
+  function stageWidgetFile(file, isVoice, durationSeconds) {
+    if (!file || !attachBtn) return;
+    var kind = validateWidgetFile(file, isVoice);
+    if (!kind) return;
+    clearWidgetPreview();
+    var bar = document.getElementById('glc-attach-preview');
+    var media = document.getElementById('glc-attach-preview-media');
+    var meta = document.getElementById('glc-attach-preview-meta');
+    var sendBtn = document.getElementById('glc-attach-send');
+    var cancelBtn = document.getElementById('glc-attach-cancel');
+    if (!bar || !media || !meta || !sendBtn || !cancelBtn) {
+      // Preview markup missing (stale cached page): send directly
+      // rather than silently dropping the customer's file.
+      sendWidgetFile(file, isVoice);
+      return;
+    }
+    var objectUrl = null;
+    try {
+      if (typeof URL !== 'undefined' && URL.createObjectURL) {
+        objectUrl = URL.createObjectURL(file);
+      }
+    } catch (e) { objectUrl = null; }
+    stagedWidgetFile = { file: file, isVoice: !!isVoice, kind: kind, objectUrl: objectUrl };
+    media.innerHTML = '';
+    var durationText = durationSeconds
+      ? ' · ' + formatAttachDuration(durationSeconds) : '';
+    if (kind === 'image' && objectUrl) {
+      var img = document.createElement('img');
+      img.src = objectUrl;
+      img.alt = file.name || t('photo');
+      media.appendChild(img);
+    } else if (kind === 'video' && objectUrl) {
+      var video = document.createElement('video');
+      video.controls = true;
+      video.setAttribute('playsinline', '');
+      video.preload = 'metadata';
+      video.src = objectUrl;
+      video.addEventListener('loadedmetadata', function () {
+        if (isFinite(video.duration)) {
+          meta.textContent = (file.name || t('video')) + ' · '
+            + formatAttachSize(file.size) + ' · '
+            + formatAttachDuration(video.duration);
+        }
+      });
+      media.appendChild(video);
+    } else if (kind === 'audio' && objectUrl) {
+      var audio = document.createElement('audio');
+      audio.controls = true;
+      audio.preload = 'metadata';
+      audio.src = objectUrl;
+      audio.setAttribute('aria-label', t('voiceNote'));
+      audio.addEventListener('loadedmetadata', function () {
+        if (isFinite(audio.duration) && audio.duration > 0) {
+          meta.textContent = t('voiceNote') + ' · '
+            + formatAttachDuration(audio.duration) + ' · '
+            + formatAttachSize(file.size);
+        }
+      });
+      media.appendChild(audio);
+    } else {
+      var icon = document.createElement('span');
+      icon.className = 'glc-attach-preview-icon';
+      icon.textContent = kind === 'pdf' ? '📄' : kind === 'video' ? '🎬'
+        : kind === 'audio' ? '🎙' : '🖼';
+      media.appendChild(icon);
+    }
+    meta.textContent = (isVoice ? t('voiceNote') : (file.name || t('pdfFile')))
+      + durationText + ' · ' + formatAttachSize(file.size);
+    sendBtn.textContent = t('sendAttachment');
+    cancelBtn.textContent = t('cancel');
+    bar.setAttribute('aria-label', t('attachPreview'));
+    bar.hidden = false;
+    hideNotice();
+    if (sendBtn.focus) sendBtn.focus();
+  }
+  (function wireWidgetPreviewButtons() {
+    var sendBtn = document.getElementById('glc-attach-send');
+    var cancelBtn = document.getElementById('glc-attach-cancel');
+    if (sendBtn) sendBtn.addEventListener('click', function () {
+      if (!stagedWidgetFile) return;
+      var staged = stagedWidgetFile;
+      clearWidgetPreview();
+      sendWidgetFile(staged.file, staged.isVoice);
+    });
+    if (cancelBtn) cancelBtn.addEventListener('click', function () {
+      clearWidgetPreview();
+    });
+  })();
   function sendWidgetFile(file, isVoice) {
       if (!file || !attachBtn) return;
-      // Voice is never a "video" (Chrome names it voice-note.webm;
-      // that misread refused voice when video sending is off).
-      var isVideo = !isVoice && (file.type === 'video/mp4' || file.type === 'video/webm'
-        || /\.(mp4|webm)$/i.test(file.name || ''));
-      if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
-        showNotice(t('movType'));
-        return;
-      }
-      if (isVideo && !videoUploadEnabled) {
-        showNotice(t('fileType'));
-        return;
-      }
-      var maxMb = isVideo ? videoMaxMb : uploadMaxMb;
-      if (file.size > maxMb * 1024 * 1024) {
-        showNotice((isVideo ? t('videoTooLarge') : t('fileTooLarge')) + ' ' + t('maximum') + ' ' + maxMb + ' MB.');
-        return;
-      }
-      // Honest type feedback before uploading megabytes the server
-      // would refuse anyway (it still sniffs magic bytes — this is
-      // only the early, plain-language check; an empty type from
-      // some Android pickers is left for the server to judge).
-      var okTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf', 'video/mp4', 'video/webm'];
-      if (!isVoice && file.type && okTypes.indexOf(file.type) === -1) {
-        showNotice(t('fileType'));
-        return;
-      }
+      var kind = validateWidgetFile(file, isVoice);
+      if (!kind) return;
+      var isVideo = kind === 'video';
       if (!serviceUrl || typeof fetch !== 'function' || typeof FileReader === 'undefined') {
         showNotice(t('unavailable'));
         return;
       }
-      // Typed composer text becomes the caption (voice notes send
-      // bare); it is only cleared once the upload succeeds.
-      var caption = (!isVoice && input.value.trim()) ? input.value.trim() : '';
       showNotice(isVoice ? t('sendingVoice') : isVideo ? t('sendingVideo') : t('sendingFile'));
       attachBtn.disabled = true;
       // Send as base64-in-JSON, NOT multipart: cross-origin multipart
       // POSTs to the chat host never reach the app (hosting-layer
       // dispatch mangles them — "Could not send" for every photo/
       // video/voice note), while JSON sends work. FileReader does
-      // the base64 conversion natively, so even a 20 MB video never
-      // builds a giant string by hand or blows the stack.
+      // the base64 conversion natively, so even a 200 MB video never
+      // builds a giant string by hand or blows the stack. The
+      // timeout is generous for large files on slow connections;
+      // hosting request limits may still cut the biggest uploads.
       readFileAsBase64(file).then(function (dataBase64) {
         return fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/attach-json', {
           method: 'POST',
@@ -1489,23 +1640,17 @@
             fileName: file.name || 'file',
             dataBase64: dataBase64,
             voice: !!isVoice,
-            message: caption,
+            message: '',
           }),
-        }, isVideo ? 180000 : 60000);
+        }, isVideo ? 900000 : 300000);
       })
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (resp) {
             attachBtn.disabled = false;
             if (!res.ok) {
               if (resp && resp.closed) setClosed(true);
-              // Caption text stays in the box so nothing is lost.
               showNotice((resp && resp.error) || t('couldNotSend'));
               return;
-            }
-            if (caption && input.value.trim() === caption) {
-              input.value = '';
-              autoGrow();
-              queueDraftSync();
             }
             hideNotice();
             playWidgetSound('sent');
@@ -1540,13 +1685,13 @@
     attachInput.addEventListener('change', function () {
       var file = attachInput.files && attachInput.files[0];
       attachInput.value = '';
-      sendWidgetFile(file);
+      stageWidgetFile(file);
     });
-    // Paste a screenshot into the composer — sends directly.
+    // Paste a screenshot into the composer — preview, then Send.
     input.addEventListener('paste', function (ev) {
       var file = pasteFileFromEvent(ev);
       if (file && uploadsEnabled && !chatClosed) {
-        ev.preventDefault(); sendWidgetFile(file);
+        ev.preventDefault(); stageWidgetFile(file);
       }
     });
     // ...or paste anywhere while the chat is open (focus may be
@@ -1560,7 +1705,7 @@
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
         || (target && target.isContentEditable)) return;
       var file = pasteFileFromEvent(ev);
-      if (file) { ev.preventDefault(); sendWidgetFile(file); }
+      if (file) { ev.preventDefault(); stageWidgetFile(file); }
     });
     ['dragenter', 'dragover'].forEach(function (name) {
       panel.addEventListener(name, function (ev) {
@@ -1574,7 +1719,7 @@
     });
     panel.addEventListener('drop', function (ev) {
       var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
-      if (files.length && uploadsEnabled && !chatClosed) sendWidgetFile(files[0]);
+      if (files.length && uploadsEnabled && !chatClosed) stageWidgetFile(files[0]);
     });
   }
 
@@ -1584,6 +1729,7 @@
   var micChunks = [];
   var micStream = null;
   var micSendOnStop = false;
+  var micStartedAt = 0;
   function micStopTracks() {
     stopMicLevel();
     if (micStream) micStream.getTracks().forEach(function (tr) { tr.stop(); });
@@ -1667,9 +1813,12 @@
         var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
         var blob = new Blob(micChunks, { type: type });
         var file = new File([blob], 'voice-note.' + ext, { type: type });
-        sendWidgetFile(file, true);
+        // Preview first (player + duration + Send/Cancel).
+        stageWidgetFile(file, true,
+          micStartedAt ? (Date.now() - micStartedAt) / 1000 : 0);
       };
       micRecorder.start();
+      micStartedAt = Date.now();
       micBtn.classList.add('glc-mic-recording');
       micBtn.textContent = '⏹';
       showNotice(t('recording') + ' — ' + t('stopRecording') + ': ⏹');

@@ -329,8 +329,8 @@ async function boot(db, webhooks, extraOptions) {
     schema.SCHEMA_STATEMENTS.filter((s) => s.startsWith('CREATE TABLE'))
       .every((s) => s.includes('DEFAULT CHARSET=utf8mb4')));
   const schemaSql = read('chat-service/sql/schema.sql');
-  check('charset: schema.sql fresh installs are utf8mb4 (9 tables)',
-    (schemaSql.match(/DEFAULT CHARSET=utf8mb4/g) || []).length === 9);
+  check('charset: schema.sql fresh installs are utf8mb4 (10 tables)',
+    (schemaSql.match(/DEFAULT CHARSET=utf8mb4/g) || []).length === 10);
   check('charset: pool connection is utf8mb4',
     read('chat-service/lib/db.js').includes("charset: 'utf8mb4'"));
   {
@@ -372,27 +372,29 @@ async function boot(db, webhooks, extraOptions) {
   const thread = read('chat-service/views/conversation.ejs');
   check('sidebar rebuild (thread) includes the time element (red-box fix)',
     thread.includes("data-conv-time data-live-ago"));
-  // feat/chat-batch2 owner reversal: NO caption/preview bar —
-  // selecting/pasting/dropping/stopping voice sends directly.
-  check('direct send: console has no caption/preview bar',
-    !thread.includes('chat-attach-preview')
-    && thread.includes('function sendChatFile'));
-  check('direct send: console select/paste/drop/voice all send directly',
-    (thread.match(/sendChatFile\(/g) || []).length >= 5
-    && !thread.includes('stageChatFile'));
-  check('voice: console level meter + no-sound warning + Stop & send',
+  // feat/chat-batch3: preview before send (supersedes batch-2
+  // direct send) — select/paste/drop/voice stage a preview with
+  // Send/Cancel and no caption field.
+  check('preview: console has preview bar, no caption field',
+    thread.includes('chat-attach-preview')
+    && thread.includes('function sendChatFile')
+    && !thread.includes('chat-attach-caption'));
+  check('preview: console select/paste/drop/voice all stage a preview',
+    (thread.match(/stageChatFile\(/g) || []).length >= 5);
+  check('voice: console level meter + no-sound warning + Stop recording',
     thread.includes('chat-voice-level-fill')
     && thread.includes('No sound detected')
-    && thread.includes('Stop &amp; send'));
+    && thread.includes('Stop recording'));
   const widgetJs = read('public/js/live-chat.js');
   const widgetEjs = read('views/partials/live-chat-widget.ejs');
-  check('direct send: widget has no caption/preview bar, sends directly',
-    !widgetEjs.includes('glc-attach-preview')
-    && !widgetJs.includes('stageWidgetFile')
-    && widgetJs.includes('function sendWidgetFile'));
+  check('preview: widget has preview bar + stage, no caption field',
+    widgetEjs.includes('glc-attach-preview')
+    && widgetJs.includes('function stageWidgetFile')
+    && widgetJs.includes('function sendWidgetFile')
+    && !widgetEjs.includes('glc-attach-caption'));
   check('voice: widget voice is never misread as video',
-    widgetJs.includes('var isVideo = !isVoice &&')
-    && thread.includes('var isVideo = !isVoice &&'));
+    widgetJs.includes("if (isVoice) return 'audio';")
+    && thread.includes("if (isVoice) return 'audio';"));
   check('live time: widget bubbles + Seen tick every second',
     widgetJs.includes('setInterval(tickWidgetTimes, 1000)')
     && widgetJs.includes('data-glc-ts'));
@@ -431,8 +433,8 @@ async function boot(db, webhooks, extraOptions) {
       r.text.includes('😊') && r.text.includes('রহিম'));
     check('live time: thread bubbles carry data-live-ago spans',
       r.text.includes('data-live-ago data-live-format="bubble"'));
-    check('direct send: thread HTML has no caption/preview bar',
-      !r.text.includes('chat-attach-preview'));
+    check('preview: thread HTML has the preview bar (hidden until staged)',
+      r.text.includes('chat-attach-preview'));
     await owner.postForm('/admin/conversations/' + convId + '/join',
       { _csrf: csrf, takeover: '0' }, { headers: { Accept: 'application/json' } });
     r = await owner.postForm('/admin/conversations/' + convId + '/reply',
@@ -557,7 +559,7 @@ async function boot(db, webhooks, extraOptions) {
     server.close();
   }
 
-  // ---------- widget jsdom: direct send (no preview bar) ----------
+  // ---------- widget jsdom: preview before send ----------
   {
     const widgetHtml = read('views/partials/live-chat-widget.ejs')
       .replace(/<%[\s\S]*?%>/g, 'https://expert.goince.com');
@@ -576,24 +578,35 @@ async function boot(db, webhooks, extraOptions) {
             : { messages: [], status: 'open', profile: null }),
       });
     };
+    w.URL.createObjectURL = () => 'blob:preview';
+    w.URL.revokeObjectURL = () => {};
     w.eval(widgetJs);
     await sleep(30);
-    // Typed composer text rides along as the caption; selecting a
-    // video sends it immediately — no preview bar, no extra tap.
+    // Selecting a video shows a preview first; nothing sends
+    // until Send is tapped, and typed composer text is NOT a
+    // caption (no caption field) — it stays in the box.
     w.document.getElementById('glc-input').value = 'my video 🎬';
     const input = w.document.getElementById('glc-attach-input');
     const file = new w.File([new Uint8Array([0, 0, 0, 24])], 'clip.mp4', { type: 'video/mp4' });
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new w.Event('change', { bubbles: true }));
     await sleep(40);
+    const previewBar = w.document.getElementById('glc-attach-preview');
+    check('widget jsdom: selecting a video shows preview, nothing sent yet',
+      !!previewBar && !previewBar.hidden
+      && !!previewBar.querySelector('video')
+      && !calls.some((c) => c.url.includes('/attach-json')));
+    w.document.getElementById('glc-attach-send').click();
+    await sleep(40);
     const uploadCall = calls.find((c) => c.url.includes('/attach-json'));
     const uploadBody = uploadCall ? JSON.parse(uploadCall.body) : {};
-    check('widget jsdom: selecting a video sends directly as base64 JSON',
+    check('widget jsdom: preview Send uploads video as base64 JSON',
       !!uploadCall && uploadBody.fileName === 'clip.mp4'
       && typeof uploadBody.dataBase64 === 'string' && uploadBody.dataBase64.length > 0);
-    check('widget jsdom: typed text rides as caption, no preview bar exists',
-      uploadBody.message === 'my video 🎬'
-      && !w.document.getElementById('glc-attach-preview'));
+    check('widget jsdom: no caption — typed text stays in the box, message empty',
+      uploadBody.message === ''
+      && w.document.getElementById('glc-input').value === 'my video 🎬'
+      && previewBar.hidden);
     dom.window.close();
   }
 

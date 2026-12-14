@@ -1,7 +1,8 @@
 // Chat batch 2 (feat/chat-batch2-livepage-sounds-settings):
 // live current page, close both ways + reopen + agent message,
 // auto-open minimized widget, per-event sounds (18 built-ins,
-// volume, uploads), no caption/preview bar (direct send),
+// volume, uploads), attachment preview before send (batch 3
+// superseded batch-2 direct send; expectations updated),
 // copy-paste photo both sides, settings tidy.
 //
 // Boots the real chat service on an in-memory DB + widget jsdom.
@@ -363,17 +364,18 @@ async function boot(db, webhooks, extraOptions) {
     && alertsEjs.includes('sent: function')
     && alertsEjs.includes('Math.min(3, decision.messageFor.length)'));
 
-  // ---------- 5/6. direct send + paste (source contracts) ----------
-  check('direct send: no caption/preview bar in widget markup or JS',
-    !widgetEjs.includes('glc-attach-preview')
-    && !widgetJs.includes('glc-attach-preview')
-    && !widgetJs.includes('stageWidgetFile')
-    && widgetJs.includes('function sendWidgetFile'));
-  check('direct send: no caption/preview bar in console thread',
-    !threadEjs.includes('chat-attach-preview')
-    && !threadEjs.includes('stageChatFile')
+  // ---------- 5/6. preview-before-send + paste (source contracts;
+  // batch 3 superseded direct send) ----------
+  check('preview: widget preview bar + stage + Send/Cancel, no caption field',
+    widgetEjs.includes('glc-attach-preview')
+    && widgetJs.includes('function stageWidgetFile')
+    && widgetJs.includes('function sendWidgetFile')
+    && !widgetEjs.includes('glc-attach-caption'));
+  check('preview: console preview bar + stage + Stop recording',
+    threadEjs.includes('chat-attach-preview')
+    && threadEjs.includes('function stageChatFile')
     && threadEjs.includes('function sendChatFile')
-    && threadEjs.includes('Stop &amp; send'));
+    && threadEjs.includes('Stop recording'));
   check('paste: widget composer + anywhere-while-open, items fallback',
     widgetJs.includes('function pasteFileFromEvent')
     && widgetJs.includes("input.addEventListener('paste'")
@@ -644,17 +646,23 @@ async function boot(db, webhooks, extraOptions) {
       panel.classList.contains('glc-open'));
     check('widget jsdom: widget sound played for agent message', tonesPlayed >= 1,
       String(tonesPlayed));
-    // Paste a photo into composer -> sends directly, no preview bar.
+    // Paste a photo into composer -> preview first, then Send.
     const input = w.document.getElementById('glc-input');
     const file = new w.File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' });
     const paste = new w.Event('paste', { bubbles: true, cancelable: true });
     paste.clipboardData = { files: [file], items: [] };
     input.dispatchEvent(paste);
     await sleep(40);
+    const previewBar = w.document.getElementById('glc-attach-preview');
+    check('widget jsdom: pasted photo shows preview, nothing sent yet',
+      !!previewBar && !previewBar.hidden
+      && !calls.some((c) => c.url.includes('/attach-json')));
+    w.document.getElementById('glc-attach-send').click();
+    await sleep(40);
     const upload = calls.find((c) => c.url.includes('/attach-json'));
-    check('widget jsdom: pasted photo sends directly via attach-json',
+    check('widget jsdom: preview Send uploads via attach-json, preview hides',
       !!upload && JSON.parse(upload.body).fileName === 'shot.png'
-      && !w.document.getElementById('glc-attach-preview'));
+      && previewBar.hidden);
     dom.window.close();
   }
 

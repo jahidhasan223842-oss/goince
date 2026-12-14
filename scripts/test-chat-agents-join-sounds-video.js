@@ -376,7 +376,7 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     && chatSounds.BUILTIN_SOUNDS.every((s) => s.name && s.notes.length));
   const cfgSan = chatConfig.sanitizeConfig({ videoMaxMb: 999, ringSound: 'bogus', messageSound: 'upload:3', ringIntervalSeconds: 1 });
   check('config: video cap clamped, bad sound falls back, interval clamped',
-    cfgSan.videoMaxMb === 50 && cfgSan.ringSound === chatSounds.DEFAULT_RING_SOUND
+    cfgSan.videoMaxMb === 200 && cfgSan.ringSound === chatSounds.DEFAULT_RING_SOUND
     && cfgSan.messageSound === 'upload:3' && cfgSan.ringIntervalSeconds === 2);
   // decideAlerts: ring unjoined, message joined, no double, baseline
   let d = chatSounds.decideAlerts([{ id: 1, status: 'open', unread_admin: 1, last_customer_message_id: 10, last_sender: 'customer' }], {});
@@ -806,8 +806,9 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
   check('widget: inline video player + Bangla video strings',
     widgetJs.includes("document.createElement('video')") && widgetJs.includes('playsInline')
     && widgetJs.includes('ভিডিও পাঠানো হচ্ছে') && widgetJs.includes('ছবি, ভিডিও বা PDF পাঠান'));
-  check('widget: failed upload keeps caption (only cleared on success)',
-    widgetJs.includes('Caption text stays in the box'));
+  check('widget: preview before send, no caption (typed text stays in the box)',
+    widgetJs.includes('function stageWidgetFile')
+    && widgetJs.includes('text typed in the composer stays untouched'));
   check('console: inline video player + Join anyway reminder',
     convEjs.includes('<video controls preload="metadata" playsinline')
     && convEjs.includes('has already joined this chat') && convEjs.includes('Join anyway'));

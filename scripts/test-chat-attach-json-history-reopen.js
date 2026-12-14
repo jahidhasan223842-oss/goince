@@ -409,7 +409,7 @@ async function boot(db, webhooks, extraOptions) {
     // ---------- attach-json: oversized (photo cap 5 MB) ----------
     const bigPng = Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      Buffer.alloc(5 * 1024 * 1024 + 1024),
+      Buffer.alloc(25 * 1024 * 1024 + 1024),
     ]);
     r = await visitor.postJson(`/api/conversations/${id}/attach-json`, {
       fileName: 'big.png', dataBase64: bigPng.toString('base64'),
@@ -417,7 +417,7 @@ async function boot(db, webhooks, extraOptions) {
     }, { headers: origin });
     check('attach-json: oversized photo refused 413 with cap message',
       r.status === 413 && /too large/.test(r.json.error)
-      && /5 MB/.test(r.json.error), r.text.slice(0, 160));
+      && /25 MB/.test(r.json.error), r.text.slice(0, 160));
 
     // ---------- attach-json: caption link filter ----------
     const filesBefore = fs.readdirSync(uploadDir).length;

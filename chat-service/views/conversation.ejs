@@ -160,8 +160,16 @@
         <span>Recording voice note… <span id="chat-voice-time">0:00</span></span>
         <span class="chat-voice-level" aria-hidden="true"><span class="chat-voice-level-fill" id="chat-voice-level-fill" style="display:block"></span></span>
         <span class="chat-voice-no-sound" id="chat-voice-no-sound" hidden>No sound detected — check your microphone</span>
-        <button type="button" class="chat-btn chat-btn-sm" id="chat-voice-send">Stop &amp; send</button>
+        <button type="button" class="chat-btn chat-btn-sm" id="chat-voice-send">Stop recording</button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-voice-cancel">Cancel</button>
+      </div>
+      <div class="chat-attach-preview" id="chat-attach-preview" hidden>
+        <div class="chat-attach-preview-media" id="chat-attach-preview-media"></div>
+        <div class="chat-attach-preview-meta" id="chat-attach-preview-meta"></div>
+        <div class="chat-attach-preview-btns">
+          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-attach-cancel">Cancel</button>
+          <button type="button" class="chat-btn chat-btn-sm" id="chat-attach-send">Send</button>
+        </div>
       </div>
       <div class="chat-composer-tools">
         <div class="chat-emoji-wrap">
@@ -180,7 +188,7 @@
           </div>
         </div>
         <% if (typeof uploadsEnabled === 'undefined' || uploadsEnabled) { %>
-        <button type="button" class="chat-tool-btn" id="chat-attach-btn"<%= _composerLocked ? ' disabled' : '' %> title="Send a photo, video or PDF (photo/PDF max <%= typeof uploadMaxMb !== 'undefined' ? uploadMaxMb : 5 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 20 %> MB<% } %>)">📎 Attach photo/video</button>
+        <button type="button" class="chat-tool-btn" id="chat-attach-btn"<%= _composerLocked ? ' disabled' : '' %> title="Send a photo, video or PDF (photo max <%= typeof photoMaxMb !== 'undefined' ? photoMaxMb : 25 %> MB, PDF max <%= typeof fileMaxMb !== 'undefined' ? fileMaxMb : 100 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 200 %> MB<% } %>)">📎 Attach photo/video</button>
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>,video/mp4,video/webm<% } %>" hidden>
         <% } %>
         <button type="button" class="chat-tool-btn" id="chat-voice-btn"<%= _composerLocked ? ' disabled' : '' %> title="Record a voice note" aria-label="Record a voice note">🎙 Voice</button>
@@ -931,46 +939,165 @@
     // because the body is not parsed before the route runs).
     var attachBtn = document.getElementById('chat-attach-btn');
     var attachInput = document.getElementById('chat-attach-input');
-    // Direct send (owner ask, reversing the old preview bar):
-    // selecting/pasting/dropping a file — or stopping a voice
-    // recording — sends it straight away. No caption/preview bar;
-    // text already typed in the reply box rides along as the
-    // caption, and error notices still show plainly.
+    // Attachment preview before send (feat/chat-batch3, owner ask,
+    // superseding batch-2 direct send): selecting/pasting/dropping
+    // a file — or stopping a voice recording — shows a preview
+    // first (photo thumbnail, video player, voice player with
+    // duration, PDF name) with Send and Cancel. No caption field;
+    // the attachment sends bare and reply-box text stays untouched.
+    var chatCapsMb = {
+      image: <%= typeof photoMaxMb !== 'undefined' ? photoMaxMb : 25 %>,
+      video: <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 200 %>,
+      audio: <%= typeof audioMaxMb !== 'undefined' ? audioMaxMb : 50 %>,
+      pdf: <%= typeof fileMaxMb !== 'undefined' ? fileMaxMb : 100 %>
+    };
+    function chatFileKind(file, isVoice) {
+      if (isVoice) return 'audio';
+      var type = String(file.type || '');
+      if (type.indexOf('image/') === 0) return 'image';
+      if (type === 'video/mp4' || type === 'video/webm'
+        || /\.(mp4|webm)$/i.test(file.name || '')) return 'video';
+      if (type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) return 'pdf';
+      if (type.indexOf('audio/') === 0) return 'audio';
+      return 'pdf';
+    }
+    function chatAttachError(text) {
+      if (sendError) { sendError.textContent = text; sendError.hidden = false; }
+    }
+    // Join/closed + type/size validation shared by preview + send.
+    // Returns the kind, or null after showing the plain reason.
+    function validateChatFile(file, isVoice) {
+      if (closedState) {
+        showJoinError('This chat has been closed. Reopen it first — the file was not sent.');
+        return null;
+      }
+      if (!isMine()) {
+        updateJoinBanner();
+        showJoinError(joinedState
+          ? joinedState.name + ' has already joined this chat. Choose Join anyway above to take over — the file was not sent.'
+          : 'Join this chat first — the file was not sent.');
+        return null;
+      }
+      if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
+        chatAttachError('MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.');
+        return null;
+      }
+      var kind = chatFileKind(file, isVoice);
+      var maxMb = chatCapsMb[kind] || chatCapsMb.pdf;
+      if (file.size > maxMb * 1024 * 1024) {
+        var label = kind === 'video' ? 'video' : kind === 'audio' ? 'voice note'
+          : kind === 'image' ? 'photo' : 'file';
+        chatAttachError('That ' + label + ' is too large. Maximum size is ' + maxMb + ' MB.');
+        return null;
+      }
+      return kind;
+    }
+    function formatChatAttachSize(bytes) {
+      var n = Number(bytes) || 0;
+      if (n >= 1024 * 1024) return (Math.round(n / 1024 / 1024 * 10) / 10) + ' MB';
+      return Math.max(1, Math.round(n / 1024)) + ' KB';
+    }
+    function formatChatAttachDuration(seconds) {
+      var secs = Math.max(0, Math.round(Number(seconds) || 0));
+      return Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2);
+    }
+    var stagedChatFile = null; // { file, isVoice, kind, objectUrl }
+    function clearChatPreview() {
+      var bar = document.getElementById('chat-attach-preview');
+      var media = document.getElementById('chat-attach-preview-media');
+      if (stagedChatFile && stagedChatFile.objectUrl
+        && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+        try { URL.revokeObjectURL(stagedChatFile.objectUrl); } catch (e) { /* ignore */ }
+      }
+      stagedChatFile = null;
+      if (media) media.innerHTML = '';
+      if (bar) bar.hidden = true;
+    }
+    function stageChatFile(file, isVoice, durationSeconds) {
+      if (!file || !attachBtn) return;
+      var kind = validateChatFile(file, isVoice);
+      if (!kind) return;
+      clearChatPreview();
+      var bar = document.getElementById('chat-attach-preview');
+      var media = document.getElementById('chat-attach-preview-media');
+      var meta = document.getElementById('chat-attach-preview-meta');
+      if (!bar || !media || !meta) { sendChatFile(file, isVoice); return; }
+      if (sendError) sendError.hidden = true;
+      var objectUrl = null;
+      try {
+        if (typeof URL !== 'undefined' && URL.createObjectURL) {
+          objectUrl = URL.createObjectURL(file);
+        }
+      } catch (e) { objectUrl = null; }
+      stagedChatFile = { file: file, isVoice: !!isVoice, kind: kind, objectUrl: objectUrl };
+      media.innerHTML = '';
+      if (kind === 'image' && objectUrl) {
+        var img = document.createElement('img');
+        img.src = objectUrl;
+        img.alt = file.name || 'Photo';
+        media.appendChild(img);
+      } else if (kind === 'video' && objectUrl) {
+        var video = document.createElement('video');
+        video.controls = true;
+        video.setAttribute('playsinline', '');
+        video.preload = 'metadata';
+        video.src = objectUrl;
+        video.addEventListener('loadedmetadata', function () {
+          if (isFinite(video.duration)) {
+            meta.textContent = (file.name || 'Video') + ' · '
+              + formatChatAttachSize(file.size) + ' · '
+              + formatChatAttachDuration(video.duration);
+          }
+        });
+        media.appendChild(video);
+      } else if (kind === 'audio' && objectUrl) {
+        var audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'metadata';
+        audio.src = objectUrl;
+        audio.setAttribute('aria-label', 'Voice note');
+        audio.addEventListener('loadedmetadata', function () {
+          if (isFinite(audio.duration) && audio.duration > 0) {
+            meta.textContent = 'Voice note · '
+              + formatChatAttachDuration(audio.duration) + ' · '
+              + formatChatAttachSize(file.size);
+          }
+        });
+        media.appendChild(audio);
+      } else {
+        var icon = document.createElement('span');
+        icon.className = 'chat-attach-preview-icon';
+        icon.textContent = kind === 'pdf' ? '📄' : kind === 'video' ? '🎬'
+          : kind === 'audio' ? '🎙' : '🖼';
+        media.appendChild(icon);
+      }
+      meta.textContent = (isVoice ? 'Voice note' : (file.name || 'PDF file'))
+        + (durationSeconds ? ' · ' + formatChatAttachDuration(durationSeconds) : '')
+        + ' · ' + formatChatAttachSize(file.size);
+      bar.hidden = false;
+      var sendBtn = document.getElementById('chat-attach-send');
+      if (sendBtn && sendBtn.focus) sendBtn.focus();
+    }
+    (function wireChatPreviewButtons() {
+      var sendBtn = document.getElementById('chat-attach-send');
+      var cancelBtn = document.getElementById('chat-attach-cancel');
+      if (sendBtn) sendBtn.addEventListener('click', function () {
+        if (!stagedChatFile) return;
+        var staged = stagedChatFile;
+        clearChatPreview();
+        sendChatFile(staged.file, staged.isVoice);
+      });
+      if (cancelBtn) cancelBtn.addEventListener('click', clearChatPreview);
+    })();
     function sendChatFile(file, isVoice) {
         if (!file || !attachBtn) return;
-        if (closedState) {
-          showJoinError('This chat has been closed. Reopen it first — the file was not sent.');
-          return;
-        }
-        if (!isMine()) {
-          updateJoinBanner();
-          showJoinError(joinedState
-            ? joinedState.name + ' has already joined this chat. Choose Join anyway above to take over — the file was not sent.'
-            : 'Join this chat first — the file was not sent.');
-          return;
-        }
+        if (!validateChatFile(file, isVoice)) return;
         if (sendError) sendError.hidden = true;
-        // A voice note is never a "video" even though Chrome names
-        // it voice-note.webm (that misread used the video cap and
-        // could refuse voice when video sending is off).
-        var isVideo = !isVoice && (file.type === 'video/mp4' || file.type === 'video/webm'
-          || /\.(mp4|webm)$/i.test(file.name || ''));
-        if (file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '')) {
-          if (sendError) { sendError.textContent = 'MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.'; sendError.hidden = false; }
-          return;
-        }
-        var maxMb = isVideo ? <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 20 %> : <%= typeof uploadMaxMb !== 'undefined' ? uploadMaxMb : 5 %>;
-        if (file.size > maxMb * 1024 * 1024) {
-          if (sendError) { sendError.textContent = 'That ' + (isVideo ? 'video' : 'file') + ' is too large. Maximum size is ' + maxMb + ' MB.'; sendError.hidden = false; }
-          return;
-        }
-        var caption = (!isVoice && input && input.value.trim()) ? input.value.trim() : '';
         attachBtn.disabled = true;
         attachBtn.textContent = 'Sending...';
         var data = new FormData();
         data.append('file', file);
         if (isVoice) data.append('voice', '1');
-        if (caption) data.append('message', caption);
         fetch('/admin/conversations/' + conversationId + '/upload?_csrf=' + encodeURIComponent(csrfToken), {
           method: 'POST', credentials: 'same-origin', body: data
         }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
@@ -990,7 +1117,6 @@
               return;
             }
             if (res.body.joinedBy) { joinedState = res.body.joinedBy; updateJoinBanner(); }
-            if (caption && input && input.value.trim() === caption) { input.value = ''; autoGrow(); }
             if (window.glcAdminAlerts && window.glcAdminAlerts.sent) window.glcAdminAlerts.sent();
             refresh();
           }).catch(function () {
@@ -1019,12 +1145,12 @@
       attachInput.addEventListener('change', function () {
         var file = attachInput.files && attachInput.files[0];
         attachInput.value = '';
-        sendChatFile(file);
+        stageChatFile(file);
       });
-      // Paste a screenshot into the composer — sends directly.
+      // Paste a screenshot into the composer — preview, then Send.
       if (input) input.addEventListener('paste', function (ev) {
         var file = pasteFileFromEvent(ev);
-        if (file) { ev.preventDefault(); sendChatFile(file); }
+        if (file) { ev.preventDefault(); stageChatFile(file); }
       });
       // ...or paste anywhere on the thread page (focus may be on
       // the message list). Other fields keep their own paste.
@@ -1035,7 +1161,7 @@
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
           || (target && target.isContentEditable)) return;
         var file = pasteFileFromEvent(ev);
-        if (file) { ev.preventDefault(); sendChatFile(file); }
+        if (file) { ev.preventDefault(); stageChatFile(file); }
       });
       var composerEl = document.getElementById('chat-composer-inner');
       if (composerEl) {
@@ -1051,7 +1177,7 @@
         });
         composerEl.addEventListener('drop', function (ev) {
           var files = (ev.dataTransfer && ev.dataTransfer.files) || [];
-          if (files.length) sendChatFile(files[0]);
+          if (files.length) stageChatFile(files[0]);
         });
       }
     }
@@ -1166,9 +1292,11 @@
           var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
           var blob = new Blob(voiceChunks, { type: type });
           var file = new File([blob], 'voice-note.' + ext, { type: type });
-          sendChatFile(file, true);
+          // Preview first (player + duration + Send/Cancel).
+          stageChatFile(file, true,
+            voiceStartedAt ? (Date.now() - voiceStartedAt) / 1000 : 0);
           if (voicePeak > 0 && voicePeak < 0.02) {
-            showJoinError('That recording may be silent — it was sent, please check your microphone if the customer cannot hear it.');
+            showJoinError('That recording may be silent — please listen to the preview and check your microphone before sending.');
           }
         };
         voiceRecorder.start();

@@ -335,3 +335,71 @@ second ("36s ago", then minutes).
   Features, Email, Sounds & alerts, Agents, Saved replies, FAQ)
   with grouped cards, icons and help text, neon design kept; every
   existing setting keeps working.
+
+## Preview, maximum sizes, browser history, auto-clear, inactivity (feat/chat-batch3)
+
+- **Attachment preview before send** (supersedes batch-2 direct
+  send): selecting, pasting or dropping a photo/video/PDF — or
+  stopping a voice recording — shows a preview first on BOTH the
+  widget and the console: photo thumbnail, video player, voice
+  player with duration, PDF name/size, plus Send and Cancel
+  buttons. There is no caption field; attachments send bare and
+  text typed in the composer stays untouched.
+- **Maximum sizes, equal both sides** (owner-lowerable per type in
+  Settings → Features): photo **25 MB**, video **200 MB**,
+  voice/audio **50 MB**, PDF/file **100 MB**. Defaults are the
+  maximums; a stored pre-batch3 config's old small caps are raised
+  to these once (`capsVersion`). The widget's base64-JSON parser
+  limit is 280 MB (200 MB + ~37% base64/JSON inflation); multipart
+  (console) buffers up to the largest enabled cap in memory.
+  Errors name the exact limit. **Hosting risk:** very large
+  uploads are buffered in memory and shared-hosting request
+  timeouts may still cut a near-200 MB upload on a slow
+  connection — the customer then sees a plain "could not send"
+  and should send a smaller file. Upload rate limits are
+  unchanged (10/min per visitor, 60/min per IP).
+- **History tied to the browser**: the customer chat identifier
+  lives only in the browser's localStorage (`glc-chat-id`).
+  History is visible only while that storage remains; clearing
+  browser/site storage creates a new identity with an empty
+  history. The legacy `goince_chat_id` cookie is expired and never
+  read, and the server never re-identifies a visitor by IP address
+  or device fingerprint to restore an old chat (the IP hash is
+  used only for spam blocking/rate limits, never for history).
+  A signed-in shop account can still prefill name/orders into a
+  new chat via the shop-signed context token, but it never
+  restores previous chat history. Note: localStorage is per host,
+  so `www.goince.com` and `goince.com` keep separate chat
+  identities in the same browser, and existing customers get a
+  fresh identity once when this ships (their old chats remain in
+  the console; closed ones age out via auto-clear below).
+  "Start new chat" after a close still starts a fresh conversation
+  for the same browser identity.
+- **Auto-clear / retention**: Settings → Chat history &
+  auto-clear → "Keep closed chats": 7 / 30 / 90 days / Forever,
+  **default 30 days**. Closed conversations older than that are
+  deleted with their messages and uploaded files; orphan upload
+  files (unreferenced, >1 day old) are deleted too. Open chats are
+  never deleted. Blocked visitors stay blocked: their visitor key
+  + IP hash are copied to `chat_blocked_visitors` before deletion
+  (and written there when blocked). Cleanup runs shortly after
+  boot and then daily, logs counts only, and Settings shows the
+  last run + next check.
+- **Auto-close on client inactivity**: Settings → Auto-close
+  inactive chats: 15m / 30m / 1h / 3h / 24h / Never, **default
+  1 hour** after the customer's last message — only when an agent
+  has joined AND replied and the chat is waiting on the customer.
+  Unjoined chats waiting for an agent never auto-close. This
+  aligns/replaces the older idle-hours auto-close (same lazy sweep
+  mechanism, new rule; the old hours field is mapped onto the
+  nearest choice if posted). On auto-close the customer sees
+  "Chat closed automatically due to inactivity", the widget shows
+  closed + Start new chat, the console moves it to History, and
+  reopen still works.
+- **Settings, one option per card**: every setting is its own
+  clearly labelled card/row with a plain-English label, one-line
+  help and its own control (toggle/select/input), grouped under
+  section headings (Messages, Hours, Auto-close, Widget, Features,
+  History & auto-clear, Email, Sounds & alerts with a separate
+  picker per sound event, Agents, Saved replies, FAQ). No combined
+  controls; changing one option never changes another.

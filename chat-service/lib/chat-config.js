@@ -51,11 +51,30 @@ const DEFAULT_CONFIG = {
   faqEnabled: true,
   csatEnabled: true,
   uploadsEnabled: true,
-  uploadMaxMb: 5,
-  // Video sending (MP4/WebM) has its own switch + larger cap; the
-  // photo/PDF cap above is unchanged.
+  // Per-type attachment caps (feat/chat-batch3, owner ask: maximum
+  // MB both sides). Defaults are the maximums; the owner may lower
+  // each one in console Settings. uploadMaxMb is the photo cap
+  // (the historical key name, kept so stored config + payloads keep
+  // their meaning); PDF/file and voice/audio got their own keys.
+  // capsVersion marks config saved under these ranges — a stored
+  // config without it predates batch 3 and its old small caps
+  // (photo/PDF 1-10 MB, video 1-50 MB) are raised to the new
+  // maximums once, in configFromRows below.
+  capsVersion: 2,
+  uploadMaxMb: 25, // photo cap, 1-25 MB
   videoUploadEnabled: true,
-  videoMaxMb: 20,
+  videoMaxMb: 200, // video cap, 1-200 MB
+  audioMaxMb: 50, // voice/audio cap, 1-50 MB
+  fileMaxMb: 100, // PDF/file cap, 1-100 MB
+  // Auto-clear (feat/chat-batch3): closed conversations (with their
+  // messages + uploaded files) are deleted after this many days.
+  // 0 = keep forever. Default 30. Open chats are never deleted and
+  // block records are kept separately (chat_blocked_visitors).
+  retentionDays: 30,
+  // Last auto-clear run (ms epoch + conversations deleted), shown
+  // in console Settings; written by the cleanup job, not the form.
+  lastRetentionCleanupAt: 0,
+  lastRetentionDeleted: 0,
   // Alert sounds: master switch + which sound rings for a new
   // unjoined chat / plays once for a later message in a joined
   // chat. Selections are 'builtin:<id>' or 'upload:<id>'.
@@ -102,7 +121,13 @@ const DEFAULT_CONFIG = {
   greetingProduct: '',
   greetingCart: '',
   greetingCheckout: '',
-  autoCloseHours: 0,
+  autoCloseHours: 0, // legacy (pre-batch3 idle-hours); superseded below
+  // Auto-close on client inactivity (feat/chat-batch3): minutes
+  // after the customer's last message, only while an agent has
+  // joined AND replied and the chat is waiting on the customer.
+  // Unjoined chats waiting for an agent never auto-close.
+  // Choices 15 / 30 / 60 / 180 / 1440 / 0 (Never); default 60.
+  autoCloseMinutes: 60,
   firstResponseTargetMinutes: 5,
   emailConfigured: false,
   lastAdminSeenAt: 0,
@@ -179,12 +204,29 @@ function sanitizeConfig(input) {
   if (src.uploadsEnabled !== undefined) cfg.uploadsEnabled = bool(src.uploadsEnabled);
   if (src.orderLookupEnabled !== undefined) cfg.orderLookupEnabled = bool(src.orderLookupEnabled);
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
+  if (src.capsVersion !== undefined) cfg.capsVersion = 2;
   if (src.uploadMaxMb !== undefined) {
-    cfg.uploadMaxMb = Math.min(10, Math.max(1, parseInt(src.uploadMaxMb, 10) || DEFAULT_CONFIG.uploadMaxMb));
+    cfg.uploadMaxMb = Math.min(25, Math.max(1, parseInt(src.uploadMaxMb, 10) || DEFAULT_CONFIG.uploadMaxMb));
   }
   if (src.videoUploadEnabled !== undefined) cfg.videoUploadEnabled = bool(src.videoUploadEnabled);
   if (src.videoMaxMb !== undefined) {
-    cfg.videoMaxMb = Math.min(50, Math.max(1, parseInt(src.videoMaxMb, 10) || DEFAULT_CONFIG.videoMaxMb));
+    cfg.videoMaxMb = Math.min(200, Math.max(1, parseInt(src.videoMaxMb, 10) || DEFAULT_CONFIG.videoMaxMb));
+  }
+  if (src.audioMaxMb !== undefined) {
+    cfg.audioMaxMb = Math.min(50, Math.max(1, parseInt(src.audioMaxMb, 10) || DEFAULT_CONFIG.audioMaxMb));
+  }
+  if (src.fileMaxMb !== undefined) {
+    cfg.fileMaxMb = Math.min(100, Math.max(1, parseInt(src.fileMaxMb, 10) || DEFAULT_CONFIG.fileMaxMb));
+  }
+  if (src.retentionDays !== undefined) {
+    const days = parseInt(src.retentionDays, 10);
+    cfg.retentionDays = [7, 30, 90, 0].includes(days) ? days : DEFAULT_CONFIG.retentionDays;
+  }
+  if (src.lastRetentionCleanupAt !== undefined) {
+    cfg.lastRetentionCleanupAt = Math.max(0, Number(src.lastRetentionCleanupAt) || 0);
+  }
+  if (src.lastRetentionDeleted !== undefined) {
+    cfg.lastRetentionDeleted = Math.max(0, parseInt(src.lastRetentionDeleted, 10) || 0);
   }
   if (src.soundsEnabled !== undefined) cfg.soundsEnabled = bool(src.soundsEnabled);
   if (src.ringSound !== undefined) {
@@ -224,6 +266,11 @@ function sanitizeConfig(input) {
     const n = parseInt(src.autoCloseHours, 10);
     cfg.autoCloseHours = Number.isFinite(n) ? Math.min(720, Math.max(0, n)) : 0;
   }
+  if (src.autoCloseMinutes !== undefined) {
+    const n = parseInt(src.autoCloseMinutes, 10);
+    cfg.autoCloseMinutes = [15, 30, 60, 180, 1440, 0].includes(n)
+      ? n : DEFAULT_CONFIG.autoCloseMinutes;
+  }
   if (src.firstResponseTargetMinutes !== undefined) {
     cfg.firstResponseTargetMinutes = Math.min(1440, Math.max(1,
       parseInt(src.firstResponseTargetMinutes, 10) || DEFAULT_CONFIG.firstResponseTargetMinutes));
@@ -240,6 +287,19 @@ function configFromRows(rows) {
   const raw = {};
   for (const row of rows || []) {
     try { raw[row.setting_key] = JSON.parse(row.setting_value); } catch (e) { /* skip bad row */ }
+  }
+  // Batch-3 cap raise, once: a stored config from before the
+  // per-type caps has no capsVersion and carries the old small
+  // limits (photo/PDF up to 10 MB, video up to 50 MB). The owner
+  // asked for the maximum both sides, so those stored values are
+  // raised to the new maximums here; the next saveConfig persists
+  // capsVersion 2 with them, after which owner-lowered caps stick.
+  if (raw.capsVersion !== 2) {
+    raw.capsVersion = 2;
+    raw.uploadMaxMb = DEFAULT_CONFIG.uploadMaxMb;
+    raw.videoMaxMb = DEFAULT_CONFIG.videoMaxMb;
+    raw.audioMaxMb = DEFAULT_CONFIG.audioMaxMb;
+    raw.fileMaxMb = DEFAULT_CONFIG.fileMaxMb;
   }
   return sanitizeConfig({ ...DEFAULT_CONFIG, ...raw });
 }
