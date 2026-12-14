@@ -455,10 +455,13 @@ async function boot(db, webhooks, extraOptions) {
     await visitor.postJson(`/api/conversations/${id3}/close`, {}, { headers: origin });
 
     r = await owner.get('/admin?status=open');
-    check('tabs: Active + History primary tabs with counts, Unread count too',
+    check('tabs: Active + History primary tabs with counts, filter chips row gone',
       r.text.includes('data-filter-tab="open"') && r.text.includes('>Active')
       && r.text.includes('data-filter-tab="closed"') && r.text.includes('>History')
-      && /data-filter-count="unread">\d+</.test(r.text)
+      && !r.text.includes('chat-secondary-tabs')
+      && !r.text.includes('data-filter-tab="mine"')
+      && !r.text.includes('data-filter-tab="unjoined"')
+      && !r.text.includes('data-filter-tab="unread"')
       && r.text.includes('chat-primary-tabs'), r.text.slice(0, 200));
     check('waiting: unjoined open row is amber-marked with Waiting label',
       r.text.includes('class="is-waiting"') && r.text.includes('data-waiting="1"')
@@ -483,12 +486,12 @@ async function boot(db, webhooks, extraOptions) {
       && /data-filter-tab="closed"[^>]*aria-current="true"/.test(r.text)
       && new RegExp('data-conversation-id="' + convClosed.id
         + '"[\\s\\S]{0,400}?class="is-active"').test(r.text)
-      && /data-filter-count="unread">\d+</.test(r.text),
+      && !r.text.includes('chat-secondary-tabs'),
       JSON.stringify({
         tab: (r.text.match(/data-filter-tab="closed"[^>]*>/) || [''])[0],
         aria: /data-filter-tab="closed"[^>]*aria-current="true"/.test(r.text),
         row: (r.text.match(new RegExp('<li data-conversation-id="' + convClosed.id + '"[\\s\\S]{0,500}')) || [''])[0].slice(0, 300),
-        unread: (r.text.match(/data-filter-count="unread">[^<]*/) || [''])[0],
+        chips: r.text.includes('chat-secondary-tabs'),
       }));
     check('thread: Reopen chat button shown, no cannot-be-reopened text, no Leave',
       r.text.includes('Reopen chat') && !r.text.includes('cannot be reopened')

@@ -183,9 +183,10 @@ const tabs = read('chat-service/views/partials/view-tabs.ejs');
 const settings = read('chat-service/views/settings.ejs');
 check('features: join-gated composer + Now viewing still in thread',
   /join/i.test(conv) && conv.includes('Now viewing'));
-check('features: Active/History primary tabs + Waiting/My/Unread kept',
+check('features: Active/History primary tabs kept, filter chips row removed',
   tabs.includes('Active') && tabs.includes('History')
-  && /Waiting|Unjoined/.test(tabs) && tabs.includes('My') && tabs.includes('Unread'));
+  && !tabs.includes('chat-secondary-tabs') && !tabs.includes('>My chats')
+  && !tabs.includes('data-filter-tab="unjoined"') && !tabs.includes('data-filter-tab="unread"'));
 check('features: settings one-section-at-a-time (hash) + caps + retention + auto-close kept, no tab pills',
   !settings.includes('data-settings-tab') && settings.includes('hashchange')
   && settings.includes('video_max_mb')
