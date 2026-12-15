@@ -159,7 +159,12 @@ function cleanSoundName(name) {
 }
 
 // ---------- alert decision (pure; the console script mirrors this) ----------
-// Ring: any OPEN, unblocked conversation nobody has joined yet.
+// Ring: any OPEN, unblocked conversation that NEEDS A HUMAN —
+// unjoined and (human requested / auto reply off / bot could not
+// handle it). A bot-handled chat (bot_state 'auto', needs_human
+// false — feat/chat-auto-reply) never rings until the customer
+// taps Human Support or the bot escalates. Rows without the bot
+// fields (older payloads) keep the plain unjoined rule.
 // Message sound: a NEW customer message in a JOINED conversation
 // (whoever joined it — the owner asked every later client message to
 // sound; unjoined chats are covered by the ring, never both).
@@ -181,7 +186,10 @@ function decideAlerts(conversations, seen) {
     next[id] = idMarker ? Math.max(Number(prev[id] || 0), marker) : marker;
     if ((c.status || 'open') !== 'open' || Number(c.blocked || 0)) continue;
     const joined = !!(c.joined_agent_key || c.joined_by_name);
-    if (!joined) { ring = true; continue; }
+    if (!joined) {
+      if (c.needs_human === false || c.bot_state === 'auto') continue;
+      ring = true; continue;
+    }
     // The marker is the last CUSTOMER message id, so an increase
     // is a new customer message even when the agent already
     // replied after it within the same poll window (last_sender

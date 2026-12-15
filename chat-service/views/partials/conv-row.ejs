@@ -9,7 +9,9 @@
 <% const _when = c.last_message_at ? new Date(c.last_message_at) : null; %>
 <% let _rel = ''; if (_when && !isNaN(_when.getTime())) { const _s = Math.max(0, Math.floor((Date.now() - _when.getTime()) / 1000)); _rel = _s < 60 ? _s + 's ago' : _s < 3600 ? Math.floor(_s / 60) + 'm ago' : _s < 86400 ? Math.floor(_s / 3600) + 'h ago' : _s < 7 * 86400 ? _when.toLocaleDateString('en-GB', { weekday: 'short' }) : _when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); } %>
 <% const _closed = (c.status === 'closed' || c.status === 'resolved'); %>
-<% const _waiting = !_closed && !String(c.joined_by_name || '').trim() && !String(c.joined_agent_key || '').trim(); %>
+<% const _unjoined = !_closed && !String(c.joined_by_name || '').trim() && !String(c.joined_agent_key || '').trim(); %>
+<% const _waiting = _unjoined && c.needs_human !== false && c.bot_state !== 'auto'; %>
+<% const _botAuto = _unjoined && (c.bot_state === 'auto' || c.needs_human === false); %>
 <li data-conversation-id="<%= c.id %>"<%= _waiting ? ' class="is-waiting" data-waiting="1"' : '' %>
     data-search="<%= (_name + ' ' + (c.customer_phone || '') + ' ' + (c.customer_email || '') + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase() %>"
     data-unread="<%= Number(c.unread_admin || 0) > 0 ? '1' : '0' %>"
@@ -27,7 +29,7 @@
         <% if (Number(c.unread_admin || 0) > 0) { %><span class="chat-unread" data-unread-badge><%= Number(c.unread_admin) %></span><% } %>
       </span>
       <span class="chat-conv-meta">
-        <% const _joinedName = String(c.joined_by_name || '').trim(); %><% if (_joinedName || String(c.joined_agent_key || '').trim()) { %><span class="chat-joined-chip" title="Joined by <%= _joinedName || 'an agent' %>"><span class="chat-avatar" aria-hidden="true"><% if (c.joinedAvatarUrl) { %><img src="<%= c.joinedAvatarUrl %>" alt=""><% } else { %><%= (Array.from((_joinedName || 'A').trim())[0] || 'A').toUpperCase() %><% } %></span><%= _joinedName || 'Agent' %></span><% } else if ((c.status || 'open') === 'open') { %><span class="chat-pill chat-pill-waiting">Waiting — no agent yet</span><% } %>
+        <% const _joinedName = String(c.joined_by_name || '').trim(); %><% if (_joinedName || String(c.joined_agent_key || '').trim()) { %><span class="chat-joined-chip" title="Joined by <%= _joinedName || 'an agent' %>"><span class="chat-avatar" aria-hidden="true"><% if (c.joinedAvatarUrl) { %><img src="<%= c.joinedAvatarUrl %>" alt=""><% } else { %><%= (Array.from((_joinedName || 'A').trim())[0] || 'A').toUpperCase() %><% } %></span><%= _joinedName || 'Agent' %></span><% } else if (_botAuto) { %><span class="chat-pill chat-pill-bot" title="Auto reply is answering this chat — join any time to take over">Auto reply</span><% } else if ((c.status || 'open') === 'open') { %><span class="chat-pill chat-pill-waiting"><%= Number(c.human_requested || 0) ? 'Waiting for human support' : 'Waiting — no agent yet' %></span><% } %>
         <% if (c.customer_phone) { %><span class="chat-tag"><%= c.customer_phone %></span><% } %>
         <% _tags.forEach(function (t) { %><span class="chat-tag"><%= t %></span><% }) %>
       </span>

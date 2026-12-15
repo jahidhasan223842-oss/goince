@@ -112,7 +112,7 @@ function makeDb() {
       return [[...st.conversations]
         .sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at))
         .map((c) => {
-          const last = [...st.messages].filter((m) => m.conversation_id === c.id && m.sender !== 'note')
+          const last = [...st.messages].filter((m) => m.conversation_id === c.id && m.sender !== 'note' && m.sender !== 'bot' && !m.event_type)
             .sort((a, b) => b.id - a.id)[0];
           return { ...c, last_message: last ? last.message : null };
         })];
@@ -334,7 +334,11 @@ async function boot(db, jar) {
     { _csrf: threadCsrf, message: 'VIP customer, call first', note: '1' });
   check('note: saved via reply route', r.status === 302, String(r.status));
   r = await client.get(`/api/conversations/${ident}/messages`);
-  check('note: NOT in customer API', !r.text.includes('VIP customer') && r.json.messages.length === 1);
+  // feat/chat-auto-reply: customer + bot fallback are visible;
+  // the internal note never is.
+  check('note: NOT in customer API', !r.text.includes('VIP customer')
+    && r.json.messages.length === 2
+    && r.json.messages.some((m) => m.sender === 'bot'));
   check('seen: customer sees adminSeenAt after admin opened thread', !!r.json.adminSeenAt);
   r = await client.get(`/admin/conversations/${conv.id}`);
   check('note: amber in thread + context notes', r.text.includes('chat-note-bubble') && r.text.includes('VIP customer'));

@@ -189,3 +189,12 @@ CREATE TABLE IF NOT EXISTS chat_blocked_visitors (
 -- ALTER TABLE chat_admin_users ADD COLUMN two_factor_backup_codes TEXT NULL;
 -- ALTER TABLE chat_admin_users ADD COLUMN two_factor_failed_attempts INT NOT NULL DEFAULT 0;
 -- ALTER TABLE chat_admin_users ADD COLUMN two_factor_locked_until DATETIME NULL;
+
+-- feat/chat-auto-reply (also added by the guarded boot migration
+-- in lib/schema.js on existing databases): human-requested ring
+-- state + bot failure/handling counters. Bot messages are
+-- chat_messages rows with sender='bot'.
+-- ALTER TABLE chat_conversations ADD COLUMN human_requested TINYINT(1) NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_conversations ADD COLUMN human_requested_at DATETIME NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN bot_failures INT NOT NULL DEFAULT 0;
+-- ALTER TABLE chat_conversations ADD COLUMN bot_handled TINYINT(1) NOT NULL DEFAULT 0;

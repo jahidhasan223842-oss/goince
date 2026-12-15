@@ -100,6 +100,16 @@ const DEFAULT_CONFIG = {
   // (owner ask, default ON; toggle in Settings > Sounds & alerts).
   autoOpenEnabled: true,
   orderLookupEnabled: true,
+  // Automatic replies (feat/chat-auto-reply): a knowledge engine
+  // (lib/chat-auto-reply.js) answers customer questions from live
+  // shop data before an agent joins — no external AI service. The
+  // fallback message + Human Support button show when it cannot
+  // answer. All four are separate owner options in console
+  // Settings > Auto reply.
+  autoReplyEnabled: true,
+  autoReplyName: 'Auto reply',
+  autoReplyFallback: 'I could not answer that. Please contact human support.',
+  autoReplyHumanLabel: 'Human Support',
   // Live typing preview (owner ask): while ON, the widget sends
   // the customer's unsent draft text (debounced) so agents see
   // what is being typed before it is sent. Drafts live only in
@@ -225,6 +235,16 @@ function sanitizeConfig(input) {
   if (src.csatEnabled !== undefined) cfg.csatEnabled = bool(src.csatEnabled);
   if (src.uploadsEnabled !== undefined) cfg.uploadsEnabled = bool(src.uploadsEnabled);
   if (src.orderLookupEnabled !== undefined) cfg.orderLookupEnabled = bool(src.orderLookupEnabled);
+  if (src.autoReplyEnabled !== undefined) cfg.autoReplyEnabled = bool(src.autoReplyEnabled);
+  if (src.autoReplyName !== undefined) {
+    cfg.autoReplyName = cleanText(src.autoReplyName, 60) || DEFAULT_CONFIG.autoReplyName;
+  }
+  if (src.autoReplyFallback !== undefined) {
+    cfg.autoReplyFallback = cleanText(src.autoReplyFallback, 500) || DEFAULT_CONFIG.autoReplyFallback;
+  }
+  if (src.autoReplyHumanLabel !== undefined) {
+    cfg.autoReplyHumanLabel = cleanText(src.autoReplyHumanLabel, 60) || DEFAULT_CONFIG.autoReplyHumanLabel;
+  }
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
   if (src.capsVersion !== undefined) cfg.capsVersion = 2;
   if (src.uploadMaxMb !== undefined) {

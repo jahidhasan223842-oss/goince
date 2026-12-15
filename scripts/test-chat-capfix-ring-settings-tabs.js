@@ -529,7 +529,7 @@ function capFieldValue(html, name) {
     check('sections dom: card index visible, no section open on load',
       visiblePanels().length === 0
       && !doc.getElementById('settings-index').hidden
-      && doc.querySelectorAll('[data-settings-card]').length === 14,
+      && doc.querySelectorAll('[data-settings-card]').length === 15, // +Auto reply card (feat/chat-auto-reply)
       visiblePanels().join(','));
     dom.window.location.hash = '#messages';
     dom.window.dispatchEvent(new dom.window.Event('hashchange'));

@@ -60,6 +60,7 @@ const chatRetention = require('./lib/chat-retention');
 const chatTwoFactor = require('./lib/chat-two-factor');
 const chatQr = require('./lib/chat-qr');
 const chatBranding = require('./lib/chat-branding');
+const autoReply = require('./lib/chat-auto-reply');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
 
@@ -641,7 +642,11 @@ function createApp(db, options) {
   }
   async function listConversations(filter) {
     const f = filter || {};
-    // The last_message subquery keeps the preview on every row; the
+    // The last_message subquery keeps the preview on every row —
+    // the customer's question (or agent reply), never the bot's
+    // answer: the Auto reply badge already says the bot replied,
+    // and identical fallback previews would hide what was asked.
+    // The
     // status / unread / search filters are applied in plain JS on the
     // (small) result set — there are only a handful of conversations,
     // and this keeps one query for every view instead of four.
@@ -649,8 +654,8 @@ function createApp(db, options) {
     try {
       [rows] = await db.query(
         `SELECT chat_conversations.*,
-           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message,
-           (SELECT sender FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_sender,
+           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND sender <> 'bot' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message,
+           (SELECT sender FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND sender <> 'bot' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_sender,
            (SELECT MAX(id) FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender = 'customer') AS last_customer_message_id
          FROM chat_conversations
          ORDER BY last_message_at DESC`);
@@ -662,6 +667,12 @@ function createApp(db, options) {
          FROM chat_conversations
          ORDER BY last_message_at DESC`);
     }
+    // Auto-reply state per row (feat/chat-auto-reply): bot_state
+    // 'auto' (bot handling, ring silent) | 'human' (customer asked
+    // for a human / bot escalated — amber + ring) | 'waiting'
+    // (bot off or could not handle — amber + ring, the old rule).
+    const cfgForBot = await getConfig().catch(() => configCache);
+    for (const c of rows) decorateBotState(c, cfgForBot);
     let out = rows;
     if (f.status === 'open') {
       out = out.filter((c) => (c.status || 'open') === 'open');
@@ -847,6 +858,7 @@ function createApp(db, options) {
     for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) % 360;
     out.avatarHue = hash;
     out.currentPage = currentPageOf(c);
+    if (typeof out.needs_human !== 'boolean') decorateBotState(out, configCache);
     out.countryCode = consoleUi.countryCodeFor(c.country_code, c.country);
     out.flag = consoleUi.flagEmoji(c.country_code, c.country);
     decorateCustomerIdentity(out);
@@ -888,6 +900,57 @@ function createApp(db, options) {
   function isUnjoinedRow(c) {
     return !String((c && c.joined_agent_key) || '').trim()
       && !String((c && c.joined_by_name) || '').trim();
+  }
+  // Auto-reply / ring state for one conversation row. needs_human
+  // is the ONE ring+amber signal the console uses: open, unjoined,
+  // unblocked, and (human requested OR auto reply off OR the bot
+  // did not handle the customer's latest message — a photo with
+  // no caption, an emoji, a bot error). A bot-handled chat
+  // (bot_handled=1: answered, or fallback + Human Support button
+  // shown) stays silent until the customer taps the button or
+  // the bot fails twice and escalates.
+  function botStateOf(c, cfg) {
+    const none = { bot_state: null, needs_human: false };
+    if (!c || isClosedConversation(c) || Number(c.blocked || 0)) return none;
+    if (!isUnjoinedRow(c)) return none;
+    if (Number(c.human_requested || 0)) return { bot_state: 'human', needs_human: true };
+    if (!cfg || cfg.autoReplyEnabled === false) return { bot_state: 'waiting', needs_human: true };
+    if (Number(c.last_customer_message_id || 0) > 0 && !Number(c.bot_handled || 0)) {
+      return { bot_state: 'waiting', needs_human: true };
+    }
+    return { bot_state: 'auto', needs_human: false };
+  }
+  function decorateBotState(c, cfg) {
+    const state = botStateOf(c, cfg || configCache);
+    c.bot_state = state.bot_state;
+    c.needs_human = state.needs_human;
+    c.human_requested = Number(c.human_requested || 0) ? 1 : 0;
+    c.bot_handled = Number(c.bot_handled || 0) ? 1 : 0;
+    c.bot_failures = Number(c.bot_failures || 0);
+    return c;
+  }
+  function needsHumanRow(c) {
+    if (c && typeof c.needs_human === 'boolean') return c.needs_human;
+    return botStateOf(c, configCache).needs_human;
+  }
+  // What the customer's widget may know about auto reply on THEIR
+  // conversation: whether the Human Support button should show
+  // (bot could not answer and nobody has joined / been requested
+  // yet) and the owner's labels.
+  function autoReplyPayload(conversation, cfg) {
+    const c = conversation || {};
+    const enabled = !cfg || cfg.autoReplyEnabled !== false;
+    const unjoined = isUnjoinedRow(c);
+    const humanRequested = !!Number(c.human_requested || 0);
+    return {
+      enabled,
+      name: (cfg && cfg.autoReplyName) || 'Auto reply',
+      humanLabel: (cfg && cfg.autoReplyHumanLabel) || 'Human Support',
+      humanRequested,
+      joined: !unjoined,
+      showHumanButton: enabled && unjoined && !humanRequested
+        && !isClosedConversation(c) && Number(c.bot_failures || 0) > 0,
+    };
   }
   function secretsMatch(provided, expected) {
     if (!expected || typeof provided !== 'string') return false;
@@ -1046,6 +1109,7 @@ function createApp(db, options) {
         return {
           sender: m.sender,
           label: m.sender === 'admin' ? (m.sender_name || cfg.shopName || 'Goince')
+            : m.sender === 'bot' ? (m.sender_name || cfg.autoReplyName || 'Auto reply')
             : m.sender === 'system' ? 'System'
               : (conversation.customer_name || 'Guest'),
           text,
@@ -1129,6 +1193,13 @@ function createApp(db, options) {
       audioMaxMb: cfg.audioMaxMb || 50,
       fileMaxMb: cfg.fileMaxMb || 100,
       orderLookupEnabled: !!cfg.orderLookupEnabled,
+      // Auto reply (feat/chat-auto-reply): owner labels for the
+      // bot bubble + Human Support button in the widget.
+      autoReply: {
+        enabled: cfg.autoReplyEnabled !== false,
+        name: cfg.autoReplyName || 'Auto reply',
+        humanLabel: cfg.autoReplyHumanLabel || 'Human Support',
+      },
       typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
       // Auto-open minimized widget on a new agent message (owner
       // toggle, default ON) + the per-event sounds the widget
@@ -1163,6 +1234,259 @@ function createApp(db, options) {
       sent: resolve(cfg.sentSound, chatSounds.DEFAULT_SENT_SOUND),
     };
   }
+
+  // ---------- automatic replies (feat/chat-auto-reply) ----------
+  // Knowledge engine (lib/chat-auto-reply.js) over LIVE shop data:
+  // products/delivery/payment/contact come from the shop's
+  // secret-guarded POST /api/chat/knowledge (never the shop DB),
+  // cached ~60s so a price/stock change shows within a minute
+  // without a shop query per customer message. The bot answers
+  // only while NO agent has joined and the customer has not asked
+  // for a human; Join stops it at once. Bot messages are stored
+  // with sender='bot' and the owner's bot name as sender_name, so
+  // widget + console label them clearly and they can never be
+  // mistaken for an agent (or trigger the bot itself — only
+  // customer text messages are ever answered).
+  const KNOWLEDGE_CACHE_MS = (options && options.knowledgeCacheMs) || 60 * 1000;
+  let knowledgeCache = { at: 0, data: null };
+  let knowledgePromise = null;
+  async function fetchShopKnowledge() {
+    if (knowledgeCache.data && Date.now() - knowledgeCache.at < KNOWLEDGE_CACHE_MS) {
+      return knowledgeCache.data;
+    }
+    if (knowledgePromise) return knowledgePromise;
+    knowledgePromise = (async () => {
+      try {
+        const shopFetch = opts.shopFetch || fetch;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        let data = null;
+        try {
+          const shopRes = await shopFetch((opts.shopApiUrl || 'https://goince.com') + '/api/chat/knowledge', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-Chat-Service-Secret': opts.serviceSecret || '',
+            },
+            body: '{}',
+            signal: controller.signal,
+          });
+          if (shopRes && shopRes.ok) data = await shopRes.json().catch(() => null);
+        } finally { clearTimeout(timer); }
+        const cleaned = autoReply.cleanKnowledge(data);
+        if (cleaned) {
+          knowledgeCache = { at: Date.now(), data: cleaned };
+          return cleaned;
+        }
+      } catch (e) { /* shop unreachable — no knowledge */ }
+      // Shop unreachable / bad payload: NO stale prices. The
+      // engine answers only what config/FAQ prove, and otherwise
+      // sends the fallback + Human Support button.
+      return null;
+    })().finally(() => { knowledgePromise = null; });
+    return knowledgePromise;
+  }
+  // Shared order-status lookup (widget button + bot): shop API
+  // only, exact order+phone match, null for every other outcome.
+  async function lookupOrderStatus(orderNumber, phone) {
+    const shopFetch = opts.shopFetch || fetch;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    let data = null;
+    try {
+      const shopRes = await shopFetch((opts.shopApiUrl || 'https://goince.com') + '/api/chat/order-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Chat-Service-Secret': opts.serviceSecret || '',
+        },
+        body: JSON.stringify({ orderNumber, phone }),
+        signal: controller.signal,
+      });
+      if (shopRes && shopRes.ok) data = await shopRes.json().catch(() => null);
+    } catch (e) { data = null; } finally { clearTimeout(timer); }
+    if (!data || !data.found) return null;
+    return {
+      id: Number(data.order && data.order.id) || Number(orderNumber),
+      status: chatConfig.cleanText(data.order && data.order.status, 50) || 'Pending',
+      estimate: chatConfig.cleanText(data.order && data.order.estimate, 200) || null,
+      placedAt: chatConfig.cleanText(data.order && data.order.placedAt, 30) || null,
+    };
+  }
+  async function updateBotState(conversation, fields) {
+    Object.assign(conversation, fields);
+    try {
+      await db.query(
+        'UPDATE chat_conversations SET human_requested = ?, bot_failures = ?, bot_handled = ?, last_message_at = NOW() WHERE id = ?',
+        [Number(conversation.human_requested || 0),
+          Number(conversation.bot_failures || 0),
+          Number(conversation.bot_handled || 0),
+          conversation.id]);
+    } catch (e) { /* columns not migrated yet — bot still answered */ }
+  }
+  // Mark waiting-for-human: amber row + continuous ring until an
+  // agent joins (existing ring), a system line in the console
+  // thread (event_type keeps it out of the widget/transcript),
+  // and the away-alert email when nobody is in the console.
+  // Idempotent: a second tap / second escalation adds nothing.
+  async function escalateToHuman(conversation, reason, previewText) {
+    if (Number(conversation.human_requested || 0)) return false;
+    conversation.human_requested = 1;
+    conversation.bot_handled = 0;
+    try {
+      await db.query(
+        'UPDATE chat_conversations SET human_requested = 1, human_requested_at = NOW(), bot_handled = 0, last_message_at = NOW() WHERE id = ?',
+        [conversation.id]);
+    } catch (e) { /* columns not migrated yet */ }
+    try {
+      await insertChatMessage(conversation.id, 'system',
+        reason === 'auto-escalate'
+          ? 'Auto reply could not answer — human support requested'
+          : 'Customer requested human support',
+        null, 'human-requested');
+    } catch (e) { /* the flag itself already landed */ }
+    maybeSendAwayAlert(conversation,
+      previewText || 'Customer requested human support').catch(() => { /* logged inside */ });
+    return true;
+  }
+  // Bot spam safeguards: at most 30 bot replies per conversation
+  // per hour, and the identical question inside 20 seconds is not
+  // answered twice (the first answer is already on screen). The
+  // customer's own send rate limit still applies on top.
+  const botReplyLog = new Map(); // conversationId -> [timestamps]
+  const lastBotQuestion = new Map(); // conversationId -> {text, at}
+  function botRateAllowed(conversationId, text) {
+    const now = Date.now();
+    const log = (botReplyLog.get(conversationId) || [])
+      .filter((t) => now - t < 60 * 60 * 1000);
+    botReplyLog.set(conversationId, log);
+    if (log.length >= 30) return false;
+    const last = lastBotQuestion.get(conversationId);
+    if (last && last.text === text && now - last.at < 20 * 1000) return false;
+    return true;
+  }
+  function botRateCommit(conversationId, text) {
+    const log = botReplyLog.get(conversationId) || [];
+    log.push(Date.now());
+    botReplyLog.set(conversationId, log.slice(-40));
+    lastBotQuestion.set(conversationId, { text, at: Date.now() });
+  }
+  // Answer one customer text message if the bot is in charge of
+  // this chat. Returns { handled, answered, escalated, message,
+  // showHumanButton } — handled=false means the bot stayed out
+  // (off / joined / human requested / blocked / closed / rate
+  // limit / nothing to answer) and the old human flow applies.
+  async function maybeAutoReply(conversation, customerText, cfgIn) {
+    const idle = { handled: false, answered: false, escalated: false, message: null, showHumanButton: false };
+    try {
+      const cfg = cfgIn || await getConfig();
+      if (cfg.autoReplyEnabled === false) return idle;
+      // Fresh row: an agent may have joined (or the customer may
+      // have asked for a human) while this message was in flight.
+      const fresh = await getConversationById(conversation.id).catch(() => null);
+      const conv = fresh || conversation;
+      if (isClosedConversation(conv) || Number(conv.blocked || 0)) return idle;
+      if (!isUnjoinedRow(conv)) return idle; // agent joined — bot stops
+      if (Number(conv.human_requested || 0)) return idle;
+      const text = String(customerText || '').trim();
+      if (!text) return idle;
+      if (!botRateAllowed(conv.id, autoReply.normalize(text))) {
+        // Already answered this exact question a moment ago (or
+        // the hourly cap): stay silent, but the chat counts as
+        // bot-handled so the ring does not sound for a repeat.
+        await updateBotState(conv, { bot_handled: 1 });
+        Object.assign(conversation, {
+          bot_handled: 1, bot_failures: conv.bot_failures,
+          human_requested: conv.human_requested,
+        });
+        return { ...idle, handled: true, answered: true };
+      }
+      const [knowledge, faqs] = await Promise.all([
+        fetchShopKnowledge(),
+        cfg.faqEnabled ? listFaqs(true) : Promise.resolve([]),
+      ]);
+      const result = autoReply.answerQuestion({
+        text,
+        knowledge,
+        cfg,
+        faqs: (faqs || []).map((f) => ({
+          question: f.question,
+          answer: chatConfig.substituteVariables(f.answer, cfg,
+            { name: conv.customer_name }),
+        })),
+        shopBaseUrl: String(opts.shopApiUrl || 'https://goince.com').replace(/\/+$/, ''),
+      });
+      if (result.skip) return idle;
+      botRateCommit(conv.id, autoReply.normalize(text));
+      const botName = cfg.autoReplyName || 'Auto reply';
+      const insertBot = async (body) => {
+        const id = await insertChatMessage(conv.id, 'bot', body, { name: botName }, null);
+        return id ? publicMessage({
+          id, sender: 'bot', message: body,
+          sender_name: botName, created_at: new Date(),
+        }) : null;
+      };
+      // Typed "human / agent / মানুষ" — same escalation as the
+      // Human Support button, with a bot acknowledgement.
+      if (result.escalate) {
+        const message = await insertBot(result.text);
+        await updateBotState(conv, { bot_failures: 0, bot_handled: 0 });
+        const escalated = await escalateToHuman(conv, 'customer-requested', text);
+        Object.assign(conversation, conv);
+        return { handled: true, answered: true, escalated, message, showHumanButton: false };
+      }
+      // Order number + phone in the message: real lookup via the
+      // shop API, exactly like the Track-my-order button.
+      if (result.intent === 'order-lookup') {
+        const order = cfg.orderLookupEnabled
+          ? await lookupOrderStatus(result.orderNumber, result.phone)
+          : null;
+        if (order) {
+          const bn = autoReply.hasBangla(text);
+          const body = bn
+            ? `অর্ডার #${order.id}-এর অবস্থা: ${order.status}${order.estimate ? ' — ' + order.estimate : ''}`
+            : `Order #${order.id} status: ${order.status}${order.estimate ? ' — ' + order.estimate : ''}`;
+          const message = await insertBot(body);
+          await updateBotState(conv, { bot_failures: 0, bot_handled: 1 });
+          Object.assign(conversation, conv);
+          return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
+        }
+        result.answered = false;
+        result.text = autoReply.hasBangla(text)
+          ? 'দুঃখিত, ওই অর্ডার নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাইনি। অনুগ্রহ করে দুটোই পরীক্ষা করুন, অথবা মানব সাপোর্টে যোগাযোগ করুন।'
+          : 'Sorry, I could not find an order with that number and phone. Please check both, or contact human support.';
+        result.showHumanButton = true;
+      }
+      if (result.answered) {
+        const message = await insertBot(result.text);
+        await updateBotState(conv, { bot_failures: 0, bot_handled: 1 });
+        Object.assign(conversation, conv);
+        return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
+      }
+      // Could not answer: owner's fallback message + Human Support
+      // button. The second consecutive failure auto-escalates —
+      // same message/button for the customer, ring for the agent.
+      const failures = Number(conv.bot_failures || 0) + 1;
+      const message = await insertBot(result.text || cfg.autoReplyFallback
+        || 'I could not answer that. Please contact human support.');
+      await updateBotState(conv, { bot_failures: failures, bot_handled: 1 });
+      let escalated = false;
+      if (failures >= 2) {
+        escalated = await escalateToHuman(conv, 'auto-escalate', text);
+      }
+      Object.assign(conversation, conv);
+      return {
+        handled: true, answered: false, escalated, message,
+        showHumanButton: !escalated,
+      };
+    } catch (err) {
+      console.error('Chat service: auto reply failed:', err && err.message);
+      return idle;
+    }
+  }
+
   // Signed-in account identity (feat/chat-account-identity), from a
   // verified shop token or the secret-guarded shop push ONLY — the
   // widget can never supply a name/photo directly. The account name
@@ -1814,7 +2138,7 @@ function createApp(db, options) {
     if (!agentKey) return;
     try {
       await db.query(
-        "UPDATE chat_conversations SET joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL WHERE joined_agent_key = ? AND status = 'open'",
+        "UPDATE chat_conversations SET joined_agent_id = NULL, joined_agent_key = NULL, joined_by_name = NULL, joined_at = NULL, human_requested = 1, human_requested_at = NOW(), bot_handled = 0 WHERE joined_agent_key = ? AND status = 'open'",
         [agentKey]);
     } catch (e) { /* join columns not migrated yet */ }
   }
@@ -1846,8 +2170,10 @@ function createApp(db, options) {
   async function unjoinedOpenCount() {
     try {
       const all = await listConversations();
-      return all.filter((c) => (c.status || 'open') === 'open'
-        && isUnjoinedRow(c) && !Number(c.blocked || 0)).length;
+      // "Waiting" now means needs a human (feat/chat-auto-reply):
+      // bot-handled chats are unjoined too, but they must not
+      // count as waiting or keep the ring sounding.
+      return all.filter((c) => needsHumanRow(c)).length;
     } catch (e) { return null; }
   }
   async function isBlockedVisitor(conversation, ipHash) {
@@ -2589,6 +2915,7 @@ function createApp(db, options) {
       ];
       for (const m of messages) {
         const who = m.sender === 'admin' ? (m.sender_name || cfg.shopName || 'Goince')
+          : m.sender === 'bot' ? (m.sender_name || cfg.autoReplyName || 'Auto reply')
           : m.sender === 'system' ? 'System'
             : (conversation.customer_name || 'Guest');
         const attachment = m.attachment_name
@@ -2641,6 +2968,10 @@ function createApp(db, options) {
         // Settings reaches an already-open shop page without a
         // reload (the widget also gets it from /api/config).
         autoOpenEnabled: (await getConfig()).autoOpenEnabled !== false,
+        // Auto-reply state rides the poll: the Human Support
+        // button survives a reload, and hides once a human is
+        // requested or an agent joins.
+        autoReply: autoReplyPayload(current, await getConfig()),
         profile,
         // Account identity rides the poll too: after signing in,
         // the widget shows "Chatting as <account name>" + photo and
@@ -2704,12 +3035,36 @@ function createApp(db, options) {
       // panel (best-effort — the chat must not fail on an old DB).
       await saveCurrentPage(conversation, req.body || {});
       await saveContext(conversation, req, req.body || {});
-      // Phase 3 away alert (fire-and-forget; never blocks the send).
-      maybeSendAwayAlert(conversation, check.text).catch(() => { /* logged inside */ });
-      const [[saved]] = await db.query(
-        'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
-        [conversation.id]).catch(() => [[null]]);
-      res.status(201).json({ message: saved ? publicMessage(saved) : { id: result.insertId, sender: 'customer', message: check.text } });
+      // Automatic reply (feat/chat-auto-reply): while no agent
+      // has joined, the bot answers from live shop data (or sends
+      // the fallback + Human Support button). Awaited so the
+      // widget can render the answer at once; the poll dedupes by
+      // message id. A bot failure never fails the customer's send.
+      const bot = await maybeAutoReply(conversation, check.text, cfg)
+        .catch(() => ({ handled: false, answered: false, message: null, showHumanButton: false }));
+      // Phase 3 away alert (fire-and-forget; never blocks the
+      // send). Suppressed when the bot answered — the owner does
+      // not need an email for a handled question. Escalation
+      // alerts inside escalateToHuman (throttled either way).
+      if (!bot.answered) {
+        maybeSendAwayAlert(conversation, check.text).catch(() => { /* logged inside */ });
+      }
+      // The saved CUSTOMER message by id — the latest row may now
+      // be the bot's answer, which rides separately below.
+      const [savedRows] = await db.query(
+        'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? AND id = ?',
+        [conversation.id, insertId]).catch(() => [[]]);
+      const saved = (savedRows || []).find((m) => Number(m.id) === Number(insertId)) || null;
+      res.status(201).json({
+        message: saved ? publicMessage(saved) : { id: result.insertId, sender: 'customer', message: check.text },
+        autoReply: {
+          message: bot.message || null,
+          showHumanButton: !!bot.showHumanButton,
+          humanRequested: !!Number(conversation.human_requested || 0),
+          name: cfg.autoReplyName || 'Auto reply',
+          humanLabel: cfg.autoReplyHumanLabel || 'Human Support',
+        },
+      });
     } catch (err) {
       console.error('Chat service: send message error:', err);
       res.status(500).json({ error: 'The message could not be sent. Please try again.' });
@@ -2766,14 +3121,35 @@ function createApp(db, options) {
           'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1, ip_hash = ? WHERE id = ?',
           [chatConfig.hashIp(req.ip), conversation.id]);
       } catch (e) { /* best effort */ }
-      // A photo/PDF is a customer message too — same away alert.
-      maybeSendAwayAlert(conversation, caption || (attachment.kind === 'video' ? '[Video sent]' : attachment.kind === 'image' ? '[Photo sent]' : attachment.kind === 'audio' ? '[Voice message sent]' : '[File sent]')).catch(() => { /* logged inside */ });
+      // Auto reply: a caption is a question the bot can try; a
+      // bare photo/voice/video needs human eyes/ears, so the chat
+      // counts as not bot-handled and the ring sounds (until an
+      // agent joins or the customer asks something answerable).
+      let bot = { handled: false, answered: false, message: null, showHumanButton: false };
+      if (caption) {
+        bot = await maybeAutoReply(conversation, caption, cfg).catch(() => bot);
+      } else if (cfg.autoReplyEnabled !== false && isUnjoinedRow(conversation)
+        && !Number(conversation.human_requested || 0)) {
+        await updateBotState(conversation, { bot_handled: 0 }).catch(() => {});
+      }
+      // A photo/PDF is a customer message too — same away alert
+      // (suppressed when the bot answered the caption).
+      if (!bot.answered) {
+        maybeSendAwayAlert(conversation, caption || (attachment.kind === 'video' ? '[Video sent]' : attachment.kind === 'image' ? '[Photo sent]' : attachment.kind === 'audio' ? '[Voice message sent]' : '[File sent]')).catch(() => { /* logged inside */ });
+      }
       res.status(201).json({
         message: publicMessage({
           id, sender: 'customer', message: caption, created_at: new Date(),
           attachment_name: attachment.name, attachment_type: attachment.type,
           attachment_size: attachment.size, attachment_original: attachment.original,
         }),
+        autoReply: {
+          message: bot.message || null,
+          showHumanButton: !!bot.showHumanButton,
+          humanRequested: !!Number(conversation.human_requested || 0),
+          name: cfg.autoReplyName || 'Auto reply',
+          humanLabel: cfg.autoReplyHumanLabel || 'Human Support',
+        },
       });
     } catch (err) {
       if (err && err.status) return res.status(err.status).json({ error: err.message });
@@ -2786,6 +3162,63 @@ function createApp(db, options) {
   app.post('/api/conversations/:identifier/attach-json',
     (req, res) => handleCustomerUpload(req, res,
       (r, cfg) => receiveJsonUpload(r.body, cfg)));
+
+
+  // Human Support button (feat/chat-auto-reply): shown under a
+  // bot fallback message. Clicking marks the chat waiting-for-
+  // human — amber row + continuous ring in the console until an
+  // agent joins — and leaves a system line in the thread. The bot
+  // stops answering this chat from here on. Idempotent: repeated
+  // taps add nothing; an already-joined chat just reports joined.
+  app.post('/api/conversations/:identifier/human-support', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const cfg = await getConfig();
+      const conversation = await findCurrentConversation(identifier);
+      if (!conversation) return res.status(404).json({ error: 'Conversation not found.' });
+      if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      if (isClosedConversation(conversation)) {
+        return res.status(409).json({ ...closedRefusal(), conversationId: conversation.id });
+      }
+      if (!isUnjoinedRow(conversation)) {
+        return res.json({
+          ok: true, joined: true, humanRequested: false,
+          autoReply: autoReplyPayload(conversation, cfg),
+        });
+      }
+      if (!actionAllowed('human-support', identifier, 5)) {
+        return res.status(429).json({ error: 'Too many requests. Please wait a few minutes and try again.' });
+      }
+      actionCommit('human-support', identifier, 10 * 60 * 1000);
+      const already = !!Number(conversation.human_requested || 0);
+      let message = null;
+      if (!already) {
+        const botName = cfg.autoReplyName || 'Auto reply';
+        const ackId = await insertChatMessage(conversation.id, 'bot',
+          'Okay, I am connecting you to human support. Please wait a moment — an agent will join this chat.',
+          { name: botName }, null).catch(() => null);
+        if (ackId) {
+          message = publicMessage({
+            id: ackId, sender: 'bot', sender_name: botName,
+            message: 'Okay, I am connecting you to human support. Please wait a moment — an agent will join this chat.',
+            created_at: new Date(),
+          });
+        }
+        await escalateToHuman(conversation, 'customer-requested',
+          'Customer requested human support');
+      }
+      res.json({
+        ok: true, joined: false, humanRequested: true, message,
+        autoReply: autoReplyPayload(conversation, cfg),
+      });
+    } catch (err) {
+      console.error('Chat service: human support error:', err);
+      res.status(500).json({ error: 'Human support could not be requested right now. Please try again.' });
+    }
+  });
 
   // CSAT: one thumbs up/down after the conversation is closed
   // (either side closed it; legacy resolved counts). A second
@@ -2875,30 +3308,8 @@ function createApp(db, options) {
       if (!orderNumber || !phone) return res.status(400).json({ error: generic });
       actionCommit('order-status', identifier, 10 * 60 * 1000);
       actionCommit('order-status-ip', chatConfig.hashIp(req.ip), 10 * 60 * 1000);
-      const shopFetch = opts.shopFetch || fetch;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      let data = null;
-      try {
-        const shopRes = await shopFetch((opts.shopApiUrl || 'https://goince.com') + '/api/chat/order-status', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Chat-Service-Secret': opts.serviceSecret || '',
-          },
-          body: JSON.stringify({ orderNumber, phone }),
-          signal: controller.signal,
-        });
-        if (shopRes && shopRes.ok) data = await shopRes.json().catch(() => null);
-      } catch (e) { data = null; } finally { clearTimeout(timer); }
-      if (!data || !data.found) return res.status(404).json({ error: generic });
-      const order = {
-        id: Number(data.order && data.order.id) || Number(orderNumber),
-        status: chatConfig.cleanText(data.order && data.order.status, 50) || 'Pending',
-        estimate: chatConfig.cleanText(data.order && data.order.estimate, 200) || null,
-        placedAt: chatConfig.cleanText(data.order && data.order.placedAt, 30) || null,
-      };
+      const order = await lookupOrderStatus(orderNumber, phone);
+      if (!order) return res.status(404).json({ error: generic });
       // Leave a system note in the thread so the admin sees what the
       // customer already checked (closed chats are refused above).
       const noteText = 'Order #' + order.id + ' status: ' + order.status
@@ -3355,7 +3766,7 @@ function createApp(db, options) {
         agentsPanel: agentsPanel(identity),
         closedCount: all.filter((c) => isClosedConversation(c)).length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
-        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
+        unjoinedCount: all.filter((c) => needsHumanRow(c)).length,
         page, pageCount, filteredCount: filtered.length,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
@@ -3406,7 +3817,7 @@ function createApp(db, options) {
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         totalCount: all.length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
-        unjoinedCount: all.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
+        unjoinedCount: all.filter((c) => needsHumanRow(c)).length,
         currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
       });
     } catch (err) {
@@ -3495,7 +3906,7 @@ function createApp(db, options) {
         closedCount: allConversations.filter((c) => isClosedConversation(c)).length,
         unreadCount: allConversations.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         mineCount: allConversations.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identityForList.key).length,
-        unjoinedCount: allConversations.filter((c) => (c.status || 'open') === 'open' && isUnjoinedRow(c) && !Number(c.blocked || 0)).length,
+        unjoinedCount: allConversations.filter((c) => needsHumanRow(c)).length,
         visitedPages: consoleUi.parseVisitedPages(conversation.visited_pages_json),
         currentPage: currentPageOf(conversation),
         visitorFlag: consoleUi.flagEmoji(conversation.country_code, conversation.country),
@@ -3879,6 +4290,14 @@ function createApp(db, options) {
           });
         }
       } else {
+        // A human was handling this chat: leaving hands it back
+        // to the waiting queue (amber + ring) and the bot does
+        // not silently take over a human conversation.
+        try {
+          await db.query(
+            "UPDATE chat_conversations SET human_requested = 1, human_requested_at = NOW(), bot_handled = 0 WHERE id = ? AND status = 'open'",
+            [req.params.id]);
+        } catch (e) { /* columns not migrated yet */ }
         const who = identity.name || identity.email;
         await insertJoinEvent(req.params.id, identity, 'leave',
           mine ? who + ' left the chat' : who + ' unassigned ' + joined.name + ' from the chat');
@@ -4141,7 +4560,7 @@ function createApp(db, options) {
         '',
       ];
       for (const m of messages) {
-        const who = m.sender === 'admin' ? (m.sender_name || 'Goince') : m.sender === 'note' ? '[Internal note' + (m.sender_name ? ' by ' + m.sender_name : '') + ']' : m.sender === 'system' ? '[System]' : (conversation.customer_name || 'Guest');
+        const who = m.sender === 'admin' ? (m.sender_name || 'Goince') : m.sender === 'bot' ? (m.sender_name || 'Auto reply') : m.sender === 'note' ? '[Internal note' + (m.sender_name ? ' by ' + m.sender_name : '') + ']' : m.sender === 'system' ? '[System]' : (conversation.customer_name || 'Guest');
         const attachment = m.attachment_name ? ' [attachment: ' + (m.attachment_original || m.attachment_name) + ']' : '';
         lines.push('[' + (m.created_at ? new Date(m.created_at).toISOString() : '') + '] ' + who + ': ' + m.message + attachment);
       }
@@ -4267,6 +4686,16 @@ function createApp(db, options) {
         firstResponseTargetMinutes: body.first_response_target_minutes,
         guideNotes: body.guide_notes,
       };
+      // Auto reply (feat/chat-auto-reply): only patched when the
+      // form carries the section marker, so an older form / test
+      // post without these fields can never silently turn the bot
+      // off or blank its labels. Each option is separate.
+      if (body.auto_reply_present === '1') {
+        patch.autoReplyEnabled = body.auto_reply_enabled === '1';
+        patch.autoReplyName = body.auto_reply_name;
+        patch.autoReplyFallback = body.auto_reply_fallback;
+        patch.autoReplyHumanLabel = body.auto_reply_human_label;
+      }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
       if (identity.isOwner && body.ring_sound !== undefined) {
