@@ -513,3 +513,25 @@ CREATE TABLE IF NOT EXISTS chat_kb_feedback (
   voter_key VARCHAR(80) NOT NULL DEFAULT '',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 9: WebRTC voice/video calls.
+CREATE TABLE IF NOT EXISTS chat_calls (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  conversation_id INT NOT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'voice',
+  status VARCHAR(20) NOT NULL DEFAULT 'ringing',
+  started_by VARCHAR(20) NOT NULL DEFAULT 'agent',
+  started_by_name VARCHAR(120) NULL DEFAULT NULL,
+  started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  answered_at DATETIME NULL DEFAULT NULL,
+  ended_at DATETIME NULL DEFAULT NULL,
+  duration_seconds INT NOT NULL DEFAULT 0
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_call_signals (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  call_id INT NOT NULL,
+  sender VARCHAR(20) NOT NULL DEFAULT 'agent',
+  signal_type VARCHAR(20) NOT NULL DEFAULT 'ice',
+  payload TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

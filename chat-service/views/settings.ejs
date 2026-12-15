@@ -935,6 +935,14 @@
         <textarea name="ticket_custom_fields" rows="4" placeholder="Order number&#10;District"><%= (cfg.ticketCustomFields || []).join('\n') %></textarea></label>
     </section>
 
+    <section data-settings-section="calls" data-settings-panel="channels">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📞</span><div><h2>Voice &amp; video calls</h2>
+      <p class="hint">Browser-to-browser calls inside chat (not phone-number calling). Public STUN is used; some strict networks may need a TURN server, which is not included.</p></div></div>
+      <input type="hidden" name="calls_present" value="1">
+      <label class="chat-check"><input type="checkbox" name="calls_enabled" value="1" <%= cfg.callsEnabled !== false ? 'checked' : '' %>><span>Voice &amp; video calls on</span></label>
+      <label class="chat-check"><input type="checkbox" name="screen_share_enabled" value="1" <%= cfg.screenShareEnabled !== false ? 'checked' : '' %>><span>Screen share on</span></label>
+    </section>
+
     <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
   </form>
 
