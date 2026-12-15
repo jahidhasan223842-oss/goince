@@ -1,0 +1,44 @@
+<%- include('partials/head', { title: 'Feedback' }) %>
+<%- include('partials/alerts-script') %>
+<div class="chat-page-head">
+  <div><h1>Feedback</h1><p>Ideas board, roadmap and changelog — moderate here. Public page: <a href="/feedback" target="_blank" rel="noopener">/feedback</a></p></div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+<div class="chat-scroll"><div class="chat-settings">
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🗺️</span><div><h2>Add roadmap / changelog item</h2></div></div>
+    <form method="POST" action="/admin/feedback">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Kind <select name="kind"><option value="roadmap">Roadmap</option><option value="changelog">Changelog</option><option value="idea">Idea</option></select></label>
+      <label class="chat-field">Title <input type="text" name="title" required maxlength="190"></label>
+      <label class="chat-field">Details <textarea name="body" rows="2" maxlength="2000"></textarea></label>
+      <label class="chat-field">Status <select name="status"><option>planned</option><option>in_progress</option><option>done</option><option>open</option></select></label>
+      <label class="chat-check"><input type="checkbox" name="published" value="1" checked><span>Published</span></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Add item</button>
+    </form>
+  </section>
+  <section>
+    <% items.forEach(function (f) { %>
+    <div class="chat-agent-row">
+      <div class="chat-agent-head"><span class="chat-pill chat-pill-department"><%= f.kind %></span>
+        <strong><%= f.title %></strong>
+        <span class="chat-pill chat-pill-open"><%= f.status %></span>
+        <span class="hint">▲ <%= f.votes %> · <%= f.author_name || 'Guest' %><%= f.published ? '' : ' · hidden' %></span>
+      </div>
+      <% if (f.body) { %><p class="hint"><%= f.body %></p><% } %>
+      <form method="POST" action="/admin/feedback/<%= f.id %>" style="display:inline-flex;gap:6px;align-items:center;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <select name="status"><% ['open','planned','in_progress','done','declined'].forEach(function (st) { %><option value="<%= st %>"<%= f.status === st ? ' selected' : '' %>><%= st %></option><% }) %></select>
+        <label><input type="checkbox" name="published" value="1"<%= f.published ? ' checked' : '' %>> Published</label>
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save</button>
+      </form>
+      <form method="POST" action="/admin/feedback/<%= f.id %>" style="display:inline;" onsubmit="return confirm('Delete this item?');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="action" value="delete">
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+      </form>
+    </div>
+    <% }) %>
+  </section>
+</div></div>
+<%- include('partials/foot') %>

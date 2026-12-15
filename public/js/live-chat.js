@@ -890,6 +890,51 @@
         home.appendChild(wrap);
       }).catch(function () { /* previous chats are a bonus */ });
   }
+  function renderBooking(booking) {
+    var home = document.getElementById('glc-home');
+    if (!home || document.getElementById('glc-booking')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'glc-booking'; wrap.className = 'glc-booking';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'glc-order-btn';
+    btn.textContent = '📅 Book an appointment';
+    var form = document.createElement('div');
+    form.hidden = true;
+    var date = document.createElement('input');
+    date.type = 'date'; date.id = 'glc-booking-date';
+    var time = document.createElement('select');
+    time.id = 'glc-booking-time';
+    (booking.times || []).forEach(function (t) {
+      var o = document.createElement('option'); o.value = t; o.textContent = t; time.appendChild(o);
+    });
+    var name = document.createElement('input');
+    name.type = 'text'; name.placeholder = 'Your name'; name.id = 'glc-booking-name';
+    var phone = document.createElement('input');
+    phone.type = 'tel'; phone.placeholder = 'Mobile number'; phone.id = 'glc-booking-phone';
+    var submit = document.createElement('button');
+    submit.type = 'button'; submit.className = 'glc-start'; submit.textContent = 'Book';
+    var status = document.createElement('p');
+    status.className = 'glc-booking-status';
+    btn.addEventListener('click', function () { form.hidden = !form.hidden; });
+    submit.addEventListener('click', function () {
+      fetchWithTimeout(serviceUrl + '/api/booking', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: date.value, time: time.value,
+          name: name.value.trim(), phone: phone.value.trim(),
+        }),
+      }, 10000).then(function (r) { return r.json(); }).then(function (data) {
+        status.textContent = data && data.ok
+          ? '✅ Booked! We will confirm soon.'
+          : ((data && data.error) || 'Could not book. Please try again.');
+      }).catch(function () { status.textContent = 'Could not book. Please try again.'; });
+    });
+    form.appendChild(date); form.appendChild(time);
+    form.appendChild(name); form.appendChild(phone);
+    form.appendChild(submit); form.appendChild(status);
+    wrap.appendChild(btn); wrap.appendChild(form);
+    home.appendChild(wrap);
+  }
   function applyConfig(cfg) {
     if (!cfg) return;
     if (cfg.widgetLanguage === 'bn' || cfg.widgetLanguage === 'en') lang = cfg.widgetLanguage;
@@ -1039,6 +1084,7 @@
       if (contentCfg.cardPrevious !== false) loadPreviousConversations();
       if (typeof cfg.online === 'boolean') setPresence(cfg.online);
     }
+    if (cfg.booking && cfg.booking.enabled) renderBooking(cfg.booking);
     renderDepartments(cfg.departments);
     if (Array.isArray(cfg.triggers)) {
       triggerRules = cfg.triggers;

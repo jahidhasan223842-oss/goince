@@ -230,6 +230,22 @@ const DEFAULT_CONFIG = {
   consentText: 'I agree to be contacted about my enquiry.',
   schedulerEnabled: true,
   customAttributeFields: [], // [{key,label}] owner-defined, max 10
+  // tawk.to parity PR 4: pipeline stages, feedback board,
+  // channels, booking. Secrets (Telegram token) are stored
+  // server-side and never rendered back into Settings.
+  dealStages: ['New', 'Qualified', 'Proposal', 'Won', 'Lost'],
+  feedbackEnabled: true,
+  telegramBotToken: '',
+  telegramChatId: '',
+  telegramWebhookSecret: '',
+  whatsappNumber: '',
+  messengerPageId: '',
+  instagramUsername: '',
+  smsNumber: '',
+  lineId: '',
+  bookingEnabled: false,
+  bookingDays: ['sat', 'sun', 'mon', 'tue', 'wed', 'thu'],
+  bookingTimes: ['10:00', '12:00', '15:00', '17:00'],
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -425,6 +441,27 @@ function sanitizeConfig(input) {
   }
   if (src.customAttributeFields !== undefined) {
     cfg.customAttributeFields = tawk.cleanAttributeFields(src.customAttributeFields);
+  }
+  if (src.dealStages !== undefined) {
+    const stages = (Array.isArray(src.dealStages) ? src.dealStages : String(src.dealStages).split(','))
+      .map((x) => cleanText(x, 60)).filter(Boolean).slice(0, 12);
+    if (stages.length) cfg.dealStages = [...new Set(stages)];
+  }
+  if (src.feedbackEnabled !== undefined) cfg.feedbackEnabled = bool(src.feedbackEnabled);
+  if (src.bookingEnabled !== undefined) cfg.bookingEnabled = bool(src.bookingEnabled);
+  for (const key of ['telegramBotToken','telegramChatId','telegramWebhookSecret',
+    'whatsappNumber','messengerPageId','instagramUsername','smsNumber','lineId']) {
+    if (src[key] !== undefined) cfg[key] = cleanText(src[key], 300);
+  }
+  if (src.bookingDays !== undefined) {
+    const days = (Array.isArray(src.bookingDays) ? src.bookingDays : String(src.bookingDays).split(','))
+      .map((d) => String(d).trim().toLowerCase()).filter((d) => DAYS.includes(d));
+    cfg.bookingDays = [...new Set(days)];
+  }
+  if (src.bookingTimes !== undefined) {
+    const times = (Array.isArray(src.bookingTimes) ? src.bookingTimes : String(src.bookingTimes).split(','))
+      .map((t) => validTime(String(t).trim())).filter(Boolean).slice(0, 20);
+    cfg.bookingTimes = [...new Set(times)];
   }
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);

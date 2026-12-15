@@ -45,6 +45,47 @@
   </section>
   <% } %>
 
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Organization</h2></div></div>
+    <form method="POST" action="/admin/contacts/<%= encodeURIComponent(contact.key) %>/organization" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field" style="margin:0;flex:1;">Organization <input type="text" name="organization" value="<%= contact.organization || '' %>" maxlength="160"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Save</button>
+    </form>
+  </section>
+
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🕐</span><div><h2>Timeline</h2>
+    <p class="hint">Chats, tickets, deals and activities for this customer.</p></div></div>
+    <% (typeof tickets !== 'undefined' ? tickets : []).forEach(function (t) { %>
+    <p>🎫 <a href="/admin/tickets/<%= t.id %>">Ticket #<%= t.id %></a> — <%= t.subject %> <span class="chat-pill chat-pill-open"><%= t.status %></span></p>
+    <% }) %>
+    <% (typeof deals !== 'undefined' ? deals : []).forEach(function (d) { %>
+    <p>💼 <a href="/admin/pipeline"><%= d.title %></a> — <%= d.stage %> · ৳<%= d.value %></p>
+    <% }) %>
+    <% (typeof activities !== 'undefined' ? activities : []).forEach(function (a) { %>
+    <p><%= a.type === 'call' ? '📞' : a.type === 'note' ? '📝' : '✅' %> <%= a.title %>
+      <% if (a.done) { %><span class="chat-pill chat-pill-closed">Done</span><% } %>
+      <% if (a.due_at) { %><span class="hint">due <%= new Date(a.due_at).toLocaleString('en-GB') %></span><% } %></p>
+    <% }) %>
+    <form method="POST" action="/admin/activities" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="contact_key" value="<%= contact.key %>">
+      <input type="hidden" name="back" value="/admin/contacts/<%= encodeURIComponent(contact.key) %>">
+      <label class="chat-field" style="margin:0;">Type <select name="type"><option value="task">Task</option><option value="reminder">Reminder</option><option value="note">Note</option><option value="call">Call</option></select></label>
+      <label class="chat-field" style="margin:0;flex:1;">Title <input type="text" name="title" required maxlength="255"></label>
+      <label class="chat-field" style="margin:0;">Due <input type="datetime-local" name="due_at"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Add activity</button>
+    </form>
+    <form method="POST" action="/admin/pipeline" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="contact_key" value="<%= contact.key %>">
+      <label class="chat-field" style="margin:0;flex:1;">New deal <input type="text" name="title" required maxlength="190"></label>
+      <label class="chat-field" style="margin:0;">Value (৳) <input type="number" name="value" min="0" value="0"></label>
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Add deal</button>
+    </form>
+  </section>
+
   <section style="overflow-x:auto;">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>Chat history</h2>
     <p class="hint">Every previous chat with this customer, newest first.</p></div></div>

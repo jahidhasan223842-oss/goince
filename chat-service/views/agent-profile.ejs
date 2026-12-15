@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= agent.name %> — <%= brand.widgetName || shopName %></title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Hind Siliguri",Arial,sans-serif;background:#f7f9fb;color:#1a1a2e}
+  .wrap{max-width:520px;margin:40px auto;padding:0 14px}
+  .card{background:#fff;border:1px solid #dde3ea;border-radius:16px;padding:28px;text-align:center}
+  .avatar{width:96px;height:96px;border-radius:50%;background:#1a1a2e;color:#f0a500;display:grid;place-items:center;font-size:40px;margin:0 auto 14px;overflow:hidden}
+  .avatar img{width:100%;height:100%;object-fit:cover}
+  a.btn{display:inline-block;background:#2563eb;color:#fff;text-decoration:none;border-radius:9px;padding:11px 20px;font-weight:600;margin-top:14px}
+  .hint{color:#5d7180}
+</style></head><body><main class="wrap"><div class="card">
+  <div class="avatar"><% if (agent.avatarUrl) { %><img src="<%= agent.avatarUrl %>" alt=""><% } else { %><%= String(agent.name || 'A').charAt(0).toUpperCase() %><% } %></div>
+  <h1><%= agent.name %></h1>
+  <p class="hint"><%= agent.role === 'admin' ? 'Admin' : 'Support agent' %> at <%= brand.widgetName || shopName %> · <%= online ? 'Online now' : 'Away right now' %></p>
+  <a class="btn" href="/chat">Chat with us</a>
+</div></main></body></html>

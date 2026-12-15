@@ -257,7 +257,7 @@ function groupContacts(conversations, saved) {
       contact = {
         key, name: null, phone: null, email: null, chats: 0,
         openChats: 0, lastChatAt: null, lastConversationId: null,
-        tags: [], notes: '', country: null, countryCode: null,
+        tags: [], notes: '', organization: '', country: null, countryCode: null,
         photoUrl: null, conversationIds: [],
       };
       byKey.set(key, contact);
@@ -285,6 +285,7 @@ function groupContacts(conversations, saved) {
     const contact = byKey.get(key);
     if (!contact || !row) continue;
     contact.notes = String(row.notes || '');
+    contact.organization = String(row.organization || '');
     const savedTags = String(row.tags || '').split(',').map((t) => t.trim()).filter(Boolean);
     if (savedTags.length) contact.tags = savedTags;
   }
@@ -458,6 +459,59 @@ function leadRows(conversations) {
     }));
 }
 
+
+// ---------- PR 4: deals, automations, segments ----------
+const AUTOMATION_EVENTS = ['new_chat', 'chat_tagged', 'chat_closed',
+  'ticket_created', 'deal_stage_changed', 'no_reply'];
+const AUTOMATION_ACTIONS = ['assign_agent', 'assign_department', 'add_tag',
+  'create_ticket', 'create_deal', 'create_task', 'send_message', 'webhook'];
+const AUTOMATION_TEMPLATES = [
+  { name: 'Welcome message', event: 'new_chat', conditionType: 'none', conditionValue: '',
+    actionType: 'send_message', actionValue: 'Hello! Thanks for messaging us. How can we help?' },
+  { name: 'Tag VIP chats', event: 'chat_tagged', conditionType: 'tag', conditionValue: 'vip',
+    actionType: 'create_task', actionValue: 'Follow up with VIP customer' },
+  { name: 'No-reply rescue', event: 'no_reply', conditionType: 'none', conditionValue: '10',
+    actionType: 'send_message', actionValue: 'Sorry for the wait! Please share your mobile number and we will call you back.' },
+  { name: 'Closed chat deal', event: 'chat_closed', conditionType: 'none', conditionValue: '',
+    actionType: 'create_deal', actionValue: 'Follow-up sale' },
+];
+function automationMatches(rule, ctx) {
+  if (!rule || rule.enabled === false || Number(rule.enabled) === 0) return false;
+  const type = rule.condition_type || rule.conditionType || 'none';
+  const value = String(rule.condition_value || rule.conditionValue || '').trim().toLowerCase();
+  if (type === 'none' || !value) return true;
+  const c = ctx || {};
+  if (type === 'tag') return String(c.tags || '').toLowerCase().split(',').map((t) => t.trim()).includes(value);
+  if (type === 'department') return String(c.department_name || '').toLowerCase() === value
+    || String(c.department_id || '') === value;
+  if (type === 'page') return String(c.current_page || c.last_page || '').toLowerCase().includes(value);
+  return true;
+}
+function segmentMatches(segment, contact) {
+  if (!segment || !contact) return false;
+  if (segment.tag && !(contact.tags || []).some(
+    (t) => String(t).toLowerCase() === String(segment.tag).toLowerCase())) return false;
+  if (segment.country && String(contact.country || '').toLowerCase()
+      !== String(segment.country).toLowerCase()
+      && String(contact.countryCode || '').toLowerCase() !== String(segment.country).toLowerCase()) return false;
+  if (segment.last_chat_days || segment.lastChatDays) {
+    const days = Number(segment.last_chat_days || segment.lastChatDays);
+    const last = contact.lastChatAt ? new Date(contact.lastChatAt).getTime() : 0;
+    if (!last || Date.now() - last > days * 86400000) return false;
+  }
+  return true;
+}
+function dealStageTotals(deals, stages) {
+  const out = {};
+  for (const stage of stages || []) out[stage] = { count: 0, total: 0 };
+  for (const d of deals || []) {
+    if (!out[d.stage]) out[d.stage] = { count: 0, total: 0 };
+    out[d.stage].count += 1;
+    out[d.stage].total += Number(d.value) || 0;
+  }
+  return out;
+}
+
 module.exports = {
   cleanDepartmentName, cleanAgentIds, ringForAgent,
   TRIGGER_CONDITIONS, TRIGGER_CONDITION_LABELS, cleanTrigger, triggerMatches,
@@ -473,4 +527,6 @@ module.exports = {
   widgetVisibleForCountry,
   cleanAttributeFields, cleanAttributeValues,
   csvEscape, toCsv, buildReport, leadRows,
+  AUTOMATION_EVENTS, AUTOMATION_ACTIONS, AUTOMATION_TEMPLATES,
+  automationMatches, segmentMatches, dealStageTotals,
 };

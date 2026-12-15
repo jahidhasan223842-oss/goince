@@ -1188,7 +1188,12 @@ function createApp(db, options) {
     conversations.forEach((c) => decorateCustomerIdentity(c));
     let saved = {};
     try {
-      const [rows] = await db.query('SELECT contact_key, notes, tags FROM chat_contacts');
+      let rows;
+      try {
+        [rows] = await db.query('SELECT contact_key, notes, tags, organization FROM chat_contacts');
+      } catch (e) {
+        [rows] = await db.query('SELECT contact_key, notes, tags FROM chat_contacts');
+      }
       for (const r of rows || []) saved[r.contact_key] = r;
     } catch (e) { saved = {}; }
     return tawk.groupContacts(conversations, saved);
@@ -1442,7 +1447,10 @@ function createApp(db, options) {
           ? (conversation.department_name || null) : null,
         opts.source === 'offline' ? 'offline' : 'chat',
         opts.createdByName || null]);
-    return { ticket: await getTicket(result.insertId), created: true };
+    const ticket = await getTicket(result.insertId);
+    runAutomations('ticket_created', conversation, { ticketId: ticket && ticket.id }).catch(() => {});
+    fireWebhooks('ticket_created', { ticketId: ticket && ticket.id, conversationId: conversation.id }).catch(() => {});
+    return { ticket, created: true };
   }
   // Offline/away message -> ticket: the customer wrote while
   // nobody was around and the bot did not answer, so the message
@@ -1557,6 +1565,8 @@ function createApp(db, options) {
   // open->closed transition (a closed chat never reopens, so there
   // is no second transcript for the same conversation).
   async function maybeSendTranscript(conversation) {
+    runAutomations('chat_closed', conversation).catch(() => {});
+    fireWebhooks('chat_ended', { conversationId: conversation.id }).catch(() => {});
     try {
       const cfg = await getConfig();
       if (!cfg.transcriptEnabled || cfg.emailTranscriptEnabled === false) return;
@@ -1713,6 +1723,8 @@ function createApp(db, options) {
       // uploaded selection ships the public sound-file URL (the
       // stored name is unguessable; the console copy stays
       // signed-in only). A deleted upload falls back to default.
+      booking: { enabled: !!cfg.bookingEnabled, days: cfg.bookingDays || [], times: cfg.bookingTimes || [] },
+      feedback: { enabled: cfg.feedbackEnabled !== false, url: '/feedback' },
       autoOpenEnabled: cfg.autoOpenEnabled !== false,
       sounds: await widgetSoundPayload(cfg),
       // Widget behaviour + content (PR 3).
@@ -3178,6 +3190,8 @@ function createApp(db, options) {
       soundsEnabled: cfg.soundsEnabled !== false,
       ringSound, messageSound, widgetSound, sentSound,
       soundVolume: Math.min(100, Math.max(0, Number(cfg.soundVolume) || 0)),
+      booking: { enabled: !!cfg.bookingEnabled, days: cfg.bookingDays || [], times: cfg.bookingTimes || [] },
+      feedback: { enabled: cfg.feedbackEnabled !== false, url: '/feedback' },
       autoOpenEnabled: cfg.autoOpenEnabled !== false,
       ringIntervalSeconds: cfg.ringIntervalSeconds || 4,
       builtin: chatSounds.BUILTIN_SOUNDS,
@@ -3302,6 +3316,11 @@ function createApp(db, options) {
       // migration has not reached, and the chat must still open).
       await saveCurrentPage(conversation, req.body || {});
       await saveContext(conversation, req, req.body || {});
+      if (!existingConv) {
+        runAutomations('new_chat', conversation).catch(() => {});
+        fireWebhooks('chat_started', { conversationId: conversation.id }).catch(() => {});
+        telegramNotify('New chat started on ' + 'Goince' + ' (#' + conversation.id + ')').catch(() => {});
+      }
       const presence = await presenceState();
       res.json({
         conversation: {
@@ -3329,6 +3348,7 @@ function createApp(db, options) {
   // an admin is around when nobody is signed in.
   app.get('/api/presence', async (req, res) => {
     maybeAutoCloseInactive().catch(() => {});
+    maybeNoReplyAutomations().catch(() => {});
     const presence = await presenceState();
     res.json({ online: presence.online, withinHours: presence.withinHours, holiday: !!presence.holiday, expectedReply: presence.cfg.expectedReply, awayMessage: presence.holiday && presence.cfg.holidayMessage ? presence.cfg.holidayMessage : presence.cfg.awayMessage });
   });
@@ -5383,6 +5403,8 @@ function createApp(db, options) {
       if (!gate.ok) return fail(409, gateErrorBody(gate));
       const tags = chatConfig.cleanTags(req.body && req.body.tags);
       await db.query('UPDATE chat_conversations SET tags = ? WHERE id = ?', [tags.join(', '), req.params.id]);
+      conversation.tags = tags.join(', ');
+      runAutomations('chat_tagged', conversation).catch(() => {});
       if (wantsJson) return res.json({ ok: true, tags, joinedBy: gate.joined });
       return res.redirect('/admin/conversations/' + req.params.id);
     } catch (err) {
@@ -5852,11 +5874,23 @@ function createApp(db, options) {
       const identity = currentIdentity(req);
       const q = String(req.query.q || '').trim().slice(0, 200);
       const all = await listContacts();
-      const contacts = all.filter((c) => tawk.contactMatches(c, q));
+      let segments = []; let organizations = [];
+      try {
+        const [segRows] = await db.query('SELECT id, name, tag, country, last_chat_days FROM chat_segments ORDER BY id ASC');
+        segments = segRows || [];
+      } catch (e) { segments = []; }
+      try {
+        const [orgRows] = await db.query('SELECT id, name, domain FROM chat_organizations ORDER BY name ASC');
+        organizations = orgRows || [];
+      } catch (e) { organizations = []; }
+      const segmentId = parseInt(req.query.segment, 10) || null;
+      const segment = segments.find((x) => Number(x.id) === segmentId) || null;
+      let contacts = all.filter((c) => tawk.contactMatches(c, q));
+      if (segment) contacts = contacts.filter((c) => tawk.segmentMatches(segment, c));
       contacts.forEach((c) => { c.flag = consoleUi.flagEmoji(c.countryCode, c.country); });
       const presence = await presenceState();
       res.render('contacts', {
-        contacts, q, totalCount: all.length,
+        contacts, q, totalCount: all.length, segments, organizations, segmentId,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
         adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
@@ -5889,6 +5923,14 @@ function createApp(db, options) {
       res.render('contact', {
         contact, conversations,
         attributeFields: cfg.customAttributeFields || [], attributeValues,
+        deals: (await listDeals()).filter((d) => d.contact_key === key
+          || contact.conversationIds.includes(Number(d.conversation_id))),
+        activities: (await listActivities()).filter((a) => a.contact_key === key
+          || contact.conversationIds.includes(Number(a.conversation_id))),
+        tickets: await (async () => { try {
+          const [rows] = await db.query('SELECT id, subject, status, conversation_id, created_at FROM chat_tickets ORDER BY id DESC LIMIT 500');
+          return (rows || []).filter((t) => contact.conversationIds.includes(Number(t.conversation_id)));
+        } catch (e) { return []; } })(),
         saved: req.query.saved === '1',
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
@@ -6457,6 +6499,666 @@ function createApp(db, options) {
     }
   });
 
+  // ---------- tawk.to parity PR 4 ----------
+  async function listDeals() {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, title, stage, value, contact_key, conversation_id, assigned_name, created_at, updated_at FROM chat_deals ORDER BY id DESC LIMIT 1000');
+      return (rows || []).map((r) => ({ ...r, id: Number(r.id), value: Number(r.value) || 0 }));
+    } catch (e) { return []; }
+  }
+  async function listActivities() {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, contact_key, conversation_id, type, title, due_at, done, assigned_key, assigned_name, created_by, created_at FROM chat_activities ORDER BY done ASC, due_at ASC, id DESC LIMIT 1000');
+      return (rows || []).map((r) => ({ ...r, id: Number(r.id), done: !!Number(r.done) }));
+    } catch (e) { return []; }
+  }
+  async function listFeedback(kind) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, kind, title, body, author_name, status, votes, published, created_at FROM chat_feedback ORDER BY votes DESC, id DESC LIMIT 500');
+      return (rows || []).filter((r) => !kind || r.kind === kind)
+        .map((r) => ({ ...r, id: Number(r.id), votes: Number(r.votes) || 0, published: !!Number(r.published) }));
+    } catch (e) { return []; }
+  }
+  async function listAutomations() {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, name, event, condition_type, condition_value, action_type, action_value, enabled, created_at FROM chat_automations ORDER BY id ASC LIMIT 200');
+      return (rows || []).map((r) => ({ ...r, id: Number(r.id), enabled: !!Number(r.enabled) }));
+    } catch (e) { return []; }
+  }
+  async function listWebhooks() {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, url, secret, events, enabled, created_at FROM chat_webhooks ORDER BY id ASC LIMIT 10');
+      return (rows || []).map((r) => ({ ...r, id: Number(r.id), enabled: !!Number(r.enabled) }));
+    } catch (e) { return []; }
+  }
+  // Outgoing webhooks (integrations): signed with HMAC when a
+  // secret is set. Fire-and-forget; never blocks chat.
+  async function fireWebhooks(event, payload) {
+    try {
+      const hooks = (await listWebhooks()).filter((h) => h.enabled
+        && String(h.events || '').split(',').map((e) => e.trim()).includes(event));
+      for (const hook of hooks) {
+        const body = JSON.stringify({ event, at: new Date().toISOString(), data: payload || {} });
+        const headers = { 'Content-Type': 'application/json' };
+        if (hook.secret) {
+          headers['X-Goince-Signature'] = crypto.createHmac('sha256', hook.secret).update(body).digest('hex');
+        }
+        const shopFetch = opts.shopFetch || fetch;
+        Promise.resolve().then(() => shopFetch(hook.url, { method: 'POST', headers, body }))
+          .catch(() => {});
+      }
+    } catch (e) { /* webhooks never break chat */ }
+  }
+  async function telegramNotify(text) {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.telegramBotToken || !cfg.telegramChatId) return false;
+      const shopFetch = opts.shopFetch || fetch;
+      const res = await shopFetch(
+        'https://api.telegram.org/bot' + cfg.telegramBotToken + '/sendMessage', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: cfg.telegramChatId, text: String(text).slice(0, 1000) }),
+        });
+      return !!(res && res.ok);
+    } catch (e) { return false; }
+  }
+  // Automations/workflow engine. Each run is logged; a failing
+  // action never breaks the chat flow that triggered it.
+  async function runAutomations(event, conversation, extra) {
+    try {
+      const rules = (await listAutomations()).filter((r) => r.event === event);
+      for (const rule of rules) {
+        if (!tawk.automationMatches(rule, conversation || {})) continue;
+        let result = 'done';
+        try {
+          const value = String(rule.action_value || '').trim();
+          if (rule.action_type === 'add_tag' && conversation) {
+            const tags = chatConfig.cleanTags(
+              String(conversation.tags || '') + ',' + value);
+            await db.query('UPDATE chat_conversations SET tags = ? WHERE id = ?',
+              [tags.join(', '), conversation.id]);
+            conversation.tags = tags.join(', ');
+          } else if (rule.action_type === 'assign_department' && conversation) {
+            const dept = (await listDepartments(false))
+              .find((d) => d.name.toLowerCase() === value.toLowerCase() || String(d.id) === value);
+            if (dept) await assignDepartment(conversation, dept.id);
+            else result = 'department not found';
+          } else if (rule.action_type === 'assign_agent' && conversation) {
+            const agents = await chatAgents.listAgents(db).catch(() => []);
+            const agent = agents.find((a) => a.isActive
+              && (a.name.toLowerCase() === value.toLowerCase() || a.email === value.toLowerCase()));
+            if (agent) {
+              await db.query(
+                'UPDATE chat_conversations SET joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW() WHERE id = ?',
+                [agent.id, agent.key, agent.name, conversation.id]);
+            } else result = 'agent not found';
+          } else if (rule.action_type === 'create_ticket' && conversation) {
+            await createTicketForConversation(conversation, {
+              subject: value || undefined, createdByName: 'Automation: ' + rule.name,
+            });
+          } else if (rule.action_type === 'create_deal') {
+            const cfg = await getConfig();
+            await db.query(
+              'INSERT INTO chat_deals (title, stage, value, contact_key, conversation_id) VALUES (?, ?, 0, ?, ?)',
+              [value || 'New deal', (cfg.dealStages || ['New'])[0],
+                conversation ? tawk.contactKeyForConversation(conversation) : null,
+                conversation ? conversation.id : null]);
+          } else if (rule.action_type === 'create_task') {
+            await db.query(
+              'INSERT INTO chat_activities (contact_key, conversation_id, type, title, created_by) VALUES (?, ?, ?, ?, ?)',
+              [conversation ? tawk.contactKeyForConversation(conversation) : null,
+                conversation ? conversation.id : null, 'task',
+                value || rule.name, 'Automation']);
+          } else if (rule.action_type === 'send_message' && conversation && value) {
+            const cfg = await getConfig();
+            await insertChatMessage(conversation.id, 'admin',
+              chatConfig.substituteVariables(value, cfg,
+                { name: conversation.customer_name }),
+              { name: cfg.shopName || 'Goince' }, null);
+          } else if (rule.action_type === 'webhook' && value) {
+            const shopFetch = opts.shopFetch || fetch;
+            Promise.resolve().then(() => shopFetch(value, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                event, automation: rule.name,
+                conversationId: conversation ? conversation.id : null, extra: extra || null,
+              }),
+            })).catch(() => {});
+          }
+        } catch (e) { result = 'error: ' + String(e && e.message || e).slice(0, 160); }
+        await db.query(
+          'INSERT INTO chat_automation_runs (automation_id, conversation_id, result) VALUES (?, ?, ?)',
+          [rule.id, conversation ? conversation.id : null, result]).catch(() => {});
+      }
+    } catch (e) { /* automations never break chat */ }
+  }
+  // No-reply automations: checked opportunistically on presence
+  // polls; each automation fires once per conversation.
+  let lastNoReplyCheck = 0;
+  async function maybeNoReplyAutomations() {
+    if (Date.now() - lastNoReplyCheck < 60000) return;
+    lastNoReplyCheck = Date.now();
+    try {
+      const rules = (await listAutomations()).filter((r) => r.event === 'no_reply' && r.enabled);
+      if (!rules.length) return;
+      const convs = await listConversations({ status: 'open' }).catch(() => []);
+      for (const rule of rules) {
+        const minutes = Math.max(1, parseInt(rule.condition_value, 10) || 10);
+        for (const c of convs) {
+          if (c.joined_by_name || Number(c.bot_handled || 0)) continue;
+          const last = c.last_message_at ? new Date(c.last_message_at).getTime() : 0;
+          if (!last || Date.now() - last < minutes * 60000) continue;
+          const [runs] = await db.query(
+            'SELECT id FROM chat_automation_runs WHERE automation_id = ? AND conversation_id = ? LIMIT 1',
+            [rule.id, c.id]).catch(() => [[]]);
+          if (runs.length) continue;
+          await runAutomations('no_reply', c);
+        }
+      }
+    } catch (e) { /* best effort */ }
+  }
+
+  function adminLocals(req, identity) {
+    return {
+      adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+      isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+    };
+  }
+
+  // Pipeline / deals board.
+  app.get('/admin/pipeline', requireAdminUi, async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      let deals = await listDeals();
+      const stage = String(req.query.stage || '');
+      const q = String(req.query.q || '').trim().toLowerCase();
+      if (stage) deals = deals.filter((d) => d.stage === stage);
+      if (q) deals = deals.filter((d) => d.title.toLowerCase().includes(q));
+      const identity = currentIdentity(req);
+      return res.render('pipeline', {
+        deals, stages: cfg.dealStages || ['New'],
+        totals: tawk.dealStageTotals(await listDeals(), cfg.dealStages || []),
+        stage, q, ...adminLocals(req, identity),
+      });
+    } catch (err) {
+      console.error('Chat service: pipeline error:', err);
+      return res.status(500).send('Could not load the pipeline. Please try again.');
+    }
+  });
+  app.post('/admin/pipeline', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      const title = String(req.body.title || '').trim().slice(0, 190);
+      if (!title) return res.redirect('/admin/pipeline');
+      const stage = (cfg.dealStages || []).includes(req.body.stage)
+        ? req.body.stage : (cfg.dealStages || ['New'])[0];
+      await db.query(
+        'INSERT INTO chat_deals (title, stage, value, contact_key, conversation_id, assigned_name) VALUES (?, ?, ?, ?, ?, ?)',
+        [title, stage, Math.max(0, Number(req.body.value) || 0),
+          tawk.cleanContactKey(req.body.contact_key || '') || null,
+          parseInt(req.body.conversation_id, 10) || null,
+          currentIdentity(req).name || null]);
+      return res.redirect('/admin/pipeline');
+    } catch (err) { return res.redirect('/admin/pipeline'); }
+  });
+  app.post('/admin/pipeline/:id/stage', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      const stage = String(req.body.stage || '');
+      if (!(cfg.dealStages || []).includes(stage)) return res.redirect('/admin/pipeline');
+      await db.query('UPDATE chat_deals SET stage = ? WHERE id = ?',
+        [stage, parseInt(req.params.id, 10) || 0]);
+      const deal = (await listDeals()).find((d) => d.id === parseInt(req.params.id, 10));
+      if (deal && deal.conversation_id) {
+        const conv = await getConversationById(deal.conversation_id).catch(() => null);
+        if (conv) runAutomations('deal_stage_changed', conv, { dealId: deal.id, stage }).catch(() => {});
+      }
+      return res.redirect('/admin/pipeline');
+    } catch (err) { return res.redirect('/admin/pipeline'); }
+  });
+  app.post('/admin/pipeline/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+    await db.query('DELETE FROM chat_deals WHERE id = ?', [parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin/pipeline');
+  });
+
+  // Activities / my tasks.
+  app.get('/admin/activities', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      let activities = await listActivities();
+      if (req.query.mine === '1') {
+        activities = activities.filter((a) => a.assigned_key === identity.key
+          || a.assigned_name === identity.name || !a.assigned_key);
+      }
+      return res.render('activities', {
+        activities, mine: req.query.mine === '1', now: Date.now(),
+        ...adminLocals(req, identity),
+      });
+    } catch (err) {
+      console.error('Chat service: activities error:', err);
+      return res.status(500).send('Could not load activities. Please try again.');
+    }
+  });
+  app.post('/admin/activities', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const type = ['task', 'reminder', 'note', 'call'].includes(req.body.type) ? req.body.type : 'task';
+      const title = String(req.body.title || '').trim().slice(0, 255);
+      if (!title) return res.redirect('/admin/activities');
+      await db.query(
+        'INSERT INTO chat_activities (contact_key, conversation_id, type, title, due_at, assigned_key, assigned_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [tawk.cleanContactKey(req.body.contact_key || '') || null,
+          parseInt(req.body.conversation_id, 10) || null, type, title,
+          req.body.due_at ? new Date(req.body.due_at) : null,
+          identity.key || null, identity.name || null, identity.name || null]);
+      const back = String(req.body.back || '/admin/activities');
+      return res.redirect(back.startsWith('/admin/') ? back : '/admin/activities');
+    } catch (err) { return res.redirect('/admin/activities'); }
+  });
+  app.post('/admin/activities/:id/done', requireAdminUi, requireCsrf, async (req, res) => {
+    await db.query('UPDATE chat_activities SET done = ? WHERE id = ?',
+      [req.body.done === '0' ? 0 : 1, parseInt(req.params.id, 10) || 0]).catch(() => {});
+    const back = String(req.body.back || '/admin/activities');
+    return res.redirect(back.startsWith('/admin/') ? back : '/admin/activities');
+  });
+
+  // Feedback: public ideas board + roadmap/changelog, moderation.
+  app.get('/feedback', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      const brand = chatBranding.brandingPayload(cfg);
+      const all = cfg.feedbackEnabled === false ? [] : await listFeedback();
+      return res.render('feedback', {
+        brand, shopName: cfg.shopName, enabled: cfg.feedbackEnabled !== false,
+        ideas: all.filter((f) => f.kind === 'idea' && f.published),
+        roadmap: all.filter((f) => f.kind === 'roadmap' && f.published),
+        changelog: all.filter((f) => f.kind === 'changelog' && f.published),
+        saved: req.query.saved === '1',
+      });
+    } catch (err) {
+      console.error('Chat service: feedback error:', err);
+      return res.status(500).send('Feedback is unavailable right now.');
+    }
+  });
+  app.post('/feedback', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (cfg.feedbackEnabled === false) return res.redirect('/feedback');
+      const title = String(req.body.title || '').trim().slice(0, 190);
+      if (!title) return res.redirect('/feedback');
+      await db.query(
+        'INSERT INTO chat_feedback (kind, title, body, author_name, status, published) VALUES (?, ?, ?, ?, ?, 1)',
+        ['idea', title, String(req.body.body || '').trim().slice(0, 2000) || null,
+          String(req.body.name || '').trim().slice(0, 120) || 'Guest', 'open']);
+      return res.redirect('/feedback?saved=1');
+    } catch (err) { return res.redirect('/feedback'); }
+  });
+  app.post('/feedback/:id/vote', async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10) || 0;
+      const voter = chatConfig.hashIp(req.ip);
+      const [existing] = await db.query(
+        'SELECT feedback_id FROM chat_feedback_votes WHERE feedback_id = ? AND voter_key = ?',
+        [id, voter]).catch(() => [[]]);
+      if (!existing.length) {
+        await db.query('INSERT INTO chat_feedback_votes (feedback_id, voter_key) VALUES (?, ?)', [id, voter]);
+        await db.query('UPDATE chat_feedback SET votes = votes + 1 WHERE id = ?', [id]);
+      }
+      if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
+        const item = (await listFeedback()).find((f) => f.id === id);
+        return res.json({ ok: true, votes: item ? item.votes : 0, alreadyVoted: !!existing.length });
+      }
+      return res.redirect('/feedback');
+    } catch (err) { return res.redirect('/feedback'); }
+  });
+  app.get('/admin/feedback', requireAdminUi, async (req, res) => {
+    const identity = currentIdentity(req);
+    return res.render('admin-feedback', {
+      items: await listFeedback(), ...adminLocals(req, identity),
+    });
+  });
+  app.post('/admin/feedback', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const kind = ['idea', 'roadmap', 'changelog'].includes(req.body.kind) ? req.body.kind : 'roadmap';
+      const title = String(req.body.title || '').trim().slice(0, 190);
+      if (title) {
+        await db.query(
+          'INSERT INTO chat_feedback (kind, title, body, author_name, status, published) VALUES (?, ?, ?, ?, ?, ?)',
+          [kind, title, String(req.body.body || '').trim().slice(0, 2000) || null,
+            currentIdentity(req).name || null,
+            String(req.body.status || 'planned').slice(0, 30),
+            req.body.published === '1' ? 1 : 0]);
+      }
+      return res.redirect('/admin/feedback');
+    } catch (err) { return res.redirect('/admin/feedback'); }
+  });
+  app.post('/admin/feedback/:id', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      if (req.body.action === 'delete') {
+        await db.query('DELETE FROM chat_feedback WHERE id = ?', [parseInt(req.params.id, 10) || 0]);
+      } else {
+        await db.query('UPDATE chat_feedback SET status = ?, published = ? WHERE id = ?',
+          [String(req.body.status || 'open').slice(0, 30),
+            req.body.published === '1' ? 1 : 0, parseInt(req.params.id, 10) || 0]);
+      }
+      return res.redirect('/admin/feedback');
+    } catch (err) { return res.redirect('/admin/feedback'); }
+  });
+
+  // Automations CRUD + run log (Settings > Automations).
+  app.post('/admin/settings/automations', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const name = String(req.body.name || '').trim().slice(0, 160);
+      const event = tawk.AUTOMATION_EVENTS.includes(req.body.event) ? req.body.event : 'new_chat';
+      const action = tawk.AUTOMATION_ACTIONS.includes(req.body.action_type) ? req.body.action_type : 'add_tag';
+      if (name) {
+        await db.query(
+          'INSERT INTO chat_automations (name, event, condition_type, condition_value, action_type, action_value, enabled) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [name, event,
+            ['none', 'tag', 'department', 'page'].includes(req.body.condition_type) ? req.body.condition_type : 'none',
+            String(req.body.condition_value || '').trim().slice(0, 190) || null,
+            action, String(req.body.action_value || '').trim().slice(0, 1000) || null,
+            req.body.enabled === '1' ? 1 : 0]);
+      }
+      return res.redirect('/admin/settings?saved=1#automations');
+    } catch (err) { return res.redirect('/admin/settings#automations'); }
+  });
+  app.post('/admin/settings/automations/:id', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      if (req.body.action === 'delete') {
+        await db.query('DELETE FROM chat_automations WHERE id = ?', [parseInt(req.params.id, 10) || 0]);
+      } else {
+        await db.query('UPDATE chat_automations SET enabled = ? WHERE id = ?',
+          [req.body.enabled === '1' ? 1 : 0, parseInt(req.params.id, 10) || 0]);
+      }
+      return res.redirect('/admin/settings?saved=1#automations');
+    } catch (err) { return res.redirect('/admin/settings#automations'); }
+  });
+
+  // Channels: Telegram bot (real), others status/setup fields.
+  app.post('/admin/settings/channels', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const cfg = await getConfig(true);
+      const patch = { ...cfg };
+      // Token field is write-only: blank keeps the stored token.
+      if (String(req.body.telegram_bot_token || '').trim()) {
+        patch.telegramBotToken = String(req.body.telegram_bot_token).trim();
+      }
+      if (req.body.telegram_clear === '1') patch.telegramBotToken = '';
+      patch.telegramChatId = String(req.body.telegram_chat_id || '').trim();
+      patch.whatsappNumber = String(req.body.whatsapp_number || '').trim();
+      patch.messengerPageId = String(req.body.messenger_page_id || '').trim();
+      patch.instagramUsername = String(req.body.instagram_username || '').trim();
+      patch.smsNumber = String(req.body.sms_number || '').trim();
+      patch.lineId = String(req.body.line_id || '').trim();
+      if (!patch.telegramWebhookSecret) {
+        patch.telegramWebhookSecret = crypto.randomBytes(16).toString('hex');
+      }
+      await updateConfig(patch);
+      if (req.body.action === 'test') {
+        const ok = await telegramNotify('Goince live chat: Telegram connected ✅');
+        return res.redirect('/admin/settings?saved=1&telegramTest=' + (ok ? 'ok' : 'fail') + '#channels');
+      }
+      return res.redirect('/admin/settings?saved=1#channels');
+    } catch (err) {
+      console.error('Chat service: channels error:', err);
+      return res.redirect('/admin/settings#channels');
+    }
+  });
+  // Telegram incoming webhook: messages become tickets.
+  app.post('/api/telegram/webhook/:secret', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.telegramWebhookSecret || req.params.secret !== cfg.telegramWebhookSecret) {
+        return res.status(403).json({ ok: false });
+      }
+      const msg = req.body && req.body.message;
+      const text = msg && String(msg.text || '').trim();
+      if (text) {
+        const from = msg.from || {};
+        await db.query(
+          'INSERT INTO chat_tickets (conversation_id, subject, customer_name, priority, status, source, created_by_name) VALUES (NULL, ?, ?, ?, ?, ?, ?)',
+          [text.slice(0, 255),
+            [from.first_name, from.last_name].filter(Boolean).join(' ') || 'Telegram user',
+            'normal', 'open', 'telegram', 'Telegram']);
+      }
+      return res.json({ ok: true });
+    } catch (err) { return res.json({ ok: true }); }
+  });
+  // Email-to-ticket: shop mailer / forwarder posts here with the
+  // service secret; creates a ticket.
+  app.post('/api/email-to-ticket', async (req, res) => {
+    try {
+      if (!opts.serviceSecret || req.headers['x-chat-service-secret'] !== opts.serviceSecret) {
+        return res.status(401).json({ ok: false, error: 'Unauthorized' });
+      }
+      const subject = String(req.body.subject || 'Email enquiry').trim().slice(0, 255);
+      const [result] = await db.query(
+        'INSERT INTO chat_tickets (conversation_id, subject, customer_name, customer_email, priority, status, source, created_by_name) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)',
+        [subject, String(req.body.name || '').trim().slice(0, 120) || null,
+          chatConfig.cleanEmail(req.body.email), 'normal', 'open', 'email', 'Email']);
+      return res.json({ ok: true, ticketId: result.insertId });
+    } catch (err) {
+      console.error('Chat service: email-to-ticket error:', err);
+      return res.status(500).json({ ok: false });
+    }
+  });
+
+  // Integrations: webhooks + API keys.
+  app.post('/admin/settings/webhooks', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const url = String(req.body.url || '').trim().slice(0, 500);
+      if (/^https?:\/\//.test(url) && (await listWebhooks()).length < 10) {
+        const events = ['chat_started', 'chat_ended', 'ticket_created', 'transcript']
+          .filter((e) => req.body['event_' + e] === '1');
+        await db.query(
+          'INSERT INTO chat_webhooks (url, secret, events, enabled) VALUES (?, ?, ?, 1)',
+          [url, String(req.body.secret || '').trim().slice(0, 128) || null,
+            (events.length ? events : ['chat_started']).join(',')]);
+      }
+      return res.redirect('/admin/settings?saved=1#integrations');
+    } catch (err) { return res.redirect('/admin/settings#integrations'); }
+  });
+  app.post('/admin/settings/webhooks/:id/delete', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    await db.query('DELETE FROM chat_webhooks WHERE id = ?', [parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin/settings?saved=1#integrations');
+  });
+  app.post('/admin/settings/api-keys', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const name = String(req.body.name || 'API key').trim().slice(0, 120);
+      const key = 'glc_' + crypto.randomBytes(24).toString('hex');
+      await db.query(
+        'INSERT INTO chat_api_keys (name, key_hash, prefix) VALUES (?, ?, ?)',
+        [name, crypto.createHash('sha256').update(key).digest('hex'), key.slice(0, 12)]);
+      return res.redirect('/admin/settings?saved=1&apiKey=' + encodeURIComponent(key) + '#integrations');
+    } catch (err) { return res.redirect('/admin/settings#integrations'); }
+  });
+  app.post('/admin/settings/api-keys/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    await db.query('DELETE FROM chat_api_keys WHERE id = ?', [parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin/settings?saved=1#integrations');
+  });
+  // Chat API (API-key auth): list conversations, create ticket.
+  async function requireApiKey(req, res, next) {
+    try {
+      const key = String(req.headers['x-api-key'] || '');
+      if (!key) return res.status(401).json({ ok: false, error: 'API key required' });
+      const hash = crypto.createHash('sha256').update(key).digest('hex');
+      const [rows] = await db.query(
+        'SELECT id FROM chat_api_keys WHERE key_hash = ? LIMIT 1', [hash]);
+      if (!rows.length) return res.status(401).json({ ok: false, error: 'Invalid API key' });
+      db.query('UPDATE chat_api_keys SET last_used_at = NOW() WHERE id = ?', [rows[0].id]).catch(() => {});
+      return next();
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  }
+  app.get('/api/v1/conversations', requireApiKey, async (req, res) => {
+    const convs = await listConversations({ status: 'all' }).catch(() => []);
+    return res.json({
+      ok: true,
+      conversations: convs.slice(0, 100).map((c) => ({
+        id: c.id, name: c.customer_name, phone: c.customer_phone,
+        email: c.customer_email, status: c.status, tags: c.tags,
+        createdAt: c.created_at, lastMessageAt: c.last_message_at,
+      })),
+    });
+  });
+  app.post('/api/v1/tickets', requireApiKey, async (req, res) => {
+    try {
+      const [result] = await db.query(
+        'INSERT INTO chat_tickets (conversation_id, subject, customer_name, customer_email, priority, status, source, created_by_name) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)',
+        [String(req.body.subject || 'API ticket').slice(0, 255),
+          String(req.body.name || '').slice(0, 120) || null,
+          chatConfig.cleanEmail(req.body.email),
+          tawk.cleanTicketPriority(req.body.priority), 'open', 'api', 'API']);
+      return res.json({ ok: true, ticketId: result.insertId });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+
+  // Widget profiles (named configs + embed snippet).
+  app.post('/admin/settings/widget-profiles', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const name = String(req.body.name || '').trim().slice(0, 120);
+      if (name) {
+        await db.query(
+          'INSERT INTO chat_widget_profiles (name, theme, color, position, language, greeting) VALUES (?, ?, ?, ?, ?, ?)',
+          [name, tawk.cleanWidgetTheme(req.body.theme),
+            tawk.cleanHexColor(req.body.color, '#7c3aed'),
+            tawk.cleanWidgetPosition(req.body.position),
+            req.body.language === 'bn' ? 'bn' : 'en',
+            String(req.body.greeting || '').trim().slice(0, 500) || null]);
+      }
+      return res.redirect('/admin/settings?saved=1#widget-profiles');
+    } catch (err) { return res.redirect('/admin/settings#widget-profiles'); }
+  });
+  app.post('/admin/settings/widget-profiles/:id/delete', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    await db.query('DELETE FROM chat_widget_profiles WHERE id = ?', [parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin/settings?saved=1#widget-profiles');
+  });
+  app.get('/api/widget-profile/:id', async (req, res) => {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, name, theme, color, position, language, greeting FROM chat_widget_profiles WHERE id = ?',
+        [parseInt(req.params.id, 10) || 0]);
+      if (!rows.length) return res.status(404).json({ ok: false });
+      const p = rows[0];
+      return res.json({
+        ok: true,
+        profile: {
+          id: Number(p.id), name: p.name, theme: p.theme,
+          themeColor: tawk.widgetThemeColor(p.theme, p.color),
+          position: p.position, language: p.language, greeting: p.greeting,
+        },
+      });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+
+  // Calendar / appointment booking.
+  app.get('/api/booking/options', async (req, res) => {
+    const cfg = await getConfig();
+    return res.json({
+      enabled: !!cfg.bookingEnabled, days: cfg.bookingDays || [], times: cfg.bookingTimes || [],
+    });
+  });
+  app.post('/api/booking', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.bookingEnabled) return res.status(403).json({ ok: false, error: 'Booking is turned off.' });
+      const date = String(req.body.date || '');
+      const time = String(req.body.time || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(cfg.bookingTimes || []).includes(time)) {
+        return res.status(400).json({ ok: false, error: 'Please choose a valid date and time.' });
+      }
+      const dayKey = chatConfig.DAYS[new Date(date + 'T12:00:00Z').getUTCDay()];
+      if (!(cfg.bookingDays || []).includes(dayKey)) {
+        return res.status(400).json({ ok: false, error: 'That day is not available for booking.' });
+      }
+      const [result] = await db.query(
+        'INSERT INTO chat_bookings (name, phone, email, booking_date, booking_time, note, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [String(req.body.name || '').trim().slice(0, 120) || null,
+          chatConfig.cleanPhone(req.body.phone),
+          chatConfig.cleanEmail(req.body.email), date, time,
+          String(req.body.note || '').trim().slice(0, 500) || null, 'pending']);
+      telegramNotify('New booking: ' + date + ' ' + time + ' — '
+        + (String(req.body.name || 'Guest'))).catch(() => {});
+      return res.json({ ok: true, bookingId: result.insertId });
+    } catch (err) {
+      console.error('Chat service: booking error:', err);
+      return res.status(500).json({ ok: false, error: 'Could not book. Please try again.' });
+    }
+  });
+  app.get('/admin/bookings', requireAdminUi, async (req, res) => {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, name, phone, email, booking_date, booking_time, note, status, created_at FROM chat_bookings ORDER BY booking_date ASC, booking_time ASC LIMIT 500')
+        .catch(() => [[]]);
+      const identity = currentIdentity(req);
+      return res.render('bookings', { bookings: rows || [], ...adminLocals(req, identity) });
+    } catch (err) { return res.status(500).send('Could not load bookings.'); }
+  });
+  app.post('/admin/bookings/:id', requireAdminUi, requireCsrf, async (req, res) => {
+    const status = ['pending', 'confirmed', 'cancelled', 'done'].includes(req.body.status)
+      ? req.body.status : 'pending';
+    await db.query('UPDATE chat_bookings SET status = ? WHERE id = ?',
+      [status, parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin/bookings');
+  });
+
+  // Organizations + segments.
+  app.post('/admin/organizations', requireAdminUi, requireCsrf, async (req, res) => {
+    const name = String(req.body.name || '').trim().slice(0, 160);
+    if (name) {
+      await db.query('INSERT INTO chat_organizations (name, domain) VALUES (?, ?)',
+        [name, String(req.body.domain || '').trim().slice(0, 190) || null]).catch(() => {});
+    }
+    return res.redirect('/admin/contacts');
+  });
+  app.post('/admin/contacts/:key/organization', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const key = tawk.cleanContactKey(decodeURIComponent(req.params.key));
+      if (!key) return res.redirect('/admin/contacts');
+      const org = String(req.body.organization || '').trim().slice(0, 160);
+      await db.query(
+        'INSERT INTO chat_contacts (contact_key, organization) VALUES (?, ?) '
+        + 'ON DUPLICATE KEY UPDATE organization = VALUES(organization)',
+        [key, org || null]);
+      return res.redirect('/admin/contacts/' + encodeURIComponent(key) + '?saved=1');
+    } catch (err) { return res.redirect('/admin/contacts'); }
+  });
+  app.post('/admin/segments', requireAdminUi, requireCsrf, async (req, res) => {
+    const name = String(req.body.name || '').trim().slice(0, 120);
+    if (name) {
+      await db.query(
+        'INSERT INTO chat_segments (name, tag, country, last_chat_days) VALUES (?, ?, ?, ?)',
+        [name, String(req.body.tag || '').trim().slice(0, 60) || null,
+          String(req.body.country || '').trim().slice(0, 80) || null,
+          parseInt(req.body.last_chat_days, 10) || null]).catch(() => {});
+    }
+    return res.redirect('/admin/contacts');
+  });
+  app.post('/admin/segments/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+    await db.query('DELETE FROM chat_segments WHERE id = ?', [parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin/contacts');
+  });
+
+  // Agent public profile page.
+  app.get('/agents/:id', async (req, res) => {
+    try {
+      const agents = await chatAgents.listAgents(db).catch(() => []);
+      const agent = agents.find((a) => a.id === parseInt(req.params.id, 10) && a.isActive);
+      if (!agent) return res.status(404).send('Agent not found.');
+      const cfg = await getConfig();
+      const presence = await presenceState();
+      return res.render('agent-profile', {
+        agent, brand: chatBranding.brandingPayload(cfg),
+        shopName: cfg.shopName, online: presence.online,
+      });
+    } catch (err) { return res.status(500).send('Profile unavailable.'); }
+  });
+
   app.get('/admin/settings', requireAdminUi, async (req, res) => {
     try {
       const cfg = await getConfig(true);
@@ -6487,6 +7189,23 @@ function createApp(db, options) {
         isOwner: currentIdentity(req).isOwner || !!currentIdentity(req).isAdmin,
         isRealOwner: currentIdentity(req).isOwner,
         bans: await listBans(), invites: await listInvites(),
+        automations: await listAutomations(),
+        automationRuns: await (async () => { try {
+          const [rows] = await db.query('SELECT id, automation_id, conversation_id, result, created_at FROM chat_automation_runs ORDER BY id DESC LIMIT 50');
+          return rows || [];
+        } catch (e) { return []; } })(),
+        automationTemplates: tawk.AUTOMATION_TEMPLATES,
+        webhooks: await listWebhooks(),
+        apiKeys: await (async () => { try {
+          const [rows] = await db.query('SELECT id, name, prefix, last_used_at, created_at FROM chat_api_keys ORDER BY id DESC LIMIT 50');
+          return rows || [];
+        } catch (e) { return []; } })(),
+        apiKeyFlash: req.query.apiKey || null,
+        telegramTest: req.query.telegramTest || null,
+        widgetProfiles: await (async () => { try {
+          const [rows] = await db.query('SELECT id, name, theme, color, position, language, greeting FROM chat_widget_profiles ORDER BY id ASC LIMIT 50');
+          return rows || [];
+        } catch (e) { return []; } })(),
         inviteCode: req.query.inviteCode || null, inviteEmail: req.query.inviteEmail || null,
         currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
@@ -6639,6 +7358,13 @@ function createApp(db, options) {
         ]) patch[key] = body[field] === '1';
         patch.consentText = body.consent_text;
         patch.customAttributeFields = body.custom_attribute_fields;
+      }
+      if (body.pipeline_present === '1') {
+        patch.dealStages = body.deal_stages;
+        patch.feedbackEnabled = body.feedback_enabled === '1';
+        patch.bookingEnabled = body.booking_enabled === '1';
+        patch.bookingDays = body.booking_days;
+        patch.bookingTimes = body.booking_times;
       }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
