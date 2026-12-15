@@ -106,6 +106,44 @@
   </section>
   <% } %>
 
+  <section id="aliases">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎭</span><div><h2>Aliases &amp; job title</h2>
+    <p class="hint">Display names you can pick per chat. Your job title shows on your agent profile page.</p></div></div>
+    <% (typeof aliases !== 'undefined' ? aliases : []).forEach(function (a) { %>
+    <div class="chat-agent-row"><div class="chat-agent-head"><strong><%= a.name %></strong>
+      <% if (a.job_title) { %><span class="hint"><%= a.job_title %></span><% } %>
+      <form method="POST" action="/admin/profile/aliases/<%= a.id %>/delete" style="display:inline;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+      </form></div></div>
+    <% }) %>
+    <form method="POST" action="/admin/profile/aliases">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Alias name <input type="text" name="name" maxlength="120" placeholder="e.g. Rahim (Support)"></label>
+      <label class="chat-field">Job title <input type="text" name="job_title" maxlength="120" value="<%= typeof jobTitle !== 'undefined' ? jobTitle : '' %>" placeholder="e.g. Support Lead"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Add alias / save job title</button>
+    </form>
+  </section>
+
+  <section id="notifications">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔔</span><div><h2>Notification preferences</h2>
+    <p class="hint">Per event: sound, preview, volume, repeat, desktop and email. Quick toggles are also in your profile menu.</p></div></div>
+    <form method="POST" action="/admin/profile/notifications">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% (typeof notificationEvents !== 'undefined' ? notificationEvents : []).forEach(function (event) { var pref = (notificationPrefs || {})[event] || {}; %>
+      <fieldset style="border:1px solid var(--border);border-radius:10px;margin:0 0 12px;padding:12px;">
+        <legend style="font-weight:600;padding:0 6px;"><%= event.replace(/_/g, ' ') %></legend>
+        <label class="chat-check"><input type="checkbox" name="<%= event %>_sound" value="1"<%= pref.sound !== false ? ' checked' : '' %>><span>Sound</span></label>
+        <label class="chat-check"><input type="checkbox" name="<%= event %>_preview" value="1"<%= pref.preview !== false ? ' checked' : '' %>><span>Preview</span></label>
+        <label class="chat-field">Volume <input type="number" name="<%= event %>_volume" min="0" max="100" value="<%= pref.volume || 80 %>"></label>
+        <label class="chat-field">Repeat <input type="number" name="<%= event %>_repeat" min="1" max="10" value="<%= pref.repeat || 1 %>"></label>
+        <label class="chat-check"><input type="checkbox" name="<%= event %>_desktop" value="1"<%= pref.desktop ? ' checked' : '' %>><span>Desktop notification</span></label>
+        <label class="chat-check"><input type="checkbox" name="<%= event %>_email" value="1"<%= pref.email ? ' checked' : '' %>><span>Email</span></label>
+      </fieldset>
+      <% }) %>
+      <button type="submit" class="chat-btn chat-btn-sm">Save notifications</button>
+    </form>
+  </section>
   <section id="two-factor">
 <%- include('partials/two-factor-card', { twoFactorBase: '/admin/profile' }) %>
   </section>

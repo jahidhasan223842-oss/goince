@@ -56,6 +56,19 @@
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="chat-btn chat-btn-sm" id="chat-reopen-btn">Reopen chat</button>
         </form>
+        <details class="chat-options-menu" style="position:relative;">
+          <summary class="chat-btn chat-btn-secondary chat-btn-sm" aria-label="Chat options">Options</summary>
+          <div style="position:absolute;right:0;top:110%;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:210px;box-shadow:0 12px 30px rgba(0,0,0,.18);">
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/ticket"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Create ticket</button></form>
+            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-copy-transcript">Copy transcript</button>
+            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" onclick="window.print()">Print transcript</button>
+            <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/conversations/<%= conversation.id %>" target="_blank" rel="noopener">Popout conversation window</a>
+            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-session-info-btn">Session information</button>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/block"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="blocked" value="1"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Ban visitor</button></form>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/spam"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Mark spam</button></form>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/trash" onsubmit="return confirm('Move this chat to Trash?');"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-danger chat-btn-sm" style="width:100%;">Delete chat (Trash)</button></form>
+          </div>
+        </details>
         <a class="chat-panel-close" id="chat-panel-close" href="/admin?status=<%= (typeof sideFilter !== 'undefined' && sideFilter.status) ? sideFilter.status : (isClosed ? 'closed' : 'open') %>" title="Close panel" aria-label="Close panel">&times;</a>
       </div>
     </div>
@@ -220,6 +233,82 @@
       </div>
       <% } %>
     </div>
+
+    <h4>Visitor Details</h4>
+    <div role="tablist" aria-label="Visitor details" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
+      <% ['About','Social Media','More Info','Notes','History'].forEach(function (tab, i) { %>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-visitor-tab="<%= tab %>" aria-selected="<%= i === 0 ? 'true' : 'false' %>"><%= tab %></button>
+      <% }) %>
+    </div>
+    <div data-visitor-panel="About">
+      <div class="chat-fact"><span>Name</span><span><%= conversation.customer_name || 'Guest' %></span></div>
+      <div class="chat-fact"><span>Email</span><span><%= conversation.customer_email || '—' %></span></div>
+      <div class="chat-fact"><span>Phone</span><span><%= conversation.customer_phone || '—' %></span></div>
+      <div class="chat-fact"><span>Job title</span><span><%= (typeof contactAttributes !== 'undefined' && contactAttributes.job_title) || '—' %></span></div>
+      <div class="chat-fact"><span>Tags</span><span><%= conversation.tags || '—' %></span></div>
+      <% if (typeof contactAttributes !== 'undefined') { Object.keys(contactAttributes).forEach(function (k) { %>
+      <div class="chat-fact"><span><%= k %></span><span><%= contactAttributes[k] %></span></div>
+      <% }) } %>
+    </div>
+    <div data-visitor-panel="Social Media" hidden>
+      <% var socialKeys = ['facebook','instagram','twitter','linkedin','youtube','tiktok']; var shownSocial = false; %>
+      <% if (typeof contactAttributes !== 'undefined') { socialKeys.forEach(function (k) { if (contactAttributes[k]) { shownSocial = true; %>
+      <div class="chat-fact"><span><%= k %></span><span><a href="<%= contactAttributes[k] %>" target="_blank" rel="noopener noreferrer"><%= contactAttributes[k] %></a></span></div>
+      <% } }) } %>
+      <% if (!shownSocial) { %><p style="color:var(--muted);font-size:13px;margin:0;">No social links saved. Add them as custom attributes on the contact page.</p><% } %>
+    </div>
+    <div data-visitor-panel="More Info" hidden id="chat-session-info">
+      <div class="chat-fact"><span>First chat</span><span><%= conversation.created_at ? new Date(conversation.created_at).toLocaleString('en-GB') : '—' %></span></div>
+      <div class="chat-fact"><span>Last message</span><span><%= conversation.last_message_at ? new Date(conversation.last_message_at).toLocaleString('en-GB') : '—' %></span></div>
+      <div class="chat-fact"><span>Country</span><span><%= conversation.country || conversation.country_code || '—' %></span></div>
+      <div class="chat-fact"><span>City / region</span><span><%= [conversation.city, conversation.region].filter(Boolean).join(', ') || '—' %></span></div>
+      <div class="chat-fact"><span>Device</span><span><%= conversation.device || '—' %></span></div>
+      <div class="chat-fact"><span>Browser / OS</span><span><%= [conversation.browser, conversation.os].filter(Boolean).join(' / ') || '—' %></span></div>
+      <div class="chat-fact"><span>Current page</span><span><%= conversation.current_page || conversation.last_page || '—' %></span></div>
+      <div class="chat-fact"><span>Language / timezone</span><span><%= [conversation.language, conversation.timezone].filter(Boolean).join(' / ') || '—' %></span></div>
+    </div>
+    <div data-visitor-panel="Notes" hidden>
+      <p style="color:var(--muted);font-size:13px;margin:0;">Internal notes are in the Internal notes section below; contact notes live on the Contacts page.</p>
+    </div>
+    <div data-visitor-panel="History" hidden>
+      <% if (typeof previousChats !== 'undefined' && previousChats.length) { previousChats.forEach(function (pc) { %>
+      <a class="chat-prev-chat" href="/admin/conversations/<%= pc.id %>"><span>Chat #<%= pc.id %></span></a>
+      <% }) } else { %><p style="color:var(--muted);font-size:13px;margin:0;">No earlier chats.</p><% } %>
+    </div>
+    <script>
+      document.querySelectorAll('[data-visitor-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-visitor-tab]').forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); });
+          document.querySelectorAll('[data-visitor-panel]').forEach(function (panel) {
+            panel.hidden = panel.getAttribute('data-visitor-panel') !== btn.getAttribute('data-visitor-tab');
+          });
+        });
+      });
+      var copyBtn = document.getElementById('chat-copy-transcript');
+      if (copyBtn) copyBtn.addEventListener('click', function () {
+        var text = Array.prototype.map.call(document.querySelectorAll('.chat-msg'), function (el) { return el.innerText; }).join('\n');
+        if (navigator.clipboard) navigator.clipboard.writeText(text);
+        copyBtn.textContent = 'Copied';
+      });
+      var sessionBtn = document.getElementById('chat-session-info-btn');
+      if (sessionBtn) sessionBtn.addEventListener('click', function () {
+        var tab = document.querySelector('[data-visitor-tab="More Info"]');
+        if (tab) tab.click();
+        var ctx = document.getElementById('chat-context');
+        if (ctx) ctx.scrollIntoView({ behavior: 'smooth' });
+      });
+    </script>
+    <% if (typeof aliases !== 'undefined' && aliases.length) { %>
+    <h4>Reply as (alias)</h4>
+    <form method="POST" action="/admin/conversations/<%= conversation.id %>/alias" class="chat-tags-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <select name="alias_id" aria-label="Alias">
+        <option value="">My own name</option>
+        <% aliases.forEach(function (a) { %><option value="<%= a.id %>"<%= conversation.joined_alias_name === a.name ? ' selected' : '' %>><%= a.name %><%= a.job_title ? ' — ' + a.job_title : '' %></option><% }) %>
+      </select>
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Use</button>
+    </form>
+    <% } %>
 
     <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><h4>Department</h4><% } %>
     <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && conversation.department_name) { %><p style="margin:0 0 8px;"><span class="chat-pill chat-pill-department">🏢 <%= conversation.department_name %></span></p><% } %>

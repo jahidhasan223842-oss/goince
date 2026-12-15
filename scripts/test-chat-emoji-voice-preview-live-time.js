@@ -330,7 +330,7 @@ async function boot(db, webhooks, extraOptions) {
       .every((s) => s.includes('DEFAULT CHARSET=utf8mb4')));
   const schemaSql = read('chat-service/sql/schema.sql');
   check('charset: schema.sql fresh installs are utf8mb4 (34 tables)',
-    (schemaSql.match(/DEFAULT CHARSET=utf8mb4/g) || []).length === 34);
+    (schemaSql.match(/DEFAULT CHARSET=utf8mb4/g) || []).length === 36);
   check('charset: pool connection is utf8mb4',
     read('chat-service/lib/db.js').includes("charset: 'utf8mb4'"));
   {

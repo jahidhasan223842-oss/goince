@@ -246,6 +246,9 @@ const DEFAULT_CONFIG = {
   bookingEnabled: false,
   bookingDays: ['sat', 'sun', 'mon', 'tue', 'wed', 'thu'],
   bookingTimes: ['10:00', '12:00', '15:00', '17:00'],
+  weeklyRoundupEnabled: false,
+  roundupEmail: '',
+  lastRoundupAt: 0,
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -463,6 +466,9 @@ function sanitizeConfig(input) {
       .map((t) => validTime(String(t).trim())).filter(Boolean).slice(0, 20);
     cfg.bookingTimes = [...new Set(times)];
   }
+  if (src.weeklyRoundupEnabled !== undefined) cfg.weeklyRoundupEnabled = bool(src.weeklyRoundupEnabled);
+  if (src.roundupEmail !== undefined) cfg.roundupEmail = cleanEmail(src.roundupEmail) || '';
+  if (src.lastRoundupAt !== undefined) cfg.lastRoundupAt = Math.max(0, Number(src.lastRoundupAt) || 0);
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
   }

@@ -448,3 +448,25 @@ CREATE TABLE IF NOT EXISTS chat_bookings (
   status VARCHAR(20) NOT NULL DEFAULT 'pending',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 5: trash/spam, aliases, notification prefs, contact merges.
+CREATE TABLE IF NOT EXISTS chat_agent_aliases (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  agent_key VARCHAR(190) NOT NULL DEFAULT '',
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  photo_name VARCHAR(80) NULL DEFAULT NULL,
+  job_title VARCHAR(120) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_notification_prefs (
+  agent_key VARCHAR(190) NOT NULL,
+  event VARCHAR(40) NOT NULL,
+  sound TINYINT(1) NOT NULL DEFAULT 1,
+  preview TINYINT(1) NOT NULL DEFAULT 1,
+  volume INT NOT NULL DEFAULT 80,
+  repeat_count INT NOT NULL DEFAULT 1,
+  desktop TINYINT(1) NOT NULL DEFAULT 0,
+  email TINYINT(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (agent_key,
+  event)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -12,6 +12,48 @@
       </form>
     </div>
     <%- include('partials/view-tabs', { filter: filter, basePath: '/admin' }) %>
+    <nav aria-label="Inbox views" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 14px 10px;">
+      <% [['chats','Chats'],['all','All'],['tickets','Tickets'],['trash','Trash'],['spam','Spam']].forEach(function (v) { %>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin?view=<%= v[0] %>"<% if ((filter.view || 'chats') === v[0]) { %> aria-current="page" style="font-weight:700;"<% } %>><%= v[1] %></a>
+      <% }) %>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/export/chats.json">Export chats</a>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/export/tickets.json">Export tickets</a>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/export/contacts.csv">Export contacts</a>
+    </nav>
+    <form method="get" action="/admin" style="margin:0 14px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:end;">
+      <input type="hidden" name="view" value="<%= filter.view || 'chats' %>">
+      <label style="font-size:12px;">Assigned
+        <select name="assign">
+          <option value="all">All</option>
+          <option value="mine"<%= filter.assign === 'mine' ? ' selected' : '' %>>Mine</option>
+          <option value="assigned"<%= filter.assign === 'assigned' ? ' selected' : '' %>>Assigned</option>
+          <option value="unassigned"<%= filter.assign === 'unassigned' ? ' selected' : '' %>>Unassigned</option>
+          <option value="unjoined"<%= filter.assign === 'unjoined' ? ' selected' : '' %>>Unjoined</option>
+        </select></label>
+      <label style="font-size:12px;">Status
+        <select name="status">
+          <option value="open"<%= filter.status === 'open' ? ' selected' : '' %>>Active</option>
+          <option value="closed"<%= filter.status === 'closed' ? ' selected' : '' %>>History</option>
+          <option value="all"<%= filter.status === 'all' ? ' selected' : '' %>>All</option>
+        </select></label>
+      <label style="font-size:12px;">Agent <input type="text" name="agent" value="<%= filter.agentName || '' %>" size="10"></label>
+      <label style="font-size:12px;">Rating
+        <select name="rating"><option value="">Any</option>
+          <option value="positive"<%= filter.rating === 'positive' ? ' selected' : '' %>>Positive</option>
+          <option value="negative"<%= filter.rating === 'negative' ? ' selected' : '' %>>Negative</option>
+          <option value="rated"<%= filter.rating === 'rated' ? ' selected' : '' %>>Rated</option></select></label>
+      <label style="font-size:12px;">Tag <input type="text" name="tag" value="<%= filter.tag || '' %>" size="8"></label>
+      <label style="font-size:12px;">Min messages <input type="number" name="min_messages" value="<%= filter.minMessages || '' %>" min="1" style="width:60px;"></label>
+      <label style="font-size:12px;">From <input type="date" name="from" value="<%= filter.from || '' %>"></label>
+      <label style="font-size:12px;">To <input type="date" name="to" value="<%= filter.to || '' %>"></label>
+      <label style="font-size:12px;">Sort
+        <select name="sort">
+          <option value="updated"<%= filter.sort === 'updated' ? ' selected' : '' %>>Updated</option>
+          <option value="created"<%= filter.sort === 'created' ? ' selected' : '' %>>Created</option>
+          <option value="priority"<%= filter.sort === 'priority' ? ' selected' : '' %>>Priority</option>
+        </select></label>
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Filter</button>
+    </form>
     <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
     <form method="get" action="/admin" style="margin:0 14px 10px;display:flex;gap:8px;align-items:center;">
       <input type="hidden" name="status" value="<%= filter.status %>">
@@ -29,6 +71,12 @@
       <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-bulk-close">Close selected</button>
       <input type="text" id="chat-bulk-tag" placeholder="Tag to add, e.g. vip" aria-label="Tag to add to selected chats">
       <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-bulk-tag-btn">Add tag</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="delete">Delete (Trash)</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="restore">Restore</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="spam">Mark spam</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="unspam">Not spam</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="export">Export</button>
+      <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" data-bulk-action="purge">Purge (owner)</button>
       <span class="chat-bulk-note">Only chats you joined (or, for the owner, any chat) are changed — others are skipped and counted.</span>
       <span id="chat-bulk-result" role="status"></span>
     </div>
@@ -211,6 +259,9 @@
     if (bulkCloseBtn) bulkCloseBtn.addEventListener('click', function () { bulkAction('close'); });
     var bulkTagBtn = document.getElementById('chat-bulk-tag-btn');
     if (bulkTagBtn) bulkTagBtn.addEventListener('click', function () { bulkAction('tag'); });
+    document.querySelectorAll('[data-bulk-action]').forEach(function (btn) {
+      btn.addEventListener('click', function () { bulkAction(btn.getAttribute('data-bulk-action')); });
+    });
     function setText(sel, value) {
       Array.prototype.forEach.call(document.querySelectorAll(sel), function (el) {
         el.textContent = String(value);
