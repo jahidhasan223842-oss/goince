@@ -1268,7 +1268,7 @@ a { text-decoration: none; color: inherit; }
    unchanged), Crisp-style home state then thread, follows the shop
    light/dark theme (html[data-theme="dark"]), full-screen sheet on
    mobile. */
-#goince-live-chat { position: fixed; bottom: 96px; right: 20px; z-index: 998; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif;
+#goince-live-chat { position: fixed; bottom: 96px; right: 20px; z-index: 1000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif;
   --glc-bg: #ffffff; --glc-surface: #f8fafc; --glc-border: #e5e7eb; --glc-text: #111827; --glc-muted: #6b7280;
   --glc-navy: #0d9488; --glc-gold: #22d3ee; --glc-customer: #0d9488; --glc-admin: #eef3f6; }
 html[data-theme="dark"] #goince-live-chat { --glc-bg: #10161e; --glc-surface: #0a0e13; --glc-border: #1e2936; --glc-text: #e8eff5; --glc-muted: #93a5b5; --glc-admin: #1b2531; }

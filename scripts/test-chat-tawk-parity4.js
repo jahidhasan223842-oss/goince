@@ -780,8 +780,10 @@ const chatSchema = require('../chat-service/lib/schema');
     check('webhooks: saved (max 10 rule in route)', db.state.webhooks.length === 1);
     ({ csrf } = await owner.csrf('/admin/settings'));
     res = await owner.postForm('/admin/settings/api-keys', { _csrf: csrf, name: 'Test app' });
-    const apiKey = decodeURIComponent(
-      (String(res.headers.get('location') || '').match(/apiKey=([^&#]+)/) || [])[1] || '');
+    check('api keys: key never travels in the URL',
+      !String(res.headers.get('location') || '').includes('apiKey='));
+    res = await owner.get('/admin/settings?saved=1');
+    const apiKey = (res.text.match(/New API key \(shown once\): <b>(glc_[a-f0-9]+)<\/b>/) || [])[1] || '';
     check('api keys: created, shown once, stored hashed',
       apiKey.startsWith('glc_') && !db.state.apiKeys[0].key_hash.includes(apiKey));
     res = await customer.req('GET', '/api/v1/conversations', {

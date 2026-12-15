@@ -4607,7 +4607,7 @@ function createApp(db, options) {
         unjoinedCount: all.filter((c) => needsHumanRow(c) && c.ring_for_me !== false).length,
         page, pageCount, filteredCount: filtered.length,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
-        adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
+        adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, isAdmin: !!currentIdentity(req).isAdmin, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
     } catch (err) {
       console.error('Chat service: admin list page error:', err);
@@ -5012,6 +5012,9 @@ function createApp(db, options) {
         for (const id of ids) {
           const conv = await getConversationById(id).catch(() => null);
           if (!conv) continue;
+          // Same joined-or-owner rule the bulk bar promises; an
+          // agent must not export chats they never joined.
+          if (!requireJoinedOrOwner(conv, identity).ok) continue;
           out.push({
             id: conv.id, name: conv.customer_name, phone: conv.customer_phone,
             email: conv.customer_email, status: conv.status, tags: conv.tags,
@@ -5036,6 +5039,10 @@ function createApp(db, options) {
           done += 1;
         } else if (['delete', 'restore', 'purge', 'spam', 'unspam'].includes(action)) {
           if (action === 'purge' && !identity.isOwner) { skipped += 1; continue; }
+          if (action !== 'purge'
+            && !requireJoinedOrOwner(conversation, identity).ok) {
+            skipped += 1; continue;
+          }
           if (action === 'delete') {
             await db.query('UPDATE chat_conversations SET deleted_at = NOW() WHERE id = ?', [id]).catch(() => {});
           } else if (action === 'restore') {
@@ -6590,8 +6597,10 @@ function createApp(db, options) {
           consoleUrl: String(opts.consoleUrl || 'https://expert.goince.com').replace(/\/+$/, '') + '/admin/accept-invite',
         });
       }
-      return res.redirect('/admin/settings?saved=1&inviteCode=' + encodeURIComponent(code)
-        + '&inviteEmail=' + encodeURIComponent(email) + '#agents');
+      // The code is a credential: session flash, never the URL
+      // (browser history / server logs must not carry it).
+      req.session.inviteFlash = { code, email };
+      return res.redirect('/admin/settings?saved=1#agents');
     } catch (err) {
       console.error('Chat service: invite error:', err);
       return res.redirect('/admin/settings?error=' + encodeURIComponent('Could not create the invite. Please try again.') + '#agents');
@@ -6602,6 +6611,12 @@ function createApp(db, options) {
   });
   app.post('/admin/accept-invite', requireCsrf, async (req, res) => {
     try {
+      const inviteIp = chatConfig.hashIp(req.ip);
+      if (!actionAllowed('accept-invite-ip', inviteIp, 10)) {
+        return res.redirect('/admin/accept-invite?error='
+          + encodeURIComponent('Too many attempts. Please wait a while and try again.'));
+      }
+      actionCommit('accept-invite-ip', inviteIp, 60 * 60 * 1000);
       const email = chatConfig.cleanEmail(req.body.email);
       const code = String(req.body.code || '').trim().toUpperCase();
       const name = String(req.body.name || '').trim().slice(0, 120);
@@ -6645,6 +6660,10 @@ function createApp(db, options) {
   // Custom attributes on a contact (owner-defined fields).
   app.post('/api/conversations/:identifier/attributes', async (req, res) => {
     try {
+      if (!actionAllowed('attributes', String(req.params.identifier || ''), 30)) {
+        return res.status(429).json({ error: 'Too many updates. Please wait a minute.' });
+      }
+      actionCommit('attributes', String(req.params.identifier || ''), 60 * 1000);
       const cfg = await getConfig();
       const fields = cfg.customAttributeFields || [];
       if (!fields.length) return res.json({ ok: true, attributes: {} });
@@ -6893,7 +6912,8 @@ function createApp(db, options) {
   function adminLocals(req, identity) {
     return {
       adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
-      isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      isOwner: identity.isOwner, isAdmin: !!identity.isAdmin,
+      currentAgent: identity, csrfToken: csrfToken(req),
     };
   }
 
@@ -7014,6 +7034,9 @@ function createApp(db, options) {
   });
   app.post('/feedback', async (req, res) => {
     try {
+      const fbIp = chatConfig.hashIp(req.ip);
+      if (!actionAllowed('feedback-ip', fbIp, 5)) return res.redirect('/feedback');
+      actionCommit('feedback-ip', fbIp, 60 * 60 * 1000);
       const cfg = await getConfig();
       if (cfg.feedbackEnabled === false) return res.redirect('/feedback');
       const title = String(req.body.title || '').trim().slice(0, 190);
@@ -7202,7 +7225,8 @@ function createApp(db, options) {
       await db.query(
         'INSERT INTO chat_api_keys (name, key_hash, prefix) VALUES (?, ?, ?)',
         [name, crypto.createHash('sha256').update(key).digest('hex'), key.slice(0, 12)]);
-      return res.redirect('/admin/settings?saved=1&apiKey=' + encodeURIComponent(key) + '#integrations');
+      req.session.apiKeyFlash = key;
+      return res.redirect('/admin/settings?saved=1#integrations');
     } catch (err) { return res.redirect('/admin/settings#integrations'); }
   });
   app.post('/admin/settings/api-keys/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
@@ -7303,10 +7327,26 @@ function createApp(db, options) {
       if (!(cfg.bookingDays || []).includes(dayKey)) {
         return res.status(400).json({ ok: false, error: 'That day is not available for booking.' });
       }
+      // No bookings in the past (Dhaka date), and a booking without
+      // a reachable name + mobile number is useless to the shop.
+      const todayDhaka = new Date(Date.now() + 6 * 60 * 60 * 1000)
+        .toISOString().slice(0, 10);
+      if (date < todayDhaka) {
+        return res.status(400).json({ ok: false, error: 'Please choose a date from today onwards.' });
+      }
+      const bookName = String(req.body.name || '').trim().slice(0, 120);
+      const bookPhone = chatConfig.normalizeBdPhone(req.body.phone);
+      if (!bookName || !bookPhone) {
+        return res.status(400).json({ ok: false, error: 'Please give your name and a valid mobile number (01...).' });
+      }
+      const bookIp = chatConfig.hashIp(req.ip);
+      if (!actionAllowed('booking-ip', bookIp, 5)) {
+        return res.status(429).json({ ok: false, error: 'Too many bookings from this connection. Please try again later.' });
+      }
+      actionCommit('booking-ip', bookIp, 60 * 60 * 1000);
       const [result] = await db.query(
         'INSERT INTO chat_bookings (name, phone, email, booking_date, booking_time, note, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [String(req.body.name || '').trim().slice(0, 120) || null,
-          chatConfig.cleanPhone(req.body.phone),
+        [bookName, bookPhone,
           chatConfig.cleanEmail(req.body.email), date, time,
           String(req.body.note || '').trim().slice(0, 500) || null, 'pending']);
       telegramNotify('New booking: ' + date + ' ' + time + ' — '
@@ -7400,7 +7440,7 @@ function createApp(db, options) {
   });
 
   // Exports: chats/tickets JSON, contacts CSV.
-  app.get('/admin/export/chats.json', requireAdminUi, async (req, res) => {
+  app.get('/admin/export/chats.json', requireAdminUi, requireSettingsUi, async (req, res) => {
     const convs = await listConversations({ status: 'all' }).catch(() => []);
     const out = [];
     for (const c of convs.slice(0, 200)) {
@@ -7414,7 +7454,7 @@ function createApp(db, options) {
     res.setHeader('Content-Disposition', 'attachment; filename="chats.json"');
     return res.json({ chats: out });
   });
-  app.get('/admin/export/tickets.json', requireAdminUi, async (req, res) => {
+  app.get('/admin/export/tickets.json', requireAdminUi, requireSettingsUi, async (req, res) => {
     let tickets = [];
     try {
       const [rows] = await db.query('SELECT * FROM chat_tickets ORDER BY id DESC LIMIT 1000');
@@ -7423,7 +7463,7 @@ function createApp(db, options) {
     res.setHeader('Content-Disposition', 'attachment; filename="tickets.json"');
     return res.json({ tickets });
   });
-  app.get('/admin/export/contacts.csv', requireAdminUi, async (req, res) => {
+  app.get('/admin/export/contacts.csv', requireAdminUi, requireSettingsUi, async (req, res) => {
     const contacts = await listContacts().catch(() => []);
     const csv = tawk.toCsv(
       ['name', 'phone', 'email', 'organization', 'chats', 'tags', 'notes', 'last_chat'],
@@ -7506,6 +7546,12 @@ function createApp(db, options) {
   app.post('/admin/conversations/:id/alias', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const identity = currentIdentity(req);
+      const conversation = await getConversationById(req.params.id).catch(() => null);
+      if (!conversation
+        || !requireJoinedOrOwner(conversation, identity).ok) {
+        return res.redirect('/admin/conversations/' + req.params.id
+          + '?error=' + encodeURIComponent('Join this chat first to change its alias.'));
+      }
       const aliases = await listAliases(identity.key);
       const alias = aliases.find((a) => a.id === parseInt(req.body.alias_id, 10));
       await db.query('UPDATE chat_conversations SET joined_alias_name = ? WHERE id = ?',
@@ -7583,6 +7629,10 @@ function createApp(db, options) {
   // Widget JS API server side: tags, events, secure-mode verify.
   app.post('/api/conversations/:identifier/tags', async (req, res) => {
     try {
+      if (!actionAllowed('widget-tags', String(req.params.identifier || ''), 20)) {
+        return res.status(429).json({ ok: false, error: 'Too many updates. Please wait a minute.' });
+      }
+      actionCommit('widget-tags', String(req.params.identifier || ''), 60 * 1000);
       const conversation = await findCurrentConversation(String(req.params.identifier || ''));
       if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
       const add = chatConfig.cleanTags(Array.isArray(req.body && req.body.add)
@@ -7602,6 +7652,12 @@ function createApp(db, options) {
   });
   app.post('/api/conversations/:identifier/event', async (req, res) => {
     try {
+      // Widget events land as internal notes; without a limit a
+      // visitor could flood the thread with thousands of notes.
+      if (!actionAllowed('widget-event', String(req.params.identifier || ''), 30)) {
+        return res.status(429).json({ ok: false, error: 'Too many events. Please wait a minute.' });
+      }
+      actionCommit('widget-event', String(req.params.identifier || ''), 60 * 1000);
       const conversation = await findCurrentConversation(String(req.params.identifier || ''));
       if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
       const name = String((req.body && req.body.name) || '').trim().slice(0, 80);
@@ -7969,9 +8025,16 @@ function createApp(db, options) {
       const articleId = parseInt(req.params.id, 10) || 0;
       const helpful = req.body.helpful === '0' ? 0 : 1;
       const voter = crypto.createHash('sha256').update(String(req.ip || '')).digest('hex').slice(0, 40);
-      await db.query(
-        'INSERT INTO chat_kb_feedback (article_id, helpful, voter_key) VALUES (?, ?, ?)',
-        [articleId, helpful, voter]).catch(() => {});
+      // One vote per visitor per article (repeat clicks used to
+      // inflate the helpful counts without limit).
+      const [prior] = await db.query(
+        'SELECT id FROM chat_kb_feedback WHERE article_id = ? AND voter_key = ? LIMIT 1',
+        [articleId, voter]).catch(() => [[]]);
+      if (!prior.length) {
+        await db.query(
+          'INSERT INTO chat_kb_feedback (article_id, helpful, voter_key) VALUES (?, ?, ?)',
+          [articleId, helpful, voter]).catch(() => {});
+      }
       if (req.headers.accept && String(req.headers.accept).includes('application/json')) {
         return res.json({ ok: true, helpful: !!helpful });
       }
@@ -8412,6 +8475,10 @@ function createApp(db, options) {
       agents.forEach((a) => { a.presenceStatus = statusByKey.get(a.key) || 'offline'; });
       const soundCfg = await soundConfigPayload().catch(() => null);
       const security = await securityStateFor(req, identity);
+      const inviteFlash = req.session.inviteFlash || null;
+      delete req.session.inviteFlash;
+      const apiKeyFlash = req.session.apiKeyFlash || null;
+      delete req.session.apiKeyFlash;
       res.render('settings', {
         cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
         departments: await listDepartments(false),
@@ -8441,13 +8508,14 @@ function createApp(db, options) {
           const [rows] = await db.query('SELECT id, name, prefix, last_used_at, created_at FROM chat_api_keys ORDER BY id DESC LIMIT 50');
           return rows || [];
         } catch (e) { return []; } })(),
-        apiKeyFlash: req.query.apiKey || null,
+        apiKeyFlash,
         telegramTest: req.query.telegramTest || null,
         widgetProfiles: await (async () => { try {
           const [rows] = await db.query('SELECT id, name, theme, color, position, language, greeting FROM chat_widget_profiles ORDER BY id ASC LIMIT 50');
           return rows || [];
         } catch (e) { return []; } })(),
-        inviteCode: req.query.inviteCode || null, inviteEmail: req.query.inviteEmail || null,
+        inviteCode: inviteFlash ? inviteFlash.code : null,
+        inviteEmail: inviteFlash ? inviteFlash.email : null,
         currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
     } catch (err) {
@@ -9737,6 +9805,22 @@ function createApp(db, options) {
       console.error('Chat service: stats page error:', err);
       res.status(500).send('Could not load chat stats. Please try again.');
     }
+  });
+
+  // ---------- 404 (professional, no Express default) ----------
+  app.use((req, res) => {
+    if (String(req.path || '').startsWith('/api/')) {
+      return res.status(404).json({ ok: false, error: 'Not found.' });
+    }
+    return res.status(404).send('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<title>Page not found</title></head>'
+      + '<body style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;'
+      + 'margin:60px auto;max-width:480px;padding:0 16px;text-align:center;color:#1a1a2e;">'
+      + '<h1 style="font-size:22px;">Page not found</h1>'
+      + '<p style="color:#5d7180;">This page does not exist or has moved.</p>'
+      + '<p><a href="/admin" style="color:#2563eb;font-weight:600;">Go to the chat console</a></p>'
+      + '</body></html>');
   });
 
   // ---------- error handler ----------

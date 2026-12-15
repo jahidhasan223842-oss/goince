@@ -132,6 +132,10 @@
     if (!bar) return;
     if (callState.hideTimer) { clearTimeout(callState.hideTimer); callState.hideTimer = null; }
     bar.hidden = false;
+    // Inline display too: a stale cached stylesheet without the
+    // [hidden] rule must never leave the call controls on screen
+    // when there is no call (owner live bug).
+    if (bar.style) bar.style.display = 'flex';
     var status = callEl('glc-call-status');
     if (status) status.textContent = text;
     var incoming = mode === 'incoming';
@@ -159,7 +163,10 @@
     if (callState.hideTimer) clearTimeout(callState.hideTimer);
     callState.hideTimer = setTimeout(function () {
       var bar = callEl('glc-call-bar');
-      if (bar && callState.phase === 'idle') bar.hidden = true;
+      if (bar && callState.phase === 'idle') {
+        bar.hidden = true;
+        if (bar.style) bar.style.display = 'none';
+      }
     }, ms || 4000);
   }
   function stopCallMedia() {
@@ -186,7 +193,10 @@
     var wasActive = callState.phase !== 'idle';
     if (callState.call) callState.lastEndedId = callState.call.id;
     stopCallMedia();
-    if (wasActive || text) { showCallBar(text, 'info'); hideCallBarSoon(4000); }
+    // Only a call that was actually live earns the closing notice.
+    // A late 'closed' event after the bar already hid must not pop
+    // the call controls back up with no call behind them.
+    if (wasActive && text) { showCallBar(text, 'info'); hideCallBarSoon(4000); }
   }
   function mediaErrorText(err) {
     var name = err && err.name;
@@ -810,17 +820,17 @@
 
     <% const _cp = (typeof currentPage !== 'undefined' && currentPage) ? currentPage : null; %>
     <% const _cpFresh = _cp && _cp.at && (Date.now() - new Date(_cp.at).getTime() < 90000); %>
-    <div id="glc-call-bar" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);">
+    <div id="glc-call-bar" hidden style="display:none;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);">
       <span id="glc-call-status" role="status" aria-live="polite">Call</span>
       <video id="glc-call-remote" autoplay playsinline hidden style="width:180px;border-radius:10px;"></video>
       <video id="glc-call-local" autoplay playsinline muted hidden style="width:90px;border-radius:10px;"></video>
       <button type="button" class="chat-btn chat-btn-sm" id="glc-call-accept" hidden>Accept</button>
       <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" id="glc-call-reject" hidden>Reject</button>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-mute">Mute</button>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-cam">Camera off</button>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-share">Share screen</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-mute" hidden>Mute</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-cam" hidden>Camera off</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-share" hidden>Share screen</button>
       <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-retry" hidden>Retry</button>
-      <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" id="glc-call-end">End call</button>
+      <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" id="glc-call-end" hidden>End call</button>
     </div>
     <div class="chat-now-bar" id="chat-now-viewing" role="status"<%= _cp ? '' : ' hidden' %>><% if (_cp) { %>👀 <span data-now-label><%= _cpFresh ? 'Now viewing:' : 'Last viewing:' %></span> <a href="https://goince.com<%= _cp.path %>" target="_blank" rel="noopener"><b><%= _cp.title %></b></a> <span class="chat-now-path"><%= _cp.path %></span><% if (_cp.at) { %> &middot; <span data-live-ago data-ts="<%= new Date(_cp.at).toISOString() %>"></span><% } %><% } %></div>
     <div class="chat-closed-banner" id="chat-closed-banner" role="status"<%= isClosed ? '' : ' hidden' %>><span id="chat-closed-banner-text">This chat has been closed<%= closedByText ? ' by ' + closedByText : '' %>. It is in History — you can read and export it, or reopen it to continue the conversation.</span>
@@ -1274,7 +1284,7 @@
       lastTs = Date.parse(el.getAttribute('data-ts') || '') || lastTs;
     });
     function escapeHtml(text) {
-      return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(text == null ? '' : text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function dayLabel(dayKey) {
       if (!dayKey) return '';
@@ -1415,8 +1425,8 @@
     // Close button goes away, the join popup never shows on a
     // closed chat, and the composer locks with a closed notice.
     var closedState = <%= isClosed ? 'true' : 'false' %>;
-    var closedByState = <%- JSON.stringify(conversation.closed_by || null) %>;
-    var closedByNameState = <%- JSON.stringify(conversation.closed_by_name || null) %>;
+    var closedByState = <%- JSON.stringify(conversation.closed_by || null).replace(/</g, '\\u003c') %>;
+    var closedByNameState = <%- JSON.stringify(conversation.closed_by_name || null).replace(/</g, '\\u003c') %>;
     function setStatus(status, closedBy, closedByName) {
       var pill = document.getElementById('chat-status-pill');
       var form = document.getElementById('chat-status-form');

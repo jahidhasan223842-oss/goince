@@ -1210,7 +1210,7 @@
 <% const _crumbTitle = _t === 'Inbox' ? 'Active chats' : _t; %>
 <% const _name = (typeof adminName !== 'undefined' && adminName) ? String(adminName) : String(adminEmail).split('@')[0]; %>
 <% const _initial = _name ? _name.charAt(0).toUpperCase() : 'A'; %>
-<% const _role = (typeof isOwner !== 'undefined' && isOwner) ? 'Owner' : 'Agent'; %>
+<% const _role = (typeof isOwner !== 'undefined' && isOwner) ? 'Owner' : ((typeof isAdmin !== 'undefined' && isAdmin) || (typeof currentAgent !== 'undefined' && currentAgent && currentAgent.isAdmin)) ? 'Admin' : 'Agent'; %>
 <% const _photo = (typeof currentAgent !== 'undefined' && currentAgent && currentAgent.avatarUrl && /^(https?:\/\/|\/)/.test(String(currentAgent.avatarUrl))) ? String(currentAgent.avatarUrl) : null; %>
 <% const _online = typeof presenceOnline === 'undefined' ? true : presenceOnline; %>
 <% const _unread = (typeof unreadCount !== 'undefined' && Number(unreadCount) > 0) ? Number(unreadCount) : 0; %>
