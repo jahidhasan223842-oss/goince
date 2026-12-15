@@ -281,21 +281,133 @@
       callBannerEl.setAttribute('role', 'alert');
       callBannerEl.style.cssText = 'position:fixed;top:60px;right:16px;z-index:999;'
         + 'background:var(--waiting-bg,#fff4d6);color:var(--waiting-text,#8a5a00);'
-        + 'border:2px solid var(--waiting-border,#e8a20b);border-radius:14px;'
-        + 'padding:12px 16px;font-weight:700;box-shadow:0 12px 32px rgba(0,0,0,.25);'
-        + 'text-decoration:none;max-width:min(360px,calc(100vw - 32px))';
+        + 'border:3px solid var(--waiting-border,#e8a20b);border-radius:16px;'
+        + 'padding:16px 20px;font-weight:800;font-size:17px;line-height:1.35;'
+        + 'box-shadow:0 16px 42px rgba(0,0,0,.35);'
+        + 'text-decoration:none;max-width:min(400px,calc(100vw - 32px))';
       document.body.appendChild(callBannerEl);
     }
     callBannerEl.href = '/admin/conversations/' + call.conversationId;
     callBannerEl.textContent = (call.kind === 'video' ? '📹 Incoming video call from '
       : '📞 Incoming voice call from ') + (call.customerName || 'Guest')
-      + ' — open the chat to answer';
+      + ' — tap here to answer';
     callBannerEl.hidden = false;
     if (notifiedCallId !== call.id) {
       notifiedCallId = call.id;
       notify('Incoming call', (call.customerName || 'Guest') + ' is calling.');
     }
   }
+  // Floating call pill on every console page (feat/chat-call-ux):
+  // while a call is hosted by the popup window or another tab,
+  // this page shows who + how long, with Mute / End sent to the
+  // host over BroadcastChannel. Tapping the pill opens the
+  // thread. The conversation page itself has the full call
+  // client + its own pill, so it is skipped here.
+  var callPillEl = null;
+  var callPillChannel = null;
+  var callPillBase = '';
+  var callPillState = null;
+  function callSession() {
+    try {
+      var raw = localStorage.getItem('glc-call-session');
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function renderCallPill() {
+    if (document.getElementById('glc-call-bar')
+      || /^\/admin\/conversations\/\d+/.test(window.location.pathname)) return;
+    var session = callSession();
+    var fresh = session && !session.hostGoneAt
+      && Date.now() - (session.ts || 0) < 3500;
+    var stateFresh = callPillState
+      && Date.now() - (callPillState.ts || 0) < 6000;
+    if (!fresh && !stateFresh) {
+      if (callPillEl) callPillEl.hidden = true;
+      return;
+    }
+    if (!callPillEl) {
+      callPillEl = document.createElement('div');
+      callPillEl.id = 'glc-call-pill';
+      callPillEl.className = 'glc-call-pill';
+      callPillEl.setAttribute('role', 'group');
+      callPillEl.setAttribute('aria-label', 'Call in progress');
+      callPillEl.style.cssText = 'position:fixed;right:16px;bottom:16px;'
+        + 'z-index:1100;display:flex;align-items:center;gap:8px;';
+      callPillEl.innerHTML = '<button type="button" id="glc-call-pill-main"'
+        + ' class="glc-call-pill-main" aria-label="Back to call">'
+        + '<span class="glc-call-pill-dot" aria-hidden="true"></span>'
+        + '<span aria-hidden="true">📞</span>'
+        + '<span id="glc-call-pill-text">Call</span>'
+        + '<span class="glc-call-pill-restore">Back to call</span></button>'
+        + '<button type="button" id="glc-call-pill-mute"'
+        + ' class="glc-call-pill-btn" aria-pressed="false">Mute</button>'
+        + '<button type="button" id="glc-call-pill-end"'
+        + ' class="glc-call-pill-btn glc-call-pill-end">End</button>';
+      document.body.appendChild(callPillEl);
+      var baseOf = function () {
+        var s = callSession();
+        return s && s.base ? s.base : callPillBase;
+      };
+      var cmd = function (name) {
+        if (callPillChannel) {
+          try {
+            callPillChannel.postMessage(
+              { type: 'cmd', cmd: name, hostId: 'alerts-pill' });
+          } catch (e) { /* host gone: thread page takes over */ }
+        }
+      };
+      callPillEl.querySelector('#glc-call-pill-main')
+        .addEventListener('click', function () {
+          cmd('restore');
+          var m = /\/admin\/conversations\/(\d+)\/call/.exec(baseOf());
+          if (m) window.location.href = '/admin/conversations/' + m[1];
+        });
+      callPillEl.querySelector('#glc-call-pill-mute')
+        .addEventListener('click', function () { cmd('mute'); });
+      callPillEl.querySelector('#glc-call-pill-end')
+        .addEventListener('click', function () { cmd('end'); });
+    }
+    var base = (session && session.base) || callPillBase;
+    if (base && base !== callPillBase
+      && typeof BroadcastChannel !== 'undefined') {
+      callPillBase = base;
+      try {
+        if (callPillChannel) callPillChannel.close();
+        callPillChannel = new BroadcastChannel('glc-call:' + base);
+        callPillChannel.onmessage = function (ev) {
+          var msg = ev && ev.data;
+          if (!msg) return;
+          if (msg.type === 'state') callPillState = msg;
+          if (msg.type === 'ended' || msg.type === 'host-gone') {
+            callPillState = null;
+          }
+          renderCallPill();
+        };
+      } catch (e) { callPillChannel = null; }
+    }
+    var name = (stateFresh && callPillState.peerName)
+      || (session && session.peerName) || 'Call';
+    var elapsed = stateFresh
+      ? (callPillState.elapsed || 0)
+        + (Date.now() - callPillState.ts) / 1000
+      : (session && session.answeredAt
+        ? (Date.now() - session.answeredAt) / 1000 : 0);
+    elapsed = Math.max(0, Math.floor(elapsed));
+    var clock = Math.floor(elapsed / 60) + ':'
+      + ('0' + (elapsed % 60)).slice(-2);
+    var text = callPillEl.querySelector('#glc-call-pill-text');
+    if (text) text.textContent = name + ' · ' + clock;
+    var muteBtn = callPillEl.querySelector('#glc-call-pill-mute');
+    if (muteBtn) {
+      var muted = stateFresh ? !!callPillState.muted
+        : !!(session && session.muted);
+      muteBtn.textContent = muted ? 'Unmute' : 'Mute';
+      muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+    callPillEl.hidden = false;
+  }
+  setInterval(renderCallPill, 1000);
+  renderCallPill();
   function loadConfig() {
     if (typeof fetch !== 'function') return Promise.resolve();
     return fetch('/admin/sound-config.json', { credentials: 'same-origin' })

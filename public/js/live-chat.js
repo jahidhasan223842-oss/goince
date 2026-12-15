@@ -3034,6 +3034,21 @@
     },
     onRingStop: stopCallRing,
     onOutgoing: null,
+    // Who the customer is calling: the shop (name + logo from
+    // the widget header, read live so branding changes apply).
+    peerName: function () {
+      var el = document.getElementById('glc-shop-name');
+      return el && el.textContent ? el.textContent.trim() : '';
+    },
+    peerAvatar: function () {
+      var img = document.getElementById('glc-brand-logo');
+      return img && !img.hidden && img.src ? img.src : '';
+    },
+    // PC call popup hosts on the home page (widget is there);
+    // the popup page opens the panel full-window.
+    popupUrl: '/?glc-call=popup',
+    onPopupPage: function () { setOpen(true); showThread(); },
+    onPillTap: function () { setOpen(true); showThread(); },
   };
   // ==== GLC CALL CLIENT START ====
   // WebRTC voice/video call (fix/chat-call-audit). This block is
@@ -3051,6 +3066,13 @@
     en: {
       voice: 'Voice', video: 'Video', call: 'call',
       ringingOut: 'Ringing… waiting for an answer',
+      calling: 'Calling…', cancel: 'Cancel',
+      speakerOn: 'Speaker on', speakerOff: 'Speaker off',
+      minimize: 'Minimize', restore: 'Back to call',
+      you: 'You', mutedLabel: 'Muted', duration: 'Duration',
+      reconnecting: 'Reconnecting…', endShort: 'End',
+      pip: 'Mini player',
+      speakerHint: 'Tip: Speaker off is quieter, like an earpiece — or use headphones.',
       incoming: 'Incoming {kind} call from {name}',
       connecting: 'Connecting…', connected: 'Connected',
       weak: 'Connection weak — reconnecting…',
@@ -3075,12 +3097,19 @@
       shareDenied: 'Screen sharing was cancelled or denied.',
       shareUnsupported: 'Screen sharing is not supported in this browser.',
       shareOff: 'Screen sharing is turned off in Settings.',
-      tapToHear: 'Connected — tap the call bar if you cannot hear sound.',
+      tapToHear: 'Connected — tap the call screen if you cannot hear sound.',
       otherSide: 'the other side',
     },
     bn: {
       voice: 'ভয়েস', video: 'ভিডিও', call: 'কল',
       ringingOut: 'রিং হচ্ছে… উত্তরের অপেক্ষায়',
+      calling: 'কল করা হচ্ছে…', cancel: 'কল বাতিল করুন',
+      speakerOn: 'স্পিকার চালু করুন', speakerOff: 'স্পিকার বন্ধ করুন',
+      minimize: 'ছোট করুন', restore: 'কলে ফিরুন',
+      you: 'আপনি', mutedLabel: 'মিউট করা', duration: 'সময়কাল',
+      reconnecting: 'আবার সংযোগ হচ্ছে…', endShort: 'শেষ করুন',
+      pip: 'ছোট প্লেয়ার',
+      speakerHint: 'পরামর্শ: স্পিকার বন্ধ করলে শব্দ কম হবে, কানের কাছে ধরার মতো — অথবা হেডফোন ব্যবহার করুন।',
       incoming: '{name} থেকে {kind} কল আসছে',
       connecting: 'সংযোগ হচ্ছে…', connected: 'কল সংযুক্ত হয়েছে',
       weak: 'সংযোগ দুর্বল — আবার সংযোগের চেষ্টা চলছে…',
@@ -3105,7 +3134,7 @@
       shareDenied: 'স্ক্রিন শেয়ার বাতিল করা হয়েছে বা অনুমতি পাওয়া যায়নি।',
       shareUnsupported: 'এই ব্রাউজারে স্ক্রিন শেয়ার করা যাবে না।',
       shareOff: 'সেটিংসে স্ক্রিন শেয়ার বন্ধ রাখা হয়েছে।',
-      tapToHear: 'সংযুক্ত হয়েছে — শব্দ না শুনলে কল বারে ট্যাপ করুন।',
+      tapToHear: 'সংযুক্ত হয়েছে — শব্দ না শুনলে কল স্ক্রিনে ট্যাপ করুন।',
       otherSide: 'অপর পক্ষ',
     },
   };
@@ -3120,6 +3149,15 @@
     connectedAt: 0, durationTimer: null, hideTimer: null,
     callsEnabled: true, screenShareEnabled: true, lastPingAt: 0,
     kind: 'voice', iceServers: null,
+    // Call-UX state (feat/chat-call-ux): the UI phase is derived
+    // from phase + these flags — idle / outgoing / incoming /
+    // connecting / connected / weak / failed / ended.
+    minimized: false, weak: false, failedUi: false,
+    ringStartedAt: 0, speakerOn: true, lastStatusText: '',
+    lastMode: 'info', uiTimer: null, levelTimer: null,
+    audioCtx: null, analyser: null, remoteStream: null,
+    hostId: null, remoteHost: null, resumePending: false,
+    sessionSavedAt: 0, autoAcceptCallId: 0,
   };
   function callEl(id) { return document.getElementById(id); }
   function callApi(path, body, keepalive) {
@@ -3146,38 +3184,472 @@
     return callApi('/signal', body);
   }
   function kindLabel(kind) { return kind === 'video' ? CS.video : CS.voice; }
+  // ---- Persistence, popup host, cross-page pill ----
+  // PC: the call lives in a small popup window opened from the
+  // Call/Accept click, so refreshing or navigating the main
+  // page cannot touch the audio (zero gap). The main page (and
+  // every other page) shows a floating pill synced over
+  // BroadcastChannel + a localStorage session heartbeat.
+  // Mobile / popup blocked: the call runs inline, the pill is
+  // site-wide, and navigation/refresh auto-resumes the same
+  // call by renegotiating (brief gap, "Reconnecting…" shown).
+  var CALL_SESSION_KEY = 'glc-call-session';
+  var CALL_INTENT_KEY = 'glc-call-intent';
+  var callChannel = null;
+  function storageGet(key) {
+    try {
+      var raw = typeof localStorage !== 'undefined'
+        && localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function storageSet(key, value) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(key, JSON.stringify(value));
+      }
+    } catch (e) { /* private mode: inline call still works */ }
+  }
+  function storageRemove(key) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+    } catch (e) { /* ignore */ }
+  }
+  function myHostId() {
+    if (!callState.hostId) {
+      callState.hostId = 'h' + Date.now().toString(36)
+        + Math.random().toString(36).slice(2, 9);
+    }
+    return callState.hostId;
+  }
+  function isPopupPage() {
+    return typeof location !== 'undefined'
+      && /[?&]glc-call=popup(&|$)/.test(location.search || '');
+  }
+  function isMobileCall() {
+    try {
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        return window.matchMedia('(max-width: 640px)').matches
+          || window.matchMedia('(pointer: coarse)').matches;
+      }
+    } catch (e) { /* fall through */ }
+    return typeof window !== 'undefined'
+      && typeof window.innerWidth === 'number' && window.innerWidth < 640;
+  }
+  function readSession() { return storageGet(CALL_SESSION_KEY); }
+  function saveSession() {
+    if (!callState.call || callState.phase === 'idle') return;
+    storageSet(CALL_SESSION_KEY, {
+      callId: callState.call.id, kind: callState.kind,
+      peerName: peerName(), base: callCfg.base,
+      mode: isPopupPage() ? 'popup' : 'inline',
+      hostId: myHostId(), muted: callState.muted,
+      answeredAt: callState.connectedAt || 0,
+      ringStartedAt: callState.ringStartedAt || 0,
+      phase: uiPhase(callState.lastMode),
+      ts: Date.now(),
+    });
+    callState.sessionSavedAt = Date.now();
+  }
+  function clearSession(callId) {
+    var session = readSession();
+    if (!session || !callId || session.callId === callId) {
+      storageRemove(CALL_SESSION_KEY);
+    }
+    callState.remoteHost = null;
+  }
+  function hostElsewhere(session) {
+    session = session || readSession();
+    return !!(session && session.hostId
+      && session.hostId !== myHostId()
+      && !session.hostGoneAt
+      && Date.now() - (session.ts || 0) < 3500);
+  }
+  function remoteHostFresh() {
+    return !!(callState.remoteHost
+      && Date.now() - (callState.remoteHost.ts || 0) < 6000);
+  }
+  function broadcastCall(msg) {
+    if (!callChannel) return;
+    try {
+      msg.hostId = myHostId();
+      callChannel.postMessage(msg);
+    } catch (e) { /* channel closed */ }
+  }
+  function broadcastState() {
+    if (callState.phase === 'idle' || !callState.call) return;
+    broadcastCall({
+      type: 'state', callId: callState.call.id,
+      phase: uiPhase(callState.lastMode),
+      status: callState.lastStatusText, peerName: peerName(),
+      kind: callState.kind, elapsed: callElapsedSecs(),
+      muted: callState.muted, ts: Date.now(),
+    });
+  }
+  function toggleMute() {
+    callState.muted = !callState.muted;
+    if (callState.stream) callState.stream.getAudioTracks()
+      .forEach(function (t) { t.enabled = !callState.muted; });
+    setBtn('glc-call-mute', true,
+      callState.muted ? CS.unmute : CS.mute, callState.muted);
+    renderCallHead();
+    saveSession();
+    broadcastState();
+    updatePill();
+  }
+  function setupCallChannel() {
+    if (callChannel || typeof BroadcastChannel === 'undefined') return;
+    try {
+      callChannel = new BroadcastChannel('glc-call:' + callCfg.base);
+    } catch (e) { return; }
+    callChannel.onmessage = function (ev) {
+      var msg = ev && ev.data;
+      if (!msg || msg.hostId === myHostId()) return;
+      if (msg.type === 'state') {
+        callState.remoteHost = msg;
+        if (callState.phase === 'idle') updatePill();
+      } else if (msg.type === 'ended') {
+        if (callState.phase === 'idle') {
+          clearSession(msg.callId);
+          updatePill();
+        }
+      } else if (msg.type === 'host-gone') {
+        if (callState.remoteHost) callState.remoteHost.ts = 0;
+        pollCallNow();
+      } else if (msg.type === 'cmd' && callState.phase !== 'idle') {
+        if (msg.cmd === 'end') endCall('end');
+        else if (msg.cmd === 'mute') toggleMute();
+        else if (msg.cmd === 'focus' || msg.cmd === 'restore') {
+          setMinimized(false);
+          if (typeof window !== 'undefined' && window.focus) window.focus();
+        }
+      }
+    };
+  }
+  // Open the compact call popup from the user's click (that
+  // gesture is what popup blockers allow). Returns false on
+  // mobile or when blocked — the caller then runs inline.
+  function tryOpenCallPopup(intent) {
+    if (isPopupPage() || isMobileCall()) return false;
+    if (typeof window === 'undefined' || !window.open) return false;
+    intent.ts = Date.now();
+    storageSet(CALL_INTENT_KEY, intent);
+    var url = typeof callCfg.popupUrl === 'function'
+      ? callCfg.popupUrl() : callCfg.popupUrl;
+    if (!url && typeof location !== 'undefined') {
+      url = location.pathname + '?glc-call=popup';
+    }
+    var win = null;
+    try {
+      win = window.open(url, 'glc-call-popup',
+        'popup=yes,width=440,height=700,menubar=no,toolbar=no,location=no,status=no');
+    } catch (e) { win = null; }
+    if (!win || win.closed) {
+      storageRemove(CALL_INTENT_KEY);
+      return false;
+    }
+    if (win.focus) win.focus();
+    // Pending pill until the popup host broadcasts its state.
+    callState.remoteHost = {
+      peerName: peerName(), elapsed: 0, muted: false, ts: Date.now(),
+      phase: intent.action === 'start' ? 'outgoing' : 'connecting',
+    };
+    if (callCfg.onRingStop) callCfg.onRingStop();
+    updatePill();
+    return true;
+  }
+  function resetPeer() {
+    if (callState.pc) {
+      try { callState.pc.close(); } catch (e) { /* already closed */ }
+    }
+    callState.pc = null;
+    callState.remoteDescSet = false;
+    callState.pendingIce = [];
+    callState.makingOffer = false;
+  }
+  // Rejoin the same accepted call after navigation/refresh (or
+  // a popup crash): fresh peer connection + renegotiation. The
+  // other side gets a 'resume' signal and shows Reconnecting…
+  // instead of the call ending. Brief audio gap is unavoidable
+  // inline — the popup host is the zero-gap route on PC.
+  function resumeCall() {
+    var kind = callState.kind;
+    acquireMedia(kind).then(function () {
+      return fetchIceServers();
+    }).then(function () {
+      resetPeer();
+      ensurePeer();
+      return signal('resume');
+    }).then(function (data) {
+      if (!data || !data.ok) throw new Error('resume refused');
+      callState.resumePending = false;
+      saveSession();
+      broadcastState();
+      if (isStarter()) sendOffer({ iceRestart: true });
+      pollCallNow();
+    }).catch(function (err) {
+      callState.resumePending = true;
+      callState.failedUi = true;
+      showCallBar(err && err.name === 'UnsupportedError'
+        ? CS.unsupported
+        : (err && err.name ? mediaErrorText(err) : CS.failed), 'failed');
+    });
+  }
+  // ---- Call UX rendering (feat/chat-call-ux) ----
+  // One render path for every call state, both sides: avatar +
+  // name, a plain-words status line, a big timer and labelled
+  // controls (icon + words, never icon-only). The bar carries
+  // data-phase="idle|outgoing|incoming|connecting|connected|
+  // weak|failed|ended" and the stylesheet does the rest; when
+  // idle the whole call UI (bar + pill) is display:none.
+  function uiPhase(mode) {
+    if (callState.phase === 'ringing-out') return 'outgoing';
+    if (callState.phase === 'ringing-in') {
+      return mode === 'info' ? 'connecting' : 'incoming';
+    }
+    if (callState.phase === 'connecting') return 'connecting';
+    if (callState.phase === 'connected') {
+      if (callState.failedUi) return 'failed';
+      if (callState.weak) return 'weak';
+      return 'connected';
+    }
+    // Idle: an info flash is the ended/missed/rejected summary
+    // (or a plain notice); the pre-media "Connecting…" is not.
+    return mode === 'info' && callState.lastStatusText === CS.connecting
+      ? 'connecting' : 'ended';
+  }
+  function fmtClock(secs) {
+    secs = Math.max(0, Math.floor(secs || 0));
+    var h = Math.floor(secs / 3600);
+    var m = Math.floor((secs % 3600) / 60);
+    var s = ('0' + (secs % 60)).slice(-2);
+    return h ? h + ':' + ('0' + m).slice(-2) + ':' + s : m + ':' + s;
+  }
+  function peerName() {
+    var call = callState.call;
+    // Incoming: the caller's own name from the server wins.
+    if (call && call.startedBy !== callCfg.self && call.startedByName) {
+      return call.startedByName;
+    }
+    var name = typeof callCfg.peerName === 'function'
+      ? callCfg.peerName() : callCfg.peerName;
+    return name || CS.otherSide;
+  }
+  function peerAvatar() {
+    var src = typeof callCfg.peerAvatar === 'function'
+      ? callCfg.peerAvatar() : callCfg.peerAvatar;
+    // Only a real http(s)/root-relative image URL, never markup.
+    return typeof src === 'string' && /^(https?:\/\/|\/)[^"'<>\s]+$/.test(src)
+      ? src : '';
+  }
+  function setBtnLabel(btn, label) {
+    if (!btn || !label) return;
+    var span = btn.querySelector
+      ? btn.querySelector('.glc-call-btn-label') : null;
+    if (span) span.textContent = label;
+    else btn.textContent = label;
+    if (btn.setAttribute) btn.setAttribute('aria-label', label);
+  }
+  function setBtn(id, visible, label, pressed) {
+    var btn = callEl(id);
+    if (!btn) return;
+    btn.hidden = !visible;
+    if (label) setBtnLabel(btn, label);
+    if (pressed !== undefined && btn.setAttribute) {
+      btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    }
+    if (btn.classList && pressed !== undefined) {
+      btn.classList.toggle('is-on', !!pressed);
+    }
+  }
+  function renderCallHead() {
+    var name = peerName();
+    var nameEl = callEl('glc-call-name');
+    if (nameEl) nameEl.textContent = name;
+    var initial = callEl('glc-call-avatar-initial');
+    if (initial) initial.textContent = (name || '?').trim().charAt(0).toUpperCase() || '?';
+    var img = callEl('glc-call-avatar-img');
+    if (img) {
+      var src = peerAvatar();
+      if (src) {
+        if (img.getAttribute && img.getAttribute('src') !== src) img.src = src;
+        else if (!img.getAttribute) img.src = src;
+        img.hidden = false;
+        if (initial) initial.hidden = true;
+      } else {
+        img.hidden = true;
+        if (initial) initial.hidden = false;
+      }
+    }
+    var remoteLabel = callEl('glc-call-remote-label');
+    if (remoteLabel) remoteLabel.textContent = name;
+    var selfLabel = callEl('glc-call-self-label');
+    if (selfLabel) {
+      selfLabel.textContent = CS.you
+        + (callState.muted ? ' · ' + CS.mutedLabel : '');
+    }
+  }
+  function callElapsedSecs() {
+    var from = callState.connectedAt || callState.ringStartedAt;
+    return from ? (Date.now() - from) / 1000 : 0;
+  }
+  function tickCallUi() {
+    if (callState.phase === 'idle') {
+      updatePill();
+      if (!remoteHostFresh() && !hostElsewhere()
+        && callState.uiTimer) {
+        clearInterval(callState.uiTimer);
+        callState.uiTimer = null;
+      }
+      return;
+    }
+    var timer = callEl('glc-call-timer');
+    if (timer) timer.textContent = fmtClock(callElapsedSecs());
+    if (Date.now() - callState.sessionSavedAt > 1000) {
+      saveSession();
+      broadcastState();
+    }
+    updatePill();
+  }
+  function startUiTimer() {
+    tickCallUi();
+    if (!callState.uiTimer && (callState.phase !== 'idle'
+      || remoteHostFresh() || hostElsewhere())) {
+      callState.uiTimer = setInterval(tickCallUi, 500);
+    }
+  }
+  function updatePill() {
+    var pill = callEl('glc-call-pill');
+    if (!pill) return;
+    var local = callState.minimized && callState.phase !== 'idle';
+    var remote = !local && callState.phase === 'idle'
+      && (remoteHostFresh() || hostElsewhere());
+    var show = local || remote;
+    pill.hidden = !show;
+    if (pill.style) pill.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+    var name; var elapsed; var muted;
+    if (local) {
+      name = peerName();
+      elapsed = callElapsedSecs();
+      muted = callState.muted;
+    } else if (remoteHostFresh()) {
+      name = callState.remoteHost.peerName || peerName();
+      elapsed = (callState.remoteHost.elapsed || 0)
+        + (Date.now() - callState.remoteHost.ts) / 1000;
+      muted = !!callState.remoteHost.muted;
+    } else {
+      var session = readSession() || {};
+      name = session.peerName || peerName();
+      elapsed = session.answeredAt
+        ? (Date.now() - session.answeredAt) / 1000 : 0;
+      muted = !!session.muted;
+    }
+    var label = name + ' · ' + fmtClock(elapsed);
+    var text = callEl('glc-call-pill-text');
+    if (text) text.textContent = label;
+    var main = callEl('glc-call-pill-main');
+    if (main && main.setAttribute) {
+      main.setAttribute('aria-label', CS.restore + ' — ' + label);
+    }
+    setBtn('glc-call-pill-mute', true,
+      muted ? CS.unmute : CS.mute, muted);
+    setBtn('glc-call-pill-end', true, CS.endShort);
+  }
+  function setMinimized(minimized) {
+    if (minimized && callState.phase === 'idle') return;
+    callState.minimized = !!minimized;
+    // Re-render the last state: minimized hides the sheet and
+    // shows the floating pill; restoring brings the sheet back.
+    showCallBar(callState.lastStatusText || CS.connected,
+      callState.lastMode || 'active');
+    var focusEl = callEl(minimized ? 'glc-call-pill' : 'glc-call-minimize');
+    if (focusEl && focusEl.focus) focusEl.focus();
+  }
+  function currentStatusText() {
+    if (callState.failedUi) return CS.failed;
+    if (callState.weak) return CS.weak;
+    if (callState.phase === 'connected') return CS.connected;
+    if (callState.phase === 'ringing-out') {
+      return CS.calling + ' · ' + kindLabel(callState.kind) + ' ' + CS.call;
+    }
+    return CS.connecting;
+  }
   function showCallBar(text, mode) {
-    // mode: 'incoming' | 'active' | 'info'
+    // mode: 'incoming' | 'active' | 'info' | 'failed'
     var bar = callEl('glc-call-bar');
     if (!bar) return;
     if (callState.hideTimer) { clearTimeout(callState.hideTimer); callState.hideTimer = null; }
-    bar.hidden = false;
+    callState.lastStatusText = text;
+    callState.lastMode = mode;
+    if (mode === 'failed') callState.failedUi = true;
+    var ui = uiPhase(mode);
+    var minimized = callState.minimized && callState.phase !== 'idle';
+    bar.hidden = minimized;
     // Inline display too: a stale cached stylesheet without the
     // [hidden] rule must never leave the call controls on screen
     // when there is no call (owner live bug).
-    if (bar.style) bar.style.display = 'flex';
+    if (bar.style && minimized) bar.style.display = 'none';
+    if (bar.style && !minimized) bar.style.display = 'flex';
+    if (bar.setAttribute) {
+      bar.setAttribute('data-phase', ui);
+      bar.setAttribute('aria-label', text);
+    }
     var status = callEl('glc-call-status');
     if (status) status.textContent = text;
-    var incoming = mode === 'incoming';
-    var active = mode === 'active';
-    var accept = callEl('glc-call-accept'); if (accept) { accept.hidden = !incoming; accept.textContent = CS.accept; }
-    var reject = callEl('glc-call-reject'); if (reject) { reject.hidden = !incoming; reject.textContent = CS.reject; }
-    var end = callEl('glc-call-end'); if (end) { end.hidden = !(active || incoming); end.textContent = CS.end; }
-    var mute = callEl('glc-call-mute');
-    if (mute) { mute.hidden = !active; mute.textContent = callState.muted ? CS.unmute : CS.mute; }
-    var cam = callEl('glc-call-cam');
-    if (cam) {
-      cam.hidden = !active || callState.kind !== 'video';
-      cam.textContent = callState.camOff ? CS.camOn : CS.camOff;
+    renderCallHead();
+    var incoming = ui === 'incoming';
+    var outgoing = ui === 'outgoing';
+    var inCall = ui === 'connecting' || ui === 'connected'
+      || ui === 'weak' || ui === 'failed';
+    var live = callState.phase !== 'idle';
+    // Incoming: only the two big answers — no duplicate End.
+    setBtn('glc-call-accept', incoming, CS.accept);
+    setBtn('glc-call-reject', incoming, CS.reject);
+    // Outgoing: one big labelled Cancel, nothing else to guess.
+    // In call: End call. Ended/info: no controls at all.
+    setBtn('glc-call-end', outgoing
+      || callState.phase === 'connecting'
+      || callState.phase === 'connected',
+      outgoing ? CS.cancel : CS.end);
+    var mediaControls = inCall && callState.phase !== 'ringing-in';
+    setBtn('glc-call-mute', mediaControls,
+      callState.muted ? CS.unmute : CS.mute, callState.muted);
+    setBtn('glc-call-cam', mediaControls && callState.kind === 'video',
+      callState.camOff ? CS.camOn : CS.camOff, callState.camOff);
+    setBtn('glc-call-share', mediaControls && callState.screenShareEnabled,
+      callState.sharing ? CS.stopShare : CS.share, callState.sharing);
+    setBtn('glc-call-speaker', mediaControls,
+      callState.speakerOn ? CS.speakerOff : CS.speakerOn,
+      callState.speakerOn);
+    setBtn('glc-call-retry', ui === 'failed', CS.retry);
+    var pipSupported = typeof document !== 'undefined'
+      && document.pictureInPictureEnabled
+      && callEl('glc-call-remote')
+      && callEl('glc-call-remote').requestPictureInPicture;
+    setBtn('glc-call-pip',
+      mediaControls && callState.kind === 'video' && !!pipSupported,
+      CS.pip);
+    var hint = callEl('glc-call-hint');
+    if (hint) {
+      var showHint = isMobileCall() && callState.kind === 'voice'
+        && (ui === 'connected' || ui === 'connecting' || ui === 'weak');
+      hint.textContent = showHint ? CS.speakerHint : '';
+      hint.hidden = !showHint;
     }
-    var share = callEl('glc-call-share');
-    if (share) {
-      share.hidden = !active || !callState.screenShareEnabled;
-      share.textContent = callState.sharing ? CS.stopShare : CS.share;
+    setBtn('glc-call-minimize', live && !incoming, CS.minimize);
+    updatePill();
+    startUiTimer();
+    if (callState.phase !== 'idle' && callState.call) {
+      saveSession();
+      broadcastState();
     }
-    var retry = callEl('glc-call-retry');
-    if (retry && mode !== 'failed') retry.hidden = true;
-    if (retry && mode === 'failed') { retry.hidden = false; retry.textContent = CS.retry; }
+    // An incoming call must not be missed: focus lands on the
+    // big green Accept (the widget/console also auto-opens).
+    if (incoming) {
+      var accept = callEl('glc-call-accept');
+      if (accept && accept.focus) accept.focus();
+    }
   }
   function hideCallBarSoon(ms) {
     if (callState.hideTimer) clearTimeout(callState.hideTimer);
@@ -3186,7 +3658,9 @@
       if (bar && callState.phase === 'idle') {
         bar.hidden = true;
         if (bar.style) bar.style.display = 'none';
+        if (bar.setAttribute) bar.setAttribute('data-phase', 'idle');
       }
+      updatePill();
     }, ms || 4000);
   }
   function stopCallMedia() {
@@ -3199,6 +3673,20 @@
     });
     if (callState.disconnectTimer) clearTimeout(callState.disconnectTimer);
     if (callState.durationTimer) clearInterval(callState.durationTimer);
+    if (callState.uiTimer) clearInterval(callState.uiTimer);
+    callState.uiTimer = null;
+    stopLevelMeter();
+    var barEl = callEl('glc-call-bar');
+    if (barEl && barEl.classList) {
+      barEl.classList.remove('has-remote-video');
+      barEl.classList.remove('has-local-video');
+      barEl.classList.remove('is-speaking');
+    }
+    callState.minimized = false; callState.weak = false;
+    callState.failedUi = false; callState.ringStartedAt = 0;
+    callState.speakerOn = true; callState.remoteStream = null;
+    callState.resumePending = false;
+    updatePill();
     callState.pc = null; callState.stream = null; callState.screenStream = null;
     callState.iceServers = null;
     callState.phase = 'idle'; callState.call = null;
@@ -3212,12 +3700,26 @@
   }
   function endWithMessage(text) {
     var wasActive = callState.phase !== 'idle';
+    var endedCallId = callState.call && callState.call.id;
+    // The summary carries how long the call actually lasted
+    // (the server also writes it as a system line in the thread).
+    var secs = callState.connectedAt
+      ? Math.round((Date.now() - callState.connectedAt) / 1000)
+      : Number(callState.call && callState.call.durationSeconds) || 0;
+    if (wasActive && text === CS.ended && secs > 0) {
+      text = text + ' · ' + CS.duration + ' ' + fmtClock(secs);
+    }
     if (callState.call) callState.lastEndedId = callState.call.id;
     stopCallMedia();
     // Only a call that was actually live earns the closing notice.
     // A late 'closed' event after the bar already hid must not pop
     // the call controls back up with no call behind them.
     if (wasActive && text) { showCallBar(text, 'info'); hideCallBarSoon(4000); }
+    if (wasActive) {
+      clearSession(endedCallId);
+      broadcastCall({ type: 'ended', callId: endedCallId });
+      updatePill();
+    }
   }
   function mediaErrorText(err) {
     var name = err && err.name;
@@ -3358,6 +3860,11 @@
         local.srcObject = callState.stream;
         local.muted = true;
         local.hidden = false;
+        var barLocal = callEl('glc-call-bar');
+        if (barLocal && barLocal.classList) {
+          barLocal.classList.add('has-local-video');
+        }
+        renderCallHead();
         playEl(local);
       }
     }
@@ -3380,10 +3887,21 @@
         stream.addTrack(ev.track);
       }
       if (remote.srcObject !== stream) remote.srcObject = stream;
-      remote.muted = false;
-      // Voice calls keep the (black) video box hidden; audio
-      // still plays through the element.
-      remote.hidden = !(stream.getVideoTracks && stream.getVideoTracks().length);
+      remote.muted = !callState.speakerOn;
+      callState.remoteStream = stream;
+      // Voice calls keep the (black) video box hidden and show
+      // the centred avatar instead; audio still plays through
+      // the element. Video fills the stage, self preview in
+      // the corner (stylesheet, via has-remote-video).
+      var hasVideo = !!(stream.getVideoTracks
+        && stream.getVideoTracks().length);
+      remote.hidden = !hasVideo;
+      var barRemote = callEl('glc-call-bar');
+      if (barRemote && barRemote.classList) {
+        barRemote.classList.toggle('has-remote-video', hasVideo);
+      }
+      renderCallHead();
+      startLevelMeter(stream);
       playEl(remote);
     };
     pc.onconnectionstatechange = function () { onConnState(pc.connectionState); };
@@ -3395,25 +3913,73 @@
     };
     return pc;
   }
+  // Speaking pulse from the real remote audio level (WebAudio
+  // analyser). Any failure (no AudioContext, autoplay policy)
+  // just leaves the stylesheet's gentle CSS pulse in charge.
+  function stopLevelMeter() {
+    if (callState.levelTimer) clearInterval(callState.levelTimer);
+    callState.levelTimer = null;
+    callState.analyser = null;
+    if (callState.audioCtx && callState.audioCtx.close) {
+      callState.audioCtx.close().catch(function () {});
+    }
+    callState.audioCtx = null;
+  }
+  function startLevelMeter(stream) {
+    if (!stream || !stream.getAudioTracks
+      || !stream.getAudioTracks().length) return;
+    try {
+      var AC = typeof window !== 'undefined'
+        && (window.AudioContext || window.webkitAudioContext);
+      if (!AC) return;
+      if (!callState.audioCtx) callState.audioCtx = new AC();
+      var ctx = callState.audioCtx;
+      if (ctx.resume) ctx.resume().catch(function () {});
+      var source = ctx.createMediaStreamSource(stream);
+      var analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      callState.analyser = analyser;
+      if (callState.levelTimer) clearInterval(callState.levelTimer);
+      var data = new Uint8Array(analyser.frequencyBinCount);
+      callState.levelTimer = setInterval(function () {
+        var bar = callEl('glc-call-bar');
+        if (!bar || !bar.classList || callState.phase === 'idle') return;
+        analyser.getByteTimeDomainData(data);
+        var sum = 0;
+        for (var i = 0; i < data.length; i += 1) {
+          var v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        var level = Math.sqrt(sum / data.length);
+        bar.classList.toggle('is-speaking', level > 0.035);
+        if (bar.style && bar.style.setProperty) {
+          bar.style.setProperty('--glc-level',
+            String(Math.min(1, level * 4)));
+        }
+      }, 140);
+    } catch (e) { /* CSS pulse fallback */ }
+  }
   function setConnected() {
-    if (callState.phase === 'connected') return;
+    if (callState.phase === 'connected') {
+      // Reconnected after weak/resume: clear the warning state.
+      if (callState.weak || callState.failedUi) {
+        callState.weak = false;
+        callState.failedUi = false;
+        showCallBar(CS.connected, 'active');
+      }
+      return;
+    }
     callState.phase = 'connected';
     callState.connectedAt = Date.now();
     callState.restartAttempts = 0;
+    callState.weak = false;
+    callState.failedUi = false;
     if (callState.disconnectTimer) {
       clearTimeout(callState.disconnectTimer);
       callState.disconnectTimer = null;
     }
     showCallBar(CS.connected, 'active');
-    if (callState.durationTimer) clearInterval(callState.durationTimer);
-    callState.durationTimer = setInterval(function () {
-      if (callState.phase !== 'connected') return;
-      var secs = Math.floor((Date.now() - callState.connectedAt) / 1000);
-      var label = CS.connected + ' · '
-        + Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2);
-      var status = callEl('glc-call-status');
-      if (status) status.textContent = label;
-    }, 1000);
   }
   function onConnState(state) {
     if (!callState.call) return;
@@ -3422,10 +3988,14 @@
       if (callState.phase !== 'connected') {
         callState.phase = 'connecting';
         showCallBar(CS.connecting, 'active');
+      } else if (!callState.failedUi) {
+        callState.weak = true;
+        showCallBar(CS.weak, 'active');
       }
       return;
     }
     if (state === 'disconnected') {
+      callState.weak = true;
       showCallBar(CS.weak, 'active');
       if (callState.disconnectTimer) clearTimeout(callState.disconnectTimer);
       callState.disconnectTimer = setTimeout(function () {
@@ -3435,7 +4005,7 @@
     }
     if (state === 'failed') {
       if (callState.restartAttempts < 2) restartIce();
-      else showCallBar(CS.failed, 'failed');
+      else { callState.failedUi = true; showCallBar(CS.failed, 'failed'); }
       return;
     }
     if (state === 'closed') endWithMessage(CS.ended);
@@ -3460,6 +4030,8 @@
   function restartIce() {
     if (!callState.call || callState.phase === 'idle') return;
     callState.restartAttempts += 1;
+    callState.weak = true;
+    callState.failedUi = false;
     showCallBar(CS.weak, 'active');
     // Only the starter re-offers (one offerer = no glare); the
     // other side asks it to via an ice-restart signal.
@@ -3524,7 +4096,9 @@
       }
       callState.call = data.call;
       callState.phase = 'ringing-out';
-      showCallBar(kindLabel(callState.kind) + ' ' + CS.call + ' — ' + CS.ringingOut, 'active');
+      callState.ringStartedAt = Date.now();
+      callState.minimized = false;
+      showCallBar(currentStatusText(), 'active');
       if (callCfg.onOutgoing) callCfg.onOutgoing(data.call);
       var startedCallId = data.call && data.call.id;
       return fetchIceServers().then(function () {
@@ -3578,8 +4152,10 @@
   }
   function endCall(type) {
     if (!callState.call) { stopCallMedia(); return; }
+    var wasRingingOut = callState.phase === 'ringing-out';
     signal(type || 'end');
-    endWithMessage(type === 'reject' ? CS.rejected : CS.ended);
+    endWithMessage(type === 'reject' ? CS.rejected
+      : wasRingingOut ? CS.cancelled : CS.ended);
   }
   function handleSignal(sig) {
     if (!sig || !callState.call) return;
@@ -3614,22 +4190,42 @@
       } else {
         callState.pendingIce.push(sig.payload);
       }
+    } else if (sig.type === 'resume') {
+      // The other side navigated/refreshed and is rejoining the
+      // same call: fresh peer, starter re-offers, we answer.
+      callState.weak = true;
+      callState.failedUi = false;
+      showCallBar(CS.reconnecting, 'active');
+      resetPeer();
+      ensurePeer();
+      if (isStarter()) sendOffer({ iceRestart: true });
     } else if (sig.type === 'ice-restart') {
       if (isStarter()) sendOffer({ iceRestart: true });
     } else if (sig.type === 'reject') {
       endWithMessage(CS.rejected);
     } else if (sig.type === 'end') {
-      endWithMessage(CS.ended);
+      // Caller hung up before we answered = cancelled, not ended.
+      endWithMessage(callState.phase === 'ringing-in'
+        ? CS.cancelled : CS.ended);
     }
   }
   function adoptIncoming(call) {
     callState.call = call;
     callState.kind = call.kind;
     callState.phase = 'ringing-in';
+    callState.minimized = false;
+    callState.ringStartedAt = call.startedAt
+      && !isNaN(new Date(call.startedAt).getTime())
+      ? new Date(call.startedAt).getTime() : Date.now();
     showCallBar(CS.incoming
       .replace('{kind}', kindLabel(call.kind))
       .replace('{name}', call.startedByName || CS.otherSide), 'incoming');
     if (callCfg.onIncoming) callCfg.onIncoming(call);
+    if (callState.autoAcceptCallId
+      && callState.autoAcceptCallId === call.id) {
+      callState.autoAcceptCallId = 0;
+      acceptCall();
+    }
   }
   function pollCallNow() {
     if (callState.pollTimer) { clearTimeout(callState.pollTimer); callState.pollTimer = null; }
@@ -3660,19 +4256,101 @@
       }
       var latest = data.call || data.lastCall || null;
       var signals = data.signals || [];
+      // Persistence: an accepted call with a stored session and
+      // no live host elsewhere is ours to resume (navigation /
+      // refresh / popup crash). A live popup/other-page host
+      // means pill-only here. A popup closed on purpose
+      // (hostGoneAt) ends the call after a short refresh grace.
+      if (latest && callState.phase === 'idle'
+        && latest.status === 'accepted') {
+        var session = readSession();
+        if (session && session.callId === latest.id
+          && session.hostId !== myHostId()) {
+          var goneFor = session.hostGoneAt
+            ? Date.now() - session.hostGoneAt : 0;
+          var staleFor = Date.now() - (session.ts || 0);
+          if (session.mode === 'popup' && !isPopupPage()
+            && session.hostGoneAt && goneFor > 4000) {
+            clearSession(latest.id);
+            callState.lastEndedId = latest.id;
+            signal('end');
+            updatePill();
+            schedulePoll();
+            return;
+          }
+          var resumable = session.hostGoneAt
+            ? !(session.mode === 'popup' && !isPopupPage())
+            : staleFor > (session.mode === 'popup' ? 15000 : 3500);
+          if (resumable) {
+            signals.forEach(function (s) {
+              callState.since = Math.max(callState.since, s.id || 0);
+            });
+            callState.call = latest;
+            callState.kind = latest.kind;
+            callState.phase = 'connecting';
+            callState.minimized = false;
+            callState.resumePending = true;
+            callState.ringStartedAt = latest.answeredAt
+              && !isNaN(new Date(latest.answeredAt).getTime())
+              ? new Date(latest.answeredAt).getTime() : Date.now();
+            showCallBar(CS.reconnecting, 'active');
+            resumeCall();
+            schedulePoll();
+            return;
+          }
+          updatePill();
+          startUiTimer();
+        }
+      }
+      if (latest && callState.phase === 'idle'
+        && latest.status === 'ringing' && latest.startedBy === callCfg.self) {
+        // Our own outgoing call survived a refresh: rejoin the
+        // ringing state with fresh media, ready for the accept.
+        var outSession = readSession();
+        if (outSession && outSession.callId === latest.id
+          && outSession.hostId !== myHostId()
+          && (outSession.hostGoneAt
+            || Date.now() - (outSession.ts || 0) > 3500)) {
+          signals.forEach(function (s) {
+            callState.since = Math.max(callState.since, s.id || 0);
+          });
+          callState.call = latest;
+          callState.kind = latest.kind;
+          callState.phase = 'ringing-out';
+          callState.ringStartedAt = latest.startedAt
+            && !isNaN(new Date(latest.startedAt).getTime())
+            ? new Date(latest.startedAt).getTime() : Date.now();
+          showCallBar(currentStatusText(), 'active');
+          acquireMedia(latest.kind).then(function () {
+            return fetchIceServers();
+          }).then(function () {
+            if (callState.phase === 'ringing-out') ensurePeer();
+            saveSession();
+          }).catch(function (err) {
+            showCallBar(mediaErrorText(err), 'info');
+          });
+          schedulePoll();
+          return;
+        }
+      }
       if (latest && callState.phase === 'idle'
         && latest.status === 'ringing' && latest.startedBy !== callCfg.self
-        && latest.id !== callState.lastEndedId) {
+        && latest.id !== callState.lastEndedId
+        && (!hostElsewhere() || (isPopupPage()
+          && callState.autoAcceptCallId === latest.id))
+        && !remoteHostFresh()) {
         adoptIncoming(latest);
       } else if (latest && callState.call && latest.id === callState.call.id) {
         callState.call = latest;
-        if (['rejected', 'ended', 'missed'].includes(latest.status)) {
+        if (['rejected', 'ended', 'missed', 'cancelled'].includes(latest.status)) {
           callState.lastEndedId = latest.id;
+          clearSession(latest.id);
           signals.forEach(function (s) {
             callState.since = Math.max(callState.since, s.id || 0);
           });
           endWithMessage(latest.status === 'rejected' ? CS.rejected
-            : latest.status === 'missed' ? CS.missed : CS.ended);
+            : latest.status === 'missed' ? CS.missed
+            : latest.status === 'cancelled' ? CS.cancelled : CS.ended);
           schedulePoll();
           return;
         }
@@ -3738,7 +4416,7 @@
         callState.pc.addTrack(track, screen);
         sendOffer();
       }
-      showCallBar(CS.connected, 'active');
+      showCallBar(currentStatusText(), 'active');
     }).catch(function () { showCallBar(CS.shareDenied, 'active'); });
   }
   function stopShare() {
@@ -3759,57 +4437,184 @@
       }
     }
     callState.shareAddedTrack = false;
-    if (callState.phase === 'connected') showCallBar(CS.connected, 'active');
+    if (callState.phase === 'connected') {
+      showCallBar(currentStatusText(), 'active');
+    }
   }
   function wireCallButtons() {
     var voice = callEl('glc-call-voice');
     var video = callEl('glc-call-video');
     if (voice) { voice.title = CS.voice + ' ' + CS.call; voice.setAttribute('aria-label', voice.title); }
     if (video) { video.title = CS.video + ' ' + CS.call; video.setAttribute('aria-label', video.title); }
-    if (voice) voice.addEventListener('click', function () { startCall('voice'); });
-    if (video) video.addEventListener('click', function () { startCall('video'); });
+    if (voice) voice.addEventListener('click', function () {
+      if (!tryOpenCallPopup({ action: 'start', kind: 'voice' })) {
+        startCall('voice');
+      }
+    });
+    if (video) video.addEventListener('click', function () {
+      if (!tryOpenCallPopup({ action: 'start', kind: 'video' })) {
+        startCall('video');
+      }
+    });
     var accept = callEl('glc-call-accept');
-    if (accept) accept.addEventListener('click', acceptCall);
+    if (accept) accept.addEventListener('click', function () {
+      var callId = callState.call && callState.call.id;
+      if (tryOpenCallPopup({ action: 'accept', callId: callId })) {
+        // The popup host answers; this page becomes pill-only
+        // and must not re-adopt the ringing call.
+        callState.lastEndedId = callId;
+        callState.call = null;
+        callState.phase = 'idle';
+        var barEl = callEl('glc-call-bar');
+        if (barEl) {
+          barEl.hidden = true;
+          if (barEl.style) barEl.style.display = 'none';
+        }
+        updatePill();
+        startUiTimer();
+        return;
+      }
+      acceptCall();
+    });
     var reject = callEl('glc-call-reject');
     if (reject) reject.addEventListener('click', function () { endCall('reject'); });
     var end = callEl('glc-call-end');
     if (end) end.addEventListener('click', function () { endCall('end'); });
     var retry = callEl('glc-call-retry');
     if (retry) retry.addEventListener('click', function () {
+      callState.failedUi = false;
+      if (callState.resumePending) {
+        showCallBar(CS.reconnecting, 'active');
+        resumeCall();
+        return;
+      }
       callState.restartAttempts = 0;
       restartIce();
     });
-    var mute = callEl('glc-call-mute');
-    if (mute) mute.addEventListener('click', function () {
-      callState.muted = !callState.muted;
-      if (callState.stream) callState.stream.getAudioTracks()
-        .forEach(function (t) { t.enabled = !callState.muted; });
-      mute.textContent = callState.muted ? CS.unmute : CS.mute;
-      mute.setAttribute('aria-pressed', callState.muted ? 'true' : 'false');
+    var pip = callEl('glc-call-pip');
+    if (pip) pip.addEventListener('click', function () {
+      var remote = callEl('glc-call-remote');
+      try {
+        if (document.pictureInPictureElement) {
+          document.exitPictureInPicture();
+        } else if (remote && remote.requestPictureInPicture) {
+          remote.requestPictureInPicture();
+        }
+      } catch (e) { /* PiP refused: inline video stays */ }
     });
+    var speaker = callEl('glc-call-speaker');
+    if (speaker) speaker.addEventListener('click', function () {
+      callState.speakerOn = !callState.speakerOn;
+      var remote = callEl('glc-call-remote');
+      if (remote) remote.muted = !callState.speakerOn;
+      setBtn('glc-call-speaker', true,
+        callState.speakerOn ? CS.speakerOff : CS.speakerOn,
+        callState.speakerOn);
+    });
+    var minimize = callEl('glc-call-minimize');
+    if (minimize) minimize.addEventListener('click', function () {
+      setMinimized(true);
+    });
+    var pillMain = callEl('glc-call-pill-main');
+    if (pillMain) pillMain.addEventListener('click', function () {
+      if (callState.phase !== 'idle') { setMinimized(false); return; }
+      broadcastCall({ type: 'cmd', cmd: 'restore' });
+      if (callCfg.onPillTap) callCfg.onPillTap();
+    });
+    var pillMute = callEl('glc-call-pill-mute');
+    if (pillMute) pillMute.addEventListener('click', function () {
+      if (callState.phase !== 'idle') { toggleMute(); return; }
+      broadcastCall({ type: 'cmd', cmd: 'mute' });
+    });
+    var pillEnd = callEl('glc-call-pill-end');
+    if (pillEnd) pillEnd.addEventListener('click', function () {
+      if (callState.phase !== 'idle') { endCall('end'); return; }
+      if (remoteHostFresh() || hostElsewhere()) {
+        broadcastCall({ type: 'cmd', cmd: 'end' });
+        return;
+      }
+      // Host is gone: end directly so the other side is freed.
+      var session = readSession();
+      clearSession(session && session.callId);
+      signal('end');
+      updatePill();
+    });
+    // Escape shrinks the call to the pill — it never ends it.
+    document.addEventListener('keydown', function (ev) {
+      if (ev && ev.key === 'Escape' && callState.phase !== 'idle'
+        && callState.phase !== 'ringing-in' && !callState.minimized) {
+        setMinimized(true);
+      }
+    });
+    var mute = callEl('glc-call-mute');
+    if (mute) mute.addEventListener('click', toggleMute);
     var cam = callEl('glc-call-cam');
     if (cam) cam.addEventListener('click', function () {
       if (callState.sharing) return;
       callState.camOff = !callState.camOff;
       if (callState.stream) callState.stream.getVideoTracks()
         .forEach(function (t) { t.enabled = !callState.camOff; });
-      cam.textContent = callState.camOff ? CS.camOn : CS.camOff;
-      cam.setAttribute('aria-pressed', callState.camOff ? 'true' : 'false');
+      setBtn('glc-call-cam', true,
+        callState.camOff ? CS.camOn : CS.camOff, callState.camOff);
     });
     var share = callEl('glc-call-share');
     if (share) share.addEventListener('click', toggleShare);
     var bar = callEl('glc-call-bar');
     if (bar) bar.addEventListener('click', function () {
+      if (callState.audioCtx && callState.audioCtx.resume) {
+        callState.audioCtx.resume().catch(function () {});
+      }
       playEl(callEl('glc-call-remote'));
     });
-    // Leaving the page mid-call must not leave the other side
-    // ringing/connected to nobody (keepalive fetch, not beacon:
-    // the console signal needs its CSRF token in the JSON body).
-    window.addEventListener('pagehide', function () {
-      if (callState.call && callState.phase !== 'idle') {
-        callApi('/signal', { type: 'end', _csrf: callCfg.csrf || '' }, true);
+    // Leaving the page no longer ends the call: the session
+    // heartbeat stops, the next page (or another tab) resumes
+    // the same call, and a popup host is untouched by main-page
+    // navigation. Closing the POPUP asks first; if it really
+    // closes (no resume within the grace), the main page ends
+    // the call. A call abandoned everywhere is ended by the
+    // server's heartbeat expiry.
+    window.addEventListener('beforeunload', function (ev) {
+      if (isPopupPage() && callState.call
+        && callState.phase !== 'idle') {
+        ev.preventDefault();
+        ev.returnValue = '';
       }
     });
+    window.addEventListener('pagehide', function () {
+      if (callState.call && callState.phase !== 'idle') {
+        var session = readSession();
+        if (session && session.hostId === myHostId()) {
+          session.hostGoneAt = Date.now();
+          storageSet(CALL_SESSION_KEY, session);
+        }
+        broadcastCall({ type: 'host-gone' });
+      }
+    });
+    window.addEventListener('storage', function (ev) {
+      if (ev && ev.key === CALL_SESSION_KEY
+        && callState.phase === 'idle') {
+        updatePill();
+        pollCallNow();
+      }
+    });
+    setupCallChannel();
+    if (isPopupPage()) {
+      if (document.body && document.body.classList) {
+        document.body.classList.add('glc-call-popup-page');
+      }
+      if (callCfg.onPopupPage) callCfg.onPopupPage();
+      var intent = storageGet(CALL_INTENT_KEY);
+      if (intent && Date.now() - (intent.ts || 0) < 60000) {
+        storageRemove(CALL_INTENT_KEY);
+        if (intent.action === 'start') {
+          startCall(intent.kind === 'video' ? 'video' : 'voice');
+        } else if (intent.action === 'accept' && intent.callId) {
+          callState.autoAcceptCallId = intent.callId;
+        }
+      }
+    }
+    updatePill();
+    startUiTimer();
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') pollCallNow();
     });

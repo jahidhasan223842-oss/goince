@@ -8705,9 +8705,9 @@ function createApp(db, options) {
   //     Human Support (amber + continuous ring + away email), and
   //     the agent who accepts it is joined to the chat by accepting.
   const CALL_TRANSITIONS = {
-    ringing: ['accepted', 'rejected', 'ended', 'missed'],
+    ringing: ['accepted', 'rejected', 'ended', 'missed', 'cancelled'],
     accepted: ['ended'],
-    rejected: [], ended: [], missed: [],
+    rejected: [], ended: [], missed: [], cancelled: [],
   };
   const CALL_RING_TIMEOUT_MS = 45 * 1000;
   const CALL_ACCEPTED_IDLE_MS = 90 * 1000;
@@ -8767,6 +8767,7 @@ function createApp(db, options) {
     if (nextStatus !== 'accepted') {
       const label = nextStatus === 'rejected' ? 'Call rejected'
         : nextStatus === 'missed' ? 'Missed call'
+        : nextStatus === 'cancelled' ? 'Call cancelled'
         : 'Call ended' + (duration ? ' · ' + Math.floor(duration / 60) + 'm ' + (duration % 60) + 's' : '');
       await insertChatMessage(conversationId, 'note', '📞 ' + label,
         { name: 'Call' }, null).catch(() => {});
@@ -8864,6 +8865,7 @@ function createApp(db, options) {
       startedBy: call.started_by, startedByName: call.started_by_name,
       startedAt: call.started_at, answeredAt: call.answered_at,
       endedAt: call.ended_at || null,
+      durationSeconds: Number(call.duration_seconds) || 0,
     };
   }
   async function callPollPayload(conversation, since, forSender) {
@@ -9043,7 +9045,7 @@ function createApp(db, options) {
     if ((type === 'accept' || type === 'reject') && (isStarter || call.status !== 'ringing')) {
       return { ok: false, status: 409, error: 'Only the side being called can answer.' };
     }
-    if (['offer', 'answer', 'ice', 'ice-restart'].includes(type)
+    if (['offer', 'answer', 'ice', 'ice-restart', 'resume'].includes(type)
       && call.status !== 'accepted') {
       return { ok: false, status: 409, error: 'Call is not accepted yet.' };
     }
@@ -9085,7 +9087,8 @@ function createApp(db, options) {
     }
     if (['accept', 'reject', 'end'].includes(type)) {
       const next = type === 'accept' ? 'accepted'
-        : type === 'reject' ? 'rejected' : 'ended';
+        : type === 'reject' ? 'rejected'
+        : (call.status === 'ringing' && isStarter) ? 'cancelled' : 'ended';
       const result = await transitionCall(call, next, conversation.id);
       if (!result.ok) return result;
     }

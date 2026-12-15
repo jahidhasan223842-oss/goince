@@ -22,24 +22,47 @@
         <span class="glc-online"><span class="glc-dot glc-dot-away" id="glc-dot" aria-hidden="true"></span><span id="glc-presence">Chat with us</span></span>
       </div>
       <div class="glc-header-actions">
-        <button type="button" id="glc-call-voice" class="glc-end-chat" title="Voice call" aria-label="Voice call">📞</button>
-        <button type="button" id="glc-call-video" class="glc-end-chat" title="Video call" aria-label="Video call">📹</button>
+        <button type="button" id="glc-call-voice" class="glc-end-chat glc-header-call" title="Voice call" aria-label="ভয়েস কল">📞<span>কল</span></button>
+        <button type="button" id="glc-call-video" class="glc-end-chat glc-header-call" title="Video call" aria-label="ভিডিও কল">📹<span>ভিডিও</span></button>
         <button type="button" id="glc-end-chat" class="glc-end-chat" hidden>End chat</button>
         <button type="button" id="glc-close" class="glc-close" aria-label="Minimize chat">✕</button>
       </div>
     </div>
 
-    <div id="glc-call-bar" class="glc-call-bar" hidden style="display:none;">
-      <span id="glc-call-status" class="glc-call-status" role="status" aria-live="polite">Call</span>
-      <video id="glc-call-remote" class="glc-call-remote" autoplay playsinline hidden></video>
-      <video id="glc-call-local" class="glc-call-local" autoplay playsinline muted hidden></video>
-      <button type="button" id="glc-call-accept" class="glc-call-btn glc-call-accept" hidden>Accept</button>
-      <button type="button" id="glc-call-reject" class="glc-call-btn glc-call-danger" hidden>Reject</button>
-      <button type="button" id="glc-call-mute" class="glc-call-btn" aria-pressed="false" hidden>Mute</button>
-      <button type="button" id="glc-call-cam" class="glc-call-btn" aria-pressed="false" hidden>Camera off</button>
-      <button type="button" id="glc-call-share" class="glc-call-btn" hidden>Share screen</button>
-      <button type="button" id="glc-call-retry" class="glc-call-btn" hidden>Retry</button>
-      <button type="button" id="glc-call-end" class="glc-call-btn glc-call-danger" hidden>End call</button>
+    <% /* Call screen (feat/chat-call-ux): one clear sheet for
+          outgoing / incoming / connecting / connected / weak /
+          failed / ended. Hidden + display:none when idle; the
+          shared call client fills name, status, timer, labels. */ %>
+    <div id="glc-call-bar" class="glc-call-bar" hidden style="display:none;" role="dialog" aria-labelledby="glc-call-name" data-phase="idle">
+      <div class="glc-call-stage">
+        <video id="glc-call-remote" class="glc-call-remote" autoplay playsinline hidden></video>
+        <div class="glc-call-avatarwrap" aria-hidden="true">
+          <span class="glc-call-ring"></span><span class="glc-call-ring glc-call-ring-2"></span>
+          <div class="glc-call-avatar"><img id="glc-call-avatar-img" alt="" hidden><span id="glc-call-avatar-initial">?</span></div>
+        </div>
+        <div class="glc-call-head">
+          <div class="glc-call-name" id="glc-call-name"></div>
+          <div class="glc-call-statusline"><span class="glc-call-dot" aria-hidden="true"></span><span id="glc-call-status" class="glc-call-status" role="status" aria-live="polite">কল</span><span class="glc-call-timer" id="glc-call-timer" aria-hidden="true"></span></div>
+        </div>
+        <span class="glc-call-remotelabel" id="glc-call-remote-label"></span>
+        <p class="glc-call-hint" id="glc-call-hint" hidden></p>
+        <div class="glc-call-selfwrap">
+          <video id="glc-call-local" class="glc-call-local" autoplay playsinline muted hidden></video>
+          <span class="glc-call-selflabel" id="glc-call-self-label">আপনি</span>
+        </div>
+      </div>
+      <div class="glc-call-controls">
+        <button type="button" id="glc-call-accept" class="glc-call-btn glc-call-accept" hidden><span class="glc-call-ico" aria-hidden="true">📞</span><span class="glc-call-btn-label">গ্রহণ করুন</span></button>
+        <button type="button" id="glc-call-reject" class="glc-call-btn glc-call-danger" hidden><span class="glc-call-ico glc-call-ico-end" aria-hidden="true">📞</span><span class="glc-call-btn-label">বাতিল করুন</span></button>
+        <button type="button" id="glc-call-mute" class="glc-call-btn" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true">🎤</span><span class="glc-call-btn-label">মিউট</span></button>
+        <button type="button" id="glc-call-cam" class="glc-call-btn" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true">📹</span><span class="glc-call-btn-label">ক্যামেরা বন্ধ</span></button>
+        <button type="button" id="glc-call-share" class="glc-call-btn" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true">🖥️</span><span class="glc-call-btn-label">স্ক্রিন শেয়ার</span></button>
+        <button type="button" id="glc-call-speaker" class="glc-call-btn" aria-pressed="true" hidden><span class="glc-call-ico" aria-hidden="true">🔊</span><span class="glc-call-btn-label">স্পিকার বন্ধ করুন</span></button>
+        <button type="button" id="glc-call-pip" class="glc-call-btn" hidden><span class="glc-call-ico" aria-hidden="true">🗔</span><span class="glc-call-btn-label">ছোট প্লেয়ার</span></button>
+        <button type="button" id="glc-call-retry" class="glc-call-btn glc-call-retry" hidden><span class="glc-call-ico" aria-hidden="true">↻</span><span class="glc-call-btn-label">আবার চেষ্টা</span></button>
+        <button type="button" id="glc-call-minimize" class="glc-call-btn" hidden><span class="glc-call-ico" aria-hidden="true">▾</span><span class="glc-call-btn-label">ছোট করুন</span></button>
+        <button type="button" id="glc-call-end" class="glc-call-btn glc-call-danger" hidden><span class="glc-call-ico glc-call-ico-end" aria-hidden="true">📞</span><span class="glc-call-btn-label">কল শেষ করুন</span></button>
+      </div>
     </div>
     <div id="glc-home" class="glc-home">
       <div class="glc-home-avatar" id="glc-home-avatar" aria-hidden="true">G</div>
@@ -152,6 +175,14 @@
         <button type="submit" class="glc-send" id="glc-send" aria-label="Send message">➤</button>
       </form>
     </div>
+  </div>
+  <% /* Minimized-call pill: outside the panel so a live call
+        stays visible (and one tap restores it) while chatting
+        or with the panel closed. Hidden unless minimized. */ %>
+  <div id="glc-call-pill" class="glc-call-pill" hidden style="display:none;" role="group" aria-label="চলমান কল">
+    <button type="button" id="glc-call-pill-main" class="glc-call-pill-main" aria-label="কলে ফিরুন"><span class="glc-call-pill-dot" aria-hidden="true"></span><span aria-hidden="true">📞</span><span id="glc-call-pill-text">কল</span><span class="glc-call-pill-restore">কলে ফিরুন</span></button>
+    <button type="button" id="glc-call-pill-mute" class="glc-call-pill-btn" aria-pressed="false" hidden><span class="glc-call-btn-label">মিউট</span></button>
+    <button type="button" id="glc-call-pill-end" class="glc-call-pill-btn glc-call-pill-end" hidden><span class="glc-call-btn-label">শেষ করুন</span></button>
   </div>
   <div id="glc-lightbox" class="glc-lightbox" hidden>
     <button type="button" id="glc-lightbox-close" class="glc-lightbox-close" aria-label="Close photo">✕</button>
