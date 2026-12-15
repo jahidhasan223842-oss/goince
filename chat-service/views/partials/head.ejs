@@ -927,7 +927,22 @@
   .chat-page-head { padding: 14px 20px 12px; }
   .chat-page-head p { color: var(--text-muted); }
   .chat-scroll { padding: 4px 20px 28px; }
-  .chat-settings { max-width: 880px; }
+  .chat-settings { max-width: 1120px; grid-template-columns: 248px minmax(0, 1fr); align-items: start; }
+  .chat-settings > :not(.chat-settings-nav) { grid-column: 2; min-width: 0; }
+  .chat-settings-nav { grid-column: 1; grid-row: 1 / span 60; position: sticky; top: 76px; display: grid; gap: 4px; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev); }
+  .chat-settings-nav-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 9px; color: var(--text); text-decoration: none; }
+  .chat-settings-nav-item:hover { text-decoration: none; background: var(--surface-2); }
+  .chat-settings-nav-item.is-active { background: var(--admin-blue-soft, var(--accent-soft)); box-shadow: inset 3px 0 0 var(--accent-gold, var(--accent)); }
+  .chat-settings-nav-item .chat-settings-icon { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; background: var(--admin-blue-soft, var(--accent-soft)); }
+  .chat-settings-nav-item b { display: block; font-size: 14px; margin: 1px 0 2px; }
+  .chat-settings-nav-item span.desc { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; }
+  @media (max-width: 860px) {
+    .chat-settings { grid-template-columns: minmax(0, 1fr); }
+    .chat-settings > :not(.chat-settings-nav) { grid-column: 1; }
+    .chat-settings-nav { grid-column: 1; grid-row: auto; position: static; display: flex; overflow-x: auto; padding: 8px; }
+    .chat-settings-nav-item { flex: none; }
+    .chat-settings-nav-item span.desc { display: none; }
+  }
   .chat-bar { background: var(--admin-blue); box-shadow: none; }
   html[data-theme="dark"] .chat-bar { background: var(--accent-gold); }
 
@@ -1170,7 +1185,8 @@
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
 <% const _t = String(typeof title !== 'undefined' ? title : ''); %>
-<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Manage' : _t === 'My Profile' ? 'Profile' : (_t === 'Tickets' || _t.indexOf('Ticket #') === 0) ? 'Tickets' : 'Chats'; %>
+<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Manage' : _t === 'My Profile' ? 'Profile' : (_t === 'Tickets' || _t.indexOf('Ticket #') === 0) ? 'Tickets' : (_t === 'Contacts' || _t === 'Contact') ? 'Contacts' : _t === 'Visitors' ? 'Visitors' : _t === 'Agent chat' ? 'Agent chat' : 'Chats'; %>
+<% const _agentUnread = (typeof agentUnreadCount !== 'undefined' && Number(agentUnreadCount) > 0) ? Number(agentUnreadCount) : 0; %>
 <% const _crumbTitle = _t === 'Inbox' ? 'Active chats' : _t; %>
 <% const _name = (typeof adminName !== 'undefined' && adminName) ? String(adminName) : String(adminEmail).split('@')[0]; %>
 <% const _initial = _name ? _name.charAt(0).toUpperCase() : 'A'; %>
@@ -1198,6 +1214,9 @@
     <nav>
       <a href="/admin"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
       <a href="/admin/tickets"<%- _section === 'Tickets' ? ' aria-current="page"' : '' %>>🎫 Tickets</a>
+      <a href="/admin/contacts"<%- _section === 'Contacts' ? ' aria-current="page"' : '' %>>👥 Contacts</a>
+      <a href="/admin/visitors"<%- _section === 'Visitors' ? ' aria-current="page"' : '' %>>👀 Visitors</a>
+      <a href="/admin/agent-chat"<%- _section === 'Agent chat' ? ' aria-current="page"' : '' %>>🗨️ Agent chat<% if (_agentUnread) { %> <span class="admin-nav-badge" data-agent-chat-badge><%= _agentUnread %></span><% } else { %> <span class="admin-nav-badge" data-agent-chat-badge hidden></span><% } %></a>
       <% for (const _g of _navGroups) { %>
       <% if (_g.href) { %><a href="<%= _g.href %>"><%= _g.linkLabel %></a><% continue; } %>
       <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
@@ -1218,6 +1237,9 @@
       <nav class="admin-topnav" aria-label="Chat console navigation">
         <a href="/admin" class="admin-topnav-link<%= _t === 'Inbox' ? ' is-active' : '' %>"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
         <a href="/admin/tickets" class="admin-topnav-link<%= _section === 'Tickets' ? ' is-active' : '' %>"<%- _section === 'Tickets' ? ' aria-current="page"' : '' %>>🎫 Tickets</a>
+        <a href="/admin/contacts" class="admin-topnav-link<%= _section === 'Contacts' ? ' is-active' : '' %>"<%- _section === 'Contacts' ? ' aria-current="page"' : '' %>>👥 Contacts</a>
+        <a href="/admin/visitors" class="admin-topnav-link<%= _section === 'Visitors' ? ' is-active' : '' %>"<%- _section === 'Visitors' ? ' aria-current="page"' : '' %>>👀 Visitors</a>
+        <a href="/admin/agent-chat" class="admin-topnav-link<%= _section === 'Agent chat' ? ' is-active' : '' %>"<%- _section === 'Agent chat' ? ' aria-current="page"' : '' %>>🗨️ Agent chat<% if (_agentUnread) { %> <span class="admin-nav-badge" data-agent-chat-badge><%= _agentUnread %></span><% } else { %> <span class="admin-nav-badge" data-agent-chat-badge hidden></span><% } %></a>
         <% for (const _g of _navGroups) { %>
         <% if (_g.href) { %><a href="<%= _g.href %>" class="admin-topnav-link<%= _section === _g.label ? ' is-active' : '' %>"><%= _g.label %></a><% continue; } %>
         <div class="admin-topnav-dropdown">

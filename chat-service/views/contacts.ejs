@@ -1,0 +1,52 @@
+<%- include('partials/head', { title: 'Contacts' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Contacts</h1>
+    <p>Every customer who has chatted — <%= totalCount %> contact(s). Click a contact for their history, tags and notes.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <form method="get" action="/admin/contacts" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px;" role="search">
+    <label class="chat-field" style="margin:0;flex:1 1 260px;">Search contacts
+      <input type="search" name="q" value="<%= q %>" placeholder="Name, mobile, email, tag or note…">
+    </label>
+    <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Search</button>
+    <% if (q) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts">Clear</a><% } %>
+  </form>
+
+  <% if (!contacts.length) { %>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>No contacts here</h2>
+    <p class="hint"><% if (q) { %>No contact matches “<%= q %>”.<% } else { %>When a customer chats, they appear here with their name, mobile and chat history.<% } %></p></div></div>
+  </section>
+  <% } else { %>
+  <section style="overflow-x:auto;">
+    <table class="chat-ticket-table">
+      <thead><tr>
+        <th>Customer</th><th>Mobile / Email</th><th>Chats</th>
+        <th>Tags</th><th>Last chat</th>
+      </tr></thead>
+      <tbody>
+      <% contacts.forEach(function (c) { %>
+        <tr>
+          <td><a href="/admin/contacts/<%= encodeURIComponent(c.key) %>"><b><%= c.flag ? c.flag + ' ' : '' %><%= c.name %></b></a>
+            <% if (c.country) { %><br><span class="hint"><%= c.country %></span><% } %>
+            <% if (c.notes) { %><br><span class="hint">📝 <%= String(c.notes).replace(/\s+/g, ' ').slice(0, 80) %></span><% } %></td>
+          <td><%= c.phone || '—' %><% if (c.email) { %><br><span class="hint"><%= c.email %></span><% } %></td>
+          <td><%= c.chats %><% if (c.openChats) { %> <span class="chat-pill chat-pill-open"><%= c.openChats %> open</span><% } %></td>
+          <td><% (c.tags || []).forEach(function (tag) { %><span class="chat-pill chat-pill-department"><%= tag %></span> <% }) %><% if (!(c.tags || []).length) { %>—<% } %></td>
+          <td><%= c.lastChatAt ? new Date(c.lastChatAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </section>
+  <% } %>
+</div>
+</div>
+<%- include('partials/foot') %>

@@ -12,7 +12,7 @@
       </form>
     </div>
     <%- include('partials/view-tabs', { filter: filter, basePath: '/admin' }) %>
-    <% if (typeof departments !== 'undefined' && departments.length) { %>
+    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
     <form method="get" action="/admin" style="margin:0 14px 10px;display:flex;gap:8px;align-items:center;">
       <input type="hidden" name="status" value="<%= filter.status %>">
       <% if (filter.q) { %><input type="hidden" name="q" value="<%= filter.q %>"><% } %>
@@ -167,7 +167,7 @@
             + '</span>' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
           : (botAuto ? '<span class="chat-pill chat-pill-bot" title="Auto reply is answering this chat — join any time to take over">Auto reply</span>'
             : waiting ? '<span class="chat-pill chat-pill-waiting">' + (Number(c.human_requested || 0) ? 'Waiting for human support' : 'Waiting — no agent yet') + '</span>' : '')) +
-        (c.department_name ? '<span class="chat-pill chat-pill-department" title="Department">🏢 ' + escapeHtml(c.department_name) + '</span>' : '') +
+        ((<%= typeof departmentsEnabled !== 'undefined' && departmentsEnabled ? 'true' : 'false' %> && c.department_name) ? '<span class="chat-pill chat-pill-department" title="Department">🏢 ' + escapeHtml(c.department_name) + '</span>' : '') +
         (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '') +
         tags.map(function (t) { return '<span class="chat-tag">' + escapeHtml(t) + '</span>'; }).join('') +
         '</span>' + nowViewingHtml(c) + '</span></a></li>';

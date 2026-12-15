@@ -63,6 +63,7 @@
       sendingFile: 'Sending file...',
       sendingVideo: 'Sending video...',
       faqTitle: 'Frequently asked questions',
+      helpCentre: '📚 Help centre — search articles',
       departmentLabel: 'Choose a department', departmentAny: 'General (any agent)',
       trackOrder: 'Track my order',
       orderFormIntro: 'Enter your order number and the mobile number you ordered with.',
@@ -131,6 +132,7 @@
       sendingFile: 'ফাইল পাঠানো হচ্ছে...',
       sendingVideo: 'ভিডিও পাঠানো হচ্ছে...',
       faqTitle: 'সাধারণ জিজ্ঞাসা',
+      helpCentre: '📚 হেল্প সেন্টার — আর্টিকেল খুঁজুন',
       departmentLabel: 'একটি বিভাগ বেছে নিন', departmentAny: 'সাধারণ (যেকোনো এজেন্ট)',
       trackOrder: 'আমার অর্ডার ট্র্যাক করুন',
       orderFormIntro: 'আপনার অর্ডার নম্বর ও যে মোবাইল নম্বর দিয়ে অর্ডার করেছেন তা দিন।',
@@ -230,6 +232,11 @@
     selectedDepartmentId = parseInt(localStorage.getItem('glc-department-id') || '', 10) || null;
   } catch (e) { selectedDepartmentId = null; }
   var triggerRules = [];
+  // Widget appearance + Knowledge Base + visitors (tawk parity PR 2)
+  var helpCfg = null;
+  var widgetCfg = null;
+  var visitorCountryCode = null;
+  var attentionTimer = null;
   var triggerTimers = {};
   var pageLoadedAt = Date.now();
   var hasOpened = false;
@@ -409,6 +416,10 @@
         if (data && data.token) {
           contextToken = data.token;
           contextFetchedAt = Date.now();
+        }
+        if (data && data.countryCode) {
+          visitorCountryCode = String(data.countryCode).toUpperCase();
+          applyCountryRule();
         }
       })
       .catch(function () { /* context is a bonus, chat still works */ })
@@ -757,6 +768,7 @@
     updateIdentity();
     setAttr('glc-proactive-close', 'aria-label', 'dismiss');
     setText('glc-faq-title', 'faqTitle');
+    setText('glc-help-link', 'helpCentre');
     var orderBtnEl = document.getElementById('glc-order-btn');
     if (orderBtnEl) orderBtnEl.textContent = '📦 ' + t('trackOrder');
     setText('glc-profile-text', 'profile');
@@ -859,7 +871,21 @@
     applyChrome();
     if (typeof cfg.online === 'boolean') setPresence(cfg.online);
     // Phase 2: FAQ on the home state
+    if (cfg.help) helpCfg = cfg.help;
     if (Array.isArray(cfg.faqs)) renderFaqs(cfg.faqs);
+    else renderHelpLink();
+    // Widget appearance (PR 2): theme colour, position, country
+    // rule, attention grabber.
+    if (cfg.widget) {
+      widgetCfg = cfg.widget;
+      applyWidgetAppearance();
+      scheduleAttention();
+      if (widgetCfg.countryMode && widgetCfg.countryMode !== 'all'
+          && Array.isArray(widgetCfg.countries) && widgetCfg.countries.length
+          && !visitorCountryCode) {
+        loadContext();
+      }
+    }
     // Phase 2: attach + order lookup visibility
     uploadsEnabled = !!cfg.uploadsEnabled;
     if (cfg.uploadMaxMb) uploadMaxMb = cfg.uploadMaxMb;
@@ -901,7 +927,7 @@
     var list = document.getElementById('glc-faq-list');
     if (!wrap || !list) return;
     list.innerHTML = '';
-    if (!faqs.length) { wrap.hidden = true; return; }
+    if (!faqs.length) { wrap.hidden = !(helpCfg && helpCfg.enabled); renderHelpLink(); return; }
     wrap.hidden = false;
     faqs.forEach(function (faq) {
       var b = document.createElement('button');
@@ -926,6 +952,69 @@
       });
       list.appendChild(b);
     });
+    renderHelpLink();
+  }
+  // Knowledge Base link in the FAQ area (PR 2): opens the public
+  // help page on the chat service in a new tab.
+  function renderHelpLink() {
+    var link = document.getElementById('glc-help-link');
+    var wrap = document.getElementById('glc-faq');
+    if (!link) return;
+    if (helpCfg && helpCfg.enabled && helpCfg.url) {
+      link.href = serviceUrl + helpCfg.url;
+      link.textContent = t('helpCentre');
+      link.hidden = false;
+      if (wrap) wrap.hidden = false;
+    } else {
+      link.hidden = true;
+    }
+  }
+  // Widget appearance (PR 2). Mirrors lib/chat-tawk.js rules:
+  // theme colour null = neon design untouched; unknown country
+  // always shows the widget.
+  function applyWidgetAppearance() {
+    if (!widgetCfg) return;
+    if (widgetCfg.themeColor && /^#[0-9a-f]{6}$/i.test(widgetCfg.themeColor)) {
+      root.style.setProperty('--glc-theme', widgetCfg.themeColor);
+      root.classList.add('glc-themed');
+    } else {
+      root.classList.remove('glc-themed');
+      root.style.removeProperty('--glc-theme');
+    }
+    root.classList.toggle('glc-left', widgetCfg.position === 'left');
+    applyCountryRule();
+  }
+  function applyCountryRule() {
+    if (!widgetCfg) return;
+    var mode = widgetCfg.countryMode || 'all';
+    var codes = Array.isArray(widgetCfg.countries) ? widgetCfg.countries : [];
+    var visible = true;
+    if (mode !== 'all' && codes.length && visitorCountryCode) {
+      var listed = codes.indexOf(visitorCountryCode) !== -1;
+      visible = mode === 'only' ? listed : !listed;
+    }
+    root.style.display = visible ? '' : 'none';
+    if (!visible && open) setOpen(false);
+  }
+  // Attention grabber: bubble + optional button animation, once
+  // per visit (dismissing the bubble remembers for the session).
+  function scheduleAttention() {
+    var att = widgetCfg && widgetCfg.attention;
+    if (!att || !att.enabled || !att.text) return;
+    var dismissed = false;
+    try { dismissed = sessionStorage.getItem('glc-attention-dismissed') === '1'; } catch (e) { /* ignore */ }
+    if (dismissed || open || hasOpened || attentionTimer !== null) return;
+    var delay = Math.max(0, Number(att.delaySeconds) || 0) * 1000;
+    attentionTimer = setTimeout(function () {
+      attentionTimer = null;
+      if (open || hasOpened || Object.keys(renderedIds).length > 0) return;
+      var bubble = document.getElementById('glc-proactive');
+      var text = document.getElementById('glc-proactive-text');
+      if (!bubble || !text || !bubble.hidden) return;
+      text.textContent = att.text;
+      bubble.hidden = false;
+      if (att.animation !== false) root.classList.add('glc-attention');
+    }, delay);
   }
   function scheduleProactive() {
     if (!proactiveCfg || !proactiveCfg.enabled) return;
@@ -952,6 +1041,11 @@
   function hideProactive(remember) {
     var bubble = document.getElementById('glc-proactive');
     if (bubble) bubble.hidden = true;
+    root.classList.remove('glc-attention');
+    if (attentionTimer !== null) { clearTimeout(attentionTimer); attentionTimer = null; }
+    if (remember) {
+      try { sessionStorage.setItem('glc-attention-dismissed', '1'); } catch (e) { /* ignore */ }
+    }
     if (proactiveTimer !== null) { clearTimeout(proactiveTimer); proactiveTimer = null; }
     if (remember) {
       try { localStorage.setItem('glc-proactive-dismissed', '1'); } catch (e) { /* ignore */ }
@@ -2414,8 +2508,30 @@
     window.addEventListener('popstate', function () { reportCurrentPage(true); });
     window.addEventListener('hashchange', function () { reportCurrentPage(true); });
   }
+  // Visitors live list (PR 2): heartbeat the page being viewed
+  // (path/title + the same context fields a chat sends) every 30s
+  // while visible, conversation or not, so the console Visitors
+  // view shows who is on the site now. In-memory on the server,
+  // expires in 2 minutes; no new data is collected.
+  function reportVisitor() {
+    if (!serviceUrl || typeof fetch !== 'function') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    var fields = contextFields();
+    fields.identifier = identifier;
+    fetchWithTimeout(serviceUrl + '/api/visitors/heartbeat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(fields),
+    }, 8000).catch(function () { /* best effort; heartbeat retries */ });
+  }
+  if (typeof setInterval === 'function') setInterval(reportVisitor, 30000);
+  if (window.addEventListener) {
+    window.addEventListener('popstate', reportVisitor);
+    window.addEventListener('hashchange', reportVisitor);
+  }
   loadConfig();
   refresh();
+  reportVisitor();
 
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound, reportVisitor: reportVisitor, applyWidgetAppearance: applyWidgetAppearance };
 })();
