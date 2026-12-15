@@ -109,6 +109,12 @@
       connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে...',
       humanRequested: 'মানব সাপোর্ট চাওয়া হয়েছে — একজন এজেন্ট শীঘ্রই এই চ্যাটে যোগ দেবেন।',
       humanFailed: 'মানব সাপোর্ট চাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      bookAppointment: '📅 Book an appointment',
+      book: 'Book',
+      booked: '✅ Booked! We will confirm soon.',
+      bookFailed: 'Could not book. Please try again.',
+      bookNeedDetails: 'Please choose a date and give your name and a valid mobile number (01...).',
+      bookingSending: 'Booking...',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -179,6 +185,12 @@
       connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে...',
       humanRequested: 'মানব সাপোর্ট চাওয়া হয়েছে — একজন এজেন্ট শীঘ্রই এই চ্যাটে যোগ দেবেন।',
       humanFailed: 'মানব সাপোর্ট চাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      bookAppointment: '📅 অ্যাপয়েন্টমেন্ট বুক করুন',
+      book: 'বুক করুন',
+      booked: '✅ বুক করা হয়েছে! আমরা শীঘ্রই নিশ্চিত করব।',
+      bookFailed: 'বুক করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      bookNeedDetails: 'অনুগ্রহ করে তারিখ, আপনার নাম ও সঠিক মোবাইল নম্বর (01...) দিন।',
+      bookingSending: 'বুক করা হচ্ছে...',
     },
   };
   var lang = 'en';
@@ -898,26 +910,35 @@
     wrap.id = 'glc-booking'; wrap.className = 'glc-booking';
     var btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'glc-order-btn';
-    btn.textContent = '📅 Book an appointment';
+    btn.textContent = t('bookAppointment');
     var form = document.createElement('div');
     form.hidden = true;
     var date = document.createElement('input');
     date.type = 'date'; date.id = 'glc-booking-date';
+    date.min = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
     var time = document.createElement('select');
     time.id = 'glc-booking-time';
     (booking.times || []).forEach(function (t) {
       var o = document.createElement('option'); o.value = t; o.textContent = t; time.appendChild(o);
     });
     var name = document.createElement('input');
-    name.type = 'text'; name.placeholder = 'Your name'; name.id = 'glc-booking-name';
+    name.type = 'text'; name.placeholder = t('name'); name.id = 'glc-booking-name'; name.maxLength = 120;
     var phone = document.createElement('input');
-    phone.type = 'tel'; phone.placeholder = 'Mobile number'; phone.id = 'glc-booking-phone';
+    phone.type = 'tel'; phone.placeholder = t('phone'); phone.id = 'glc-booking-phone'; phone.maxLength = 20;
     var submit = document.createElement('button');
-    submit.type = 'button'; submit.className = 'glc-start'; submit.textContent = 'Book';
+    submit.type = 'button'; submit.className = 'glc-start'; submit.textContent = t('book');
     var status = document.createElement('p');
     status.className = 'glc-booking-status';
     btn.addEventListener('click', function () { form.hidden = !form.hidden; });
     submit.addEventListener('click', function () {
+      if (submit.disabled) return;
+      if (!date.value || !name.value.trim()
+        || !/^01[3-9]\d{8}$/.test(phone.value.trim().replace(/[\s-]/g, ''))) {
+        status.textContent = t('bookNeedDetails');
+        return;
+      }
+      submit.disabled = true;
+      status.textContent = t('bookingSending');
       fetchWithTimeout(serviceUrl + '/api/booking', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -925,10 +946,14 @@
           name: name.value.trim(), phone: phone.value.trim(),
         }),
       }, 10000).then(function (r) { return r.json(); }).then(function (data) {
+        submit.disabled = false;
         status.textContent = data && data.ok
-          ? '✅ Booked! We will confirm soon.'
-          : ((data && data.error) || 'Could not book. Please try again.');
-      }).catch(function () { status.textContent = 'Could not book. Please try again.'; });
+          ? t('booked')
+          : (lang === 'bn' ? t('bookFailed') : ((data && data.error) || t('bookFailed')));
+      }).catch(function () {
+        submit.disabled = false;
+        status.textContent = t('bookFailed');
+      });
     });
     form.appendChild(date); form.appendChild(time);
     form.appendChild(name); form.appendChild(phone);
@@ -2984,6 +3009,10 @@
     if (!bar) return;
     if (callState.hideTimer) { clearTimeout(callState.hideTimer); callState.hideTimer = null; }
     bar.hidden = false;
+    // Inline display too: a stale cached stylesheet without the
+    // [hidden] rule must never leave the call controls on screen
+    // when there is no call (owner live bug).
+    if (bar.style) bar.style.display = 'flex';
     var status = callEl('glc-call-status');
     if (status) status.textContent = text;
     var incoming = mode === 'incoming';
@@ -3011,7 +3040,10 @@
     if (callState.hideTimer) clearTimeout(callState.hideTimer);
     callState.hideTimer = setTimeout(function () {
       var bar = callEl('glc-call-bar');
-      if (bar && callState.phase === 'idle') bar.hidden = true;
+      if (bar && callState.phase === 'idle') {
+        bar.hidden = true;
+        if (bar.style) bar.style.display = 'none';
+      }
     }, ms || 4000);
   }
   function stopCallMedia() {
@@ -3038,7 +3070,10 @@
     var wasActive = callState.phase !== 'idle';
     if (callState.call) callState.lastEndedId = callState.call.id;
     stopCallMedia();
-    if (wasActive || text) { showCallBar(text, 'info'); hideCallBarSoon(4000); }
+    // Only a call that was actually live earns the closing notice.
+    // A late 'closed' event after the bar already hid must not pop
+    // the call controls back up with no call behind them.
+    if (wasActive && text) { showCallBar(text, 'info'); hideCallBarSoon(4000); }
   }
   function mediaErrorText(err) {
     var name = err && err.name;

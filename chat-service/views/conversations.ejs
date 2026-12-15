@@ -16,9 +16,11 @@
       <% [['chats','Chats'],['all','All'],['tickets','Tickets'],['trash','Trash'],['spam','Spam']].forEach(function (v) { %>
       <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin?view=<%= v[0] %>"<% if ((filter.view || 'chats') === v[0]) { %> aria-current="page" style="font-weight:700;"<% } %>><%= v[1] %></a>
       <% }) %>
+      <% if ((typeof isOwner !== 'undefined' && isOwner) || (typeof isAdmin !== 'undefined' && isAdmin)) { %>
       <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/export/chats.json">Export chats</a>
       <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/export/tickets.json">Export tickets</a>
       <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/export/contacts.csv">Export contacts</a>
+      <% } %>
     </nav>
     <form method="get" action="/admin" style="margin:0 14px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:end;">
       <input type="hidden" name="view" value="<%= filter.view || 'chats' %>">

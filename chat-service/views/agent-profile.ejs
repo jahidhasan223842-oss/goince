@@ -13,6 +13,6 @@
 </style></head><body><main class="wrap"><div class="card">
   <div class="avatar"><% if (agent.avatarUrl) { %><img src="<%= agent.avatarUrl %>" alt=""><% } else { %><%= String(agent.name || 'A').charAt(0).toUpperCase() %><% } %></div>
   <h1><%= agent.name %></h1>
-  <p class="hint"><%= agent.role === 'admin' ? 'Admin' : 'Support agent' %> at <%= brand.widgetName || shopName %> · <%= online ? 'Online now' : 'Away right now' %></p>
+  <p class="hint"><%= agent.isOwner ? 'Owner' : agent.role === 'admin' ? 'Admin' : 'Support agent' %> at <%= brand.widgetName || shopName %> · <%= online ? 'Online now' : 'Away right now' %></p>
   <a class="btn" href="/chat">Chat with us</a>
 </div></main></body></html>

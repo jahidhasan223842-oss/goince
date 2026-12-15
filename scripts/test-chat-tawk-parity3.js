@@ -668,8 +668,13 @@ const chatSchema = require('../chat-service/lib/schema');
       _csrf: csrf, email: 'new@example.com', role: 'agent',
     });
     const loc = String(res.headers.get('location') || '');
-    const code = decodeURIComponent((loc.match(/inviteCode=([^&]+)/) || [])[1] || '');
-    check('invite: code shown to owner', !!code && db.state.invites.length === 1);
+    check('invite: code never travels in the URL', !loc.includes('inviteCode='));
+    res = await owner.get('/admin/settings?saved=1');
+    const code = (res.text.match(/Invite code for [^<]+<b>([A-F0-9]+)<\/b>/) || [])[1] || '';
+    check('invite: code shown to owner once via session flash',
+      !!code && db.state.invites.length === 1);
+    res = await owner.get('/admin/settings?saved=1');
+    check('invite: code flash does not repeat', !res.text.includes(code));
     const invitee = makeClient();
     const invCsrf = (await invitee.csrf('/admin/accept-invite')).csrf;
     res = await invitee.postForm('/admin/accept-invite', {
