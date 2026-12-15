@@ -1294,11 +1294,12 @@ app.get('/favicon.ico', (req, res) => {
 // match — a forged callback can never pay an order, because the
 // server-side validation would fail.
 // '/api/chat/order-status' + '/api/chat/email-webhook' (Phase 3
-// away alerts / transcripts) are the same shape: the chat service
-// posts it server-to-server with the shared CHAT_SERVICE_SECRET
+// away alerts / transcripts) + '/api/chat/knowledge' (auto-reply
+// live shop facts) are the same shape: the chat service
+// posts them server-to-server with the shared CHAT_SERVICE_SECRET
 // header (lib/chat-shop-api.js) — no session, no CSRF token, and
 // the secret check inside the handler is the guard.
-const GATEWAY_CALLBACK_PATHS = new Set(['/payment/success', '/payment/fail', '/payment/cancel', '/payment/ipn', '/api/chat/order-status', '/api/chat/email-webhook']);
+const GATEWAY_CALLBACK_PATHS = new Set(['/payment/success', '/payment/fail', '/payment/cancel', '/payment/ipn', '/api/chat/order-status', '/api/chat/email-webhook', '/api/chat/knowledge']);
 app.use((req, res, next) => {
   if (GATEWAY_CALLBACK_PATHS.has(req.path)) return next();
   return csrfProtection(req, res, next);

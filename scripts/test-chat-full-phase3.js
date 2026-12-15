@@ -358,7 +358,7 @@ function settingsForm(csrf, extra) {
   {
     const webhooks = [];
     const shopFetch = async (url, opts) => {
-      webhooks.push({ url, headers: opts.headers, body: JSON.parse(opts.body) });
+      if (String(url).includes('/api/chat/email-webhook')) webhooks.push({ url, headers: opts.headers, body: JSON.parse(opts.body) });
       return { ok: true, json: async () => ({ ok: true }) };
     };
     const db = makeDb();
@@ -400,7 +400,7 @@ function settingsForm(csrf, extra) {
   {
     const webhooks = [];
     const shopFetch = async (url, opts) => {
-      webhooks.push(JSON.parse(opts.body));
+      if (String(url).includes('/api/chat/email-webhook')) webhooks.push(JSON.parse(opts.body));
       return { ok: true, json: async () => ({ ok: true }) };
     };
     const db = makeDb();
@@ -453,7 +453,7 @@ function settingsForm(csrf, extra) {
   // ----- away alert off / no address -> none; webhook failure safe -----
   {
     const webhooks = [];
-    const shopFetch = async (url, opts) => { webhooks.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
+    const shopFetch = async (url, opts) => { if (String(url).includes('/api/chat/email-webhook')) webhooks.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
     const db = makeDb();
     const client = await boot(db, shopFetch, { alertEmail: 'owner@example.com', awayAlertEnabled: false });
     const r = await client.postJson(`/api/conversations/${'c'.repeat(32)}/messages`, { message: 'Anyone?' });
@@ -475,7 +475,7 @@ function settingsForm(csrf, extra) {
   {
     const webhooks = [];
     const shopFetch = async (url, opts) => {
-      webhooks.push(JSON.parse(opts.body));
+      if (String(url).includes('/api/chat/email-webhook')) webhooks.push(JSON.parse(opts.body));
       return { ok: true, json: async () => ({ ok: true }) };
     };
     const db = makeDb();
@@ -544,7 +544,7 @@ function settingsForm(csrf, extra) {
   {
     // Control off -> no transcript, close unaffected
     const webhooks = [];
-    const shopFetch = async (url, opts) => { webhooks.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
+    const shopFetch = async (url, opts) => { if (String(url).includes('/api/chat/email-webhook')) webhooks.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
     const db = makeDb();
     const client = await boot(db, shopFetch, { alertEmail: '', transcriptEnabled: false });
     const ident = '1'.repeat(32);

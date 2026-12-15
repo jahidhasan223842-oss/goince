@@ -118,7 +118,7 @@ async function fakeQuery(sql, params) {
       .sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at))
       .map((c) => {
         const last = [...store.messages]
-          .filter((m) => m.conversation_id === c.id)
+          .filter((m) => m.conversation_id === c.id && m.sender !== 'note' && m.sender !== 'bot' && !m.event_type)
           .sort((a, b) => b.id - a.id)[0];
         return { ...convRow(c), last_message: last ? last.message : null };
       });
@@ -380,8 +380,11 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     check('customer: send message succeeds', sent.status === 201 && sent.json && sent.json.message && sent.json.message.message === 'Is this in stock?',
       sent.status + ' ' + sent.text.slice(0, 120));
     const polled = await get('/api/conversations/' + IDENT_A + '/messages');
+    // feat/chat-auto-reply: poll sees customer message + bot reply.
     check('customer: poll sees the sent message',
-      polled.status === 200 && polled.json && polled.json.messages.length === 1 && polled.json.messages[0].sender === 'customer',
+      polled.status === 200 && polled.json && polled.json.messages.length === 2
+      && polled.json.messages[0].sender === 'customer'
+      && polled.json.messages[1].sender === 'bot',
       polled.status + ' ' + polled.text.slice(0, 120));
     const scoped = await get('/api/conversations/' + IDENT_B + '/messages');
     check('customer: a different identifier sees NONE of the first conversation (scoping)',
@@ -547,8 +550,8 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       replied.status + ' ' + String(replied.headers.get('location')));
     const customerSees = await get('/api/conversations/' + IDENT_A + '/messages');
     check('customer: poll sees the admin reply',
-      customerSees.status === 200 && customerSees.json && customerSees.json.messages.length === 2
-        && customerSees.json.messages[1].sender === 'admin' && /in stock/.test(customerSees.json.messages[1].message),
+      customerSees.status === 200 && customerSees.json && customerSees.json.messages.length === 3
+        && customerSees.json.messages[2].sender === 'admin' && /in stock/.test(customerSees.json.messages[2].message),
       customerSees.status + ' ' + customerSees.text.slice(0, 160));
     const logout = await req2('GET', '/admin/logout');
     const afterLogout = await req2('GET', '/admin');
@@ -831,7 +834,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // (CREATE IF NOT EXISTS + guarded email/password columns) to the
     // same boot migration — 5 statements now, all guarded.
     check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
-      SCHEMA_STATEMENTS.length === 90 // +1 feat/chat-account-identity shop_customer_photo_url column
+      SCHEMA_STATEMENTS.length === 94 // +1 account photo, +4 feat/chat-auto-reply human/bot columns
       && SCHEMA_STATEMENTS.every((st) => /IF NOT EXISTS/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_settings/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_quick_replies/.test(st))
@@ -854,14 +857,14 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB (one INFORMATION_SCHEMA probe + plain ADD COLUMN, MySQL 8-safe)',
-      applied.length === 90 && appliedLog.length === 92
+      applied.length === 94 && appliedLog.length === 96
       && appliedLog[0].includes('INFORMATION_SCHEMA.COLUMNS')
       && appliedLog.some((sql) => sql.includes('CHARACTER_SET_NAME'))
       && !appliedLog.some((sql) => /ADD COLUMN IF NOT EXISTS/i.test(sql)),
       JSON.stringify(appliedLog.slice(0, 3)));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
-      appliedAgain.length === 90, JSON.stringify(appliedAgain));
+      appliedAgain.length === 94, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',

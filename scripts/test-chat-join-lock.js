@@ -590,7 +590,9 @@ const mp4Bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypiso
       reopened.id !== conv1.id && reopened.status === 'open' && !reopened.joined_agent_key);
     list = await owner.get('/admin/conversations.json?status=all&all=1');
     decision = chatSounds.decideAlerts(list.json.conversations, {});
-    check('ring: new unjoined chat rings', decision.ring === true);
+    // feat/chat-auto-reply: bot handled the new chat (fallback +
+    // Human Support button), so no ring until human is requested.
+    check('ring: new bot-handled chat does not ring', decision.ring === false);
 
     // --- legacy/odd joined states that used to wedge the button ---
     const conv2 = await customerChat('b'.repeat(32), 'Empty-string joined fields');
@@ -600,8 +602,10 @@ const mp4Bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypiso
       r.status === 200 && r.json.joinedBy.key === 'agent:1'
       && db.state.conversations.find((c) => c.id === conv2.id).joined_agent_key === 'agent:1',
       r.text.slice(0, 200));
-    check('join: unjoinedCount counts the other waiting chat honestly',
-      r.json.unjoinedCount === 1, JSON.stringify(r.json));
+    // feat/chat-auto-reply: the other chat is bot-handled, not
+    // waiting — waiting count is 0 until a human is requested.
+    check('join: unjoinedCount counts only chats needing a human',
+      r.json.unjoinedCount === 0, JSON.stringify(r.json));
 
     const conv3 = await customerChat('c'.repeat(32), 'Name-only joined row');
     conv3.joined_agent_key = null; conv3.joined_by_name = 'Rahim'; conv3.joined_agent_id = null;

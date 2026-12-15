@@ -15,6 +15,9 @@ router.post('/api/chat/order-status', chatShopApi.orderStatusHandler);
 // Phase 3: away-alert + transcript emails (chat service -> shop,
 // secret-guarded; the shop mailer sends, gated on EMAIL_USER/PASS).
 router.post('/api/chat/email-webhook', chatShopApi.emailWebhookHandler);
+// Auto-reply knowledge (feat/chat-auto-reply): live products /
+// delivery / payment / contact for the chat bot, secret-guarded.
+router.post('/api/chat/knowledge', chatShopApi.knowledgeHandler);
 
 // Ekta conversation ber kora, na thakle notun toiri kora
 async function getOrCreateConversation(chatId, req) {

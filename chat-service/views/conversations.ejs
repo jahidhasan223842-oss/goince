@@ -122,7 +122,9 @@
       var tags = String(c.tags || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean);
       var searchText = (name + ' ' + (c.customer_phone || '') + ' ' + (c.customer_email || '')
         + ' ' + (c.tags || '') + ' ' + (c.last_message || '')).toLowerCase();
-      var waiting = !closed && !(c.joined_by_name || c.joined_agent_key);
+      var unjoined = !closed && !(c.joined_by_name || c.joined_agent_key);
+      var botAuto = unjoined && (c.bot_state === 'auto' || c.needs_human === false);
+      var waiting = unjoined && !botAuto;
       return '<li data-conversation-id="' + c.id + '"' +
         (waiting ? ' class="is-waiting" data-waiting="1"' : '') +
         ' data-search="' + escapeHtml(searchText) + '"' +
@@ -152,7 +154,8 @@
             + (c.joinedAvatarUrl ? '<img src="' + escapeHtml(c.joinedAvatarUrl) + '" alt="">'
               : escapeHtml((Array.from(String(c.joined_by_name || 'A').trim())[0] || 'A').toUpperCase()))
             + '</span>' + escapeHtml(c.joined_by_name || 'Agent') + '</span>'
-          : (waiting ? '<span class="chat-pill chat-pill-waiting">Waiting — no agent yet</span>' : '')) +
+          : (botAuto ? '<span class="chat-pill chat-pill-bot" title="Auto reply is answering this chat — join any time to take over">Auto reply</span>'
+            : waiting ? '<span class="chat-pill chat-pill-waiting">' + (Number(c.human_requested || 0) ? 'Waiting for human support' : 'Waiting — no agent yet') + '</span>' : '')) +
         (c.customer_phone ? '<span class="chat-tag">' + escapeHtml(c.customer_phone) + '</span>' : '') +
         tags.map(function (t) { return '<span class="chat-tag">' + escapeHtml(t) + '</span>'; }).join('') +
         '</span>' + nowViewingHtml(c) + '</span></a></li>';

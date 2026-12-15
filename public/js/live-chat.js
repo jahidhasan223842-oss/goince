@@ -101,6 +101,11 @@
       stopRecording: 'Stop recording',
       agoSeconds: 's ago', agoMinutes: 'm ago',
       noSound: 'No sound detected — please check your microphone, then record again.',
+      autoReply: 'Auto reply',
+      humanSupport: 'Human Support',
+      connectingHuman: 'Connecting you to human support...',
+      humanRequested: 'Human support requested — an agent will join this chat soon.',
+      humanFailed: 'Human support could not be requested. Please try again.',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -163,6 +168,11 @@
       stopRecording: 'রেকর্ড বন্ধ করুন',
       agoSeconds: ' সেকেন্ড আগে', agoMinutes: ' মিনিট আগে',
       noSound: 'কোনো শব্দ পাওয়া যায়নি — অনুগ্রহ করে মাইক্রোফোন পরীক্ষা করে আবার রেকর্ড করুন।',
+      autoReply: 'অটো রিপ্লাই',
+      humanSupport: 'মানব সাপোর্ট',
+      connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে...',
+      humanRequested: 'মানব সাপোর্ট চাওয়া হয়েছে — একজন এজেন্ট শীঘ্রই এই চ্যাটে যোগ দেবেন।',
+      humanFailed: 'মানব সাপোর্ট চাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
     },
   };
   var lang = 'en';
@@ -239,6 +249,11 @@
   var widgetSounds = null;
   var audioCtx = null;
   var pollBaselineDone = false;
+  // Auto reply (feat/chat-auto-reply): owner labels from
+  // /api/config; the Human Support button element + state.
+  var autoReplyCfg = { enabled: true, name: null, humanLabel: null };
+  var humanButtonEl = null;
+  var humanRequested = false;
   function unlockAudio() {
     try {
       var Ctx = window.AudioContext || window.webkitAudioContext;
@@ -490,14 +505,40 @@
   }
   if (typeof setInterval === 'function') setInterval(tickWidgetTimes, 1000);
 
-  function addBubble(sender, text, createdAt, attachment) {
+  function addBubble(sender, text, createdAt, attachment, senderName) {
     var ts = createdAt ? Date.parse(createdAt) : Date.now();
     var grouped = lastSender === sender && (ts - lastTs) <= 5 * 60 * 1000;
     var bubble = document.createElement('div');
-    bubble.className = 'glc-bubble ' + (sender === 'admin' ? 'glc-admin' : sender === 'system' ? 'glc-system' : 'glc-customer') + (grouped ? ' glc-grouped' : '');
+    bubble.className = 'glc-bubble ' + (sender === 'admin' ? 'glc-admin' : sender === 'bot' ? 'glc-bot' : sender === 'system' ? 'glc-system' : 'glc-customer') + (grouped ? ' glc-grouped' : '');
+    if (sender === 'bot') {
+      // Clearly labelled automatic answer — never mistaken for a
+      // person. The owner's bot name wins over the built-in label.
+      var label = document.createElement('span');
+      label.className = 'glc-bot-label';
+      label.textContent = '🤖 ' + (senderName || autoReplyCfg.name || t('autoReply'));
+      bubble.appendChild(label);
+    }
     var body = document.createElement('span');
     body.className = 'glc-text';
-    body.textContent = text;
+    if (sender === 'bot' || sender === 'admin') {
+      // Product links in bot/agent answers are tappable. Built
+      // with text nodes only — message text is never innerHTML.
+      String(text || '').split(/(https?:\/\/[^\s]+)/g).forEach(function (part) {
+        if (/^https?:\/\//.test(part)) {
+          var a = document.createElement('a');
+          a.href = part;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.className = 'glc-text-link';
+          a.textContent = part;
+          body.appendChild(a);
+        } else if (part) {
+          body.appendChild(document.createTextNode(part));
+        }
+      });
+    } else {
+      body.textContent = text;
+    }
     var time = document.createElement('span');
     time.className = 'glc-time';
     time.setAttribute('data-glc-ts', createdAt || new Date().toISOString());
@@ -570,6 +611,102 @@
     box.scrollTop = box.scrollHeight;
   }
   function hideNotice() { if (noticeEl) noticeEl.hidden = true; }
+
+  // Human Support button (feat/chat-auto-reply): shown under a
+  // bot fallback message. Tapping it asks the chat service to
+  // mark the chat waiting-for-human — the console ring starts
+  // until an agent joins. One button at a time, always last in
+  // the thread; hidden once requested / joined / closed.
+  function hideHumanButton() {
+    if (humanButtonEl) { humanButtonEl.remove(); humanButtonEl = null; }
+  }
+  function showHumanButton() {
+    if (chatClosed || humanRequested) return;
+    if (!humanButtonEl) {
+      humanButtonEl = document.createElement('button');
+      humanButtonEl.type = 'button';
+      humanButtonEl.className = 'glc-human-btn';
+      humanButtonEl.id = 'glc-human-btn';
+      humanButtonEl.addEventListener('click', requestHumanSupport);
+    }
+    humanButtonEl.textContent = '🧑 ' + (autoReplyCfg.humanLabel || t('humanSupport'));
+    humanButtonEl.disabled = false;
+    box.appendChild(humanButtonEl);
+    box.scrollTop = box.scrollHeight;
+  }
+  function requestHumanSupport() {
+    if (!serviceUrl || typeof fetch !== 'function') { showNotice(t('unavailable')); return; }
+    if (humanButtonEl) {
+      humanButtonEl.disabled = true;
+      humanButtonEl.textContent = t('connectingHuman');
+    }
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/human-support', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: '{}',
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          if (data && data.closed) setClosed(true);
+          showNotice((data && data.error) || t('humanFailed'));
+          if (humanButtonEl) {
+            humanButtonEl.disabled = false;
+            humanButtonEl.textContent = '🧑 ' + (autoReplyCfg.humanLabel || t('humanSupport'));
+          }
+          return;
+        }
+        humanRequested = true;
+        hideHumanButton();
+        var ack = data && data.message;
+        if (ack && ack.id && !renderedIds[ack.id]) {
+          renderedIds[ack.id] = true;
+          if (ack.id > lastSeenId) lastSeenId = ack.id;
+          addBubble(ack.sender || 'bot', ack.message, ack.created_at, ack.attachment, ack.senderName);
+        }
+        if (data && data.autoReply) applyAutoReplyState(data.autoReply);
+        showNotice(t('humanRequested'));
+        setTimeout(refresh, 800);
+      });
+    }).catch(function () {
+      showNotice(t('humanFailed'));
+      if (humanButtonEl) {
+        humanButtonEl.disabled = false;
+        humanButtonEl.textContent = '🧑 ' + (autoReplyCfg.humanLabel || t('humanSupport'));
+      }
+    });
+  }
+  // Auto-reply state from the poll / send answers: labels, and
+  // whether the Human Support button belongs on screen now.
+  function applyAutoReplyState(state) {
+    if (!state) return;
+    if (typeof state.enabled === 'boolean') autoReplyCfg.enabled = state.enabled;
+    if (state.name) autoReplyCfg.name = String(state.name).slice(0, 60);
+    if (state.humanLabel) autoReplyCfg.humanLabel = String(state.humanLabel).slice(0, 60);
+    if (state.humanRequested) humanRequested = true;
+    if (humanRequested || state.joined || chatClosed || autoReplyCfg.enabled === false) {
+      hideHumanButton();
+    } else if (state.showHumanButton) {
+      showHumanButton();
+    }
+  }
+  // A bot answer riding a send/upload response: render it at
+  // once (the poll dedupes by id) and sync the button.
+  function applyBotAnswer(autoReply) {
+    if (!autoReply) return;
+    if (autoReply.name) autoReplyCfg.name = String(autoReply.name).slice(0, 60);
+    if (autoReply.humanLabel) autoReplyCfg.humanLabel = String(autoReply.humanLabel).slice(0, 60);
+    var m = autoReply.message;
+    if (m && m.id && !renderedIds[m.id]) {
+      renderedIds[m.id] = true;
+      if (m.id > lastSeenId) lastSeenId = m.id;
+      addBubble(m.sender || 'bot', m.message, m.created_at, m.attachment, m.senderName);
+      playWidgetSound('widget');
+    }
+    if (autoReply.humanRequested) humanRequested = true;
+    if (humanRequested || chatClosed) hideHumanButton();
+    else if (autoReply.showHumanButton) showHumanButton();
+    else if (m) hideHumanButton();
+  }
   function setTypingVisible(visible) { if (typing) typing.hidden = !visible; }
 
   function setPresence(online) {
@@ -729,6 +866,7 @@
     var orderBtn = document.getElementById('glc-order-btn');
     if (orderBtn) orderBtn.hidden = !cfg.orderLookupEnabled;
     csatEnabled = cfg.csatEnabled !== false;
+    if (cfg.autoReply) applyAutoReplyState(cfg.autoReply);
     typingPreviewEnabled = cfg.typingPreviewEnabled !== false;
     if (!typingPreviewEnabled) cancelDraftSync();
     if (typeof cfg.autoOpenEnabled === 'boolean') autoOpenEnabled = cfg.autoOpenEnabled;
@@ -872,11 +1010,11 @@
           if (renderedIds[m.id]) return;
           renderedIds[m.id] = true;
           if (m.id > lastSeenId) lastSeenId = m.id;
-          addBubble(m.sender, m.message, m.created_at, m.attachment);
+          addBubble(m.sender, m.message, m.created_at, m.attachment, m.senderName);
           if (m.sender === 'customer' && m.created_at) {
             lastCustomerTs = Math.max(lastCustomerTs, Date.parse(m.created_at) || 0);
           }
-          if (m.sender === 'admin') {
+          if (m.sender === 'admin' || m.sender === 'bot') {
             sawAdmin = true;
             newAdminCount += 1;
             if (!open) unseenAdmin += 1;
@@ -890,6 +1028,7 @@
         setBlocked(!!(data && data.blocked));
         if (data && data.csatRating) csatRating = data.csatRating;
         if (data && data.profile) applyServerProfile(data.profile);
+        if (data && data.autoReply) applyAutoReplyState(data.autoReply);
         if (data && data.account) applyAccountIdentity(data.account);
         // Agent closed it (or another tab started a new chat):
         // reflect within one poll, composer locked / fresh thread.
@@ -1021,6 +1160,7 @@
           }
           hideNotice();
           playWidgetSound('sent');
+          applyBotAnswer(data && data.autoReply);
           reportCurrentPage(true);
           setTimeout(refresh, 800);
           return true;
@@ -1247,6 +1387,7 @@
     var endBtn = document.getElementById('glc-end-chat');
     if (endBtn) endBtn.hidden = chatClosed || !inThread;
     if (chatClosed) {
+      hideHumanButton();
       setTypingVisible(false);
       var orderFormEl = document.getElementById('glc-order-form');
       if (orderFormEl) orderFormEl.hidden = true;
@@ -1261,6 +1402,8 @@
     maybeShowCsat(chatClosed ? 'closed' : 'open', Object.keys(renderedIds).length);
   }
   function resetThreadForNewChat() {
+    humanRequested = false;
+    humanButtonEl = null;
     box.innerHTML = '';
     renderedIds = {};
     lastSeenId = 0;
@@ -1805,6 +1948,7 @@
               if (saved.id > lastSeenId) lastSeenId = saved.id;
               addBubble(saved.sender || 'customer', saved.message, saved.created_at, saved.attachment);
             }
+            applyBotAnswer(resp && resp.autoReply);
             setTimeout(refresh, 800);
           });
         })

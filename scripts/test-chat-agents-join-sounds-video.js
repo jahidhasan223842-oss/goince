@@ -494,9 +494,12 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     check('customer: message sent', r.status === 201, r.text.slice(0, 120));
     const convId = db.state.conversations[0].id;
     let list = await owner.get('/admin/conversations.json?status=open&assign=unjoined');
+    // feat/chat-auto-reply: the bot answered/fell back, so the
+    // chat is unjoined but NOT waiting (no ring, waiting count 0).
     check('join: new chat is Unjoined and in Unjoined filter',
       list.json.conversations.length === 1 && !list.json.conversations[0].joined_by_name
-      && list.json.unjoinedCount === 1);
+      && list.json.conversations[0].bot_state === 'auto'
+      && list.json.unjoinedCount === 0);
     list = await owner.get('/admin/conversations.json?status=open&assign=mine');
     check('join: Mine filter empty before joining', list.json.conversations.length === 0);
     const thread = await rahim.get(`/admin/conversations/${convId}`);

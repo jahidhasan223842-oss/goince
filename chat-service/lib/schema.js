@@ -250,6 +250,19 @@ const STATEMENTS = [
   // token next to shop_customer_name so the console can show the
   // account photo. Relative path only — never a full URL.
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS shop_customer_photo_url VARCHAR(255) NULL DEFAULT NULL",
+  // feat/chat-auto-reply: automatic replies before an agent joins.
+  // human_requested = customer tapped Human Support (or the bot
+  // failed twice, or an agent left) — the console ring sounds and
+  // the row turns amber until an agent joins. bot_failures counts
+  // consecutive unanswered bot attempts (2 = auto-escalate).
+  // bot_handled = the bot answered (or showed the fallback for)
+  // the customer's latest message, so the ring stays silent.
+  // Bot messages themselves are chat_messages rows with
+  // sender='bot' (sender_name = the owner's bot name snapshot).
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS human_requested TINYINT(1) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS human_requested_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS bot_failures INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS bot_handled TINYINT(1) NOT NULL DEFAULT 0",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

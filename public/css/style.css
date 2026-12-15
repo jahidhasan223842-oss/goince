@@ -6325,3 +6325,15 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 .glc-attach-preview-btns { display: flex; gap: 8px; justify-content: flex-end; }
 .glc-attach-cancel { background: rgba(15,23,48,.9); color: #e0e7ff; border: 1px solid rgba(139,92,246,.55); border-radius: 12px; padding: 9px 18px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .glc-attach-send { background: var(--glc-neon-grad, linear-gradient(120deg,#06b6d4,#8b5cf6,#d946ef)); color: #fff; border: 1px solid rgba(103,232,249,.55); border-radius: 12px; padding: 9px 22px; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(124,58,237,.45); }
+
+/* ===== Auto reply bot + Human Support button (feat/chat-auto-reply) =====
+   Bot answers sit on the agent side but are clearly not a person:
+   violet dashed edge + a small bot label. The Human Support button
+   shows under a fallback answer. Neon theme variables above apply. */
+.glc-bot { background: linear-gradient(160deg, rgba(76,29,149,.55), rgba(30,27,75,.72)); color: #ede9fe; border: 1.5px dashed rgba(167,139,250,.75); border-bottom-left-radius: 6px; align-self: flex-start; box-shadow: 0 4px 18px rgba(124,58,237,.28); }
+.glc-bot .glc-time { color: #c4b5fd; text-align: left; }
+.glc-bot-label { display: block; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #c4b5fd; margin-bottom: 3px; }
+.glc-text-link { color: #67e8f9; text-decoration: underline; overflow-wrap: anywhere; }
+.glc-human-btn { align-self: center; margin-top: 10px; padding: 11px 22px; min-height: 44px; border-radius: 999px; border: 1px solid rgba(103,232,249,.65); background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 26px rgba(124,58,237,.45); }
+.glc-human-btn:hover:not(:disabled) { filter: brightness(1.1); }
+.glc-human-btn:disabled { opacity: .65; cursor: wait; }

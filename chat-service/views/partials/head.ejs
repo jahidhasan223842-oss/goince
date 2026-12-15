@@ -442,6 +442,13 @@
   .chat-conv-list li.is-waiting a:hover { background: var(--waiting-bg); filter: brightness(1.03); }
   .chat-conv-list li.is-waiting a.is-active { background: var(--waiting-bg); box-shadow: inset 4px 0 0 var(--waiting-border); }
   .chat-pill-waiting { background: var(--waiting-border); color: #1a1200; }
+  /* Auto-reply badge + bot bubble (feat/chat-auto-reply): clearly
+     not an agent — violet, dashed edge. */
+  .chat-pill-bot { background: #ede9fe; color: #6d28d9; border: 1px solid #c4b5fd; }
+  html[data-theme="dark"] .chat-pill-bot { background: #2e1065; color: #c4b5fd; border-color: #6d28d9; }
+  .chat-bot-bubble { background: var(--surface-2); color: var(--text); border: 1.5px dashed #8b5cf6; border-bottom-right-radius: 6px; align-self: flex-end; }
+  .chat-bot-bubble .chat-sender { color: #7c3aed; font-weight: 700; }
+  .chat-bot-avatar { background: #ede9fe; }
   .chat-section-label { padding: 8px 16px 4px; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); }
   .chat-conv-list li { border-bottom: none; margin: 2px 8px; border-radius: 14px; }
   .chat-conv-list a { border-radius: 14px; padding: 11px 12px; transition: background .12s; }
