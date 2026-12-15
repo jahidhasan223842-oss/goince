@@ -266,6 +266,8 @@ const DEFAULT_CONFIG = {
   suggestedMessages: [],
   autoAssignMode: 'manual',
   ticketCustomFields: [],
+  callsEnabled: true,
+  screenShareEnabled: true,
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -531,6 +533,8 @@ function sanitizeConfig(input) {
       : String(src.ticketCustomFields || '').split('\n'))
       .map((f) => cleanText(f, 60)).filter(Boolean).slice(0, 10);
   }
+  if (src.callsEnabled !== undefined) cfg.callsEnabled = bool(src.callsEnabled);
+  if (src.screenShareEnabled !== undefined) cfg.screenShareEnabled = bool(src.screenShareEnabled);
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
   }

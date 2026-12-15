@@ -1,5 +1,173 @@
 <%- include('partials/head', { title: 'Chat with ' + (conversation.customer_name || 'Guest') }) %>
 <%- include('partials/alerts-script') %>
+<script>
+  var callBase = '/admin/conversations/<%= conversation.id %>/call';
+  var callCsrf = '<%= csrfToken %>';
+  var callSelf = 'agent';
+  // ---- WebRTC voice/video call (browser-to-browser, PR 9) ----
+  // Signaling polls the chat service; media is peer-to-peer with
+  // public STUN (strict networks may need TURN — not included).
+  var callState = { pc: null, stream: null, call: null, since: 0, pollTimer: null, muted: false, camOff: false };
+  function callEl(id) { return document.getElementById(id); }
+  function callApi(path, body) {
+    return fetch(callBase + path, {
+      method: body ? 'POST' : 'GET', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) { return r.json().catch(function () { return null; }); })
+      .catch(function () { return null; });
+  }
+  function showCallBar(text, incoming) {
+    var bar = callEl('glc-call-bar');
+    if (!bar) return;
+    bar.hidden = false;
+    callEl('glc-call-status').textContent = text;
+    callEl('glc-call-accept').hidden = !incoming;
+    callEl('glc-call-reject').hidden = !incoming;
+  }
+  function hideCallBar() {
+    var bar = callEl('glc-call-bar');
+    if (bar) bar.hidden = true;
+    var remote = callEl('glc-call-remote');
+    if (remote) remote.hidden = true;
+  }
+  function stopCallMedia() {
+    if (callState.stream) callState.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (callState.pc) callState.pc.close();
+    callState.pc = null; callState.stream = null; callState.call = null; callState.since = 0;
+    hideCallBar();
+  }
+  function ensurePeer(kind) {
+    if (callState.pc) return Promise.resolve(callState.pc);
+    var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    callState.pc = pc;
+    pc.onicecandidate = function (ev) {
+      if (ev.candidate) callApi('/signal', { type: 'ice', payload: ev.candidate, _csrf: callCsrf });
+    };
+    pc.ontrack = function (ev) {
+      var remote = callEl('glc-call-remote');
+      if (remote && ev.streams[0]) { remote.srcObject = ev.streams[0]; remote.hidden = false; }
+    };
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' })
+      .then(function (stream) {
+        callState.stream = stream;
+        stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
+        var local = callEl('glc-call-local');
+        if (local && kind === 'video') { local.srcObject = stream; local.hidden = false; }
+        return pc;
+      });
+  }
+  function startCall(kind) {
+    callApi('/start', { kind: kind, _csrf: callCsrf }).then(function (data) {
+      if (!data || !data.ok) { showCallBar((data && data.error) || 'Call could not start.', false); return; }
+      callState.call = data.call;
+      showCallBar((kind === 'video' ? 'Video' : 'Voice') + ' call ringing…', false);
+      ensurePeer(kind).then(function (pc) {
+        return pc.createOffer().then(function (offer) {
+          return pc.setLocalDescription(offer).then(function () {
+            callApi('/signal', { type: 'offer', payload: offer, _csrf: callCsrf });
+          });
+        });
+      }).catch(function () { showCallBar('Microphone/camera permission needed.', false); });
+      pollCall();
+    });
+  }
+  function acceptCall() {
+    if (!callState.call) return;
+    callApi('/signal', { type: 'accept', _csrf: callCsrf });
+    showCallBar('Call connected', false);
+    ensurePeer(callState.call.kind).catch(function () {
+      showCallBar('Microphone/camera permission needed.', false);
+    });
+  }
+  function endCall(type) {
+    callApi('/signal', { type: type || 'end', _csrf: callCsrf });
+    stopCallMedia();
+  }
+  function handleSignal(signal) {
+    callState.since = Math.max(callState.since, signal.id || 0);
+    if (signal.type === 'offer') {
+      ensurePeer(callState.call ? callState.call.kind : 'voice').then(function (pc) {
+        return pc.setRemoteDescription(new RTCSessionDescription(signal.payload))
+          .then(function () { return pc.createAnswer(); })
+          .then(function (answer) {
+            return pc.setLocalDescription(answer).then(function () {
+              callApi('/signal', { type: 'answer', payload: answer, _csrf: callCsrf });
+            });
+          });
+      }).catch(function () { /* media permission */ });
+    } else if (signal.type === 'answer' && callState.pc) {
+      callState.pc.setRemoteDescription(new RTCSessionDescription(signal.payload)).catch(function () {});
+    } else if (signal.type === 'ice' && callState.pc) {
+      callState.pc.addIceCandidate(new RTCIceCandidate(signal.payload)).catch(function () {});
+    } else if (signal.type === 'accept') {
+      showCallBar('Call connected', false);
+    } else if (signal.type === 'reject' || signal.type === 'end') {
+      stopCallMedia();
+    }
+  }
+  function pollCall() {
+    if (callState.pollTimer) return;
+    callState.pollTimer = setInterval(function () {
+      callApi('/poll?since=' + callState.since).then(function (data) {
+        if (!data || !data.ok) return;
+        if (data.call && !callState.call) {
+          callState.call = data.call;
+          if (data.call.startedBy !== callSelf) {
+            showCallBar('Incoming ' + data.call.kind + ' call from '
+              + (data.call.startedByName || 'the other side'), true);
+            if (typeof playWidgetSound === 'function') playWidgetSound();
+          }
+        }
+        if (!data.call && callState.call) stopCallMedia();
+        (data.signals || []).forEach(handleSignal);
+      });
+    }, 2000);
+  }
+  function wireCallButtons() {
+    var voice = callEl('glc-call-voice');
+    var video = callEl('glc-call-video');
+    if (voice) voice.addEventListener('click', function () { startCall('voice'); });
+    if (video) video.addEventListener('click', function () { startCall('video'); });
+    var accept = callEl('glc-call-accept');
+    if (accept) accept.addEventListener('click', acceptCall);
+    var reject = callEl('glc-call-reject');
+    if (reject) reject.addEventListener('click', function () { endCall('reject'); });
+    var end = callEl('glc-call-end');
+    if (end) end.addEventListener('click', function () { endCall('end'); });
+    var mute = callEl('glc-call-mute');
+    if (mute) mute.addEventListener('click', function () {
+      callState.muted = !callState.muted;
+      if (callState.stream) callState.stream.getAudioTracks()
+        .forEach(function (t) { t.enabled = !callState.muted; });
+      mute.textContent = callState.muted ? 'Unmute' : 'Mute';
+    });
+    var cam = callEl('glc-call-cam');
+    if (cam) cam.addEventListener('click', function () {
+      callState.camOff = !callState.camOff;
+      if (callState.stream) callState.stream.getVideoTracks()
+        .forEach(function (t) { t.enabled = !callState.camOff; });
+      cam.textContent = callState.camOff ? 'Camera on' : 'Camera off';
+    });
+    var share = callEl('glc-call-share');
+    if (share) share.addEventListener('click', function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return;
+      navigator.mediaDevices.getDisplayMedia({ video: true }).then(function (screen) {
+        var track = screen.getVideoTracks()[0];
+        if (callState.pc && track) {
+          var sender = callState.pc.getSenders().find(function (s) {
+            return s.track && s.track.kind === 'video';
+          });
+          if (sender) sender.replaceTrack(track);
+          else callState.pc.addTrack(track, screen);
+        }
+      }).catch(function () { /* user cancelled */ });
+    });
+    pollCall();
+  }
+
+  wireCallButtons();
+</script>
 
 <% const firstMessage = messages && messages.length ? messages[0] : null; %>
 <% const lastMessage = messages && messages.length ? messages[messages.length - 1] : null; %>
@@ -40,6 +208,8 @@
         <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-voice" title="Voice call">📞 Call</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-video" title="Video call">📹 Video</button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="true" aria-controls="chat-context" title="Visitor info — show or hide the info panel">Details</button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-transfer-btn" aria-haspopup="dialog"<%= isClosed ? ' hidden' : '' %><%= _canTransfer ? '' : ' disabled title="' + (_joined ? 'Only ' + _joined.name + ' or the owner can transfer this chat' : 'Join this chat first') + '"' %>>Transfer</button>
         <span class="chat-pill <%= isClosed ? 'chat-pill-closed' : 'chat-pill-open' %>" id="chat-status-pill"><%= isClosed ? 'Closed' : 'Open' %></span>
@@ -75,6 +245,17 @@
 
     <% const _cp = (typeof currentPage !== 'undefined' && currentPage) ? currentPage : null; %>
     <% const _cpFresh = _cp && _cp.at && (Date.now() - new Date(_cp.at).getTime() < 90000); %>
+    <div id="glc-call-bar" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);">
+      <span id="glc-call-status" role="status">Call</span>
+      <video id="glc-call-remote" autoplay playsinline hidden style="width:180px;border-radius:10px;"></video>
+      <video id="glc-call-local" autoplay playsinline muted hidden style="width:90px;border-radius:10px;"></video>
+      <button type="button" class="chat-btn chat-btn-sm" id="glc-call-accept" hidden>Accept</button>
+      <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" id="glc-call-reject" hidden>Reject</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-mute">Mute</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-cam">Camera off</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-share">Share screen</button>
+      <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" id="glc-call-end">End call</button>
+    </div>
     <div class="chat-now-bar" id="chat-now-viewing" role="status"<%= _cp ? '' : ' hidden' %>><% if (_cp) { %>👀 <span data-now-label><%= _cpFresh ? 'Now viewing:' : 'Last viewing:' %></span> <a href="https://goince.com<%= _cp.path %>" target="_blank" rel="noopener"><b><%= _cp.title %></b></a> <span class="chat-now-path"><%= _cp.path %></span><% if (_cp.at) { %> &middot; <span data-live-ago data-ts="<%= new Date(_cp.at).toISOString() %>"></span><% } %><% } %></div>
     <div class="chat-closed-banner" id="chat-closed-banner" role="status"<%= isClosed ? '' : ' hidden' %>><span id="chat-closed-banner-text">This chat has been closed<%= closedByText ? ' by ' + closedByText : '' %>. It is in History — you can read and export it, or reopen it to continue the conversation.</span>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/reopen" id="chat-reopen-banner-form" style="display:inline-flex;margin-left:10px;" onsubmit="return confirm('Reopen this chat? It becomes active again for the customer, and you will be joined to it.');">

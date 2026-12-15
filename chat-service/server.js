@@ -1775,6 +1775,8 @@ function createApp(db, options) {
       allowedDomains: cfg.allowedDomains || [],
       suggestedMessages: (cfg.suggestedMessages || []).slice(0, 4),
       propertyActive: cfg.propertyActive !== false,
+      callsEnabled: cfg.callsEnabled !== false,
+      screenShareEnabled: cfg.screenShareEnabled !== false,
       feedback: { enabled: cfg.feedbackEnabled !== false, url: '/feedback' },
       autoOpenEnabled: cfg.autoOpenEnabled !== false,
       sounds: await widgetSoundPayload(cfg),
@@ -7953,6 +7955,172 @@ function createApp(db, options) {
     } catch (e) { return null; }
   }
 
+  // ---------- WebRTC voice/video calls (PR 9) ----------
+  // Browser-to-browser only (no PSTN). Signaling via polling on the
+  // chat service; media is peer-to-peer with public STUN. Some
+  // strict networks may need a TURN server (not included).
+  const CALL_TRANSITIONS = {
+    ringing: ['accepted', 'rejected', 'ended', 'missed'],
+    accepted: ['ended'],
+    rejected: [], ended: [], missed: [],
+  };
+  async function activeCallFor(conversationId) {
+    try {
+      const [rows] = await db.query(
+        "SELECT * FROM chat_calls WHERE conversation_id = ? AND status IN ('ringing', 'accepted') ORDER BY id DESC LIMIT 1",
+        [conversationId]);
+      return (rows && rows[0]) || null;
+    } catch (e) { return null; }
+  }
+  async function callSignalsSince(callId, sinceId, forSender) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, sender, signal_type, payload FROM chat_call_signals WHERE call_id = ? AND id > ? ORDER BY id ASC LIMIT 100',
+        [callId, sinceId || 0]);
+      return (rows || []).filter((r) => r.sender !== forSender)
+        .map((r) => ({
+          id: r.id, sender: r.sender, type: r.signal_type,
+          payload: r.payload ? JSON.parse(r.payload) : null,
+        }));
+    } catch (e) { return []; }
+  }
+  async function startCall(conversation, kind, startedBy, startedByName) {
+    const cfg = await getConfig();
+    if (cfg.callsEnabled === false) return { ok: false, status: 403, error: 'Calls are turned off.' };
+    const existing = await activeCallFor(conversation.id);
+    if (existing) return { ok: true, call: existing, existing: true };
+    const [result] = await db.query(
+      'INSERT INTO chat_calls (conversation_id, kind, status, started_by, started_by_name) VALUES (?, ?, ?, ?, ?)',
+      [conversation.id, kind === 'video' ? 'video' : 'voice', 'ringing', startedBy, startedByName || null]);
+    const call = await activeCallFor(conversation.id);
+    await insertChatMessage(conversation.id, 'note',
+      (kind === 'video' ? '📹 Video' : '📞 Voice') + ' call started by '
+      + (startedByName || startedBy), { name: 'Call' }, null).catch(() => {});
+    return { ok: true, call: call || { id: result.insertId, kind, status: 'ringing', started_by: startedBy } };
+  }
+  async function transitionCall(call, nextStatus, conversation) {
+    const allowed = CALL_TRANSITIONS[call.status] || [];
+    if (!allowed.includes(nextStatus)) {
+      return { ok: false, status: 409, error: 'Call is already ' + call.status + '.' };
+    }
+    let duration = 0;
+    if (nextStatus === 'accepted') {
+      await db.query("UPDATE chat_calls SET status = 'accepted', answered_at = NOW() WHERE id = ?",
+        [call.id]).catch(() => {});
+    } else {
+      if (call.answered_at) {
+        duration = Math.max(0, Math.round((Date.now() - new Date(call.answered_at).getTime()) / 1000));
+      }
+      await db.query(
+        'UPDATE chat_calls SET status = ?, ended_at = NOW(), duration_seconds = ? WHERE id = ?',
+        [nextStatus, duration, call.id]).catch(() => {});
+      const label = nextStatus === 'rejected' ? 'Call rejected'
+        : nextStatus === 'missed' ? 'Missed call'
+        : 'Call ended' + (duration ? ' · ' + Math.floor(duration / 60) + 'm ' + (duration % 60) + 's' : '');
+      await insertChatMessage(conversation.id, 'note', '📞 ' + label,
+        { name: 'Call' }, null).catch(() => {});
+    }
+    return { ok: true, status: nextStatus, durationSeconds: duration };
+  }
+  function publicCall(call) {
+    if (!call) return null;
+    return {
+      id: Number(call.id), kind: call.kind, status: call.status,
+      startedBy: call.started_by, startedByName: call.started_by_name,
+      startedAt: call.started_at, answeredAt: call.answered_at,
+    };
+  }
+  // Agent side (joined agent or owner only).
+  app.post('/admin/conversations/:id/call/start', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      const identity = currentIdentity(req);
+      const gate = requireJoinedOrOwner(conversation, identity);
+      if (!gate.ok) return res.status(403).json({ ok: false, error: 'Join this chat first to call.' });
+      const result = await startCall(conversation, req.body && req.body.kind, 'agent', identity.name);
+      if (!result.ok) return res.status(result.status).json(result);
+      return res.json({ ok: true, call: publicCall(result.call) });
+    } catch (err) { return res.status(500).json({ ok: false, error: 'Call could not start.' }); }
+  });
+  app.get('/admin/conversations/:id/call/poll', requireAdminUi, async (req, res) => {
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return res.status(404).json({ ok: false });
+      const call = await activeCallFor(conversation.id);
+      const signals = call
+        ? await callSignalsSince(call.id, parseInt(req.query.since, 10) || 0, 'agent') : [];
+      return res.json({ ok: true, call: publicCall(call), signals });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/admin/conversations/:id/call/signal', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return res.status(404).json({ ok: false });
+      const identity = currentIdentity(req);
+      if (!requireJoinedOrOwner(conversation, identity).ok) {
+        return res.status(403).json({ ok: false, error: 'Join this chat first.' });
+      }
+      return res.json(await handleCallSignal(conversation, 'agent', req.body || {}));
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  // Customer side (identifier must own the conversation).
+  app.post('/api/conversations/:identifier/call/start', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      if (await isBlockedVisitor(conversation, conversation.ip_hash || '')) {
+        return res.status(403).json({ ok: false, error: 'Blocked.' });
+      }
+      const result = await startCall(conversation, req.body && req.body.kind,
+        'customer', conversation.customer_name || 'Customer');
+      if (!result.ok) return res.status(result.status).json(result);
+      return res.json({ ok: true, call: publicCall(result.call) });
+    } catch (err) { return res.status(500).json({ ok: false, error: 'Call could not start.' }); }
+  });
+  app.get('/api/conversations/:identifier/call/poll', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false });
+      const call = await activeCallFor(conversation.id);
+      const signals = call
+        ? await callSignalsSince(call.id, parseInt(req.query.since, 10) || 0, 'customer') : [];
+      const cfg = await getConfig();
+      return res.json({
+        ok: true, call: publicCall(call), signals,
+        callsEnabled: cfg.callsEnabled !== false,
+        screenShareEnabled: cfg.screenShareEnabled !== false,
+      });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/conversations/:identifier/call/signal', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false });
+      return res.json(await handleCallSignal(conversation, 'customer', req.body || {}));
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  async function handleCallSignal(conversation, sender, body) {
+    const call = await activeCallFor(conversation.id);
+    if (!call) return { ok: false, error: 'No active call.' };
+    const type = String(body.type || '');
+    if (['accept', 'reject', 'end', 'missed'].includes(type)) {
+      const next = type === 'accept' ? 'accepted'
+        : type === 'reject' ? 'rejected'
+        : type === 'missed' ? 'missed' : 'ended';
+      const result = await transitionCall(call, next, conversation);
+      if (!result.ok) return result;
+    }
+    if (['offer', 'answer', 'ice', 'accept', 'reject', 'end'].includes(type)) {
+      await db.query(
+        'INSERT INTO chat_call_signals (call_id, sender, signal_type, payload) VALUES (?, ?, ?, ?)',
+        [call.id, sender, type, body.payload ? JSON.stringify(body.payload).slice(0, 20000) : null])
+        .catch(() => {});
+    }
+    const fresh = await activeCallFor(conversation.id);
+    return { ok: true, call: publicCall(fresh || { ...call, status: 'ended' }) };
+  }
+
   app.get('/admin/settings', requireAdminUi, async (req, res) => {
     try {
       const cfg = await getConfig(true);
@@ -8191,6 +8359,10 @@ function createApp(db, options) {
       if (body.auto_assign_present === '1') {
         patch.autoAssignMode = body.auto_assign_mode;
         patch.ticketCustomFields = body.ticket_custom_fields;
+      }
+      if (body.calls_present === '1') {
+        patch.callsEnabled = body.calls_enabled === '1';
+        patch.screenShareEnabled = body.screen_share_enabled === '1';
       }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
