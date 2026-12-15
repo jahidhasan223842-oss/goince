@@ -238,6 +238,7 @@
   var helpCfg = null;
   var widgetCfg = null;
   var behaviorCfg = null; // PR 3 widget behaviour
+  var allowedDomainsCfg = null; // PR 6 domain restriction
   var contentCfg = null; // PR 3 widget content
   var isOnlineNow = false;
   var originalTitle = document.title;
@@ -1009,6 +1010,7 @@
     if (typeof cfg.online === 'boolean') setPresence(cfg.online);
     // Phase 2: FAQ on the home state
     if (cfg.help) helpCfg = cfg.help;
+    if (Array.isArray(cfg.allowedDomains)) allowedDomainsCfg = cfg.allowedDomains;
     if (Array.isArray(cfg.faqs)) renderFaqs(cfg.faqs);
     else renderHelpLink();
     // Widget appearance (PR 2): theme colour, position, country
@@ -1142,6 +1144,7 @@
   // theme colour null = neon design untouched; unknown country
   // always shows the widget.
   function applyWidgetAppearance() {
+    if (typeof applyDomainRestriction === 'function' && typeof widgetApi !== 'undefined') applyDomainRestriction();
     if (!widgetCfg) return;
     if (widgetCfg.themeColor && /^#[0-9a-f]{6}$/i.test(widgetCfg.themeColor)) {
       root.style.setProperty('--glc-theme', widgetCfg.themeColor);
@@ -2710,9 +2713,128 @@
     window.addEventListener('popstate', reportVisitor);
     window.addEventListener('hashchange', reportVisitor);
   }
+  // ---- Widget JavaScript API (tawk.to parity PR 6) ----
+  var apiEvents = {};
+  function fireApiEvent(name, data) {
+    (apiEvents[name] || []).forEach(function (fn) {
+      try { fn(data); } catch (e) { /* host page callback */ }
+    });
+    if (typeof window.Tawk_API === 'object' && typeof window.Tawk_API[name] === 'function') {
+      try { window.Tawk_API[name](data); } catch (e) { /* host page callback */ }
+    }
+  }
+  function onApiEvent(name) {
+    return function (fn) {
+      if (typeof fn !== 'function') return;
+      (apiEvents[name] = apiEvents[name] || []).push(fn);
+    };
+  }
+  function apiPost(path, body) {
+    if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve(null);
+    return fetchWithTimeout(serviceUrl + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(body || {}),
+    }, 8000).then(function (r) { return r.json().catch(function () { return null; }); })
+      .catch(function () { return null; });
+  }
+  var widgetApi = {
+    showWidget: function () { if (toggle) toggle.style.display = ''; if (panel) panel.style.display = ''; },
+    hideWidget: function () { if (toggle) toggle.style.display = 'none'; if (panel) panel.style.display = 'none'; },
+    toggle: function () { setOpen(!open); },
+    maximize: function () { setOpen(true); fireApiEvent('onChatMaximized'); },
+    minimize: function () { setOpen(false); fireApiEvent('onChatMinimized'); },
+    popup: function () {
+      if (serviceUrl && window.open) window.open(serviceUrl + '/chat', '_blank', 'noopener');
+    },
+    endChat: function () { endChat(); fireApiEvent('onChatEnded'); },
+    setAttributes: function (attrs, callback) {
+      var clean = {};
+      Object.keys(attrs || {}).slice(0, 50).forEach(function (k) { clean[k] = attrs[k]; });
+      apiPost('/api/conversations/' + identifier + '/attributes', { attributes: clean })
+        .then(function (r) { if (callback) callback(r); });
+    },
+    addEvent: function (name, metadata, callback) {
+      apiPost('/api/conversations/' + identifier + '/event', { name: name, metadata: metadata || {} })
+        .then(function (r) { if (callback) callback(r); });
+    },
+    addTags: function (tags, callback) {
+      apiPost('/api/conversations/' + identifier + '/tags',
+        { add: (tags || []).slice(0, 10) }).then(function (r) {
+          fireApiEvent('onTagsUpdated', r && r.tags);
+          if (callback) callback(r);
+        });
+    },
+    removeTags: function (tags, callback) {
+      apiPost('/api/conversations/' + identifier + '/tags',
+        { remove: (tags || []).slice(0, 10) }).then(function (r) {
+          fireApiEvent('onTagsUpdated', r && r.tags);
+          if (callback) callback(r);
+        });
+    },
+    customStyle: function (style) {
+      if (!style || typeof style !== 'object') return;
+      var el = document.getElementById('glc-custom-style');
+      if (!el) {
+        el = document.createElement('style');
+        el.id = 'glc-custom-style';
+        document.head.appendChild(el);
+      }
+      el.textContent = String(style.css || '');
+      if (style.zIndex && panel) panel.style.zIndex = String(style.zIndex);
+    },
+    switchWidget: function (profileId, callback) {
+      if (!serviceUrl || typeof fetch !== 'function') return;
+      fetchWithTimeout(serviceUrl + '/api/widget-profile/' + encodeURIComponent(profileId), {}, 8000)
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && data.profile) {
+            widgetCfg = widgetCfg || {};
+            widgetCfg.theme = data.profile.theme;
+            widgetCfg.color = data.profile.color;
+            widgetCfg.position = data.profile.position;
+            applyWidgetAppearance();
+          }
+          if (callback) callback(data);
+        }).catch(function () { if (callback) callback(null); });
+    },
+    visitor: {},
+    setVisitor: function (visitor) {
+      widgetApi.visitor = visitor || {};
+      if (visitor && visitor.name) fireApiEvent('onVisitorNameChanged', visitor.name);
+      if (visitor && visitor.hash) {
+        apiPost('/api/widget/verify', { identifier: identifier, hash: visitor.hash });
+      }
+    },
+    onLoad: onApiEvent('onLoad'),
+    onBeforeLoad: onApiEvent('onBeforeLoad'),
+    onStatusChange: onApiEvent('onStatusChange'),
+    onChatMaximized: onApiEvent('onChatMaximized'),
+    onChatMinimized: onApiEvent('onChatMinimized'),
+    onChatStarted: onApiEvent('onChatStarted'),
+    onChatEnded: onApiEvent('onChatEnded'),
+    onChatSatisfaction: onApiEvent('onChatSatisfaction'),
+    onVisitorNameChanged: onApiEvent('onVisitorNameChanged'),
+    onFileUpload: onApiEvent('onFileUpload'),
+    onTagsUpdated: onApiEvent('onTagsUpdated'),
+  };
+  window.GoinceChat = widgetApi;
+  window.Tawk_API = window.Tawk_API || {};
+  Object.keys(widgetApi).forEach(function (key) {
+    if (typeof window.Tawk_API[key] === 'undefined') window.Tawk_API[key] = widgetApi[key];
+  });
+  fireApiEvent('onBeforeLoad');
+  // Domain restriction: hide the widget on non-allowed domains.
+  function applyDomainRestriction() {
+    var domains = allowedDomainsCfg;
+    if (!domains || !domains.length) return;
+    var host = String(window.location.hostname || '').toLowerCase();
+    if (!domains.includes(host)) widgetApi.hideWidget();
+  }
   loadConfig();
   refresh();
   reportVisitor();
+  fireApiEvent('onLoad');
 
   window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound, reportVisitor: reportVisitor, applyWidgetAppearance: applyWidgetAppearance };
 })();

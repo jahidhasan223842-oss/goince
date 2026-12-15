@@ -46,6 +46,18 @@
   <% } %>
 
   <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><div><h2>Privacy</h2>
+    <p class="hint">Export this visitor's data, or delete the contact (notes/tags/attributes removed, chats anonymised and moved to Trash).</p></div></div>
+    <p>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts/<%= encodeURIComponent(contact.key) %>/export.json">Export visitor data (JSON)</a>
+    </p>
+    <form method="POST" action="/admin/contacts/<%= encodeURIComponent(contact.key) %>/delete" onsubmit="return confirm('Delete this contact and anonymise their chats?');">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete contact</button>
+    </form>
+  </section>
+
+  <section>
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔀</span><div><h2>Merge duplicate contact</h2>
     <p class="hint">Move this contact's notes, tags, attributes and organization into another contact (enter its key, e.g. phone:01712345678).</p></div></div>
     <form method="POST" action="/admin/contacts/<%= encodeURIComponent(contact.key) %>/merge" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
