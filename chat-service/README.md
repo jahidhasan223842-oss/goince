@@ -427,3 +427,32 @@ second ("36s ago", then minutes).
   widget header/home (via `/api/config` `logoUrl`/`brandName`).
   Blank name = defaults ("Goince Live Chat" console/login, shop
   name in the widget).
+
+## Voice/video calls + Cloudflare TURN relay (feat/chat-cloudflare-turn)
+
+Browser-to-browser WebRTC calls in chat (Settings → Calls: calls
+on/off, screen share on/off). Calls first try a direct connection
+via public STUN. The optional **Cloudflare TURN relay** carries
+calls on strict NAT/office/mobile networks where direct fails:
+
+- Owner/Admin only, in Settings → Calls: enable toggle, TURN
+  **Key ID** + **API Token** (the Cloudflare TURN secret; password
+  field, stored server-side in `chat_settings`, never shown back
+  and never sent to a browser), status (Not configured /
+  Configured — not tested yet / Connected / Error) and a
+  **Save + test TURN connection** button.
+- Owner steps: dash.cloudflare.com → **Realtime → TURN Server →
+  Create TURN key** → copy the Key ID (uid) and the secret (shown
+  once) → paste both in Settings → Calls → enable → test.
+  goince.com does not need to move to Cloudflare. Cloudflare's
+  first 1,000 GB/month of TURN egress is free, then $0.05/GB.
+- Server-side only, `lib/chat-turn.js` exchanges the secret at
+  `POST https://rtc.live.cloudflare.com/v1/turn/keys/{keyId}/credentials/generate-ice-servers`
+  for short-lived (1 hour) ICE credentials, cached until near
+  expiry and shared by live calls. Credentials are served only to
+  authorized participants of an active call
+  (`GET .../call/ice-servers`, customer identifier / joined agent
+  or owner / agent answering a ringing customer call).
+- TURN off, not configured, or Cloudflare error: clients get the
+  public STUN list and the call is still attempted exactly as
+  before — TURN can only help, never block a call.

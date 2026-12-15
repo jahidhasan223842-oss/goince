@@ -99,7 +99,7 @@
     makingOffer: false, restartAttempts: 0, disconnectTimer: null,
     connectedAt: 0, durationTimer: null, hideTimer: null,
     callsEnabled: true, screenShareEnabled: true, lastPingAt: 0,
-    kind: 'voice',
+    kind: 'voice', iceServers: null,
   };
   function callEl(id) { return document.getElementById(id); }
   function callApi(path, body, keepalive) {
@@ -180,6 +180,7 @@
     if (callState.disconnectTimer) clearTimeout(callState.disconnectTimer);
     if (callState.durationTimer) clearInterval(callState.durationTimer);
     callState.pc = null; callState.stream = null; callState.screenStream = null;
+    callState.iceServers = null;
     callState.phase = 'idle'; callState.call = null;
     callState.pendingIce = []; callState.pendingOffer = null;
     callState.remoteDescSet = false; callState.makingOffer = false;
@@ -262,13 +263,68 @@
       });
     }
   }
+  // Public STUN: the direct-connection fallback. When the owner
+  // has set up the Cloudflare TURN relay (Settings > Calls), the
+  // server adds short-lived TURN credentials for THIS call only
+  // (fetched below, participants only); without them — TURN off,
+  // not set up, or any error — the call still tries STUN exactly
+  // as before. The TURN secret itself never reaches the browser.
+  var DEFAULT_ICE_SERVERS = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    { urls: ['stun:stun2.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  ];
+  function cleanIceServers(list) {
+    if (!Array.isArray(list)) return null;
+    var out = [];
+    list.slice(0, 8).forEach(function (entry) {
+      if (!entry || typeof entry !== 'object') return;
+      var urls = (Array.isArray(entry.urls) ? entry.urls : [entry.urls])
+        .filter(function (u) {
+          return typeof u === 'string'
+            && /^(stun|stuns|turn|turns):[A-Za-z0-9.-]+(:\d{1,5})?(\?transport=(udp|tcp))?$/.test(u);
+        }).slice(0, 12);
+      if (!urls.length) return;
+      var server = { urls: urls };
+      if (typeof entry.username === 'string' && entry.username
+        && typeof entry.credential === 'string' && entry.credential) {
+        server.username = entry.username.slice(0, 512);
+        server.credential = entry.credential.slice(0, 512);
+      }
+      out.push(server);
+    });
+    return out.length ? out : null;
+  }
+  // Fetch this call's ICE servers from the chat service (needs the
+  // active call, so only a participant gets TURN credentials).
+  // Never blocks the call for long and never fails it: any error
+  // or a slow answer falls back to public STUN.
+  function fetchIceServers() {
+    var done = false;
+    return new Promise(function (resolve) {
+      var timer = setTimeout(function () {
+        if (!done) { done = true; resolve(DEFAULT_ICE_SERVERS); }
+      }, 3500);
+      callApi('/ice-servers').then(function (data) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve((data && data.ok && cleanIceServers(data.iceServers))
+          || DEFAULT_ICE_SERVERS);
+      }).catch(function () {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(DEFAULT_ICE_SERVERS);
+      });
+    }).then(function (servers) {
+      callState.iceServers = servers;
+      return servers;
+    });
+  }
   function ensurePeer() {
     if (callState.pc) return callState.pc;
     var pc = new RTCPeerConnection({
-      iceServers: [
-        { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-        { urls: ['stun:stun2.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-      ],
+      iceServers: callState.iceServers || DEFAULT_ICE_SERVERS,
       iceCandidatePoolSize: 4,
       bundlePolicy: 'max-bundle',
     });
@@ -448,10 +504,15 @@
       }
       callState.call = data.call;
       callState.phase = 'ringing-out';
-      ensurePeer();
       showCallBar(kindLabel(callState.kind) + ' ' + CS.call + ' — ' + CS.ringingOut, 'active');
       if (callCfg.onOutgoing) callCfg.onOutgoing(data.call);
-      pollCallNow();
+      var startedCallId = data.call && data.call.id;
+      return fetchIceServers().then(function () {
+        // The other side may have rejected while we fetched.
+        if (callState.call && callState.call.id === startedCallId
+          && callState.phase === 'ringing-out') ensurePeer();
+        pollCallNow();
+      });
     }).catch(function (err) {
       stopCallMedia();
       showCallBar(err && err.name === 'UnsupportedError' ? CS.unsupported : mediaErrorText(err), 'info');
@@ -466,6 +527,8 @@
     // call keeps ringing here (retry or reject) and the caller is
     // never told "connected" to silence.
     acquireMedia(kind).then(function () {
+      return fetchIceServers();
+    }).then(function () {
       ensurePeer();
       return signal('accept');
     }).then(function (data) {

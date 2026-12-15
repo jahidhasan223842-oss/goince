@@ -36,6 +36,7 @@
   <a class="chat-settings-nav-item" href="/admin/settings#contacts" data-settings-nav="contacts" data-panels="contacts"><span class="chat-settings-icon" aria-hidden="true">👤</span><span><b>Contacts</b><span class="desc">Customer list with chat history, tags and notes.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#automations" data-settings-nav="automations" data-panels="automations"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Automations</b><span class="desc">Rules: event + condition + action, templates and run log.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#channels" data-settings-nav="channels" data-panels="channels"><span class="chat-settings-icon" aria-hidden="true">📡</span><span><b>Channels</b><span class="desc">Telegram bot, WhatsApp, Messenger, Instagram, SMS, LINE, email.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#calls" data-settings-nav="calls" data-panels="calls" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📞</span><span><b>Calls</b><span class="desc">Voice &amp; video calls, screen share, Cloudflare TURN relay.</span></span></a>
   <p class="chat-section-label" style="margin:10px 8px 4px;">Integrations &amp; Add-ons</p>
   <a class="chat-settings-nav-item" href="/admin/settings#integrations" data-settings-nav="integrations" data-panels="integrations"><span class="chat-settings-icon" aria-hidden="true">🔌</span><span><b>Integrations</b><span class="desc">Webhooks and API keys for the chat API.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#widget-profiles" data-settings-nav="widget-profiles" data-panels="widget-profiles"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Widget profiles</b><span class="desc">Named widget configs with embed snippet.</span></span></a>
@@ -914,7 +915,7 @@
       <p class="hint">What is on, what is free in your own system, and what needs a paid external service.</p></div></div>
       <div class="chat-fact"><span>AI / Auto reply</span><span><%= cfg.autoReplyEnabled ? 'On (shop data + Knowledge Base, no AI credits)' : 'Off — turn on in Auto reply' %></span></div>
       <div class="chat-fact"><span>Remove branding</span><span>Free — your own system, logo/name in Branding</span></div>
-      <div class="chat-fact"><span>Phone / voice &amp; video calls</span><span>Not included — needs a paid phone/call service</span></div>
+      <div class="chat-fact"><span>Voice &amp; video calls in chat</span><span>Included — browser-to-browser. Optional Cloudflare TURN relay in Settings &gt; Calls (first 1,000 GB/month free at Cloudflare). Phone-number calling is not included.</span></div>
       <div class="chat-fact"><span>Hire agents</span><span>Not included — paid external service</span></div>
       <div class="chat-fact"><span>Visitor enrichment</span><span>Not included — paid external service</span></div>
       <div class="chat-fact"><span>Native mobile apps</span><span>Not included — console works in phone browser</span></div>
@@ -935,12 +936,39 @@
         <textarea name="ticket_custom_fields" rows="4" placeholder="Order number&#10;District"><%= (cfg.ticketCustomFields || []).join('\n') %></textarea></label>
     </section>
 
-    <section data-settings-section="calls" data-settings-panel="channels">
+    <section data-settings-section="calls" data-settings-panel="calls">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📞</span><div><h2>Voice &amp; video calls</h2>
-      <p class="hint">Browser-to-browser calls inside chat (not phone-number calling). Public STUN is used; some strict networks may need a TURN server, which is not included.</p></div></div>
+      <p class="hint">Browser-to-browser calls inside chat (not phone-number calling). Calls first try a direct connection (public STUN). On strict office/mobile networks a direct connection can fail — the optional Cloudflare TURN relay below carries the call then.</p></div></div>
       <input type="hidden" name="calls_present" value="1">
       <label class="chat-check"><input type="checkbox" name="calls_enabled" value="1" <%= cfg.callsEnabled !== false ? 'checked' : '' %>><span>Voice &amp; video calls on</span></label>
       <label class="chat-check"><input type="checkbox" name="screen_share_enabled" value="1" <%= cfg.screenShareEnabled !== false ? 'checked' : '' %>><span>Screen share on</span></label>
+      <h3 class="chat-settings-subhead">Cloudflare TURN relay (optional)</h3>
+      <% if (typeof isOwner !== 'undefined' && isOwner) { %>
+      <input type="hidden" name="turn_present" value="1">
+      <% if (typeof turnTest !== 'undefined' && turnTest) { %><div class="chat-saved"><%= turnTest === 'ok' ? 'TURN test passed ✅ — Cloudflare accepted your Key ID and API Token.' : turnTest === 'not-configured' ? 'TURN is not configured yet — add the Key ID and API Token below, then test again.' : 'TURN test failed — Cloudflare did not accept the Key ID / API Token. Check both values and test again. Calls still try a direct connection meanwhile.' %></div><% } %>
+      <div class="chat-fact"><span>TURN status</span><span><b><%= turnStatus.label %></b> — <%= turnStatus.detail %></span></div>
+      <label class="chat-check"><input type="checkbox" name="turn_enabled" value="1" <%= cfg.turnEnabled ? 'checked' : '' %>><span>Use Cloudflare TURN relay for calls</span></label>
+      <label class="chat-field">TURN Key ID
+        <input type="text" name="turn_key_id" value="<%= cfg.turnKeyId || '' %>" autocomplete="off" maxlength="128" placeholder="Paste the Key ID (uid) from Cloudflare">
+        <small>From Cloudflare: Realtime &gt; TURN Server &gt; your TURN key. This is the key ID (uid), not your Cloudflare account ID.</small></label>
+      <label class="chat-field">TURN API Token (secret, write-only — never shown back)
+        <input type="password" name="turn_api_token" autocomplete="new-password" maxlength="512" placeholder="<%= turnTokenSaved ? 'Saved — leave blank to keep' : 'Paste the TURN secret from Cloudflare' %>">
+        <small>The secret Cloudflare showed once when you created the TURN key. It stays on this server only — customers and agents never see it. Leave blank to keep the saved secret.</small></label>
+      <% if (turnTokenSaved) { %><label class="chat-check"><input type="checkbox" name="turn_clear_token" value="1"><span>Remove saved TURN API Token</span></label><% } %>
+      <p><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" formaction="/admin/settings/calls/turn-test" formmethod="post">Save + Test connection</button>
+      <span class="hint">Saves this Calls section, then checks the key with Cloudflare.</span></p>
+      <p class="hint"><b>How to get a free Cloudflare TURN key (about 2 minutes):</b></p>
+      <ol class="hint" style="margin:4px 0 8px 18px; padding:0;">
+        <li>Sign in at <b>dash.cloudflare.com</b> (create a free account if you do not have one). You do <b>not</b> need to move goince.com to Cloudflare.</li>
+        <li>In the left menu, open <b>Realtime</b>, then <b>TURN Server</b>.</li>
+        <li>Click <b>Create TURN key</b> (name it e.g. <b>goince</b>).</li>
+        <li>Copy the <b>Key ID</b> and the <b>secret</b> — Cloudflare shows the secret only once, so save it somewhere safe.</li>
+        <li>Paste the Key ID and secret above, turn on <b>Use Cloudflare TURN relay</b>, then press <b>Save + Test connection</b>. Status should say <b>Connected</b>.</li>
+      </ol>
+      <p class="hint">Cost: Cloudflare gives the first 1,000 GB of TURN traffic free every month — far more than normal support calls use; after that it is $0.05 per GB on your Cloudflare bill. If TURN is off, not set up, or Cloudflare has a problem, calls still try the direct connection exactly as before.</p>
+      <% } else { %>
+      <p class="hint">TURN relay settings are owner/Admin only. Ask the owner if calls fail on strict networks.</p>
+      <% } %>
     </section>
 
     <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
@@ -1532,7 +1560,7 @@
       'two-factor': 'security', 'auto-close': 'general',
       'history': 'general', 'saved-replies': 'shortcuts', 'canned': 'shortcuts',
       'widget': 'chat-widget', 'widget-appearance': 'chat-widget',
-      'features': 'chat-widget' };
+      'features': 'chat-widget', 'settings-calls': 'calls' };
     var savebar = document.querySelector('.chat-settings-savebar');
     function activate(key, scroll) {
       if (!groups[key]) key = 'general';
