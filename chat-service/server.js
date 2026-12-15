@@ -1760,6 +1760,7 @@ function createApp(db, options) {
       // stored name is unguessable; the console copy stays
       // signed-in only). A deleted upload falls back to default.
       booking: { enabled: !!cfg.bookingEnabled, days: cfg.bookingDays || [], times: cfg.bookingTimes || [] },
+      allowedDomains: cfg.allowedDomains || [],
       feedback: { enabled: cfg.feedbackEnabled !== false, url: '/feedback' },
       autoOpenEnabled: cfg.autoOpenEnabled !== false,
       sounds: await widgetSoundPayload(cfg),
@@ -3346,7 +3347,7 @@ function createApp(db, options) {
       let conversation = await getOrCreateConversation(identifier, chatConfig.cleanName(req.body && (req.body.customer_name || req.body.name)) || 'Guest');
       conversation = await saveProfile(conversation, req.body || {});
       await applyWidgetDepartment(conversation, req.body || {});
-      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [chatConfig.hashIp(req.ip), conversation.id]); } catch (e) { /* ignore */ }
+      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [configCache.recordVisitorIp === false ? null : chatConfig.hashIp(req.ip), conversation.id]); } catch (e) { /* ignore */ }
       // The widget reports the shop page the customer is on; store it
       // (best effort — the column may not exist yet on a DB the boot
       // migration has not reached, and the chat must still open).
@@ -3523,7 +3524,7 @@ function createApp(db, options) {
         identifier, req.body && (req.body.customer_name || req.body.name), profile, current);
       conversation = await saveProfile(conversation, req.body || {});
       await applyWidgetDepartment(conversation, req.body || {});
-      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
+      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [configCache.recordVisitorIp === false ? null : ipHash, conversation.id]); } catch (e) { /* ignore */ }
       await saveCurrentPage(conversation, req.body || {});
       await saveContext(conversation, req, req.body || {});
       const presence = await presenceState();
@@ -3765,7 +3766,7 @@ function createApp(db, options) {
       // instead of also hitting "too many messages".
       if (!sendAllowed(identifier, ipHash)) return res.status(429).json({ error: 'Too many messages. Please wait a minute and try again.' });
       sendCommit(identifier, ipHash);
-      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
+      try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [configCache.recordVisitorIp === false ? null : ipHash, conversation.id]); } catch (e) { /* ignore */ }
       const insertId = await insertChatMessage(conversation.id, 'customer', check.text, null, null);
       const result = { insertId };
       try {
@@ -3867,7 +3868,7 @@ function createApp(db, options) {
       try {
         await db.query(
           'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1, ip_hash = ? WHERE id = ?',
-          [chatConfig.hashIp(req.ip), conversation.id]);
+          [configCache.recordVisitorIp === false ? null : chatConfig.hashIp(req.ip), conversation.id]);
       } catch (e) { /* best effort */ }
       // Auto reply: a caption is a question the bot can try; a
       // bare photo/voice/video needs human eyes/ears, so the chat
@@ -4320,6 +4321,15 @@ function createApp(db, options) {
 
   app.post('/admin/login', requireCsrf, async (req, res) => {
     try {
+      const loginCfg = await getConfig().catch(() => null);
+      if (loginCfg && Array.isArray(loginCfg.consoleIpAllowlist)
+        && loginCfg.consoleIpAllowlist.length
+        && !loginCfg.consoleIpAllowlist.includes(String(req.ip || ''))) {
+        res.status(403);
+        return renderLogin(req, res, {
+          error: 'Console login is not allowed from this IP address.',
+        });
+      }
       const email = String(req.body.email || '').trim().toLowerCase();
       if (req.session) req.session.chatLoginAttemptEmail = email;
       const ip = loginKey(req.ip, email);
@@ -4690,6 +4700,7 @@ function createApp(db, options) {
         transferAgents: await transferAgentList(identity, joinedState(conversation)),
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
         aliases: await listAliases(identity.key),
+        customTabs: await listCustomTabs(true),
         contactAttributes: await (async () => {
           const key = tawk.contactKeyForConversation(conversation);
           if (!key) return {};
@@ -7479,6 +7490,252 @@ function createApp(db, options) {
     } catch (e) { /* best effort */ }
   }
 
+  // ---------- tawk.to parity PR 6 ----------
+  // Widget JS API server side: tags, events, secure-mode verify.
+  app.post('/api/conversations/:identifier/tags', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      const add = chatConfig.cleanTags(Array.isArray(req.body && req.body.add)
+        ? req.body.add.join(', ') : '');
+      const remove = new Set(chatConfig.cleanTags(Array.isArray(req.body && req.body.remove)
+        ? req.body.remove.join(', ') : '').map((t) => t.toLowerCase()));
+      const merged = chatConfig.cleanTags([
+        ...chatConfig.cleanTags(conversation.tags || '')
+          .filter((t) => !remove.has(t.toLowerCase())), ...add,
+      ].join(', ')).slice(0, 10);
+      await db.query('UPDATE chat_conversations SET tags = ? WHERE id = ?',
+        [merged.join(', '), conversation.id]).catch(() => {});
+      return res.json({ ok: true, tags: merged });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: 'Tags could not be saved.' });
+    }
+  });
+  app.post('/api/conversations/:identifier/event', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      const name = String((req.body && req.body.name) || '').trim().slice(0, 80);
+      if (!name) return res.status(400).json({ ok: false, error: 'Event name is required.' });
+      await insertChatMessage(conversation.id, 'note',
+        'Widget event: ' + name, { name: 'Widget API' }, null).catch(() => {});
+      return res.json({ ok: true });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: 'Event could not be saved.' });
+    }
+  });
+  app.post('/api/widget/verify', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.widgetApiSecret) {
+        return res.json({ ok: true, secureMode: false, verified: false });
+      }
+      const identifier = String((req.body && req.body.identifier) || '');
+      const hash = String((req.body && req.body.hash) || '');
+      const expected = crypto.createHmac('sha256', cfg.widgetApiSecret)
+        .update(identifier).digest('hex');
+      const verified = hash.length === expected.length
+        && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(expected));
+      return res.json({ ok: true, secureMode: true, verified });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: 'Verification failed.' });
+    }
+  });
+
+  // Custom tabs (thread right panel).
+  async function listCustomTabs(onlyEnabled) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, name, kind, url, body, enabled, sort_order FROM chat_custom_tabs ORDER BY sort_order ASC, id ASC');
+      return (rows || []).filter((t) => !onlyEnabled || Number(t.enabled));
+    } catch (e) { return []; }
+  }
+  app.post('/admin/settings/tabs', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const tabs = await listCustomTabs(false);
+      if (tabs.length >= 10) return res.redirect('/admin/settings#tabs');
+      const kind = ['url', 'text', 'menu', 'chat', 'kb', 'shortcuts', 'history'].includes(req.body.kind)
+        ? req.body.kind : 'text';
+      await db.query(
+        'INSERT INTO chat_custom_tabs (name, kind, url, body, enabled, sort_order) VALUES (?, ?, ?, ?, 1, ?)',
+        [String(req.body.name || 'Tab').trim().slice(0, 80) || 'Tab', kind,
+          String(req.body.url || '').trim().slice(0, 500) || null,
+          String(req.body.body || '').slice(0, 5000) || null, tabs.length]).catch(() => {});
+      return res.redirect('/admin/settings?saved=1#tabs');
+    } catch (err) { return res.redirect('/admin/settings#tabs'); }
+  });
+  app.post('/admin/settings/tabs/:id/toggle', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    const tabs = await listCustomTabs(false);
+    const tab = tabs.find((t) => t.id === parseInt(req.params.id, 10));
+    if (tab) {
+      await db.query('UPDATE chat_custom_tabs SET enabled = ? WHERE id = ?',
+        [Number(tab.enabled) ? 0 : 1, tab.id]).catch(() => {});
+    }
+    return res.redirect('/admin/settings?saved=1#tabs');
+  });
+  app.post('/admin/settings/tabs/:id/delete', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    await db.query('DELETE FROM chat_custom_tabs WHERE id = ?',
+      [parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin/settings?saved=1#tabs');
+  });
+
+  // Agent group chats.
+  async function agentGroupsFor(identity) {
+    try {
+      const [groups] = await db.query(
+        'SELECT id, name, created_by, created_at FROM chat_agent_groups ORDER BY id DESC');
+      const [members] = await db.query(
+        'SELECT group_id, agent_key, agent_name, last_read_id FROM chat_agent_group_members');
+      const [messages] = await db.query(
+        'SELECT id, group_id, sender_key, sender_name, message, created_at FROM chat_agent_group_messages ORDER BY id DESC LIMIT 500');
+      return (groups || [])
+        .filter((g) => (members || []).some((m) => m.group_id === g.id && m.agent_key === identity.key))
+        .map((g) => {
+          const mine = (members || []).find((m) => m.group_id === g.id && m.agent_key === identity.key);
+          const msgs = (messages || []).filter((m) => m.group_id === g.id);
+          return {
+            ...g,
+            members: (members || []).filter((m) => m.group_id === g.id),
+            unread: msgs.filter((m) => m.id > Number(mine.last_read_id || 0)
+              && m.sender_key !== identity.key).length,
+            lastMessage: msgs[0] || null,
+          };
+        });
+    } catch (e) { return []; }
+  }
+  app.get('/admin/agent-groups', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const presence = await presenceState();
+      const groups = await agentGroupsFor(identity);
+      const groupId = parseInt(req.query.group, 10) || (groups[0] && groups[0].id) || null;
+      let messages = [];
+      if (groupId && groups.some((g) => g.id === groupId)) {
+        const [rows] = await db.query(
+          'SELECT id, group_id, sender_key, sender_name, message, created_at FROM chat_agent_group_messages WHERE group_id = ? ORDER BY id ASC LIMIT 200',
+          [groupId]).catch(() => [[]]);
+        messages = rows || [];
+        const lastId = messages.length ? messages[messages.length - 1].id : 0;
+        if (lastId) {
+          await db.query(
+            'UPDATE chat_agent_group_members SET last_read_id = ? WHERE group_id = ? AND agent_key = ?',
+            [lastId, groupId, identity.key]).catch(() => {});
+        }
+      }
+      const agents = await chatAgents.listAgents(db).catch(() => []);
+      res.render('agent-groups', {
+        groups, groupId, messages, agents,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: agent groups error:', err);
+      res.status(500).send('Could not load group chats.');
+    }
+  });
+  app.post('/admin/agent-groups', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const name = String(req.body.name || '').trim().slice(0, 120) || 'Agent group';
+      const [result] = await db.query(
+        'INSERT INTO chat_agent_groups (name, created_by) VALUES (?, ?)', [name, identity.key]);
+      const groupId = result.insertId;
+      await db.query(
+        'INSERT INTO chat_agent_group_members (group_id, agent_key, agent_name) VALUES (?, ?, ?)',
+        [groupId, identity.key, identity.name || null]).catch(() => {});
+      const memberIds = (Array.isArray(req.body.members) ? req.body.members : [req.body.members])
+        .map((x) => parseInt(x, 10)).filter(Boolean);
+      const agents = await chatAgents.listAgents(db).catch(() => []);
+      for (const id of memberIds) {
+        const agent = agents.find((a) => a.id === id);
+        if (!agent) continue;
+        await db.query(
+          'INSERT INTO chat_agent_group_members (group_id, agent_key, agent_name) VALUES (?, ?, ?)',
+          [groupId, chatAgents.agentKeyFor(agent), agent.name || null]).catch(() => {});
+      }
+      return res.redirect('/admin/agent-groups?group=' + groupId);
+    } catch (err) { return res.redirect('/admin/agent-groups'); }
+  });
+  app.post('/admin/agent-groups/:id/message', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const groups = await agentGroupsFor(identity);
+      const groupId = parseInt(req.params.id, 10) || 0;
+      if (!groups.some((g) => g.id === groupId)) return res.status(404).send('Group not found');
+      const text = String(req.body.message || '').trim().slice(0, 2000);
+      if (text) {
+        await db.query(
+          'INSERT INTO chat_agent_group_messages (group_id, sender_key, sender_name, message) VALUES (?, ?, ?, ?)',
+          [groupId, identity.key, identity.name || null, text]);
+      }
+      return res.redirect('/admin/agent-groups?group=' + groupId);
+    } catch (err) { return res.redirect('/admin/agent-groups'); }
+  });
+
+  // Privacy: delete contact + export visitor data.
+  app.get('/admin/contacts/:key/export.json', requireAdminUi, async (req, res) => {
+    try {
+      const key = tawk.cleanContactKey(decodeURIComponent(req.params.key));
+      const contacts = await listContacts();
+      const contact = contacts.find((c) => c.key === key);
+      if (!contact) return res.status(404).json({ ok: false, error: 'Contact not found' });
+      const chats = [];
+      for (const cid of contact.conversationIds || []) {
+        const c = await getConversationById(cid).catch(() => null);
+        if (!c) continue;
+        chats.push({
+          id: c.id, status: c.status, createdAt: c.created_at,
+          messages: (await getMessages(c.id)).filter((m) => !isInternalMessage(m))
+            .map((m) => ({ sender: m.sender, message: m.message, at: m.created_at })),
+        });
+      }
+      res.setHeader('Content-Disposition', 'attachment; filename="visitor-data.json"');
+      return res.json({
+        contact: {
+          key: contact.key, name: contact.name, phone: contact.phone,
+          email: contact.email, organization: contact.organization,
+          tags: contact.tags, notes: contact.notes, attributes: contact.attributes || {},
+        },
+        chats,
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: 'Export failed.' });
+    }
+  });
+  app.post('/admin/contacts/:key/delete', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const key = tawk.cleanContactKey(decodeURIComponent(req.params.key));
+      if (!key) return res.redirect('/admin/contacts');
+      await db.query('DELETE FROM chat_contacts WHERE contact_key = ?', [key]).catch(() => {});
+      await db.query('DELETE FROM chat_contact_attributes WHERE contact_key = ?', [key]).catch(() => {});
+      const contacts = await listContacts();
+      const contact = contacts.find((c) => c.key === key);
+      for (const cid of (contact && contact.conversationIds) || []) {
+        const c = { id: cid };
+        await db.query(
+          "UPDATE chat_conversations SET customer_name = 'Deleted visitor', customer_phone = NULL, customer_email = NULL, deleted_at = NOW() WHERE id = ?",
+          [c.id]).catch(() => {});
+      }
+      return res.redirect('/admin/contacts?saved=1');
+    } catch (err) { return res.redirect('/admin/contacts'); }
+  });
+
+  // Mail notifications helper (shop mailer webhook).
+  async function mailNotify(kind, payload) {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.emailConfigured) return;
+      const to = {
+        transcript: cfg.mailNotifyTranscript, ticket: cfg.mailNotifyTicket,
+        offline: cfg.mailNotifyOffline, missed: cfg.mailNotifyMissed,
+      }[kind];
+      if (!to) return;
+      postShopEmailWebhook({ type: 'mail-notification-' + kind, to, shopName: cfg.shopName, ...(payload || {}) });
+    } catch (e) { /* best effort */ }
+  }
+
   app.get('/admin/settings', requireAdminUi, async (req, res) => {
     try {
       const cfg = await getConfig(true);
@@ -7689,6 +7946,19 @@ function createApp(db, options) {
       if (body.roundup_present === '1') {
         patch.weeklyRoundupEnabled = body.weekly_roundup_enabled === '1';
         patch.roundupEmail = body.roundup_email;
+      }
+      if (body.mail_notifications_present === '1') {
+        patch.mailNotifyTranscript = body.mail_notify_transcript;
+        patch.mailNotifyTicket = body.mail_notify_ticket;
+        patch.mailNotifyOffline = body.mail_notify_offline;
+        patch.mailNotifyMissed = body.mail_notify_missed;
+      }
+      if (body.privacy_present === '1') {
+        patch.allowedDomains = body.allowed_domains;
+        patch.consoleIpAllowlist = body.console_ip_allowlist;
+        patch.recordVisitorIp = body.record_visitor_ip === '1';
+        if (body.widget_api_secret) patch.widgetApiSecret = body.widget_api_secret;
+        if (body.clear_widget_api_secret === '1') patch.widgetApiSecret = '';
       }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
@@ -8198,6 +8468,7 @@ function createApp(db, options) {
       res.render('profile', {
         profile,
         aliases: await listAliases(identity.key),
+        customTabs: await listCustomTabs(true),
         notificationPrefs: await notificationPrefs(identity.key),
         notificationEvents: NOTIFICATION_EVENTS,
         jobTitle: ownRow ? (ownRow.job_title || '') : '',

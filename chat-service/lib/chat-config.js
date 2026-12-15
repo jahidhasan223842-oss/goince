@@ -249,6 +249,14 @@ const DEFAULT_CONFIG = {
   weeklyRoundupEnabled: false,
   roundupEmail: '',
   lastRoundupAt: 0,
+  allowedDomains: [],
+  consoleIpAllowlist: [],
+  recordVisitorIp: true,
+  widgetApiSecret: '',
+  mailNotifyTranscript: '',
+  mailNotifyTicket: '',
+  mailNotifyOffline: '',
+  mailNotifyMissed: '',
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -469,6 +477,24 @@ function sanitizeConfig(input) {
   if (src.weeklyRoundupEnabled !== undefined) cfg.weeklyRoundupEnabled = bool(src.weeklyRoundupEnabled);
   if (src.roundupEmail !== undefined) cfg.roundupEmail = cleanEmail(src.roundupEmail) || '';
   if (src.lastRoundupAt !== undefined) cfg.lastRoundupAt = Math.max(0, Number(src.lastRoundupAt) || 0);
+  if (src.allowedDomains !== undefined) {
+    cfg.allowedDomains = (Array.isArray(src.allowedDomains) ? src.allowedDomains
+      : String(src.allowedDomains || '').split(/[\s,]+/))
+      .map((d) => String(d || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0])
+      .filter((d) => /^[a-z0-9.-]+$/.test(d)).slice(0, 20);
+  }
+  if (src.consoleIpAllowlist !== undefined) {
+    cfg.consoleIpAllowlist = (Array.isArray(src.consoleIpAllowlist) ? src.consoleIpAllowlist
+      : String(src.consoleIpAllowlist || '').split(/[\s,]+/))
+      .map((d) => String(d || '').trim()).filter((d) => /^[0-9a-fA-F:.]+$/.test(d)).slice(0, 20);
+  }
+  if (src.recordVisitorIp !== undefined) cfg.recordVisitorIp = bool(src.recordVisitorIp);
+  if (src.widgetApiSecret !== undefined) {
+    cfg.widgetApiSecret = String(src.widgetApiSecret || '').trim().slice(0, 128);
+  }
+  for (const key of ['mailNotifyTranscript', 'mailNotifyTicket', 'mailNotifyOffline', 'mailNotifyMissed']) {
+    if (src[key] !== undefined) cfg[key] = cleanEmail(src[key]) || '';
+  }
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
   }

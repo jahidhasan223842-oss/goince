@@ -470,3 +470,37 @@ CREATE TABLE IF NOT EXISTS chat_notification_prefs (
   PRIMARY KEY (agent_key,
   event)
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 6: agent groups, custom tabs.
+CREATE TABLE IF NOT EXISTS chat_agent_groups (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  created_by VARCHAR(190) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_group_members (
+  group_id INT NOT NULL,
+  agent_key VARCHAR(190) NOT NULL,
+  agent_name VARCHAR(120) NULL DEFAULT NULL,
+  last_read_id INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (group_id,
+  agent_key)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_group_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  group_id INT NOT NULL,
+  sender_key VARCHAR(190) NOT NULL DEFAULT '',
+  sender_name VARCHAR(120) NULL DEFAULT NULL,
+  message TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_custom_tabs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL DEFAULT '',
+  kind VARCHAR(20) NOT NULL DEFAULT 'text',
+  url VARCHAR(500) NULL DEFAULT NULL,
+  body TEXT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
