@@ -497,6 +497,13 @@ const STATEMENTS = [
   "CREATE TABLE IF NOT EXISTS chat_custom_tabs (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', kind VARCHAR(20) NOT NULL DEFAULT 'text', url VARCHAR(500) NULL DEFAULT NULL, body TEXT NULL, enabled TINYINT(1) NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
   "ALTER TABLE chat_custom_tabs ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'text'",
   "ALTER TABLE chat_custom_tabs ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
+  "CREATE TABLE IF NOT EXISTS chat_kb_feedback (id INT AUTO_INCREMENT PRIMARY KEY, article_id INT NOT NULL, helpful TINYINT(1) NOT NULL DEFAULT 1, voter_key VARCHAR(80) NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_kb_feedback ADD COLUMN IF NOT EXISTS helpful TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS is_private TINYINT(1) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS custom_fields TEXT NULL",
+  "ALTER TABLE chat_quick_replies ADD COLUMN IF NOT EXISTS category VARCHAR(80) NULL DEFAULT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS agent_status VARCHAR(20) NOT NULL DEFAULT 'online'",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS max_chats INT NOT NULL DEFAULT 0",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS spam TINYINT(1) NOT NULL DEFAULT 0",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_alias_name VARCHAR(120) NULL DEFAULT NULL",
@@ -580,7 +587,7 @@ const CHARSET_TABLES = [
   'chat_bookings', 'chat_agent_aliases',
   'chat_notification_prefs', 'chat_agent_groups',
   'chat_agent_group_members', 'chat_agent_group_messages',
-  'chat_custom_tabs',
+  'chat_custom_tabs', 'chat_kb_feedback',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];

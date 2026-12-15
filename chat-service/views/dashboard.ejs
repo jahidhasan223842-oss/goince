@@ -1,0 +1,52 @@
+<%- include('partials/head', { title: 'Dashboard' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p>Today at a glance — waiting chats, online agents and quick actions.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">Open inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📊</span><div><h2>Today</h2></div></div>
+    <div class="chat-fact"><span>Chats today</span><span><%= stats.todayChats %></span></div>
+    <div class="chat-fact"><span>Open chats</span><span><%= stats.openChats %></span></div>
+    <div class="chat-fact"><span>Waiting for an agent</span><span><%= stats.waitingChats %></span></div>
+    <div class="chat-fact"><span>Unread messages</span><span><%= stats.unread %></span></div>
+    <div class="chat-fact"><span>Open tickets</span><span><%= stats.ticketsOpen %></span></div>
+    <div class="chat-fact"><span>Satisfaction today</span><span>👍 <%= stats.ratedPositive %> · 👎 <%= stats.ratedNegative %></span></div>
+  </section>
+
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⏳</span><div><h2>Waiting chats</h2></div></div>
+    <% if (!waiting.length) { %><p class="hint">Nobody is waiting right now.</p><% } %>
+    <% waiting.forEach(function (c) { %>
+    <div class="chat-agent-row"><div class="chat-agent-head">
+      <a href="/admin/conversations/<%= c.id %>"><strong><%= c.customer_name || 'Guest' %></strong></a>
+      <span class="hint"><%= c.last_message || '' %></span>
+    </div></div>
+    <% }) %>
+  </section>
+
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents</h2></div></div>
+    <% agents.forEach(function (a) { %>
+    <div class="chat-fact"><span><%= a.name %></span><span><%= a.isActive ? 'Active' : 'Disabled' %> · <%= a.role || 'agent' %></span></div>
+    <% }) %>
+    <p style="margin-top:12px;">
+      <a class="chat-btn chat-btn-sm" href="/admin">Inbox</a>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/multi">Multi-chat</a>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/tickets">Tickets</a>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports">Reports</a>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/search">Search</a>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/settings">Settings</a>
+    </p>
+  </section>
+</div>
+</div>
+
+<%- include('partials/foot') %>

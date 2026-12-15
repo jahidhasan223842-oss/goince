@@ -1483,3 +1483,23 @@
   }
 })();
 </script>
+<script>
+(function () {
+  var pendingG = false;
+  document.addEventListener('keydown', function (ev) {
+    var tag = (ev.target && ev.target.tagName) || '';
+    var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.target.isContentEditable;
+    if (ev.key === 'Escape') { window.location.href = '/admin'; return; }
+    if (typing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (pendingG) {
+      pendingG = false;
+      var routes = { i: '/admin', d: '/admin/dashboard', t: '/admin/tickets', c: '/admin/contacts', v: '/admin/visitors', s: '/admin/settings' };
+      if (routes[ev.key]) window.location.href = routes[ev.key];
+      return;
+    }
+    if (ev.key === 'g') { pendingG = true; setTimeout(function () { pendingG = false; }, 1200); }
+    else if (ev.key === '/') { ev.preventDefault(); window.location.href = '/admin/search'; }
+    else if (ev.key === '?') { window.location.href = '/admin/shortcuts-help'; }
+  });
+})();
+</script>

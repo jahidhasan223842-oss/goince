@@ -921,6 +921,20 @@
       <div class="chat-fact"><span>WhatsApp / Messenger / Instagram / SMS / LINE sync</span><span>Setup in Channels — Meta/Twilio/LINE credentials + app review needed</span></div>
     </section>
 
+    <section data-settings-section="auto-assign" data-settings-panel="tickets">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧭</span><div><h2>Auto-assign &amp; ticket fields</h2>
+      <p class="hint">Optional auto-assign for new chats (default Manual/off). Department-aware when departments are on; respects agent status and max concurrent chats.</p></div></div>
+      <input type="hidden" name="auto_assign_present" value="1">
+      <label class="chat-field">Auto-assign mode
+        <select name="auto_assign_mode">
+          <option value="manual"<%= cfg.autoAssignMode === 'manual' ? ' selected' : '' %>>Manual (off)</option>
+          <option value="round_robin"<%= cfg.autoAssignMode === 'round_robin' ? ' selected' : '' %>>Round-robin</option>
+          <option value="least_busy"<%= cfg.autoAssignMode === 'least_busy' ? ' selected' : '' %>>Least busy</option>
+        </select></label>
+      <label class="chat-field">Ticket custom fields (one per line, up to 10)
+        <textarea name="ticket_custom_fields" rows="4" placeholder="Order number&#10;District"><%= (cfg.ticketCustomFields || []).join('\n') %></textarea></label>
+    </section>
+
     <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
   </form>
 
@@ -1195,6 +1209,9 @@
         <label class="chat-field">Title
           <input type="text" name="title" value="<%= c.title %>" maxlength="120" required>
         </label>
+        <label class="chat-field">Category / folder
+          <input type="text" name="category" value="<%= c.category || '' %>" maxlength="80" placeholder="e.g. Delivery">
+        </label>
         <label class="chat-field">Shortcut (type /shortcut in the reply box)
           <input type="text" name="shortcut" value="<%= c.shortcut || '' %>" maxlength="40" placeholder="e.g. delivery">
         </label>
@@ -1414,6 +1431,10 @@
           <input type="checkbox" name="published" value="1" <%= a.published ? 'checked' : '' %>>
           <span>Published (customers can see it)</span>
         </label>
+        <label class="chat-check">
+          <input type="checkbox" name="is_private" value="1" <%= a.isPrivate ? 'checked' : '' %>>
+          <span>Private (agents only — hidden from help page and auto reply)</span>
+        </label>
         <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save article</button>
       </form>
       <div class="chat-row-actions" style="margin-top:8px;">
@@ -1444,6 +1465,10 @@
         <label class="chat-check">
           <input type="checkbox" name="published" value="1" checked>
           <span>Published (customers can see it)</span>
+        </label>
+        <label class="chat-check">
+          <input type="checkbox" name="is_private" value="1">
+          <span>Private (agents only)</span>
         </label>
         <button type="submit" class="chat-btn chat-btn-sm">Add article</button>
       </form>

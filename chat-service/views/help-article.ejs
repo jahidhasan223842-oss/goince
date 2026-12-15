@@ -55,6 +55,15 @@
     <% }) %>
   </section>
   <% } %>
+  <section class="help-card" style="margin-top:16px;">
+    <h2 style="margin:0 0 10px;font-size:17px;">Was this article helpful?</h2>
+    <form method="POST" action="/help/<%= article.id %>/feedback" style="display:inline;">
+      <input type="hidden" name="helpful" value="1"><button type="submit">👍 Yes</button>
+    </form>
+    <form method="POST" action="/help/<%= article.id %>/feedback" style="display:inline;">
+      <input type="hidden" name="helpful" value="0"><button type="submit">👎 No</button>
+    </form>
+  </section>
   <p class="help-foot">Still need help? <a href="https://goince.com">Chat with us at goince.com</a></p>
 </main>
 </body>

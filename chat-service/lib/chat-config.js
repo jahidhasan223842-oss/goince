@@ -264,6 +264,8 @@ const DEFAULT_CONFIG = {
   propertyLanguage: 'en',
   ticketForwardingEmail: '',
   suggestedMessages: [],
+  autoAssignMode: 'manual',
+  ticketCustomFields: [],
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -519,6 +521,15 @@ function sanitizeConfig(input) {
     cfg.suggestedMessages = (Array.isArray(src.suggestedMessages) ? src.suggestedMessages
       : String(src.suggestedMessages || '').split('\n'))
       .map((m) => cleanText(m, 120)).filter(Boolean).slice(0, 4);
+  }
+  if (src.autoAssignMode !== undefined) {
+    cfg.autoAssignMode = ['manual', 'round_robin', 'least_busy'].includes(src.autoAssignMode)
+      ? src.autoAssignMode : 'manual';
+  }
+  if (src.ticketCustomFields !== undefined) {
+    cfg.ticketCustomFields = (Array.isArray(src.ticketCustomFields) ? src.ticketCustomFields
+      : String(src.ticketCustomFields || '').split('\n'))
+      .map((f) => cleanText(f, 60)).filter(Boolean).slice(0, 10);
   }
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
