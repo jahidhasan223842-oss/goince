@@ -6384,17 +6384,116 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 .glc-consent { display:flex; gap:8px; align-items:flex-start; font-size:13px; margin:8px 0; }
 .glc-previous { margin-top:12px; }
 
-/* Call bar (fix/chat-call-audit): dark neon, matching the widget.
-   [hidden] must win over the flex display or the bar never hides. */
-.glc-call-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 14px; background: rgba(8, 12, 24, .92); border-bottom: 1px solid rgba(34, 211, 238, .45); color: #e8f6ff; flex: none; }
+/* Call screen (feat/chat-call-ux): one clear sheet per state —
+   outgoing / incoming / connecting / connected / weak / failed /
+   ended — dark neon, matching the widget. [hidden] must win
+   over the flex display or the sheet never hides when idle. */
+.glc-header-call { display: inline-flex; align-items: center; gap: 5px; }
+.glc-call-bar { display: flex; flex-direction: column; gap: 10px; padding: 16px 14px 14px; background: radial-gradient(420px 260px at 50% -10%, rgba(139,92,246,.35), transparent 65%), linear-gradient(180deg, rgba(10,15,34,.97), rgba(5,7,15,.97)); border-bottom: 1px solid rgba(34, 211, 238, .45); color: #e8f6ff; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .glc-call-bar[hidden] { display: none !important; }
-.glc-call-status { font-size: 14px; font-weight: 700; flex: 1 1 100%; }
-.glc-call-remote { width: 200px; max-width: 100%; border-radius: 12px; border: 1px solid rgba(34, 211, 238, .55); }
-.glc-call-local { width: 96px; border-radius: 10px; border: 1px solid rgba(139, 92, 246, .65); }
-.glc-call-btn { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(103, 232, 249, .55); background: rgba(15, 23, 42, .85); color: #e8f6ff; font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.glc-call-bar[data-phase="ended"] { flex: none; padding: 12px 14px; }
+.glc-call-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; flex: 1 1 auto; justify-content: center; min-height: 0; }
+.glc-call-bar[data-phase="ended"] .glc-call-stage { flex-direction: row; justify-content: flex-start; text-align: left; }
+.glc-call-avatarwrap { position: relative; width: 112px; height: 112px; flex: none; margin-top: 6px; }
+.glc-call-bar[data-phase="ended"] .glc-call-avatarwrap { width: 44px; height: 44px; margin-top: 0; }
+.glc-call-avatar { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); border: 2px solid rgba(103,232,249,.75); box-shadow: 0 0 0 4px rgba(139,92,246,.22), 0 14px 38px rgba(124,58,237,.5); font-size: 44px; font-weight: 800; color: #fff; }
+.glc-call-bar[data-phase="ended"] .glc-call-avatar { font-size: 19px; }
+.glc-call-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.glc-call-avatar img[hidden], .glc-call-avatar span[hidden] { display: none; }
+.glc-call-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(34,211,238,.65); opacity: 0; pointer-events: none; }
+.glc-call-bar[data-phase="incoming"] .glc-call-ring,
+.glc-call-bar[data-phase="outgoing"] .glc-call-ring { animation: glcCallRing 1.8s ease-out infinite; }
+.glc-call-bar[data-phase="incoming"] .glc-call-ring-2,
+.glc-call-bar[data-phase="outgoing"] .glc-call-ring-2 { animation-delay: .9s; }
+@keyframes glcCallRing { 0% { transform: scale(1); opacity: .85; } 100% { transform: scale(1.55); opacity: 0; } }
+/* Connected audio: gentle pulse, stronger while the other side
+   is actually speaking (WebAudio level sets .is-speaking). */
+.glc-call-bar[data-phase="connected"]:not(.has-remote-video) .glc-call-avatar { animation: glcCallPulse 2.6s ease-in-out infinite; }
+.glc-call-bar.is-speaking:not(.has-remote-video) .glc-call-avatar { animation: none; transform: scale(calc(1 + var(--glc-level, 0) * .09)); box-shadow: 0 0 0 calc(4px + var(--glc-level, 0) * 14px) rgba(34,211,238,.35), 0 14px 38px rgba(124,58,237,.5); }
+@keyframes glcCallPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+.glc-call-head { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.glc-call-bar[data-phase="ended"] .glc-call-head { align-items: flex-start; }
+.glc-call-name { font-size: 23px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.glc-call-bar[data-phase="ended"] .glc-call-name { font-size: 16px; }
+.glc-call-statusline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; font-size: 15px; font-weight: 700; color: #c7d7f5; }
+.glc-call-bar[data-phase="ended"] .glc-call-statusline { justify-content: flex-start; font-size: 14px; }
+.glc-call-dot { width: 11px; height: 11px; border-radius: 50%; background: #94a3b8; flex: none; }
+.glc-call-bar[data-phase="connected"] .glc-call-dot { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.25); }
+.glc-call-bar[data-phase="incoming"] .glc-call-dot { background: #22c55e; animation: glcCallPulse 1s ease-in-out infinite; }
+.glc-call-bar[data-phase="outgoing"] .glc-call-dot,
+.glc-call-bar[data-phase="weak"] .glc-call-dot { background: #f59e0b; animation: glcCallPulse 1.2s ease-in-out infinite; }
+.glc-call-bar[data-phase="failed"] .glc-call-dot { background: #ef4444; }
+.glc-call-bar[data-phase="connecting"] .glc-call-dot { background: transparent; border: 2.5px solid rgba(103,232,249,.3); border-top-color: #22d3ee; width: 15px; height: 15px; animation: glcCallSpin .8s linear infinite; }
+@keyframes glcCallSpin { to { transform: rotate(360deg); } }
+.glc-call-timer { font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 800; color: #fff; }
+.glc-call-timer:empty { display: none; }
+.glc-call-bar[data-phase="ended"] .glc-call-timer { display: none; }
+/* Video: remote fills the stage, name/status overlay the top,
+   self preview + "You" label in the corner. */
+.glc-call-remote { display: none; }
+.glc-call-bar.has-remote-video .glc-call-stage { justify-content: flex-start; }
+.glc-call-bar.has-remote-video .glc-call-remote { display: block; width: 100%; aspect-ratio: 16 / 11; max-height: 52dvh; object-fit: cover; border-radius: 16px; border: 1px solid rgba(34, 211, 238, .55); background: #000; }
+.glc-call-bar.has-remote-video .glc-call-avatarwrap { display: none; }
+.glc-call-bar.has-remote-video .glc-call-head { position: absolute; top: 10px; left: 10px; right: 10px; align-items: flex-start; text-align: left; pointer-events: none; }
+.glc-call-bar.has-remote-video .glc-call-name { display: none; }
+.glc-call-bar.has-remote-video .glc-call-statusline { background: rgba(3,6,16,.72); border: 1px solid rgba(103,232,249,.4); border-radius: 999px; padding: 5px 12px; justify-content: flex-start; }
+.glc-call-remotelabel { display: none; }
+.glc-call-bar.has-remote-video .glc-call-remotelabel { display: block; position: absolute; left: 10px; bottom: 10px; background: rgba(3,6,16,.72); border: 1px solid rgba(103,232,249,.4); color: #fff; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 4px 11px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glc-call-selfwrap { display: none; }
+.glc-call-bar.has-local-video .glc-call-selfwrap { display: block; position: absolute; right: 10px; bottom: 10px; width: 96px; }
+.glc-call-local { width: 96px; aspect-ratio: 3 / 4; max-height: 150px; object-fit: cover; border-radius: 12px; border: 1.5px solid rgba(139, 92, 246, .8); background: #000; display: block; }
+.glc-call-local[hidden] { display: none; }
+.glc-call-selflabel { position: absolute; left: 6px; bottom: 6px; background: rgba(3,6,16,.72); color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
+.glc-call-controls { display: flex; gap: 9px; flex-wrap: wrap; align-items: stretch; justify-content: center; flex: none; }
+.glc-call-bar[data-phase="ended"] .glc-call-controls { display: none; }
+.glc-call-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 48px; padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(103, 232, 249, .55); background: rgba(15, 23, 42, .88); color: #e8f6ff; font-family: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.glc-call-btn:hover { filter: brightness(1.18); }
+.glc-call-btn:focus-visible { outline: 3px solid #22d3ee; outline-offset: 2px; }
 .glc-call-btn[hidden] { display: none !important; }
-.glc-call-accept { background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); color: #fff; }
-.glc-call-danger { background: #b91c1c; border-color: rgba(248, 113, 113, .7); color: #fff; }
+.glc-call-btn.is-on { background: rgba(34,211,238,.22); border-color: #22d3ee; }
+.glc-call-ico { font-size: 17px; line-height: 1; }
+.glc-call-ico-end { display: inline-block; transform: rotate(135deg); }
+.glc-call-accept { background: linear-gradient(120deg, #16a34a, #22c55e); border-color: rgba(134,239,172,.8); color: #fff; min-height: 58px; min-width: 148px; justify-content: center; font-size: 17px; box-shadow: 0 10px 30px rgba(22,163,74,.5); animation: glcCallPulse 1.2s ease-in-out infinite; }
+.glc-call-danger { background: linear-gradient(120deg, #b91c1c, #dc2626); border-color: rgba(248, 113, 113, .8); color: #fff; }
+.glc-call-bar[data-phase="incoming"] .glc-call-danger,
+.glc-call-bar[data-phase="outgoing"] .glc-call-danger { min-height: 58px; min-width: 148px; justify-content: center; font-size: 17px; box-shadow: 0 10px 30px rgba(220,38,38,.45); }
+.glc-call-retry { background: linear-gradient(120deg, #d97706, #f59e0b); border-color: rgba(252,211,77,.8); color: #fff; min-height: 54px; min-width: 148px; justify-content: center; font-size: 16px; }
+/* Minimized live call: floating pill above the chat toggle. */
+.glc-call-pill { position: fixed; right: 20px; bottom: 168px; z-index: 1002; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 10px 16px; border-radius: 999px; border: 1.5px solid rgba(34,211,238,.8); background: linear-gradient(120deg, #0a0f22, #1e1b4b); color: #fff; font-family: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; box-shadow: 0 16px 42px rgba(0,0,0,.55), 0 0 24px rgba(34,211,238,.35); max-width: calc(100vw - 32px); }
+.glc-call-pill[hidden] { display: none !important; }
+.glc-call-pill-dot { width: 11px; height: 11px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.3); animation: glcCallPulse 1.4s ease-in-out infinite; flex: none; }
+.glc-call-pill-restore { color: #67e8f9; font-size: 13px; }
+#glc-call-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .glc-call-pill { right: 12px; bottom: 156px; }
+  .glc-call-avatarwrap { width: 128px; height: 128px; }
+  .glc-call-name { font-size: 26px; }
+  .glc-call-btn { min-height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glc-call-ring, .glc-call-avatar, .glc-call-dot, .glc-call-accept, .glc-call-pill-dot { animation: none !important; }
+}
+/* Pill controls + mobile hint + popup host page. */
+.glc-call-pill-main { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 0; min-width: 0; }
+.glc-call-pill-btn { min-height: 42px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(103,232,249,.6); background: rgba(15,23,42,.9); color: #e8f6ff; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; flex: none; }
+.glc-call-pill-btn[hidden] { display: none !important; }
+.glc-call-pill-btn.is-on { background: rgba(34,211,238,.25); border-color: #22d3ee; }
+.glc-call-pill-end { background: linear-gradient(120deg, #b91c1c, #dc2626); border-color: rgba(248,113,113,.8); color: #fff; }
+.glc-call-hint { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: #9fb3d9; max-width: 320px; }
+.glc-call-hint[hidden] { display: none; }
+/* Popup call window: the chat panel fills the little window. */
+body.glc-call-popup-page #glc-panel { inset: 0; width: 100vw; max-width: 100vw; height: 100dvh; border-radius: 0; }
+body.glc-call-popup-page #glc-toggle, body.glc-call-popup-page #glc-proactive { display: none !important; }
+@media (max-width: 640px) {
+  /* Mobile: full-screen sheet, big touch controls, pill with
+     Mute/End reachable on every page. */
+  .glc-call-controls { gap: 10px; }
+  .glc-call-btn { min-height: 56px; padding: 12px 18px; font-size: 15.5px; }
+  .glc-call-bar[data-phase="incoming"] .glc-call-btn,
+  .glc-call-bar[data-phase="outgoing"] .glc-call-btn { flex: 1 1 42%; min-height: 64px; font-size: 17px; }
+  .glc-call-pill { left: 12px; right: 12px; justify-content: space-between; }
+  .glc-call-pill-btn { min-height: 48px; }
+}
 
 /* Improvements (feat/chat-improvements): queue position bar,
    callback form select, CSAT reason chips. Dark-neon widget
