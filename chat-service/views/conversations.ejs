@@ -231,7 +231,15 @@
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
-          var convs = data.conversations;
+          // Active never shows closed, History only closed —
+          // filter again here (default view is Active) so a
+          // stale/merged payload can never mix them.
+          var wantStatus = new URLSearchParams(window.location.search).get('status') || 'open';
+          var convs = data.conversations.filter(function (c) {
+            var closedRow = c.status === 'closed' || c.status === 'resolved';
+            return wantStatus === 'all'
+              || ((wantStatus === 'closed' || wantStatus === 'resolved') ? closedRow : !closedRow);
+          });
           if (list) {
             list.innerHTML = convs.map(rowHtml).join('');
             list.hidden = convs.length === 0;

@@ -5,6 +5,9 @@
   //     no long silence gaps) while any open chat is unjoined,
   //     stops immediately as soon as someone joins it (or it is
   //     closed / blocked / deleted).
+  //   - TRANSFER RING: a chat transferred TO ME rings the same
+  //     continuous ring until I open that thread (opening clears
+  //     the server flag); other agents' transfers never ring here.
   //   - NEW MESSAGE: a sound for each later customer message in
   //     a joined chat (whoever joined it; a poll that batches
   //     several chats staggers up to three plays). Messages in
@@ -216,17 +219,25 @@
   // chats that need a human (not bot-handled), one message sound
   // for a new customer message in a joined chat, baseline on
   // first sight.
-  function decide(conversations) {
+  function decide(conversations, currentAgentKey) {
     var prev = seen || {};
     var next = {};
     var ring = false;
     var messageFor = [];
+    var transferFor = [];
     (conversations || []).forEach(function (c) {
       var id = String(c.id);
       var idMarker = Number(c.last_customer_message_id || c.last_message_id || 0);
       var marker = idMarker || Number(c.unread_admin || 0);
       next[id] = idMarker ? Math.max(Number(prev[id] || 0), marker) : marker;
       if ((c.status || 'open') !== 'open' || Number(c.blocked || 0)) return;
+      // Transferred to me and still joined by me: ring until I
+      // open the thread (mirror of lib/chat-sounds.js).
+      if (currentAgentKey && c.transfer_pending_agent_key
+        && c.transfer_pending_agent_key === currentAgentKey
+        && c.joined_agent_key === currentAgentKey) {
+        ring = true; transferFor.push(c); return;
+      }
       var joined = !!(c.joined_agent_key || c.joined_by_name);
       if (!joined) {
         // Bot-handled chats stay silent (feat/chat-auto-reply);
@@ -244,7 +255,7 @@
       }
     });
     seen = next;
-    return { ring: ring, messageFor: messageFor };
+    return { ring: ring, messageFor: messageFor, transferFor: transferFor };
   }
 
   function loadConfig() {
@@ -265,7 +276,13 @@
       .then(function (data) {
         if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
         var first = seen === null;
-        var decision = decide(data.conversations || []);
+        var decision = decide(data.conversations || [],
+          data.currentAgent && data.currentAgent.key);
+        if (!first && decision.transferFor.length) {
+          var tc = decision.transferFor[0];
+          notify('Chat transferred to you',
+            (tc.customer_name || 'Guest') + ' — open the chat to reply.');
+        }
         if (decision.ring && canPlay()) startRing();
         else if (!decision.ring) stopRing();
         else render();

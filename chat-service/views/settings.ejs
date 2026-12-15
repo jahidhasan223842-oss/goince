@@ -230,23 +230,23 @@
 
     <section data-settings-section="auto-reply" id="settings-auto-reply" data-settings-panel="auto-reply">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🤖</span><div><h2>Auto reply</h2>
-      <p class="hint">Before an agent joins, auto reply answers customer questions from your live website data — product prices and stock, delivery charge and time, payment methods, return policy, contact number, operating hours and your FAQ. It never invents a price: if it cannot answer, it shows the message below with a Human Support button, and tapping that button rings in this console until an agent joins. You can watch auto replies in the inbox (Auto reply badge) and join any chat at any time — joining stops the bot. Each option below is separate.</p></div></div>
+      <p class="hint">Before an agent joins, auto reply answers customer questions from your live website data — product prices and stock, delivery charge and time, payment methods, return policy, contact number, operating hours and your FAQ. It never invents a price: if it cannot answer, it shows the message below with a Human Support button, and tapping that button rings in this console until an agent joins. You can watch auto replies in the inbox (Auto reply badge) and join any chat at any time — joining stops the bot. Auto replies are in Bangla by default — answers, the message below and the button label — whatever language the customer types in; product names, prices and links stay as they are. Text you type in the fields below is used exactly as entered. Each option below is separate.</p></div></div>
       <input type="hidden" name="auto_reply_present" value="1">
       <label class="chat-check">
         <input type="checkbox" name="auto_reply_enabled" value="1" <%= cfg.autoReplyEnabled !== false ? 'checked' : '' %>>
         <span>Auto reply on<small>On: customers get instant automatic answers before an agent joins, and the console does not ring for chats the bot is handling. Off: every new chat rings until an agent joins, like before.</small></span>
       </label>
       <label class="chat-field">Bot name
-        <input type="text" name="auto_reply_name" value="<%= cfg.autoReplyName || 'Auto reply' %>" maxlength="60">
-        <small>Shown above every automatic answer, so customers and agents can see it is not a person. Default: Auto reply.</small>
+        <input type="text" name="auto_reply_name" value="<%= cfg.autoReplyName || 'অটো রিপ্লাই' %>" maxlength="60">
+        <small>Shown above every automatic answer, so customers and agents can see it is not a person. Default: অটো রিপ্লাই.</small>
       </label>
       <label class="chat-field">Message when auto reply cannot answer
-        <textarea name="auto_reply_fallback" rows="2" maxlength="500"><%= cfg.autoReplyFallback || 'I could not answer that. Please contact human support.' %></textarea>
+        <textarea name="auto_reply_fallback" rows="2" maxlength="500"><%= cfg.autoReplyFallback || 'দুঃখিত, আমি এই প্রশ্নের উত্তর দিতে পারিনি। অনুগ্রহ করে মানব সাপোর্টে যোগাযোগ করুন।' %></textarea>
         <small>Sent when the question is not understood. The Human Support button shows under this message; after two unanswered questions in a row, the console rings automatically.</small>
       </label>
       <label class="chat-field">Human Support button label
-        <input type="text" name="auto_reply_human_label" value="<%= cfg.autoReplyHumanLabel || 'Human Support' %>" maxlength="60">
-        <small>The button customers tap to reach a person. Tapping it starts the ring in this console. Default: Human Support.</small>
+        <input type="text" name="auto_reply_human_label" value="<%= cfg.autoReplyHumanLabel || 'মানব সাপোর্ট' %>" maxlength="60">
+        <small>The button customers tap to reach a person. Tapping it starts the ring in this console. Default: মানব সাপোর্ট.</small>
       </label>
     </section>
 

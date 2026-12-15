@@ -406,20 +406,20 @@ const shopApi = require('../lib/chat-shop-api');
     ask('binbon watch dam koto').answered
     && ask('binbon watch dam koto').text.includes('BINBOND'));
   check('engine: stock out-of-stock honest',
-    ask('chopper stock ache?').text.includes('Out of stock'));
+    ask('chopper stock ache?').text.includes('এখন স্টকে নেই'));
   check('engine: delivery charge + days',
     ask('delivery charge koto?').text.includes('৳60')
     && ask('delivery charge koto?').text.includes('৳120')
     && ask('ডেলিভারি চার্জ কত?').text.includes('ঢাকার ভিতরে'));
   check('engine: payment bKash + COD',
     ask('bkash ache?').text.includes('01814697896')
-    && ask('cash on delivery ache?').text.includes('Cash on Delivery'));
+    && ask('cash on delivery ache?').text.includes('ক্যাশ অন ডেলিভারি'));
   check('engine: return policy 24h',
-    ask('return policy ki?').text.includes('24 hours')
+    ask('return policy ki?').text.includes('24 ঘণ্টার')
     && ask('ফেরত দেওয়া যাবে?').answered);
   check('engine: contact phone + hours',
     ask('phone number?').text.includes('01814697896')
-    && ask('kokhon khola?').text.includes('9:00 AM'));
+    && ask('kokhon khola?').text.includes('সকাল 9:00'));
   check('engine: greeting + product list',
     ask('hello').intent === 'greeting'
     && ask('ki ki product ache').text.includes('BINBOND'));
@@ -543,7 +543,7 @@ const shopApi = require('../lib/chat-shop-api');
       r.status === 201 && r.json.autoReply && r.json.autoReply.message
       && r.json.autoReply.message.sender === 'bot'
       && r.json.autoReply.message.message.includes('৳1,250')
-      && r.json.autoReply.message.senderName === 'Auto reply',
+      && r.json.autoReply.message.senderName === 'অটো রিপ্লাই',
       r.text.slice(0, 300));
     check('bot: customer message itself still returned',
       r.json.message.sender === 'customer');
@@ -568,7 +568,7 @@ const shopApi = require('../lib/chat-shop-api');
     r = await owner.get(`/admin/conversations/${conv1.id}`);
     check('console: thread labels bot bubble with bot name',
       r.text.includes('chat-bot-bubble') && r.text.includes('data-sender="bot"')
-      && r.text.includes('Auto reply'));
+      && r.text.includes('অটো রিপ্লাই'));
 
     // Live price change is picked up (cache 1ms in test).
     watchPrice = 1100;
@@ -583,14 +583,14 @@ const shopApi = require('../lib/chat-shop-api');
     r = await anon.postJson(`/api/conversations/${id2}/messages`,
       { message: 'asdf qwer zxcv' });
     check('fallback: owner message + human button flag',
-      r.json.autoReply.message.message.includes('I could not answer that')
+      r.json.autoReply.message.message.includes('আমি এই প্রশ্নের উত্তর দিতে পারিনি')
       && r.json.autoReply.showHumanButton === true
       && r.json.autoReply.humanRequested === false, r.text.slice(0, 300));
     const conv2 = db.state.conversations.find((c) => c.chat_identifier === id2);
     r = await anon.get(`/api/conversations/${id2}/messages`);
     check('fallback: button state survives poll/reload',
       r.json.autoReply.showHumanButton === true
-      && r.json.autoReply.humanLabel === 'Human Support');
+      && r.json.autoReply.humanLabel === 'মানব সাপোর্ট');
     r = await owner.get('/admin/conversations.json?status=open&all=1');
     check('fallback: still no ring before click/escalation',
       chatSounds.decideAlerts(
@@ -665,11 +665,11 @@ const shopApi = require('../lib/chat-shop-api');
     r = await anon.postJson(`/api/conversations/${id4}/messages`,
       { message: 'order 1234 01712345678' });
     check('bot: order status via shop API',
-      r.json.autoReply.message.message.includes('Shipped'), r.text.slice(0, 300));
+      r.json.autoReply.message.message.includes('পাঠানো হয়েছে'), r.text.slice(0, 300));
     r = await anon.postJson(`/api/conversations/${id4}/messages`,
       { message: 'order 9999 01712345678' });
     check('bot: wrong order -> could-not-find + button, no leak',
-      r.json.autoReply.message.message.includes('could not find an order')
+      r.json.autoReply.message.message.includes('কোনো অর্ডার পাইনি')
       && r.json.autoReply.showHumanButton === true);
 
     // Shop down -> fallback, never invented price.
@@ -678,7 +678,7 @@ const shopApi = require('../lib/chat-shop-api');
     r = await anon.postJson(`/api/conversations/${id5}/messages`,
       { message: 'BINBOND watch price?' });
     check('shop down: fallback + button, no price invented',
-      r.json.autoReply.message.message.includes('I could not answer that')
+      r.json.autoReply.message.message.includes('আমি এই প্রশ্নের উত্তর দিতে পারিনি')
       && !r.json.autoReply.message.message.includes('৳')
       && r.json.autoReply.showHumanButton === true, r.text.slice(0, 300));
     knowledgeDown = false;

@@ -12,6 +12,7 @@
 <% const _mine = !!(_joined && _me && _joined.key && _joined.key === _me.key); %>
 <% const _locked = !_mine; %>
 <% const _canClose = !isClosed && (_mine || (_me && _me.isOwner)); %>
+<% const _canTransfer = !isClosed && (_mine || (_me && _me.isOwner)); %>
 <% const _composerLocked = _locked || isClosed; %>
 <% const _housekeepingLocked = _locked && !(isClosed && _me && _me.isOwner); %>
 <% const waNumber = phoneDigits.startsWith('0') ? '880' + phoneDigits.slice(1) : phoneDigits; %>
@@ -39,7 +40,8 @@
         <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="false">Details</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="true" aria-controls="chat-context" title="Visitor info — show or hide the info panel">Details</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-transfer-btn" aria-haspopup="dialog"<%= isClosed ? ' hidden' : '' %><%= _canTransfer ? '' : ' disabled title="' + (_joined ? 'Only ' + _joined.name + ' or the owner can transfer this chat' : 'Join this chat first') + '"' %>>Transfer</button>
         <span class="chat-pill <%= isClosed ? 'chat-pill-closed' : 'chat-pill-open' %>" id="chat-status-pill"><%= isClosed ? 'Closed' : 'Open' %></span>
         <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-leave-form"<%= (_mine && !isClosed) ? '' : ' hidden' %>>
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -54,6 +56,7 @@
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="chat-btn chat-btn-sm" id="chat-reopen-btn">Reopen chat</button>
         </form>
+        <a class="chat-panel-close" id="chat-panel-close" href="/admin?status=<%= (typeof sideFilter !== 'undefined' && sideFilter.status) ? sideFilter.status : (isClosed ? 'closed' : 'open') %>" title="Close panel" aria-label="Close panel">&times;</a>
       </div>
     </div>
 
@@ -116,9 +119,9 @@
         <% const _agentAvatar = m.sender === 'admin' && m.sender_agent_id && typeof agentAvatarByKey !== 'undefined' ? agentAvatarByKey['agent:' + m.sender_agent_id] : null; %>
         <% const _read = m.sender === 'admin' && conversation.customer_seen_at && m.created_at && new Date(conversation.customer_seen_at) >= new Date(m.created_at); %>
         <div class="chat-msg-row<%= (m.sender === 'admin' || m.sender === 'bot') ? ' is-admin' : '' %><%= grouped ? ' is-grouped' : '' %>">
-          <% if (m.sender === 'bot') { %><span class="chat-avatar chat-bot-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'Auto reply' %>" aria-hidden="true">🤖</span><% } else if (m.sender === 'admin') { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'You' %>" aria-hidden="true"><% if (_agentAvatar) { %><img src="<%= _agentAvatar %>" alt=""><% } else { %><%= (m.sender_name || 'Y').trim().charAt(0).toUpperCase() %><% } %></span><% } else if (conversation.customerPhotoUrl) { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'G').trim().charAt(0).toUpperCase() %></span><% } %>
+          <% if (m.sender === 'bot') { %><span class="chat-avatar chat-bot-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'অটো রিপ্লাই' %>" aria-hidden="true">🤖</span><% } else if (m.sender === 'admin') { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'You' %>" aria-hidden="true"><% if (_agentAvatar) { %><img src="<%= _agentAvatar %>" alt=""><% } else { %><%= (m.sender_name || 'Y').trim().charAt(0).toUpperCase() %><% } %></span><% } else if (conversation.customerPhotoUrl) { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'G').trim().charAt(0).toUpperCase() %></span><% } %>
           <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'bot' ? 'chat-bot-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
-            <% if (!grouped || m.sender === 'bot') { %><span class="chat-sender"<% if (m.sender === 'customer') { %> data-customer-sender<% } %>><%= m.sender === 'admin' ? (m.sender_name || 'You') : m.sender === 'bot' ? (m.sender_name || 'Auto reply') : (conversation.customer_name || 'Guest') %></span><% } %>
+            <% if (!grouped || m.sender === 'bot') { %><span class="chat-sender"<% if (m.sender === 'customer') { %> data-customer-sender<% } %>><%= m.sender === 'admin' ? (m.sender_name || 'You') : m.sender === 'bot' ? (m.sender_name || 'অটো রিপ্লাই') : (conversation.customer_name || 'Guest') %></span><% } %>
 <span class="chat-text"><%= m.message %></span><% if (m.attachment_name) { %>
               <% if (String(m.attachment_type || '').startsWith('image/')) { %>
               <span class="chat-attachment"><img src="/uploads/<%= m.attachment_name %>" alt="<%= m.attachment_original || 'Photo' %>" data-lightbox loading="lazy"></span>
@@ -205,7 +208,7 @@
   </section>
 
   <aside class="chat-context" id="chat-context" aria-label="Customer details">
-    <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-context-close" id="chat-context-close">Close ✕</button>
+    <button type="button" class="chat-context-close" id="chat-context-close" title="Hide visitor info" aria-label="Hide visitor info">&times;</button>
     <div class="chat-context-who">
       <% if (conversation.customerPhotoUrl) { %><span class="chat-avatar chat-avatar-lg" id="chat-customer-avatar-context" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-lg chat-avatar-flag" id="chat-customer-avatar-context" data-customer-avatar aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar chat-avatar-lg" id="chat-customer-avatar-context" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
       <h3 id="chat-customer-name-context"><%= conversation.customer_name || 'Guest' %></h3>
@@ -315,6 +318,30 @@
   <img id="chat-lightbox-img" alt="Chat photo">
 </div>
 
+<div class="chat-transfer-overlay" id="chat-transfer-overlay" hidden>
+  <div class="chat-transfer-card" role="dialog" aria-modal="true" aria-labelledby="chat-transfer-title">
+    <div class="chat-transfer-head">
+      <h3 id="chat-transfer-title">Transfer chat</h3>
+      <button type="button" class="chat-panel-close" id="chat-transfer-close" title="Close" aria-label="Close transfer">&times;</button>
+    </div>
+    <p class="chat-transfer-hint">Choose an agent. They become joined to this chat, you leave it, and their console rings until they open it.</p>
+    <div class="chat-transfer-list" id="chat-transfer-list" role="listbox" aria-label="Agents"></div>
+    <p class="chat-transfer-empty" id="chat-transfer-empty" hidden>No other agent can receive this chat yet. Add agents in Settings &rarr; Agents.</p>
+    <div class="chat-notice" id="chat-transfer-error" role="alert" hidden></div>
+    <form method="POST" action="/admin/conversations/<%= conversation.id %>/transfer" id="chat-transfer-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="agent_id" id="chat-transfer-agent-id" value="">
+      <div class="chat-transfer-confirm" id="chat-transfer-confirm" hidden>
+        <p id="chat-transfer-confirm-text"></p>
+        <div class="chat-transfer-actions">
+          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-transfer-back">Back</button>
+          <button type="submit" class="chat-btn chat-btn-sm" id="chat-transfer-submit">Confirm transfer</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
   // Thread behaviour (polling, no websockets): AJAX reply + internal
   // notes, emoji picker, canned replies, Enter-to-send, typing pings,
@@ -373,7 +400,7 @@
         return html;
       }
       var cls = m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'bot' ? 'chat-bot-bubble' : m.sender === 'note' ? 'chat-note-bubble' : m.sender === 'system' ? 'chat-system-bubble' : 'chat-customer';
-      var who = m.sender === 'admin' ? (m.senderName || 'You') : m.sender === 'bot' ? (m.senderName || 'Auto reply') : m.sender === 'note' ? ('Internal note' + (m.senderName ? ' by ' + m.senderName : '') + ' — only agents can see this') : customerName;
+      var who = m.sender === 'admin' ? (m.senderName || 'You') : m.sender === 'bot' ? (m.senderName || 'অটো রিপ্লাই') : m.sender === 'note' ? ('Internal note' + (m.senderName ? ' by ' + m.senderName : '') + ' — only agents can see this') : customerName;
       var attachmentHtml = '';
       if (m.attachment && m.attachment.url) {
         if (String(m.attachment.type || '').indexOf('image/') === 0) {
@@ -589,6 +616,16 @@
       var mine = isMine();
       setLocked(!mine);
       if (leaveForm) leaveForm.hidden = !mine || closedState;
+      var transferBtn = document.getElementById('chat-transfer-btn');
+      if (transferBtn) {
+        var canTransfer = !closedState && (mine || (currentAgent && currentAgent.isOwner));
+        transferBtn.hidden = closedState;
+        transferBtn.disabled = !canTransfer;
+        transferBtn.title = canTransfer ? 'Transfer this chat to another agent'
+          : joinedState
+            ? 'Only ' + joinedState.name + ' or the owner can transfer this chat'
+            : 'Join this chat first';
+      }
       if (closedState) {
         // A closed chat cannot be joined: no join popup, no ring.
         joinBanner.hidden = true;
@@ -1522,6 +1559,17 @@
           if (data.currentAgent) currentAgent = data.currentAgent;
           if (data.customer) updateCustomerIdentity(data.customer);
           if ('joined' in data) { joinedState = data.joined; updateJoinBanner(); }
+          if (Array.isArray(data.transferAgents)) {
+            transferAgents = data.transferAgents;
+            if (transferOverlay && !transferOverlay.hidden && !transferSelected) renderTransferList();
+          }
+          if (data.transferPendingForMe) {
+            if (joinNotice) {
+              joinNotice.textContent = 'This chat was transferred to you. You are now joined to it.';
+              joinNotice.hidden = false;
+            }
+            if (window.glcAdminAlerts && window.glcAdminAlerts.beep) window.glcAdminAlerts.beep();
+          }
           if (data.status) setStatus(data.status, data.closedBy, data.closedByName);
           if ('currentPage' in data) updateNowViewing(data.currentPage);
           updateSeen(data.customerSeenAt);
@@ -1543,12 +1591,27 @@
             if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
             // Rebuild rows with textContent-safe construction via the
             // server-rendered shape kept simple: name + preview only.
-            var sideConvs = (data.conversations || []).slice();
+            // Active never shows closed, History only closed —
+            // filter again here so a stale/merged payload can
+            // never put a Closed row in the Active list.
+            var wantStatus = '<%= (typeof sideFilter !== 'undefined' ? sideFilter.status : (isClosed ? 'closed' : 'open')) %>';
+            var sideConvs = (data.conversations || []).filter(function (c) {
+              var closedRow = c.status === 'closed' || c.status === 'resolved';
+              return wantStatus === 'all'
+                || (wantStatus === 'closed' ? closedRow : !closedRow);
+            });
             if (!sideConvs.some(function (c) { return Number(c.id) === conversationId; })) {
-              // Keep the open thread's row present/highlighted even
-              // when the sidebar filter would exclude it.
+              // Keep the open thread's row highlighted only when it
+              // belongs in this view (a closed thread under the
+              // Active tab stays out of Active).
               var currentRow = sideList.querySelector('[data-conversation-id="' + conversationId + '"]');
-              if (currentRow) sideConvs.unshift({ __keepHtml: currentRow.outerHTML, id: conversationId });
+              var rowStatus = currentRow && currentRow.getAttribute('data-status');
+              var rowClosed = rowStatus === 'closed' || rowStatus === 'resolved';
+              var rowBelongs = wantStatus === 'all'
+                || (wantStatus === 'closed' ? rowClosed : !rowClosed);
+              if (currentRow && rowBelongs) {
+                sideConvs.unshift({ __keepHtml: currentRow.outerHTML, id: conversationId });
+              }
             }
             sideList.innerHTML = sideConvs.map(function (c) {
               if (c.__keepHtml) return c.__keepHtml;
@@ -1619,19 +1682,185 @@
           + (a.status === 'away' ? 'Away' : 'Online') + '</span></div>';
       }).join('');
     }
+    // Visitor info panel: the ✕ on the panel hides it, the
+    // Details button in the thread header shows/hides it. On wide
+    // screens it is a column (preference remembered per browser);
+    // at tablet/phone widths it stays the slide-over drawer.
     var detailsBtn = document.getElementById('chat-details-btn');
     var contextPanel = document.getElementById('chat-context');
+    var inboxEl = document.querySelector('.chat-inbox');
+    var CONTEXT_KEY = 'glc-context-hidden';
+    function contextIsWide() { return window.innerWidth > 1180; }
+    function setContextVisible(visible, remember) {
+      if (!contextPanel) return;
+      if (contextIsWide()) {
+        contextPanel.classList.remove('is-open');
+        if (inboxEl) inboxEl.classList.toggle('is-context-hidden', !visible);
+        if (remember) {
+          try { localStorage.setItem(CONTEXT_KEY, visible ? '0' : '1'); } catch (e) { /* ignore */ }
+        }
+      } else {
+        contextPanel.classList.toggle('is-open', visible);
+      }
+      if (detailsBtn) detailsBtn.setAttribute('aria-expanded', visible ? 'true' : 'false');
+    }
+    function contextVisibleNow() {
+      if (!contextPanel) return false;
+      return contextIsWide()
+        ? !(inboxEl && inboxEl.classList.contains('is-context-hidden'))
+        : contextPanel.classList.contains('is-open');
+    }
     if (detailsBtn && contextPanel) {
+      var savedHidden = false;
+      try { savedHidden = localStorage.getItem(CONTEXT_KEY) === '1'; } catch (e) { savedHidden = false; }
+      // Wide screens honour the remembered preference; the
+      // tablet/phone drawer always starts closed.
+      if (contextIsWide()) setContextVisible(!savedHidden, false);
+      else detailsBtn.setAttribute('aria-expanded', 'false');
       detailsBtn.addEventListener('click', function () {
-        var openNow = contextPanel.classList.toggle('is-open');
-        detailsBtn.setAttribute('aria-expanded', openNow ? 'true' : 'false');
+        setContextVisible(!contextVisibleNow(), true);
       });
       var contextClose = document.getElementById('chat-context-close');
       if (contextClose) contextClose.addEventListener('click', function () {
-        contextPanel.classList.remove('is-open');
-        detailsBtn.setAttribute('aria-expanded', 'false');
+        setContextVisible(false, true);
       });
     }
+    // Transfer picker (owner screenshot option): online agents
+    // first with photo/name/presence, pick -> confirm -> POST.
+    // The server enforces who may transfer; this only mirrors it.
+    var transferAgents = <%- JSON.stringify(typeof transferAgents !== 'undefined' ? transferAgents : []).replace(/</g, '\\u003c') %>;
+    var transferOverlay = document.getElementById('chat-transfer-overlay');
+    var transferList = document.getElementById('chat-transfer-list');
+    var transferEmpty = document.getElementById('chat-transfer-empty');
+    var transferError = document.getElementById('chat-transfer-error');
+    var transferConfirm = document.getElementById('chat-transfer-confirm');
+    var transferConfirmText = document.getElementById('chat-transfer-confirm-text');
+    var transferAgentId = document.getElementById('chat-transfer-agent-id');
+    var transferSubmit = document.getElementById('chat-transfer-submit');
+    var transferSelected = null;
+    var transferBusy = false;
+    function transferInitials(name) {
+      return String(name || 'A').trim().split(/\s+/).slice(0, 2)
+        .map(function (w) { return (Array.from(w)[0] || '').toUpperCase(); }).join('') || 'A';
+    }
+    function renderTransferList() {
+      if (!transferList) return;
+      var choices = (transferAgents || []).filter(function (a) { return !a.isJoined; });
+      if (transferEmpty) transferEmpty.hidden = choices.length !== 0;
+      transferList.innerHTML = choices.map(function (a) {
+        var state = a.status === 'online' ? 'Online' : a.status === 'away' ? 'Away' : 'Offline';
+        return '<button type="button" class="chat-transfer-agent" data-transfer-agent="' + a.id + '" role="option" aria-selected="false">'
+          + '<span class="chat-avatar" aria-hidden="true">'
+          + (a.avatarUrl ? '<img src="' + escapeHtml(a.avatarUrl) + '" alt="">' : escapeHtml(transferInitials(a.name)))
+          + '</span><span class="chat-transfer-agent-main"><b>' + escapeHtml(a.name)
+          + (a.isYou ? ' (you)' : '') + (a.isOwner ? ' · Owner' : '') + '</b>'
+          + '<span class="chat-agent-state' + (a.status === 'away' ? ' is-away' : a.status === 'offline' ? ' is-offline' : '') + '"><i></i>' + state + '</span></span></button>';
+      }).join('');
+      Array.prototype.forEach.call(
+        transferList.querySelectorAll('[data-transfer-agent]'), function (btn) {
+          btn.addEventListener('click', function () {
+            var id = Number(btn.getAttribute('data-transfer-agent'));
+            transferSelected = (transferAgents || []).filter(function (a) { return a.id === id; })[0] || null;
+            if (!transferSelected) return;
+            if (transferAgentId) transferAgentId.value = String(transferSelected.id);
+            if (transferConfirmText) {
+              transferConfirmText.textContent = 'Transfer this chat to ' + transferSelected.name
+                + '? They become joined to it and you leave it.';
+            }
+            if (transferConfirm) transferConfirm.hidden = false;
+            if (transferError) transferError.hidden = true;
+            Array.prototype.forEach.call(
+              transferList.querySelectorAll('[data-transfer-agent]'), function (b) {
+                b.classList.toggle('is-selected', b === btn);
+                b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+              });
+          });
+        });
+    }
+    function openTransfer() {
+      if (!transferOverlay) return;
+      transferSelected = null;
+      if (transferConfirm) transferConfirm.hidden = true;
+      if (transferError) transferError.hidden = true;
+      renderTransferList();
+      transferOverlay.hidden = false;
+      var first = transferList && transferList.querySelector('[data-transfer-agent]');
+      if (first) first.focus();
+    }
+    function closeTransfer() {
+      if (transferOverlay) transferOverlay.hidden = true;
+      transferSelected = null;
+    }
+    var transferBtnEl = document.getElementById('chat-transfer-btn');
+    if (transferBtnEl) transferBtnEl.addEventListener('click', openTransfer);
+    var transferClose = document.getElementById('chat-transfer-close');
+    if (transferClose) transferClose.addEventListener('click', closeTransfer);
+    var transferBack = document.getElementById('chat-transfer-back');
+    if (transferBack) transferBack.addEventListener('click', function () {
+      transferSelected = null;
+      if (transferConfirm) transferConfirm.hidden = true;
+    });
+    if (transferOverlay) transferOverlay.addEventListener('click', function (ev) {
+      if (ev.target === transferOverlay) closeTransfer();
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && transferOverlay && !transferOverlay.hidden) closeTransfer();
+    });
+    var transferForm = document.getElementById('chat-transfer-form');
+    if (transferForm) transferForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (transferBusy || !transferSelected) return;
+      transferBusy = true;
+      if (transferSubmit) { transferSubmit.disabled = true; transferSubmit.textContent = 'Transferring...'; }
+      if (transferError) transferError.hidden = true;
+      fetch('/admin/conversations/' + conversationId + '/transfer', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+        body: '_csrf=' + encodeURIComponent(csrfToken)
+          + '&agent_id=' + encodeURIComponent(transferSelected.id)
+      }).then(function (r) {
+        return r.json().catch(function () { return null; })
+          .then(function (j) { return { ok: r.ok, body: j }; });
+      }).then(function (res) {
+        transferBusy = false;
+        if (transferSubmit) { transferSubmit.disabled = false; transferSubmit.textContent = 'Confirm transfer'; }
+        if (!res.ok || !res.body || res.body.ok !== true) {
+          if (res.body && 'joinedBy' in res.body) { joinedState = res.body.joinedBy; updateJoinBanner(); }
+          if (transferError) {
+            transferError.textContent = (res.body && res.body.error)
+              || 'Could not transfer this chat. Please try again.';
+            transferError.hidden = false;
+          }
+          refresh();
+          return;
+        }
+        var toName = res.body.transferredTo ? res.body.transferredTo.name : transferSelected.name;
+        joinedState = res.body.joinedBy || null;
+        closeTransfer();
+        updateJoinBanner();
+        if (joinNotice) {
+          joinNotice.textContent = 'Transferred to ' + toName + '. '
+            + (isMine() ? 'You are now joined to this chat.'
+              : toName + ' is now joined to this chat; their console rings until they open it.');
+          joinNotice.hidden = false;
+        }
+        if (window.glcAdminAlerts) window.glcAdminAlerts.refresh();
+        refresh();
+      }).catch(function () {
+        transferBusy = false;
+        if (transferSubmit) { transferSubmit.disabled = false; transferSubmit.textContent = 'Confirm transfer'; }
+        if (transferError) {
+          transferError.textContent = 'Could not transfer this chat. Please check your connection and try again.';
+          transferError.hidden = false;
+        }
+      });
+    });
+    <% if (typeof transferAcked !== 'undefined' && transferAcked) { %>
+    if (joinNotice) {
+      joinNotice.textContent = 'This chat was transferred to you. You are now joined to it.';
+      joinNotice.hidden = false;
+    }
+    <% } %>
     setInterval(refresh, 10000);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') refresh();

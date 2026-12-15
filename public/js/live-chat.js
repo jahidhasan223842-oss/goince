@@ -101,11 +101,11 @@
       stopRecording: 'Stop recording',
       agoSeconds: 's ago', agoMinutes: 'm ago',
       noSound: 'No sound detected — please check your microphone, then record again.',
-      autoReply: 'Auto reply',
-      humanSupport: 'Human Support',
-      connectingHuman: 'Connecting you to human support...',
-      humanRequested: 'Human support requested — an agent will join this chat soon.',
-      humanFailed: 'Human support could not be requested. Please try again.',
+      autoReply: 'অটো রিপ্লাই',
+      humanSupport: 'মানব সাপোর্ট',
+      connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে...',
+      humanRequested: 'মানব সাপোর্ট চাওয়া হয়েছে — একজন এজেন্ট শীঘ্রই এই চ্যাটে যোগ দেবেন।',
+      humanFailed: 'মানব সাপোর্ট চাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).

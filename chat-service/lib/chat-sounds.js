@@ -168,15 +168,19 @@ function cleanSoundName(name) {
 // Message sound: a NEW customer message in a JOINED conversation
 // (whoever joined it — the owner asked every later client message to
 // sound; unjoined chats are covered by the ring, never both).
+// Transfer: a chat transferred to the signed-in agent
+// (transfer_pending_agent_key === currentAgentKey, still joined by
+// them) rings until they open the thread.
 // `seen` maps conversation id -> last customer message id / unread
 // count already accounted for; returns the ids that should sound now
 // plus the next seen map. First sight of a conversation only sets
 // the baseline for the message sound (the ring still rings).
-function decideAlerts(conversations, seen) {
+function decideAlerts(conversations, seen, currentAgentKey) {
   const prev = seen || {};
   const next = {};
   let ring = false;
   const messageSoundFor = [];
+  const transferFor = [];
   for (const c of conversations || []) {
     const id = String(c.id);
     const idMarker = Number(c.last_customer_message_id || c.last_message_id || 0);
@@ -185,6 +189,15 @@ function decideAlerts(conversations, seen) {
     // the id marker is kept monotonic.
     next[id] = idMarker ? Math.max(Number(prev[id] || 0), marker) : marker;
     if ((c.status || 'open') !== 'open' || Number(c.blocked || 0)) continue;
+    // Transfer ring (feat/chat-transfer-panel-close): a chat just
+    // transferred TO ME rings until I open it (opening clears the
+    // flag server-side). It only rings while I am still the joined
+    // agent, so a stale flag after a takeover/leave never rings.
+    if (currentAgentKey && c.transfer_pending_agent_key
+      && c.transfer_pending_agent_key === currentAgentKey
+      && c.joined_agent_key === currentAgentKey) {
+      ring = true; transferFor.push(c.id); continue;
+    }
     const joined = !!(c.joined_agent_key || c.joined_by_name);
     if (!joined) {
       if (c.needs_human === false || c.bot_state === 'auto') continue;
@@ -200,7 +213,7 @@ function decideAlerts(conversations, seen) {
       messageSoundFor.push(c.id);
     }
   }
-  return { ring, messageSoundFor, seen: next };
+  return { ring, messageSoundFor, transferFor, seen: next };
 }
 
 module.exports = {

@@ -675,7 +675,8 @@ function createApp(db, options) {
     for (const c of rows) decorateBotState(c, cfgForBot);
     let out = rows;
     if (f.status === 'open') {
-      out = out.filter((c) => (c.status || 'open') === 'open');
+      // Active NEVER shows a closed chat (owner bug report).
+      out = out.filter((c) => !isClosedConversation(c));
     } else if (f.status === 'closed' || f.status === 'resolved') {
       // 'resolved' is the pre-close-flow name for a closed chat;
       // legacy rows keep that status and stay in the Closed list.
@@ -769,9 +770,13 @@ function createApp(db, options) {
   }
   // Internal rows the customer must never see: internal notes and
   // join/leave/takeover system events. (Order-status system notes
-  // have no event_type and DO show in the widget, as before.)
+  // have no event_type and DO show in the widget, as before. A
+  // transfer event DOES show: it is the customer's agent-change
+  // notice — "Transferred to X" — in widget and transcript alike,
+  // while the console renders it as a centred system line.)
   function isInternalMessage(m) {
-    return m.sender === 'note' || !!m.event_type;
+    return m.sender === 'note'
+      || (!!m.event_type && m.event_type !== 'transfer');
   }
   function publicMessage(m) {
     const out = { id: m.id, sender: m.sender, message: m.message, created_at: m.created_at };
@@ -944,8 +949,8 @@ function createApp(db, options) {
     const humanRequested = !!Number(c.human_requested || 0);
     return {
       enabled,
-      name: (cfg && cfg.autoReplyName) || 'Auto reply',
-      humanLabel: (cfg && cfg.autoReplyHumanLabel) || 'Human Support',
+      name: (cfg && cfg.autoReplyName) || 'অটো রিপ্লাই',
+      humanLabel: (cfg && cfg.autoReplyHumanLabel) || 'মানব সাপোর্ট',
       humanRequested,
       joined: !unjoined,
       showHumanButton: enabled && unjoined && !humanRequested
@@ -1109,7 +1114,7 @@ function createApp(db, options) {
         return {
           sender: m.sender,
           label: m.sender === 'admin' ? (m.sender_name || cfg.shopName || 'Goince')
-            : m.sender === 'bot' ? (m.sender_name || cfg.autoReplyName || 'Auto reply')
+            : m.sender === 'bot' ? (m.sender_name || cfg.autoReplyName || 'অটো রিপ্লাই')
             : m.sender === 'system' ? 'System'
               : (conversation.customer_name || 'Guest'),
           text,
@@ -1197,8 +1202,8 @@ function createApp(db, options) {
       // bot bubble + Human Support button in the widget.
       autoReply: {
         enabled: cfg.autoReplyEnabled !== false,
-        name: cfg.autoReplyName || 'Auto reply',
-        humanLabel: cfg.autoReplyHumanLabel || 'Human Support',
+        name: cfg.autoReplyName || 'অটো রিপ্লাই',
+        humanLabel: cfg.autoReplyHumanLabel || 'মানব সাপোর্ট',
       },
       typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
       // Auto-open minimized widget on a new agent message (owner
@@ -1420,7 +1425,7 @@ function createApp(db, options) {
       });
       if (result.skip) return idle;
       botRateCommit(conv.id, autoReply.normalize(text));
-      const botName = cfg.autoReplyName || 'Auto reply';
+      const botName = cfg.autoReplyName || 'অটো রিপ্লাই';
       const insertBot = async (body) => {
         const id = await insertChatMessage(conv.id, 'bot', body, { name: botName }, null);
         return id ? publicMessage({
@@ -1444,19 +1449,14 @@ function createApp(db, options) {
           ? await lookupOrderStatus(result.orderNumber, result.phone)
           : null;
         if (order) {
-          const bn = autoReply.hasBangla(text);
-          const body = bn
-            ? `অর্ডার #${order.id}-এর অবস্থা: ${order.status}${order.estimate ? ' — ' + order.estimate : ''}`
-            : `Order #${order.id} status: ${order.status}${order.estimate ? ' — ' + order.estimate : ''}`;
+          const body = autoReply.orderStatusText(order);
           const message = await insertBot(body);
           await updateBotState(conv, { bot_failures: 0, bot_handled: 1 });
           Object.assign(conversation, conv);
           return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
         }
         result.answered = false;
-        result.text = autoReply.hasBangla(text)
-          ? 'দুঃখিত, ওই অর্ডার নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাইনি। অনুগ্রহ করে দুটোই পরীক্ষা করুন, অথবা মানব সাপোর্টে যোগাযোগ করুন।'
-          : 'Sorry, I could not find an order with that number and phone. Please check both, or contact human support.';
+        result.text = 'দুঃখিত, ওই অর্ডার নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাইনি। অনুগ্রহ করে দুটোই পরীক্ষা করুন, অথবা মানব সাপোর্টে যোগাযোগ করুন।';
         result.showHumanButton = true;
       }
       if (result.answered) {
@@ -1470,7 +1470,7 @@ function createApp(db, options) {
       // same message/button for the customer, ring for the agent.
       const failures = Number(conv.bot_failures || 0) + 1;
       const message = await insertBot(result.text || cfg.autoReplyFallback
-        || 'I could not answer that. Please contact human support.');
+        || 'দুঃখিত, আমি এই প্রশ্নের উত্তর দিতে পারিনি। অনুগ্রহ করে মানব সাপোর্টে যোগাযোগ করুন।');
       await updateBotState(conv, { bot_failures: failures, bot_handled: 1 });
       let escalated = false;
       if (failures >= 2) {
@@ -2402,6 +2402,42 @@ function createApp(db, options) {
       onlineCount: list.filter((a) => a.status === 'online').length,
     };
   }
+  // Transfer picker list (feat/chat-transfer-panel-close): every
+  // ACTIVE agent account (the only identities a chat can be handed
+  // to — shop sign-ins without an agent row cannot receive one),
+  // online first, then away, then offline, name order inside each
+  // group, with photo + presence for the picker.
+  async function transferAgentList(identity, joined) {
+    let agents = [];
+    try { agents = await chatAgents.listAgents(db); } catch (e) { agents = []; }
+    const presenceByKey = new Map(agentStatusList().map((a) => [a.key, a]));
+    const rank = { online: 0, away: 1, offline: 2 };
+    return agents.filter((a) => a.isActive).map((a) => {
+      const presence = presenceByKey.get(a.key);
+      return {
+        id: a.id, key: a.key, name: a.name, avatarUrl: a.avatarUrl || null,
+        isOwner: !!a.isOwner,
+        status: presence ? presence.status : 'offline',
+        isYou: !!(identity && a.key === identity.key),
+        isJoined: !!(joined && joined.key && a.key === joined.key),
+      };
+    }).sort((x, y) => (rank[x.status] - rank[y.status])
+      || x.name.localeCompare(y.name));
+  }
+  // Opening the thread acknowledges a transfer to me: the ring
+  // flag clears so my console stops ringing for this chat.
+  async function ackTransferPending(conversation, identity) {
+    if (!conversation || !identity || !identity.key
+      || conversation.transfer_pending_agent_key !== identity.key) return false;
+    try {
+      await db.query(
+        'UPDATE chat_conversations SET transfer_pending_agent_key = NULL, transfer_pending_at = NULL WHERE id = ? AND transfer_pending_agent_key = ?',
+        [conversation.id, identity.key]);
+      conversation.transfer_pending_agent_key = null;
+      conversation.transfer_pending_at = null;
+      return true;
+    } catch (e) { return false; /* columns not migrated yet */ }
+  }
   let lastPresenceWriteAt = 0;
   function isAdminOnline() {
     return lastAdminSeenAt > 0 && Date.now() - lastAdminSeenAt <= PRESENCE_WINDOW_MS;
@@ -2915,7 +2951,7 @@ function createApp(db, options) {
       ];
       for (const m of messages) {
         const who = m.sender === 'admin' ? (m.sender_name || cfg.shopName || 'Goince')
-          : m.sender === 'bot' ? (m.sender_name || cfg.autoReplyName || 'Auto reply')
+          : m.sender === 'bot' ? (m.sender_name || cfg.autoReplyName || 'অটো রিপ্লাই')
           : m.sender === 'system' ? 'System'
             : (conversation.customer_name || 'Guest');
         const attachment = m.attachment_name
@@ -3061,8 +3097,8 @@ function createApp(db, options) {
           message: bot.message || null,
           showHumanButton: !!bot.showHumanButton,
           humanRequested: !!Number(conversation.human_requested || 0),
-          name: cfg.autoReplyName || 'Auto reply',
-          humanLabel: cfg.autoReplyHumanLabel || 'Human Support',
+          name: cfg.autoReplyName || 'অটো রিপ্লাই',
+          humanLabel: cfg.autoReplyHumanLabel || 'মানব সাপোর্ট',
         },
       });
     } catch (err) {
@@ -3147,8 +3183,8 @@ function createApp(db, options) {
           message: bot.message || null,
           showHumanButton: !!bot.showHumanButton,
           humanRequested: !!Number(conversation.human_requested || 0),
-          name: cfg.autoReplyName || 'Auto reply',
-          humanLabel: cfg.autoReplyHumanLabel || 'Human Support',
+          name: cfg.autoReplyName || 'অটো রিপ্লাই',
+          humanLabel: cfg.autoReplyHumanLabel || 'মানব সাপোর্ট',
         },
       });
     } catch (err) {
@@ -3196,14 +3232,14 @@ function createApp(db, options) {
       const already = !!Number(conversation.human_requested || 0);
       let message = null;
       if (!already) {
-        const botName = cfg.autoReplyName || 'Auto reply';
+        const botName = cfg.autoReplyName || 'অটো রিপ্লাই';
         const ackId = await insertChatMessage(conversation.id, 'bot',
-          'Okay, I am connecting you to human support. Please wait a moment — an agent will join this chat.',
+          'ঠিক আছে, আমি আপনাকে মানব সাপোর্টের সাথে যুক্ত করছি। অনুগ্রহ করে একটু অপেক্ষা করুন — একজন এজেন্ট এই চ্যাটে যোগ দেবেন।',
           { name: botName }, null).catch(() => null);
         if (ackId) {
           message = publicMessage({
             id: ackId, sender: 'bot', sender_name: botName,
-            message: 'Okay, I am connecting you to human support. Please wait a moment — an agent will join this chat.',
+            message: 'ঠিক আছে, আমি আপনাকে মানব সাপোর্টের সাথে যুক্ত করছি। অনুগ্রহ করে একটু অপেক্ষা করুন — একজন এজেন্ট এই চ্যাটে যোগ দেবেন।',
             created_at: new Date(),
           });
         }
@@ -3752,7 +3788,7 @@ function createApp(db, options) {
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       const page = Math.min(pageCount, Math.max(1, parseInt(req.query.page, 10) || 1));
       const conversations = filtered.slice((page - 1) * pageSize, page * pageSize);
-      const openCount = all.filter((c) => (c.status || 'open') === 'open').length;
+      const openCount = all.filter((c) => !isClosedConversation(c)).length;
       const unreadCount = all.reduce((n, c) => n + Number(c.unread_admin || 0), 0);
       const presence = await presenceState();
       const avatarByKey = await agentAvatarMap();
@@ -3812,7 +3848,7 @@ function createApp(db, options) {
         conversations: withTyping, page, pageCount, filteredCount: filtered.length,
         agents: agentsPanel(identity).agents,
         agentsOnlineCount: agentsPanel(identity).onlineCount,
-        openCount: all.filter((c) => (c.status || 'open') === 'open').length,
+        openCount: all.filter((c) => !isClosedConversation(c)).length,
         closedCount: all.filter((c) => isClosedConversation(c)).length,
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         totalCount: all.length,
@@ -3855,10 +3891,19 @@ function createApp(db, options) {
       const allConversations = await listConversations();
       let conversations = await listConversations(sideFilter);
       if (!conversations.some((c) => Number(c.id) === Number(conversation.id))) {
+        // Keep the open thread's row highlighted ONLY when it
+        // belongs in this view. A closed thread viewed with the
+        // Active tab selected must NOT appear in Active (owner
+        // screenshot bug), and an open thread must not appear in
+        // History. The thread itself stays open in the main pane
+        // either way; switching tabs brings its row back.
         const self = allConversations.find((c) => Number(c.id) === Number(conversation.id));
-        if (self) conversations = [self, ...conversations];
+        const selfBelongs = self && (sideFilter.status === 'all'
+          || (sideFilter.status === 'closed' && isClosedConversation(self))
+          || (sideFilter.status === 'open' && !isClosedConversation(self)));
+        if (selfBelongs) conversations = [self, ...conversations];
       }
-      const openCount = allConversations.filter((c) => (c.status || 'open') === 'open').length;
+      const openCount = allConversations.filter((c) => !isClosedConversation(c)).length;
       const cfg = await getConfig();
       const canned = (await listCanned()).map((c) => ({
         id: c.id, title: c.title,
@@ -3899,7 +3944,11 @@ function createApp(db, options) {
       });
       decorateCustomerIdentity(conversation);
       const identity = currentIdentity(req);
+      // Opening the thread acknowledges a transfer to me (ring off).
+      const transferAcked = await ackTransferPending(conversation, identity);
       res.render('conversation', {
+        transferAcked,
+        transferAgents: await transferAgentList(identity, joinedState(conversation)),
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
         sideFilter,
         totalCount: allConversations.length,
@@ -3954,7 +4003,13 @@ function createApp(db, options) {
       try { await db.query('UPDATE chat_conversations SET admin_seen_at = NOW(), unread_admin = 0 WHERE id = ?', [req.params.id]); } catch (e) { /* ignore */ }
       const identity = currentIdentity(req);
       const cfg = await getConfig();
+      // Already watching this thread when it was transferred to me:
+      // the poll acknowledges it (ring off) and flags it once so
+      // the thread can say "transferred to you" + sound.
+      const transferPendingForMe = await ackTransferPending(conversation, identity);
       res.json({
+        transferPendingForMe,
+        transferAgents: await transferAgentList(identity, joinedState(conversation)),
         messages: messages.map(publicMessage),
         customerTyping: conversation ? isCustomerTyping(conversation.id) : false,
         // Draft text is console-thread-only: it is deliberately
@@ -4312,6 +4367,149 @@ function createApp(db, options) {
     }
   });
 
+  // Transfer this chat to another agent (owner screenshot option).
+  // Only the joined agent — or the owner — may transfer, and only
+  // an open chat. The receiving agent becomes the joined/assignee
+  // agent at once (previous agent leaves; their composer locks via
+  // the usual joined state on the next poll), a "Transferred to X"
+  // system line lands in the thread (customer-visible agent-change
+  // notice), and transfer_pending_agent_key rings the receiving
+  // agent's console until they open the thread. The UPDATE is
+  // conditional on the exact joined state read first, so a race
+  // (takeover/leave in between) is a plain 409, never a silent
+  // steal. Transferring to yourself as owner (assigning yourself)
+  // sets no ring flag — you already know.
+  app.post('/admin/conversations/:id/transfer', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'Could not transfer this chat. Please try again.'));
+    };
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      if (isClosedConversation(conversation)) {
+        return fail(409, {
+          ok: false, closed: true, status: 'closed',
+          error: 'This chat has been closed and cannot be transferred. Reopen it first.',
+          joinedBy: joinedState(conversation),
+        });
+      }
+      const identity = currentIdentity(req);
+      const joined = joinedState(conversation);
+      const mine = !!(joined && joined.key && joined.key === identity.key);
+      if (!mine && !identity.isOwner) {
+        return fail(403, {
+          ok: false,
+          error: joined
+            ? joined.name + ' has joined this chat. Only ' + joined.name + ' or the owner can transfer it.'
+            : 'Join this chat first — only the joined agent or the owner can transfer it.',
+          joinedBy: joined,
+          needsJoin: !joined,
+        });
+      }
+      const targetId = parseInt(req.body && (req.body.agent_id || req.body.agentId), 10);
+      if (!Number.isFinite(targetId) || targetId <= 0) {
+        return fail(400, { ok: false, error: 'Choose an agent to transfer this chat to.', joinedBy: joined });
+      }
+      const agents = await chatAgents.listAgents(db).catch(() => []);
+      const target = agents.find((a) => a.id === targetId) || null;
+      if (!target) {
+        return fail(404, { ok: false, error: 'That agent was not found. Please choose another agent.', joinedBy: joined });
+      }
+      if (!target.isActive) {
+        return fail(409, {
+          ok: false,
+          error: target.name + ' is disabled and cannot receive chats. Please choose another agent.',
+          joinedBy: joined,
+        });
+      }
+      if (joined && joined.key && joined.key === target.key) {
+        return fail(409, {
+          ok: false,
+          error: target.name + ' has already joined this chat.',
+          joinedBy: joined,
+        });
+      }
+      const targetName = String(target.name || 'Agent').slice(0, 120);
+      const pendingKey = target.key === identity.key ? null : target.key;
+      const setClause = 'joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW(), '
+        + 'transfer_pending_agent_key = ?, transfer_pending_at = '
+        + (pendingKey ? 'NOW()' : 'NULL');
+      const setParams = [target.id, target.key, targetName, pendingKey];
+      let sql;
+      let params;
+      if (!joined) {
+        sql = 'UPDATE chat_conversations SET ' + setClause
+          + " WHERE id = ? AND COALESCE(joined_agent_key, '') = '' AND COALESCE(joined_by_name, '') = '' AND status = 'open'";
+        params = [...setParams, conversation.id];
+      } else if (joined.key) {
+        sql = 'UPDATE chat_conversations SET ' + setClause
+          + " WHERE id = ? AND joined_agent_key = ? AND status = 'open'";
+        params = [...setParams, conversation.id, joined.key];
+      } else {
+        sql = 'UPDATE chat_conversations SET ' + setClause
+          + " WHERE id = ? AND COALESCE(joined_agent_key, '') = '' AND joined_by_name = ? AND status = 'open'";
+        params = [...setParams, conversation.id, joined.name];
+      }
+      let result;
+      try {
+        [result] = await db.query(sql, params);
+      } catch (err) {
+        // Transfer columns not migrated yet: run the portable
+        // schema migration once and retry (join-claim pattern).
+        if (!schemaRetryDone) {
+          schemaRetryDone = true;
+          console.error('Chat service: transfer failed, running schema migration and retrying once:',
+            err && err.message ? err.message : err);
+          await ensureChatSchema(db).catch(() => { /* logged inside */ });
+          [result] = await db.query(sql, params);
+        } else throw err;
+      }
+      if (Number(result.affectedRows || 0) === 0) {
+        const fresh = await getConversationById(conversation.id).catch(() => null);
+        const nowJoined = joinedState(fresh);
+        if (fresh && isClosedConversation(fresh)) {
+          return fail(409, {
+            ok: false, closed: true, status: 'closed',
+            error: 'This chat has been closed and cannot be transferred. Reopen it first.',
+            joinedBy: nowJoined,
+          });
+        }
+        return fail(409, {
+          ok: false,
+          error: nowJoined
+            ? nowJoined.name + ' has already joined this chat. Please reload and try again.'
+            : 'This chat changed while transferring. Please reload and try again.',
+          joinedBy: nowJoined,
+        });
+      }
+      const actorName = String(identity.name || identity.email || 'An agent').slice(0, 120);
+      await insertJoinEvent(conversation.id, identity, 'transfer',
+        'Transferred to ' + targetName + ' by ' + actorName);
+      const newJoined = {
+        agentId: target.id, key: target.key, name: targetName,
+        avatarUrl: target.avatarUrl || null, joinedAt: new Date(),
+      };
+      if (wantsJson) {
+        return res.json({
+          ok: true, joinedBy: newJoined,
+          transferredTo: { id: target.id, key: target.key, name: targetName },
+          transferPending: !!pendingKey,
+          unjoinedCount: await unjoinedOpenCount(),
+        });
+      }
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: transfer error:', err);
+      return fail(500, { ok: false, error: 'Could not transfer this chat. Please try again.' });
+    }
+  });
+
   app.post('/admin/conversations/:id/reply', requireAdminUi, requireCsrf, async (req, res) => {
     const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
     try {
@@ -4560,7 +4758,7 @@ function createApp(db, options) {
         '',
       ];
       for (const m of messages) {
-        const who = m.sender === 'admin' ? (m.sender_name || 'Goince') : m.sender === 'bot' ? (m.sender_name || 'Auto reply') : m.sender === 'note' ? '[Internal note' + (m.sender_name ? ' by ' + m.sender_name : '') + ']' : m.sender === 'system' ? '[System]' : (conversation.customer_name || 'Guest');
+        const who = m.sender === 'admin' ? (m.sender_name || 'Goince') : m.sender === 'bot' ? (m.sender_name || 'অটো রিপ্লাই') : m.sender === 'note' ? '[Internal note' + (m.sender_name ? ' by ' + m.sender_name : '') + ']' : m.sender === 'system' ? '[System]' : (conversation.customer_name || 'Guest');
         const attachment = m.attachment_name ? ' [attachment: ' + (m.attachment_original || m.attachment_name) + ']' : '';
         lines.push('[' + (m.created_at ? new Date(m.created_at).toISOString() : '') + '] ' + who + ': ' + m.message + attachment);
       }
