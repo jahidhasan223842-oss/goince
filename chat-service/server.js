@@ -163,6 +163,29 @@ function createApp(db, options) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    // CSP (fix/chat-call-audit): the console had none. Inline
+    // script/style stay allowed (EJS views use them everywhere);
+    // media-src blob: + connect-src 'self' are what the WebRTC
+    // call bar needs (remote stream + signaling polls), img-src
+    // https: covers shop-hosted customer photos. Framing and
+    // off-site form posts are blocked.
+    res.setHeader('Content-Security-Policy', [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "script-src-attr 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "media-src 'self' blob: https:",
+      "connect-src 'self' https://goince.com https://www.goince.com",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; '));
+    // Camera/mic/screen-share for the call bar, this origin only.
+    res.setHeader('Permissions-Policy',
+      'camera=(self), microphone=(self), display-capture=(self), geolocation=()');
     next();
   });
   // Customer attachment JSON endpoint (attach-json): the widget sends
@@ -194,6 +217,22 @@ function createApp(db, options) {
             error: 'That file could not be read. Please try again.',
           });
         }
+        return next();
+      });
+    }
+    return next();
+  });
+  // Call signaling (fix/chat-call-audit): an SDP offer/answer JSON
+  // body can pass the global 64kb limit on video+screen-share
+  // calls; these two paths get 256kb. Payload shape/size is still
+  // validated exactly in handleCallSignal.
+  const callSignalParser = express.json({ limit: '256kb' });
+  app.use((req, res, next) => {
+    if (req.method === 'POST'
+      && (/^\/api\/conversations\/[^/]+\/call\/(start|signal)$/.test(req.path)
+        || /^\/admin\/conversations\/\d+\/call\/(start|signal)$/.test(req.path))) {
+      return callSignalParser(req, res, (err) => {
+        if (err) return res.status(400).json({ ok: false, error: 'Invalid call data.' });
         return next();
       });
     }
@@ -1955,7 +1994,9 @@ function createApp(db, options) {
       await insertChatMessage(conversation.id, 'system',
         reason === 'auto-escalate'
           ? 'Auto reply could not answer — human support requested'
-          : 'Customer requested human support',
+          : reason === 'call-request'
+            ? 'Customer started a voice/video call — answer from the chat thread'
+            : 'Customer requested human support',
         null, 'human-requested');
     } catch (e) { /* the flag itself already landed */ }
     maybeSendAwayAlert(conversation,
@@ -4629,6 +4670,27 @@ function createApp(db, options) {
         unjoinedCount: all.filter((c) => needsHumanRow(c) && c.ring_for_me !== false).length,
         currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
         agentUnreadCount: await agentUnreadCount(identity),
+        // Ringing customer calls (fix/chat-call-audit): the alert
+        // script rings + banners on EVERY console page, not only
+        // inside the thread. Guarded: a DB without the call tables
+        // yet simply reports none.
+        incomingCalls: await (async () => {
+          try {
+            const [rows] = await db.query(
+              "SELECT chat_calls.id, chat_calls.conversation_id, chat_calls.kind, chat_calls.started_at, chat_conversations.customer_name, chat_conversations.joined_agent_key FROM chat_calls JOIN chat_conversations ON chat_conversations.id = chat_calls.conversation_id WHERE chat_calls.status = 'ringing' AND chat_calls.started_by = 'customer' AND chat_conversations.status = 'open' ORDER BY chat_calls.id DESC LIMIT 5");
+            const now = Date.now();
+            return (rows || [])
+              .filter((r) => !r.started_at
+                || now - new Date(r.started_at).getTime() < 45000)
+              .filter((r) => !r.joined_agent_key
+                || r.joined_agent_key === identity.key || identity.isOwner)
+              .map((r) => ({
+                id: Number(r.id), conversationId: Number(r.conversation_id),
+                kind: r.kind, customerName: r.customer_name || 'Guest',
+                startedAt: r.started_at,
+              }));
+          } catch (e) { return []; }
+        })(),
       });
     } catch (err) {
       console.error('Chat service: conversations.json error:', err);
@@ -7965,19 +8027,42 @@ function createApp(db, options) {
     } catch (e) { return null; }
   }
 
-  // ---------- WebRTC voice/video calls (PR 9) ----------
+  // ---------- WebRTC voice/video calls (PR 9, fix/chat-call-audit) ----------
   // Browser-to-browser only (no PSTN). Signaling via polling on the
   // chat service; media is peer-to-peer with public STUN. Some
-  // strict networks may need a TURN server (not included).
+  // strict networks may need a TURN server (not included — see the
+  // Settings note). Audit fixes baked into this section:
+  //   - A ringing call expires to 'missed' after 45s and an accepted
+  //     call with no signal/heartbeat for 90s expires to 'ended', so
+  //     one abandoned call can never block every later call forever
+  //     (the old code had no expiry at all).
+  //   - Starting while the OTHER side already rings is 'busy' (409),
+  //     never a silent hand-back of their call that made both sides
+  //     offer at once (glare). Same-side re-start is idempotent.
+  //   - Offer/ICE are only relayed AFTER accept, so media can never
+  //     flow (or a camera prompt appear) before the callee accepts.
+  //   - Accept/reject only from the non-starter; answer only from
+  //     the side that did not send the latest offer; 'missed' is
+  //     server-only. Transitions are conditional UPDATEs, so two
+  //     racing accepts/ends land exactly once.
+  //   - Poll also returns the latest terminal call (lastCall) plus
+  //     its signals, so reject/end/missed actually reaches the other
+  //     side with a reason instead of the call just vanishing.
+  //   - A customer call before any agent joined escalates like
+  //     Human Support (amber + continuous ring + away email), and
+  //     the agent who accepts it is joined to the chat by accepting.
   const CALL_TRANSITIONS = {
     ringing: ['accepted', 'rejected', 'ended', 'missed'],
     accepted: ['ended'],
     rejected: [], ended: [], missed: [],
   };
-  async function activeCallFor(conversationId) {
+  const CALL_RING_TIMEOUT_MS = 45 * 1000;
+  const CALL_ACCEPTED_IDLE_MS = 90 * 1000;
+  const CALL_SIGNAL_TYPES = ['offer', 'answer', 'ice', 'accept', 'reject', 'end', 'ping', 'ice-restart'];
+  async function latestCallFor(conversationId) {
     try {
       const [rows] = await db.query(
-        "SELECT * FROM chat_calls WHERE conversation_id = ? AND status IN ('ringing', 'accepted') ORDER BY id DESC LIMIT 1",
+        'SELECT * FROM chat_calls WHERE conversation_id = ? ORDER BY id DESC LIMIT 1',
         [conversationId]);
       return (rows && rows[0]) || null;
     } catch (e) { return null; }
@@ -7985,52 +8070,139 @@ function createApp(db, options) {
   async function callSignalsSince(callId, sinceId, forSender) {
     try {
       const [rows] = await db.query(
-        'SELECT id, sender, signal_type, payload FROM chat_call_signals WHERE call_id = ? AND id > ? ORDER BY id ASC LIMIT 100',
+        'SELECT id, sender, signal_type, payload FROM chat_call_signals WHERE call_id = ? AND id > ? AND signal_type <> \'ping\' ORDER BY id ASC LIMIT 100',
         [callId, sinceId || 0]);
-      return (rows || []).filter((r) => r.sender !== forSender)
-        .map((r) => ({
-          id: r.id, sender: r.sender, type: r.signal_type,
-          payload: r.payload ? JSON.parse(r.payload) : null,
-        }));
+      return (rows || [])
+        .filter((r) => r.sender !== forSender && r.signal_type !== 'ping')
+        .map((r) => {
+          let payload = null;
+          // One corrupt/truncated payload must not drop every other
+          // signal in the batch (the old JSON.parse threw for all).
+          try { payload = r.payload ? JSON.parse(r.payload) : null; } catch (e) { payload = null; }
+          return { id: r.id, sender: r.sender, type: r.signal_type, payload };
+        });
     } catch (e) { return []; }
   }
-  async function startCall(conversation, kind, startedBy, startedByName) {
-    const cfg = await getConfig();
-    if (cfg.callsEnabled === false) return { ok: false, status: 403, error: 'Calls are turned off.' };
-    const existing = await activeCallFor(conversation.id);
-    if (existing) return { ok: true, call: existing, existing: true };
-    const [result] = await db.query(
-      'INSERT INTO chat_calls (conversation_id, kind, status, started_by, started_by_name) VALUES (?, ?, ?, ?, ?)',
-      [conversation.id, kind === 'video' ? 'video' : 'voice', 'ringing', startedBy, startedByName || null]);
-    const call = await activeCallFor(conversation.id);
-    await insertChatMessage(conversation.id, 'note',
-      (kind === 'video' ? '📹 Video' : '📞 Voice') + ' call started by '
-      + (startedByName || startedBy), { name: 'Call' }, null).catch(() => {});
-    return { ok: true, call: call || { id: result.insertId, kind, status: 'ringing', started_by: startedBy } };
-  }
-  async function transitionCall(call, nextStatus, conversation) {
+  async function transitionCall(call, nextStatus, conversationId) {
     const allowed = CALL_TRANSITIONS[call.status] || [];
     if (!allowed.includes(nextStatus)) {
       return { ok: false, status: 409, error: 'Call is already ' + call.status + '.' };
     }
     let duration = 0;
-    if (nextStatus === 'accepted') {
-      await db.query("UPDATE chat_calls SET status = 'accepted', answered_at = NOW() WHERE id = ?",
-        [call.id]).catch(() => {});
-    } else {
-      if (call.answered_at) {
-        duration = Math.max(0, Math.round((Date.now() - new Date(call.answered_at).getTime()) / 1000));
+    let affected = 0;
+    try {
+      if (nextStatus === 'accepted') {
+        const [result] = await db.query(
+          "UPDATE chat_calls SET status = 'accepted', answered_at = NOW() WHERE id = ? AND status = 'ringing'",
+          [call.id]);
+        affected = Number(result.affectedRows || 0);
+      } else {
+        if (call.answered_at) {
+          duration = Math.max(0, Math.round((Date.now() - new Date(call.answered_at).getTime()) / 1000));
+        }
+        const [result] = await db.query(
+          'UPDATE chat_calls SET status = ?, ended_at = NOW(), duration_seconds = ? WHERE id = ? AND status = ?',
+          [nextStatus, duration, call.id, call.status]);
+        affected = Number(result.affectedRows || 0);
       }
-      await db.query(
-        'UPDATE chat_calls SET status = ?, ended_at = NOW(), duration_seconds = ? WHERE id = ?',
-        [nextStatus, duration, call.id]).catch(() => {});
+    } catch (e) { affected = 0; }
+    if (!affected) {
+      // Lost a race (double accept, accept vs timeout, ...): the
+      // other transition already landed, exactly once.
+      return { ok: false, status: 409, error: 'Call already changed state.' };
+    }
+    if (nextStatus !== 'accepted') {
       const label = nextStatus === 'rejected' ? 'Call rejected'
         : nextStatus === 'missed' ? 'Missed call'
         : 'Call ended' + (duration ? ' · ' + Math.floor(duration / 60) + 'm ' + (duration % 60) + 's' : '');
-      await insertChatMessage(conversation.id, 'note', '📞 ' + label,
+      await insertChatMessage(conversationId, 'note', '📞 ' + label,
         { name: 'Call' }, null).catch(() => {});
     }
     return { ok: true, status: nextStatus, durationSeconds: duration };
+  }
+  // Lazy expiry, checked wherever a call is read: no cron needed on
+  // shared hosting, and the next poll/start always sees the truth.
+  async function expireStaleCall(call, conversationId) {
+    if (!call) return null;
+    const now = Date.now();
+    if (call.status === 'ringing' && call.started_at
+      && now - new Date(call.started_at).getTime() > CALL_RING_TIMEOUT_MS) {
+      const done = await transitionCall(call, 'missed', conversationId);
+      if (done.ok) return { ...call, status: 'missed', ended_at: new Date() };
+      return latestCallFor(conversationId);
+    }
+    if (call.status === 'accepted') {
+      // Per-side heartbeat: if EITHER side has sent nothing (not
+      // even a ping) for 90s, that browser is gone — the survivor
+      // pinging alone must not keep a dead call alive forever.
+      const answeredAt = call.answered_at
+        ? new Date(call.answered_at).getTime() : 0;
+      let lastBySender = { agent: answeredAt, customer: answeredAt };
+      try {
+        const [rows] = await db.query(
+          'SELECT sender, MAX(created_at) AS last_at FROM chat_call_signals WHERE call_id = ? GROUP BY sender',
+          [call.id]);
+        (rows || []).forEach((r) => {
+          if (r.last_at && lastBySender[r.sender] !== undefined) {
+            lastBySender[r.sender] = new Date(r.last_at).getTime();
+          }
+        });
+      } catch (e) { /* signals table shape unknown — answered_at stands */ }
+      const staleSide = ['agent', 'customer'].some(
+        (side) => lastBySender[side] && now - lastBySender[side] > CALL_ACCEPTED_IDLE_MS);
+      if (staleSide) {
+        const done = await transitionCall(call, 'ended', conversationId);
+        if (done.ok) return { ...call, status: 'ended', ended_at: new Date() };
+        return latestCallFor(conversationId);
+      }
+    }
+    return call;
+  }
+  async function activeCallFor(conversationId) {
+    const call = await expireStaleCall(await latestCallFor(conversationId), conversationId);
+    return call && ['ringing', 'accepted'].includes(call.status) ? call : null;
+  }
+  async function startCall(conversation, kind, startedBy, startedByName) {
+    const cfg = await getConfig();
+    if (cfg.callsEnabled === false) return { ok: false, status: 403, error: 'Calls are turned off.' };
+    if (isClosedConversation(conversation)) {
+      return { ok: false, status: 409, error: 'This chat is closed.' };
+    }
+    const existing = await activeCallFor(conversation.id);
+    if (existing) {
+      if (existing.started_by === startedBy) {
+        return { ok: true, call: existing, existing: true };
+      }
+      // Glare/busy: the other side is already ringing — say so
+      // plainly instead of returning their call as if it were ours.
+      return {
+        ok: false, status: 409, busy: true,
+        error: 'The other side is already calling.',
+        call: publicCall(existing),
+      };
+    }
+    const cleanKind = kind === 'video' ? 'video' : 'voice';
+    const [result] = await db.query(
+      'INSERT INTO chat_calls (conversation_id, kind, status, started_by, started_by_name) VALUES (?, ?, ?, ?, ?)',
+      [conversation.id, cleanKind, 'ringing', startedBy, startedByName || null]);
+    const call = await activeCallFor(conversation.id);
+    await insertChatMessage(conversation.id, 'note',
+      (cleanKind === 'video' ? '📹 Video' : '📞 Voice') + ' call started by '
+      + (startedByName || startedBy), { name: 'Call' }, null).catch(() => {});
+    // Customer calling before an agent joined rings the console
+    // exactly like a Human Support request (amber + ring + away
+    // email) until an agent joins — accepting the call joins.
+    if (startedBy === 'customer' && !joinedState(conversation)) {
+      await escalateToHuman(conversation, 'call-request',
+        (startedByName || 'Customer') + ' is calling — open the chat to answer').catch(() => {});
+    }
+    return {
+      ok: true,
+      call: call || {
+        id: result.insertId, kind: cleanKind, status: 'ringing',
+        started_by: startedBy, started_by_name: startedByName || null,
+      },
+    };
   }
   function publicCall(call) {
     if (!call) return null;
@@ -8038,9 +8210,34 @@ function createApp(db, options) {
       id: Number(call.id), kind: call.kind, status: call.status,
       startedBy: call.started_by, startedByName: call.started_by_name,
       startedAt: call.started_at, answeredAt: call.answered_at,
+      endedAt: call.ended_at || null,
     };
   }
-  // Agent side (joined agent or owner only).
+  async function callPollPayload(conversation, since, forSender) {
+    const latest = await expireStaleCall(
+      await latestCallFor(conversation.id), conversation.id);
+    const active = latest && ['ringing', 'accepted'].includes(latest.status)
+      ? latest : null;
+    // Signals ride for the active call, and briefly for a terminal
+    // one so reject/end/missed reaches the other side with its
+    // reason. An old terminal call delivers nothing on page load.
+    const terminalFresh = latest && !active && latest.ended_at
+      && Date.now() - new Date(latest.ended_at).getTime() < 2 * 60 * 1000;
+    const signals = latest && (active || terminalFresh)
+      ? await callSignalsSince(latest.id, since, forSender) : [];
+    const cfg = await getConfig();
+    return {
+      ok: true,
+      call: publicCall(active),
+      lastCall: publicCall(latest),
+      signals,
+      callsEnabled: cfg.callsEnabled !== false,
+      screenShareEnabled: cfg.screenShareEnabled !== false,
+      ringTimeoutSeconds: CALL_RING_TIMEOUT_MS / 1000,
+    };
+  }
+  // Agent side. Starting needs the joined agent (or owner); seeing
+  // and answering a CUSTOMER call does not — accept joins the chat.
   app.post('/admin/conversations/:id/call/start', requireAdminUi, requireCsrf, async (req, res) => {
     try {
       const conversation = await getConversationById(req.params.id);
@@ -8057,10 +8254,8 @@ function createApp(db, options) {
     try {
       const conversation = await getConversationById(req.params.id);
       if (!conversation) return res.status(404).json({ ok: false });
-      const call = await activeCallFor(conversation.id);
-      const signals = call
-        ? await callSignalsSince(call.id, parseInt(req.query.since, 10) || 0, 'agent') : [];
-      return res.json({ ok: true, call: publicCall(call), signals });
+      return res.json(await callPollPayload(
+        conversation, parseInt(req.query.since, 10) || 0, 'agent'));
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
   app.post('/admin/conversations/:id/call/signal', requireAdminUi, requireCsrf, async (req, res) => {
@@ -8068,13 +8263,44 @@ function createApp(db, options) {
       const conversation = await getConversationById(req.params.id);
       if (!conversation) return res.status(404).json({ ok: false });
       const identity = currentIdentity(req);
+      const type = String((req.body || {}).type || '');
       if (!requireJoinedOrOwner(conversation, identity).ok) {
-        return res.status(403).json({ ok: false, error: 'Join this chat first.' });
+        // Unjoined agent: only answering/refusing a customer call
+        // is allowed, and accepting joins them to the chat first.
+        const call = await activeCallFor(conversation.id);
+        const answeringCustomer = call && call.started_by === 'customer'
+          && call.status === 'ringing' && ['accept', 'reject'].includes(type);
+        if (!answeringCustomer) {
+          return res.status(403).json({ ok: false, error: 'Join this chat first.' });
+        }
+        if (type === 'accept') {
+          const claim = await claimJoin(conversation, identity, false);
+          if (!claim.ok) {
+            return res.status(claim.status || 409).json({
+              ok: false,
+              error: claim.joined
+                ? claim.joined.name + ' has already joined this chat.'
+                : 'Could not join this chat to answer the call.',
+            });
+          }
+          conversation.joined_agent_key = identity.key;
+          conversation.joined_by_name = identity.name;
+        }
+      } else if (type === 'accept') {
+        // Owner (or joined agent) accepting a customer call while
+        // nobody is joined: accepting joins, so the composer and
+        // ring state agree with the call.
+        const call = await activeCallFor(conversation.id);
+        if (call && call.started_by === 'customer' && !joinedState(conversation)) {
+          await claimJoin(conversation, identity, false).catch(() => null);
+        }
       }
-      return res.json(await handleCallSignal(conversation, 'agent', req.body || {}));
+      const result = await handleCallSignal(conversation, 'agent', req.body || {});
+      return res.status(result.ok ? 200 : (result.status || 400)).json(result);
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
-  // Customer side (identifier must own the conversation).
+  // Customer side (identifier must own the conversation). No agent
+  // needs to have joined first — the call itself rings the console.
   app.post('/api/conversations/:identifier/call/start', async (req, res) => {
     try {
       const conversation = await findCurrentConversation(String(req.params.identifier || ''));
@@ -8092,42 +8318,85 @@ function createApp(db, options) {
     try {
       const conversation = await findCurrentConversation(String(req.params.identifier || ''));
       if (!conversation) return res.status(404).json({ ok: false });
-      const call = await activeCallFor(conversation.id);
-      const signals = call
-        ? await callSignalsSince(call.id, parseInt(req.query.since, 10) || 0, 'customer') : [];
-      const cfg = await getConfig();
-      return res.json({
-        ok: true, call: publicCall(call), signals,
-        callsEnabled: cfg.callsEnabled !== false,
-        screenShareEnabled: cfg.screenShareEnabled !== false,
-      });
+      return res.json(await callPollPayload(
+        conversation, parseInt(req.query.since, 10) || 0, 'customer'));
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
   app.post('/api/conversations/:identifier/call/signal', async (req, res) => {
     try {
       const conversation = await findCurrentConversation(String(req.params.identifier || ''));
       if (!conversation) return res.status(404).json({ ok: false });
-      return res.json(await handleCallSignal(conversation, 'customer', req.body || {}));
+      if (await isBlockedVisitor(conversation, conversation.ip_hash || '')) {
+        return res.status(403).json({ ok: false, error: 'Blocked.' });
+      }
+      const result = await handleCallSignal(conversation, 'customer', req.body || {});
+      return res.status(result.ok ? 200 : (result.status || 400)).json(result);
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
   async function handleCallSignal(conversation, sender, body) {
     const call = await activeCallFor(conversation.id);
-    if (!call) return { ok: false, error: 'No active call.' };
+    if (!call) return { ok: false, status: 409, error: 'No active call.' };
     const type = String(body.type || '');
-    if (['accept', 'reject', 'end', 'missed'].includes(type)) {
+    if (!CALL_SIGNAL_TYPES.includes(type)) {
+      return { ok: false, status: 400, error: 'Unknown call signal.' };
+    }
+    const isStarter = call.started_by === sender;
+    // Who may send what, and when. Media signals (offer/answer/ice)
+    // only exist after accept — a camera/mic prompt or media flow
+    // before the callee accepts is impossible by construction.
+    if ((type === 'accept' || type === 'reject') && (isStarter || call.status !== 'ringing')) {
+      return { ok: false, status: 409, error: 'Only the side being called can answer.' };
+    }
+    if (['offer', 'answer', 'ice', 'ice-restart'].includes(type)
+      && call.status !== 'accepted') {
+      return { ok: false, status: 409, error: 'Call is not accepted yet.' };
+    }
+    if (type === 'answer') {
+      // Answer only the other side's latest offer, never our own.
+      let offerSender = null;
+      try {
+        const [rows] = await db.query(
+          "SELECT sender FROM chat_call_signals WHERE call_id = ? AND signal_type = 'offer' ORDER BY id DESC LIMIT 1",
+          [call.id]);
+        offerSender = rows && rows[0] ? rows[0].sender : null;
+      } catch (e) { offerSender = null; }
+      if (!offerSender || offerSender === sender) {
+        return { ok: false, status: 409, error: 'No offer to answer.' };
+      }
+    }
+    // Payload shape/size: reject a malformed or oversized SDP whole
+    // instead of truncating it into unparseable JSON (old bug).
+    let payloadJson = null;
+    if (type === 'offer' || type === 'answer') {
+      const p = body.payload || {};
+      if (p.type !== type || typeof p.sdp !== 'string' || !p.sdp
+        || p.sdp.length > 60000) {
+        return { ok: false, status: 400, error: 'Invalid call description.' };
+      }
+      payloadJson = JSON.stringify({ type: p.type, sdp: p.sdp });
+    } else if (type === 'ice') {
+      const p = body.payload || {};
+      if (typeof p.candidate !== 'string' || p.candidate.length > 2000) {
+        return { ok: false, status: 400, error: 'Invalid ICE candidate.' };
+      }
+      payloadJson = JSON.stringify({
+        candidate: p.candidate,
+        sdpMid: p.sdpMid != null ? String(p.sdpMid).slice(0, 64) : null,
+        sdpMLineIndex: Number.isFinite(p.sdpMLineIndex) ? p.sdpMLineIndex : null,
+        usernameFragment: p.usernameFragment
+          ? String(p.usernameFragment).slice(0, 128) : null,
+      });
+    }
+    if (['accept', 'reject', 'end'].includes(type)) {
       const next = type === 'accept' ? 'accepted'
-        : type === 'reject' ? 'rejected'
-        : type === 'missed' ? 'missed' : 'ended';
-      const result = await transitionCall(call, next, conversation);
+        : type === 'reject' ? 'rejected' : 'ended';
+      const result = await transitionCall(call, next, conversation.id);
       if (!result.ok) return result;
     }
-    if (['offer', 'answer', 'ice', 'accept', 'reject', 'end'].includes(type)) {
-      await db.query(
-        'INSERT INTO chat_call_signals (call_id, sender, signal_type, payload) VALUES (?, ?, ?, ?)',
-        [call.id, sender, type, body.payload ? JSON.stringify(body.payload).slice(0, 20000) : null])
-        .catch(() => {});
-    }
-    const fresh = await activeCallFor(conversation.id);
+    await db.query(
+      'INSERT INTO chat_call_signals (call_id, sender, signal_type, payload) VALUES (?, ?, ?, ?)',
+      [call.id, sender, type, payloadJson]).catch(() => {});
+    const fresh = await latestCallFor(conversation.id);
     return { ok: true, call: publicCall(fresh || { ...call, status: 'ended' }) };
   }
 

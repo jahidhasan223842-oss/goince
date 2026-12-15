@@ -6383,3 +6383,15 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 #goince-live-chat.glc-slide .glc-panel { transition: transform .35s ease, opacity .35s ease; }
 .glc-consent { display:flex; gap:8px; align-items:flex-start; font-size:13px; margin:8px 0; }
 .glc-previous { margin-top:12px; }
+
+/* Call bar (fix/chat-call-audit): dark neon, matching the widget.
+   [hidden] must win over the flex display or the bar never hides. */
+.glc-call-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 14px; background: rgba(8, 12, 24, .92); border-bottom: 1px solid rgba(34, 211, 238, .45); color: #e8f6ff; flex: none; }
+.glc-call-bar[hidden] { display: none !important; }
+.glc-call-status { font-size: 14px; font-weight: 700; flex: 1 1 100%; }
+.glc-call-remote { width: 200px; max-width: 100%; border-radius: 12px; border: 1px solid rgba(34, 211, 238, .55); }
+.glc-call-local { width: 96px; border-radius: 10px; border: 1px solid rgba(139, 92, 246, .65); }
+.glc-call-btn { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(103, 232, 249, .55); background: rgba(15, 23, 42, .85); color: #e8f6ff; font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.glc-call-btn[hidden] { display: none !important; }
+.glc-call-accept { background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); color: #fff; }
+.glc-call-danger { background: #b91c1c; border-color: rgba(248, 113, 113, .7); color: #fff; }

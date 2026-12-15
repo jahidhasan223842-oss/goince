@@ -541,22 +541,56 @@ function makeDb() {
       st.calls.push(row); return [{ insertId: row.id, affectedRows: 1 }];
     }
     if (s.startsWith('SELECT * FROM chat_calls')) {
-      return [st.calls.filter((c) => c.conversation_id === p[0] && ['ringing', 'accepted'].includes(c.status)).map((r) => ({ ...r }))];
+      // Latest call first (fix/chat-call-audit: poll needs the
+      // terminal call too, to deliver reject/end/missed reasons).
+      return [st.calls.filter((c) => c.conversation_id === p[0])
+        .sort((a, b) => b.id - a.id).map((r) => ({ ...r }))];
+    }
+    if (s.startsWith('SELECT chat_calls.id')) {
+      return [st.calls
+        .filter((c) => c.status === 'ringing' && c.started_by === 'customer')
+        .map((c) => {
+          const conv = st.conversations.find((x) => x.id === c.conversation_id) || {};
+          return {
+            id: c.id, conversation_id: c.conversation_id, kind: c.kind,
+            started_at: c.started_at, customer_name: conv.customer_name,
+            joined_agent_key: conv.joined_agent_key || null,
+          };
+        })];
     }
     if (s.startsWith('UPDATE chat_calls SET')) {
-      const row = st.calls.find((c) => String(c.id) === String(p[p.length - 1]));
-      if (row) {
-        if (s.includes("status = 'accepted'")) { row.status = 'accepted'; row.answered_at = new Date(); }
-        else { row.status = p[0]; row.ended_at = new Date(); row.duration_seconds = p[1]; }
+      // Conditional transitions: WHERE id = ? AND status = <prev>.
+      if (s.includes("status = 'accepted'")) {
+        const row = st.calls.find((c) => String(c.id) === String(p[0]));
+        if (!row || row.status !== 'ringing') return [{ affectedRows: 0 }];
+        row.status = 'accepted'; row.answered_at = new Date();
+        return [{ affectedRows: 1 }];
       }
+      const row = st.calls.find((c) => String(c.id) === String(p[2]));
+      if (!row || row.status !== p[3]) return [{ affectedRows: 0 }];
+      row.status = p[0]; row.ended_at = new Date(); row.duration_seconds = p[1];
       return [{ affectedRows: 1 }];
     }
     if (s.startsWith('INSERT INTO chat_call_signals')) {
-      const row = { id: st.nextSignal++, call_id: p[0], sender: p[1], signal_type: p[2], payload: p[3] };
+      const row = { id: st.nextSignal++, call_id: p[0], sender: p[1], signal_type: p[2], payload: p[3], created_at: new Date() };
       st.callSignals.push(row); return [{ insertId: row.id, affectedRows: 1 }];
     }
     if (s.startsWith('SELECT id, sender, signal_type, payload FROM chat_call_signals')) {
       return [st.callSignals.filter((r) => r.call_id === p[0] && r.id > p[1]).map((r) => ({ ...r }))];
+    }
+    if (s.startsWith("SELECT sender FROM chat_call_signals")) {
+      const offers = st.callSignals.filter((r) => r.call_id === p[0] && r.signal_type === 'offer');
+      const last = offers[offers.length - 1];
+      return [last ? [{ sender: last.sender }] : []];
+    }
+    if (s.startsWith('SELECT sender, MAX(created_at)')) {
+      const bySender = {};
+      st.callSignals.filter((r) => r.call_id === p[0]).forEach((r) => {
+        if (!bySender[r.sender] || r.created_at > bySender[r.sender]) {
+          bySender[r.sender] = r.created_at;
+        }
+      });
+      return [Object.entries(bySender).map(([sender, last_at]) => ({ sender, last_at }))];
     }
     // PR 4 generic tables
     const generic = [
@@ -767,11 +801,11 @@ const chatSchema = require('../chat-service/lib/schema');
     // signaling offer/answer/ice relay
     ({ csrf } = await owner.csrf('/admin/conversations/1'));
     await owner.postJson('/admin/conversations/1/call/signal',
-      { _csrf: csrf, type: 'offer', payload: { sdp: 'offer-sdp' } });
+      { _csrf: csrf, type: 'offer', payload: { type: 'offer', sdp: 'offer-sdp' } });
     res = await customer.get('/api/conversations/' + idA + '/call/poll?since=0');
     check('offer relayed to customer', res.json.signals.some((s) => s.type === 'offer'));
     await customer.postJson('/api/conversations/' + idA + '/call/signal',
-      { type: 'answer', payload: { sdp: 'answer-sdp' } });
+      { type: 'answer', payload: { type: 'answer', sdp: 'answer-sdp' } });
     res = await owner.get('/admin/conversations/1/call/poll?since=0');
     check('answer relayed to agent', res.json.signals.some((s) => s.type === 'answer'));
 
@@ -781,6 +815,85 @@ const chatSchema = require('../chat-service/lib/schema');
     check('call log system line', db.state.messages.some((m) => String(m.message).includes('Call ended')));
     res = await customer.get('/api/conversations/' + idA + '/call/poll');
     check('no active call after end', res.json && !res.json.call);
+
+    // ---- fix/chat-call-audit scenarios ----
+    // Customer calls before any agent joined: rings like Human
+    // Support (human_requested), shows in incomingCalls for an
+    // unjoined agent, and the accepting agent is joined by it.
+    res = await customer.postJson('/api/conversations/' + idA + '/call/start', { kind: 'voice' });
+    check('audit: customer call before join starts', res.json && res.json.ok
+      && res.json.call.startedBy === 'customer' && res.json.call.status === 'ringing');
+    check('audit: customer call escalates like human support',
+      Number(db.state.conversations[0].human_requested || 0) === 1);
+    res = await sales.get('/admin/conversations.json?status=all&all=1');
+    check('audit: incomingCalls rings other console pages',
+      Array.isArray(res.json.incomingCalls) && res.json.incomingCalls.length === 1
+      && res.json.incomingCalls[0].conversationId === 1);
+    // Offer before accept is refused (no media before Accept).
+    res = await customer.postJson('/api/conversations/' + idA + '/call/signal',
+      { type: 'offer', payload: { type: 'offer', sdp: 'early' } });
+    check('audit: offer before accept refused', res.status === 409);
+    // Starter cannot accept their own call.
+    res = await customer.postJson('/api/conversations/' + idA + '/call/signal', { type: 'accept' });
+    check('audit: starter cannot accept own call', res.status === 409);
+    // Glare: agent starting while customer rings gets busy, not
+    // the customer's call handed back as their own.
+    ({ csrf } = await owner.csrf('/admin/conversations/1'));
+    res = await owner.postJson('/admin/conversations/1/call/start', { _csrf: csrf, kind: 'voice' });
+    check('audit: glare start is busy 409', res.status === 409 && res.json.busy === true);
+    // Unjoined non-owner agent accepts: allowed, and joins them.
+    ({ csrf } = await sales.csrf('/admin/conversations/1'));
+    res = await sales.postJson('/admin/conversations/1/call/signal', { _csrf: csrf, type: 'accept' });
+    check('audit: unjoined agent can accept customer call', res.json && res.json.ok
+      && res.json.call.status === 'accepted');
+    check('audit: accepting agent is joined to the chat',
+      !!db.state.conversations[0].joined_agent_key
+      && String(db.state.conversations[0].joined_by_name || '').includes('Sales'));
+    // Signaling after accept: customer offers, agent answers,
+    // customer answering their own offer is refused.
+    await customer.postJson('/api/conversations/' + idA + '/call/signal',
+      { type: 'offer', payload: { type: 'offer', sdp: 'cust-offer' } });
+    res = await customer.postJson('/api/conversations/' + idA + '/call/signal',
+      { type: 'answer', payload: { type: 'answer', sdp: 'self-answer' } });
+    check('audit: cannot answer own offer', res.status === 409);
+    res = await sales.postJson('/admin/conversations/1/call/signal',
+      { _csrf: csrf, type: 'answer', payload: { type: 'answer', sdp: 'agent-answer' } });
+    check('audit: agent answer relayed', res.json && res.json.ok);
+    res = await customer.get('/api/conversations/' + idA + '/call/poll?since=0');
+    check('audit: answer + accept reach customer poll',
+      res.json.signals.some((x) => x.type === 'answer')
+      && res.json.signals.some((x) => x.type === 'accept'));
+    // Bad payloads / client-invented states are refused whole.
+    res = await customer.postJson('/api/conversations/' + idA + '/call/signal',
+      { type: 'ice', payload: { candidate: 42 } });
+    check('audit: malformed ICE refused', res.status === 400);
+    res = await customer.postJson('/api/conversations/' + idA + '/call/signal', { type: 'missed' });
+    check('audit: client cannot forge missed', res.status === 400);
+    res = await customer.postJson('/api/conversations/' + idA + '/call/signal', { type: 'end' });
+    check('audit: customer end lands', res.json && res.json.ok);
+    res = await sales.get('/admin/conversations/1/call/poll?since=0');
+    check('audit: end reason reaches agent poll (lastCall + signal)',
+      !res.json.call && res.json.lastCall && res.json.lastCall.status === 'ended'
+      && res.json.signals.some((x) => x.type === 'end'));
+    // Reject reason reaches the caller the same way.
+    ({ csrf } = await sales.csrf('/admin/conversations/1'));
+    await sales.postJson('/admin/conversations/1/call/start', { _csrf: csrf, kind: 'voice' });
+    await customer.postJson('/api/conversations/' + idA + '/call/signal', { type: 'reject' });
+    res = await sales.get('/admin/conversations/1/call/poll?since=0');
+    check('audit: reject reason reaches caller poll',
+      !res.json.call && res.json.lastCall.status === 'rejected'
+      && res.json.signals.some((x) => x.type === 'reject'));
+    // Stale ringing call expires to missed and frees the line.
+    await sales.postJson('/admin/conversations/1/call/start', { _csrf: csrf, kind: 'voice' });
+    const stale = db.state.calls[db.state.calls.length - 1];
+    stale.started_at = new Date(Date.now() - 120000);
+    res = await customer.get('/api/conversations/' + idA + '/call/poll');
+    check('audit: stale ringing call expires to missed',
+      !res.json.call && res.json.lastCall.status === 'missed');
+    res = await customer.postJson('/api/conversations/' + idA + '/call/start', { kind: 'video' });
+    check('audit: new call works after missed expiry', res.json && res.json.ok
+      && res.json.call.kind === 'video');
+    await customer.postJson('/api/conversations/' + idA + '/call/signal', { type: 'end' });
 
     // settings toggle off blocks start
     ({ csrf } = await owner.csrf('/admin/settings'));
