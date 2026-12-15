@@ -63,6 +63,7 @@
       sendingFile: 'Sending file...',
       sendingVideo: 'Sending video...',
       faqTitle: 'Frequently asked questions',
+      departmentLabel: 'Choose a department', departmentAny: 'General (any agent)',
       trackOrder: 'Track my order',
       orderFormIntro: 'Enter your order number and the mobile number you ordered with.',
       orderNumber: 'Order number (e.g. 1234)',
@@ -130,6 +131,7 @@
       sendingFile: 'ফাইল পাঠানো হচ্ছে...',
       sendingVideo: 'ভিডিও পাঠানো হচ্ছে...',
       faqTitle: 'সাধারণ জিজ্ঞাসা',
+      departmentLabel: 'একটি বিভাগ বেছে নিন', departmentAny: 'সাধারণ (যেকোনো এজেন্ট)',
       trackOrder: 'আমার অর্ডার ট্র্যাক করুন',
       orderFormIntro: 'আপনার অর্ডার নম্বর ও যে মোবাইল নম্বর দিয়ে অর্ডার করেছেন তা দিন।',
       orderNumber: 'অর্ডার নম্বর (যেমন 1234)',
@@ -219,6 +221,17 @@
   var accountIdentity = { signedIn: false, name: null, photoUrl: null };
   var proactiveCfg = null;
   var proactiveTimer = null;
+  // Departments + triggers (tawk parity PR 1). The chosen
+  // department rides every create/send payload; the server only
+  // honours it while the owner picker is on and the chat has no
+  // department yet.
+  var selectedDepartmentId = null;
+  try {
+    selectedDepartmentId = parseInt(localStorage.getItem('glc-department-id') || '', 10) || null;
+  } catch (e) { selectedDepartmentId = null; }
+  var triggerRules = [];
+  var triggerTimers = {};
+  var pageLoadedAt = Date.now();
   var hasOpened = false;
   var csatEnabled = true;
   var csatRating = null;
@@ -368,6 +381,7 @@
       firstSeenAt: firstSeenAt,
       contextToken: contextToken,
       visitedPages: visitedPages,
+      departmentId: selectedDepartmentId,
     };
   }
   // Signed context token from the shop (own session only): country +
@@ -876,6 +890,11 @@
       proactiveCfg = cfg.proactive;
       scheduleProactive();
     }
+    renderDepartments(cfg.departments);
+    if (Array.isArray(cfg.triggers)) {
+      triggerRules = cfg.triggers;
+      scheduleTriggers();
+    }
   }
   function renderFaqs(faqs) {
     var wrap = document.getElementById('glc-faq');
@@ -937,6 +956,110 @@
     if (remember) {
       try { localStorage.setItem('glc-proactive-dismissed', '1'); } catch (e) { /* ignore */ }
     }
+  }
+  function renderDepartments(departments) {
+    var wrap = document.getElementById('glc-department');
+    var select = document.getElementById('glc-department-select');
+    var label = document.getElementById('glc-department-label');
+    if (!wrap || !select) return;
+    var list = departments && departments.pickerEnabled && Array.isArray(departments.list)
+      ? departments.list : [];
+    if (!list.length) { wrap.hidden = true; return; }
+    if (label) label.textContent = t('departmentLabel');
+    select.innerHTML = '';
+    var any = document.createElement('option');
+    any.value = '';
+    any.textContent = t('departmentAny');
+    select.appendChild(any);
+    list.forEach(function (d) {
+      var opt = document.createElement('option');
+      opt.value = String(d.id);
+      opt.textContent = d.name;
+      select.appendChild(opt);
+    });
+    if (selectedDepartmentId
+      && list.some(function (d) { return Number(d.id) === Number(selectedDepartmentId); })) {
+      select.value = String(selectedDepartmentId);
+    } else {
+      selectedDepartmentId = null;
+      select.value = '';
+    }
+    wrap.hidden = false;
+    if (!select.getAttribute('data-bound')) {
+      select.setAttribute('data-bound', '1');
+      select.addEventListener('change', function () {
+        selectedDepartmentId = parseInt(select.value, 10) || null;
+        try {
+          if (selectedDepartmentId) {
+            localStorage.setItem('glc-department-id', String(selectedDepartmentId));
+          } else {
+            localStorage.removeItem('glc-department-id');
+          }
+        } catch (e) { /* ignore */ }
+      });
+    }
+  }
+  // Triggers: owner rules (Settings > Triggers) — time on page,
+  // page URL contains, returning visitor, widget opened. Each
+  // rule fires once per session (sessionStorage), as the
+  // proactive bubble while the chat is closed, or as a message
+  // bubble when the widget is open. Mirrors lib/chat-tawk.js.
+  function triggerFired(rule) {
+    try { return sessionStorage.getItem('glc-trigger-' + rule.id) === '1'; }
+    catch (e) { return false; }
+  }
+  function fireTrigger(rule) {
+    if (!rule || !rule.message || triggerFired(rule)) return;
+    // A real conversation already exists: never interrupt it,
+    // except the widget-opened greeting rule.
+    if (rule.conditionType !== 'widget_opened'
+      && Object.keys(renderedIds).length > 0) return;
+    try { sessionStorage.setItem('glc-trigger-' + rule.id, '1'); } catch (e) { /* ignore */ }
+    if (open) {
+      showThread();
+      addBubble('admin', rule.message, null);
+      return;
+    }
+    var bubble = document.getElementById('glc-proactive');
+    var text = document.getElementById('glc-proactive-text');
+    if (!bubble || !text) return;
+    text.textContent = rule.message;
+    bubble.hidden = false;
+  }
+  function scheduleTriggers() {
+    (triggerRules || []).forEach(function (rule) {
+      if (!rule || triggerFired(rule) || triggerTimers[rule.id]) return;
+      if (rule.conditionType === 'time_on_page') {
+        var need = parseInt(rule.conditionValue, 10);
+        if (!Number.isFinite(need) || need < 1) return;
+        var wait = Math.max(0, need * 1000 - (Date.now() - pageLoadedAt));
+        triggerTimers[rule.id] = setTimeout(function () {
+          delete triggerTimers[rule.id];
+          fireTrigger(rule);
+        }, wait);
+      } else if (rule.conditionType === 'url_contains') {
+        if (rule.conditionValue
+          && window.location.pathname.indexOf(rule.conditionValue) !== -1) {
+          triggerTimers[rule.id] = setTimeout(function () {
+            delete triggerTimers[rule.id];
+            fireTrigger(rule);
+          }, 800);
+        }
+      } else if (rule.conditionType === 'returning_visitor') {
+        if (visitCount > 1) {
+          triggerTimers[rule.id] = setTimeout(function () {
+            delete triggerTimers[rule.id];
+            fireTrigger(rule);
+          }, 800);
+        }
+      }
+      // widget_opened fires from setOpen below.
+    });
+  }
+  function fireWidgetOpenedTriggers() {
+    (triggerRules || []).forEach(function (rule) {
+      if (rule && rule.conditionType === 'widget_opened') fireTrigger(rule);
+    });
   }
   function loadConfig() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
@@ -1500,7 +1623,7 @@
 
   function setOpen(next) {
     open = next;
-    if (open) { hasOpened = true; hideProactive(false); }
+    if (open) { hasOpened = true; hideProactive(false); fireWidgetOpenedTriggers(); }
     panel.classList.toggle('glc-open', open);
     panel.classList.toggle('glc-closed', !open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');

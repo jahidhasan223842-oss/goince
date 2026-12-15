@@ -1,0 +1,65 @@
+<%- include('partials/head', { title: 'Tickets' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Tickets</h1>
+    <p>Offline messages and chats converted to tickets — <%= counts.open %> open, <%= counts.pending %> pending, <%= counts.resolved %> resolved.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <form method="get" action="/admin/tickets" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px;">
+    <label class="chat-field" style="margin:0;">Status
+      <select name="status">
+        <option value="all"<%= filter.status === 'all' ? ' selected' : '' %>>All statuses</option>
+        <% Object.keys(statusLabels).forEach(function (key) { %><option value="<%= key %>"<%= filter.status === key ? ' selected' : '' %>><%= statusLabels[key] %></option><% }) %>
+      </select>
+    </label>
+    <label class="chat-field" style="margin:0;">Priority
+      <select name="priority">
+        <option value="all"<%= filter.priority === 'all' ? ' selected' : '' %>>All priorities</option>
+        <% Object.keys(priorityLabels).forEach(function (key) { %><option value="<%= key %>"<%= filter.priority === key ? ' selected' : '' %>><%= priorityLabels[key] %></option><% }) %>
+      </select>
+    </label>
+    <label class="chat-check" style="margin:0;">
+      <input type="checkbox" name="mine" value="1" <%= filter.mine ? 'checked' : '' %>>
+      <span>Assigned to me</span>
+    </label>
+    <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Filter</button>
+  </form>
+
+  <% if (!tickets.length) { %>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎫</span><div><h2>No tickets here</h2>
+    <p class="hint">When a customer writes while nobody is around, the message becomes a ticket here (Settings &rarr; Tickets). You can also convert any chat to a ticket from the chat screen.</p></div></div>
+  </section>
+  <% } else { %>
+  <section style="overflow-x:auto;">
+    <table class="chat-ticket-table">
+      <thead><tr>
+        <th>Ticket</th><th>Customer</th><th>Priority</th><th>Status</th>
+        <th>Assignee</th><th>Department</th><th>Updated</th>
+      </tr></thead>
+      <tbody>
+      <% tickets.forEach(function (t) { %>
+        <tr>
+          <td><a href="/admin/tickets/<%= t.id %>"><b>#<%= t.id %></b> <%= t.subject %></a>
+            <% if (t.source === 'offline') { %><span class="chat-pill chat-pill-waiting">Offline message</span><% } %></td>
+          <td><%= t.customerName %><% if (t.customerPhone) { %><br><span class="hint"><%= t.customerPhone %></span><% } %></td>
+          <td><span class="chat-pill chat-pill-priority-<%= t.priority %>"><%= priorityLabels[t.priority] %></span></td>
+          <td><span class="chat-pill <%= t.status === 'resolved' ? 'chat-pill-closed' : 'chat-pill-open' %>"><%= statusLabels[t.status] %></span></td>
+          <td><%= t.assigneeName || 'Unassigned' %></td>
+          <td><%= t.departmentName || '—' %></td>
+          <td><%= t.updatedAt ? new Date(t.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </section>
+  <% } %>
+</div>
+</div>
+<%- include('partials/foot') %>

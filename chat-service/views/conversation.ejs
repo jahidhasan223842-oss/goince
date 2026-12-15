@@ -184,7 +184,7 @@
           <div class="chat-canned-menu" id="chat-canned-menu" hidden>
             <input type="search" class="chat-canned-search" id="chat-canned-search" placeholder="Search saved replies..." aria-label="Search saved replies" autocomplete="off">
             <% (typeof canned !== 'undefined' ? canned : []).forEach(function (c) { %>
-            <button type="button" class="chat-canned-item" data-reply="<%= c.body %>" data-title="<%= c.title %>"><b><%= c.title %></b><span><%= c.body %></span></button>
+            <button type="button" class="chat-canned-item" data-reply="<%= c.body %>" data-title="<%= c.title %>" data-shortcut="<%= c.shortcut || '' %>"><b><%= c.title %><% if (c.shortcut) { %> <span class="chat-pill chat-pill-department">/<%= c.shortcut %></span><% } %></b><span><%= c.body %></span></button>
             <% }) %>
             <p class="chat-list-empty-note" id="chat-canned-none" hidden>No saved reply matches.</p>
             <a class="chat-canned-item" href="/admin/settings"><b>Manage canned replies</b><span>Add, edit or delete in Settings</span></a>
@@ -221,6 +221,33 @@
       <% } %>
     </div>
 
+    <h4>Department</h4>
+    <% if (conversation.department_name) { %><p style="margin:0 0 8px;"><span class="chat-pill chat-pill-department">🏢 <%= conversation.department_name %></span></p><% } %>
+    <% if (typeof departments !== 'undefined' && departments.length) { %>
+    <form method="POST" action="/admin/conversations/<%= conversation.id %>/department" class="chat-tags-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <select name="department_id" id="chat-department-select" aria-label="Department"<%= _housekeepingLocked ? ' disabled' : '' %>>
+        <option value="">No department</option>
+        <% departments.forEach(function (d) { %><option value="<%= d.id %>"<%= Number(conversation.department_id || 0) === d.id ? ' selected' : '' %>><%= d.name %><%= d.enabled ? '' : ' (off)' %></option><% }) %>
+      </select>
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"<%= _housekeepingLocked ? ' disabled title="Join this chat first"' : '' %>>Save</button>
+    </form>
+    <% } else { %>
+    <p style="color:var(--muted);font-size:13px;margin:0;">No departments yet. The owner can create them in Settings &rarr; Departments.</p>
+    <% } %>
+
+    <h4>Ticket</h4>
+    <% if (typeof conversationTicket !== 'undefined' && conversationTicket) { %>
+    <p style="margin:0 0 8px;"><a href="/admin/tickets/<%= conversationTicket.id %>">🎫 Ticket #<%= conversationTicket.id %></a>
+      <span class="chat-pill chat-pill-priority-<%= conversationTicket.priority %>"><%= conversationTicket.priority %></span>
+      <span class="chat-pill chat-pill-open"><%= conversationTicket.status %></span></p>
+    <% } else { %>
+    <form method="POST" action="/admin/conversations/<%= conversation.id %>/ticket">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-convert-ticket-btn"<%= _housekeepingLocked ? ' disabled title="Join this chat first"' : '' %>>🎫 Convert to ticket</button>
+    </form>
+    <% } %>
+
     <h4>Tags</h4>
     <div class="chat-conv-meta" style="margin-bottom:8px;">
       <% (typeof tags !== 'undefined' ? tags : []).forEach(function (t) { %><span class="chat-tag"><%= t %></span><% }) %>
@@ -243,6 +270,7 @@
     <div class="chat-facts">
       <div class="chat-fact"><span>Status</span><span id="chat-context-status"><%= isClosed ? 'Closed' : 'Open' %></span></div>
       <% if (isClosed) { %><div class="chat-fact"><span>Closed by</span><span id="chat-context-closed-by"><%= closedByText || '—' %></span></div><% } %>
+      <div class="chat-fact"><span>Department</span><span><%= conversation.department_name || 'None' %></span></div>
       <div class="chat-fact"><span>Joined by</span><span id="chat-context-joined"><%= (typeof joined !== 'undefined' && joined) ? joined.name : 'Unjoined' %></span></div>
       <div class="chat-fact"><span>Conversation</span><span>#<%= conversation.id %></span></div>
       <div class="chat-fact"><span>Channel</span><span>Live chat</span></div>
@@ -331,6 +359,15 @@
     <form method="POST" action="/admin/conversations/<%= conversation.id %>/transfer" id="chat-transfer-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="agent_id" id="chat-transfer-agent-id" value="">
+      <% if (typeof departments !== 'undefined' && departments.length) { %>
+      <label class="chat-field" style="margin-top:12px;">Department after transfer
+        <select name="department_id" id="chat-transfer-department">
+          <option value="keep">Keep current department<%= conversation.department_name ? ' (' + conversation.department_name + ')' : '' %></option>
+          <option value="">No department</option>
+          <% departments.forEach(function (d) { %><option value="<%= d.id %>"><%= d.name %></option><% }) %>
+        </select>
+      </label>
+      <% } %>
       <div class="chat-transfer-confirm" id="chat-transfer-confirm" hidden>
         <p id="chat-transfer-confirm-text"></p>
         <div class="chat-transfer-actions">
@@ -773,18 +810,24 @@
         : [];
     }
     function filterCanned(query) {
-      var q = String(query || '').trim().toLowerCase();
+      var q = String(query || '').trim().replace(/^\//, '').toLowerCase();
       var visible = 0;
       cannedItems().forEach(function (item) {
+        // /shortcut matches first, then title, then reply text.
+        var shortcut = (item.getAttribute('data-shortcut') || '').toLowerCase();
         var hay = ((item.getAttribute('data-title') || '') + ' '
           + (item.getAttribute('data-reply') || '')).toLowerCase();
-        var show = !q || hay.indexOf(q) !== -1;
+        var show = !q || shortcut.indexOf(q) !== -1 || hay.indexOf(q) !== -1;
         item.hidden = !show;
         item.classList.remove('is-highlighted');
         if (show) visible++;
       });
       if (cannedNone) cannedNone.hidden = visible !== 0;
-      var first = cannedItems().filter(function (i) { return !i.hidden; })[0];
+      var shown = cannedItems().filter(function (i) { return !i.hidden; });
+      var exact = q && shown.filter(function (i) {
+        return (i.getAttribute('data-shortcut') || '').toLowerCase() === q;
+      })[0];
+      var first = exact || shown[0];
       if (first) first.classList.add('is-highlighted');
       return visible;
     }
@@ -867,7 +910,7 @@
           items.forEach(function (i) { i.classList.remove('is-highlighted'); });
           items[next].classList.add('is-highlighted');
           items[next].scrollIntoView({ block: 'nearest' });
-        } else if (ev.key === 'Enter' && slashStart >= 0) {
+        } else if ((ev.key === 'Enter' || ev.key === 'Tab') && slashStart >= 0) {
           ev.preventDefault();
           ev.stopPropagation();
           chooseCanned(items[Math.max(0, idx)]);
@@ -1818,6 +1861,10 @@
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
         body: '_csrf=' + encodeURIComponent(csrfToken)
           + '&agent_id=' + encodeURIComponent(transferSelected.id)
+          + (function () {
+            var dept = document.getElementById('chat-transfer-department');
+            return dept ? '&department_id=' + encodeURIComponent(dept.value) : '';
+          })()
       }).then(function (r) {
         return r.json().catch(function () { return null; })
           .then(function (j) { return { ok: r.ok, body: j }; });

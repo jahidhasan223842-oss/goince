@@ -204,3 +204,65 @@ CREATE TABLE IF NOT EXISTS chat_blocked_visitors (
 -- receiving agent, cleared when they open the thread.
 -- ALTER TABLE chat_conversations ADD COLUMN transfer_pending_agent_key VARCHAR(190) NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN transfer_pending_at DATETIME NULL;
+
+-- feat/chat-tawk-parity1 (tawk.to parity PR 1; also added by the
+-- guarded boot migration in lib/schema.js): Departments,
+-- Triggers, Shortcuts, Ticketing.
+-- ALTER TABLE chat_conversations ADD COLUMN department_id INT NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN department_name VARCHAR(80) NULL;
+-- ALTER TABLE chat_quick_replies ADD COLUMN shortcut VARCHAR(40) NULL;
+CREATE TABLE IF NOT EXISTS chat_departments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL DEFAULT '',
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_department_agents (
+  department_id INT NOT NULL,
+  agent_id INT NOT NULL,
+  PRIMARY KEY (department_id, agent_id),
+  KEY idx_agent_id (agent_id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_triggers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL DEFAULT '',
+  condition_type VARCHAR(40) NOT NULL DEFAULT '',
+  condition_value VARCHAR(200) NOT NULL DEFAULT '',
+  message TEXT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_tickets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  conversation_id INT NULL DEFAULT NULL,
+  subject VARCHAR(255) NOT NULL DEFAULT '',
+  customer_name VARCHAR(255) NULL DEFAULT NULL,
+  customer_phone VARCHAR(32) NULL DEFAULT NULL,
+  customer_email VARCHAR(254) NULL DEFAULT NULL,
+  priority VARCHAR(20) NOT NULL DEFAULT 'normal',
+  status VARCHAR(20) NOT NULL DEFAULT 'open',
+  assignee_agent_id INT NULL DEFAULT NULL,
+  assignee_name VARCHAR(120) NULL DEFAULT NULL,
+  department_id INT NULL DEFAULT NULL,
+  department_name VARCHAR(80) NULL DEFAULT NULL,
+  source VARCHAR(20) NOT NULL DEFAULT 'chat',
+  created_by_name VARCHAR(120) NULL DEFAULT NULL,
+  resolved_at DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_conversation_id (conversation_id),
+  KEY idx_status (status)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_ticket_replies (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  ticket_id INT NOT NULL,
+  agent_name VARCHAR(120) NULL DEFAULT NULL,
+  channel VARCHAR(20) NOT NULL DEFAULT 'chat',
+  body TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_ticket_id (ticket_id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
