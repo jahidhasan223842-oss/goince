@@ -20,9 +20,10 @@
 // answer.
 //
 // Intents work in English, Bangla script and common Banglish
-// (Romanized Bangla) keywords. The reply language follows the
-// customer: Bangla script in -> Bangla script out, anything else
-// -> short simple English.
+// (Romanized Bangla) keywords. Owner rule (2026-12-15): EVERY
+// automatic reply is in Bangla script, whatever language the
+// customer typed in. Product names, prices and links stay exactly
+// as they are; owner-written FAQ answers stay as entered.
 //
 // This module is pure (no DB, no fetch): server.js owns the shop
 // fetch + caching, the message inserts and the escalation state,
@@ -256,9 +257,11 @@ function hoursSummary(cfg, bn, now) {
   const fmt = (t) => {
     const [h, m] = String(t || '').split(':').map(Number);
     if (!Number.isFinite(h)) return String(t || '');
-    const suffix = h >= 12 ? 'PM' : 'AM';
     const h12 = h % 12 === 0 ? 12 : h % 12;
-    return h12 + ':' + String(m || 0).padStart(2, '0') + ' ' + suffix;
+    const clock = h12 + ':' + String(m || 0).padStart(2, '0');
+    if (!bn) return clock + ' ' + (h >= 12 ? 'PM' : 'AM');
+    const part = h < 12 ? 'সকাল' : h < 16 ? 'দুপুর' : h < 19 ? 'বিকাল' : 'রাত';
+    return part + ' ' + clock;
   };
   const rowText = (row) => (!row || row.closed
     ? (bn ? 'বন্ধ' : 'closed')
@@ -369,7 +372,9 @@ function answerQuestion(input) {
   const cfg = opts.cfg || {};
   const knowledge = opts.knowledge || null;
   const shopBaseUrl = opts.shopBaseUrl || '';
-  const bn = hasBangla(rawText);
+  // Bangla by default, always (owner rule) — the bn ternaries below
+  // keep the Bangla wording in one place per answer.
+  const bn = true;
   const text = normalize(rawText);
   if (!text || !/[\p{L}\p{N}]/u.test(text)) {
     return { answered: false, intent: 'empty', text: null, showHumanButton: false, skip: true };
@@ -400,7 +405,7 @@ function answerQuestion(input) {
     // X") is not a status check.
     if (!/\b(how|kivabe|কীভাবে|কিভাবে)\b/i.test(rawText)) {
       return answered('order-help', bn
-        ? 'আপনার অর্ডারের অবস্থা জানতে অর্ডার নম্বর ও মোবাইল নম্বরটি এখানে লিখুন (যেমন: অর্ডার 1234, 01XXXXXXXXX), অথবা চ্যাটের "Track my order" বাটনটি ব্যবহার করুন।'
+        ? 'আপনার অর্ডারের অবস্থা জানতে অর্ডার নম্বর ও মোবাইল নম্বরটি এখানে লিখুন (যেমন: অর্ডার 1234, 01XXXXXXXXX), অথবা চ্যাটের অর্ডার ট্র্যাক বাটনটি ব্যবহার করুন।'
         : 'To check your order, please write your order number and mobile number here (for example: order 1234, 01XXXXXXXXX), or use the "Track my order" button in this chat.');
     }
   }
@@ -475,8 +480,9 @@ function answerQuestion(input) {
           ? `হ্যাঁ, ${found.name}-এ পেমেন্ট করা যাবে${found.number ? ` — নম্বর: ${found.number}` : ''}। অর্ডারের সময় চেকআউটে বিস্তারিত দেখতে পাবেন।`
           : `Yes, you can pay with ${found.name}${found.number ? ` — number: ${found.number}` : ''}. You will see the details at checkout when you order.`);
       }
+      const askedBn = { bkash: 'বিকাশ', nagad: 'নগদ', rocket: 'রকেট', upay: 'উপায়' }[asked] || asked;
       return answered('payment-method-missing', bn
-        ? `দুঃখিত, ${asked} আমাদের পেমেন্ট তালিকায় নেই। ${paymentSummary(knowledge, bn)}`
+        ? `দুঃখিত, ${askedBn} আমাদের পেমেন্ট তালিকায় নেই। ${paymentSummary(knowledge, bn)}`
         : `Sorry, ${asked} is not in our payment list. ${paymentSummary(knowledge, bn)}`);
     }
     const summary = paymentSummary(knowledge, bn);
@@ -503,7 +509,9 @@ function answerQuestion(input) {
       ? (bn
         ? `ঢাকার ভিতরে ${dd.insideMin}–${dd.insideMax} দিন, ঢাকার বাইরে ${dd.outsideMin}–${dd.outsideMax} দিন`
         : `Inside Dhaka ${dd.insideMin}–${dd.insideMax} days, Outside Dhaka ${dd.outsideMin}–${dd.outsideMax} days`)
-      : dd.daysText;
+      // Shop daysText is English site copy — never paste it into a
+      // Bangla answer; the min/max branch above is the Bangla form.
+      : (dd.daysText && hasBangla(dd.daysText) ? dd.daysText : null);
     if (inside !== null && inside !== undefined
       && outside !== null && outside !== undefined) {
       const charge = bn
@@ -513,7 +521,7 @@ function answerQuestion(input) {
         ? (bn ? ` ডেলিভারির সময়: ${days}।` : ` Delivery time: ${days}.`)
         : '';
       const ownTime = best && best.product.deliveryTime
-        ? (bn ? ` এই পণ্যের ডেলিভারি: ${best.product.deliveryTime}।`
+        ? (bn ? ` এই পণ্যের ডেলিভারি: ${banglaDaysText(best.product.deliveryTime)}।`
           : ` For this product: ${best.product.deliveryTime}.`)
         : '';
       return answered('delivery', charge + time + ownTime);
@@ -526,6 +534,8 @@ function answerQuestion(input) {
     const hours = knowledge ? knowledge.returnPolicy.hours : 24;
     const custom = knowledge && knowledge.returnPolicy.text;
     const link = shopBaseUrl ? ` ${shopBaseUrl.replace(/\/+$/, '')}/return-policy` : '';
+    // The shop's return-policy text is English site copy; the
+    // Bangla answer below states the same live hour count + link.
     if (custom && !bn) return answered('return', custom + link);
     return answered('return', bn
       ? `ত্রুটিপূর্ণ বা ভুল পণ্য পেলে ডেলিভারির ${hours} ঘণ্টার মধ্যে জানালে আমরা বদলি বা রিফান্ডের ব্যবস্থা করব। বিস্তারিত:${link}`
@@ -599,6 +609,38 @@ function answerQuestion(input) {
   return unanswered('unknown');
 }
 
+// "1-3 days" / "2 days" product delivery text -> Bangla; anything
+// else (owner-entered product data) stays as entered.
+function banglaDaysText(text) {
+  return String(text || '')
+    .replace(/(\d+)\s*[-–]\s*(\d+)\s*days?\b/gi, '$1–$2 দিন')
+    .replace(/(\d+)\s*days?\b/gi, '$1 দিন')
+    .replace(/\binside dhaka\b/gi, 'ঢাকার ভিতরে')
+    .replace(/\boutside dhaka\b/gi, 'ঢাকার বাইরে');
+}
+// Bot order-status answer (server.js): Bangla wording around the
+// live status/estimate data; known statuses/estimates translated,
+// unknown values kept as the shop sent them (never invented).
+function orderStatusText(order) {
+  const statusBn = {
+    pending: 'প্রক্রিয়াধীন', confirmed: 'নিশ্চিত করা হয়েছে',
+    shipped: 'পাঠানো হয়েছে', delivered: 'ডেলিভারি সম্পন্ন হয়েছে',
+    cancelled: 'বাতিল করা হয়েছে', canceled: 'বাতিল করা হয়েছে',
+  };
+  const rawStatus = String((order && order.status) || '');
+  const status = statusBn[rawStatus.trim().toLowerCase()] || rawStatus;
+  let estimate = String((order && order.estimate) || '');
+  if (/^Delivered — thank you/i.test(estimate)) estimate = 'আমাদের থেকে কেনাকাটার জন্য ধন্যবাদ!';
+  else if (/^This order was cancelled/i.test(estimate)) estimate = '';
+  else {
+    estimate = banglaDaysText(estimate
+      .replace(/^Estimated delivery:\s*/i, 'আনুমানিক ডেলিভারি: ')
+      .replace(/\(ঢাকার ভিতরে\)/, '(ঢাকার ভিতরে)')
+      .replace(/\(ঢাকার বাইরে\)/, '(ঢাকার বাইরে)'));
+  }
+  return `অর্ডার #${order.id}-এর অবস্থা: ${status}${estimate ? ' — ' + estimate : ''}`;
+}
+
 function paymentSummary(knowledge, bn) {
   const parts = [];
   if (knowledge.payment.cod === true) {
@@ -625,6 +667,8 @@ module.exports = {
   matchFaq,
   extractOrderLookup,
   hoursSummary,
+  orderStatusText,
+  banglaDaysText,
   money,
   normalize,
   hasBangla,

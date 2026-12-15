@@ -107,9 +107,15 @@ const DEFAULT_CONFIG = {
   // answer. All four are separate owner options in console
   // Settings > Auto reply.
   autoReplyEnabled: true,
-  autoReplyName: 'Auto reply',
-  autoReplyFallback: 'I could not answer that. Please contact human support.',
-  autoReplyHumanLabel: 'Human Support',
+  // Owner rule (2026-12-15): auto replies are in Bangla script by
+  // default — bot name, fallback message and the Human Support
+  // button label included. Owner-customised text stays as entered;
+  // a stored value that is still exactly the OLD English default
+  // (saved by an earlier Settings save without editing it) counts
+  // as untouched and moves to the Bangla default in sanitizeConfig.
+  autoReplyName: 'অটো রিপ্লাই',
+  autoReplyFallback: 'দুঃখিত, আমি এই প্রশ্নের উত্তর দিতে পারিনি। অনুগ্রহ করে মানব সাপোর্টে যোগাযোগ করুন।',
+  autoReplyHumanLabel: 'মানব সাপোর্ট',
   // Live typing preview (owner ask): while ON, the widget sends
   // the customer's unsent draft text (debounced) so agents see
   // what is being typed before it is sent. Drafts live only in
@@ -236,14 +242,20 @@ function sanitizeConfig(input) {
   if (src.uploadsEnabled !== undefined) cfg.uploadsEnabled = bool(src.uploadsEnabled);
   if (src.orderLookupEnabled !== undefined) cfg.orderLookupEnabled = bool(src.orderLookupEnabled);
   if (src.autoReplyEnabled !== undefined) cfg.autoReplyEnabled = bool(src.autoReplyEnabled);
-  if (src.autoReplyName !== undefined) {
-    cfg.autoReplyName = cleanText(src.autoReplyName, 60) || DEFAULT_CONFIG.autoReplyName;
-  }
-  if (src.autoReplyFallback !== undefined) {
-    cfg.autoReplyFallback = cleanText(src.autoReplyFallback, 500) || DEFAULT_CONFIG.autoReplyFallback;
-  }
-  if (src.autoReplyHumanLabel !== undefined) {
-    cfg.autoReplyHumanLabel = cleanText(src.autoReplyHumanLabel, 60) || DEFAULT_CONFIG.autoReplyHumanLabel;
+  // Untouched old English defaults -> Bangla defaults (see above);
+  // anything the owner actually typed is kept exactly as entered.
+  const OLD_BOT_DEFAULTS = {
+    autoReplyName: 'Auto reply',
+    autoReplyFallback: 'I could not answer that. Please contact human support.',
+    autoReplyHumanLabel: 'Human Support',
+  };
+  for (const key of Object.keys(OLD_BOT_DEFAULTS)) {
+    if (src[key] !== undefined) {
+      const max = key === 'autoReplyFallback' ? 500 : 60;
+      const value = cleanText(src[key], max);
+      cfg[key] = !value || value === OLD_BOT_DEFAULTS[key]
+        ? DEFAULT_CONFIG[key] : value;
+    }
   }
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
   if (src.capsVersion !== undefined) cfg.capsVersion = 2;

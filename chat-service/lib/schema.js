@@ -263,6 +263,14 @@ const STATEMENTS = [
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS human_requested_at DATETIME NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS bot_failures INT NOT NULL DEFAULT 0",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS bot_handled TINYINT(1) NOT NULL DEFAULT 0",
+  // feat/chat-transfer-panel-close: transfer ring flag. Set to the
+  // receiving agent's identity key when a chat is transferred to
+  // them; their console rings (alerts-script) until they open the
+  // thread, which clears it. The ring decision also requires the
+  // chat to still be joined by that same agent, so a stale flag
+  // (takeover / leave / close / reopen) can never ring wrongly.
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS transfer_pending_agent_key VARCHAR(190) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS transfer_pending_at DATETIME NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with

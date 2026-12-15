@@ -1118,6 +1118,38 @@
   .chat-2fa-codes { columns: 2; font-size: 16px; line-height: 1.9; margin: 8px 0; padding-left: 20px; }
   .chat-2fa-warning { background: var(--note-bg); border: 1px solid var(--note-border); color: var(--note-text); border-radius: 8px; padding: 10px 14px; }
   .chat-settings-subhead { margin: 18px 0 8px; }
+  /* --- transfer + panel close (feat/chat-transfer-panel-close) --- */
+  .chat-details-btn { display: inline-block; }
+  .chat-panel-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; text-decoration: none; font-family: inherit; padding: 0; }
+  .chat-panel-close:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+  .chat-context-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; float: right; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; font-family: inherit; padding: 0; }
+  .chat-context-close:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+  @media (min-width: 1181px) {
+    .chat-inbox.is-context-hidden { grid-template-columns: 348px minmax(0, 1fr); }
+    .chat-inbox.is-context-hidden .chat-context { display: none; }
+  }
+  .chat-transfer-overlay { position: fixed; inset: 0; z-index: 120; background: rgba(16,24,40,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .chat-transfer-overlay[hidden] { display: none; }
+  .chat-transfer-card { width: min(420px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--admin-elev); padding: 18px; }
+  .chat-transfer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .chat-transfer-head h3 { margin: 0; font-size: 17px; }
+  .chat-transfer-hint { color: var(--muted); font-size: 13px; margin: 8px 0 14px; }
+  .chat-transfer-list { display: grid; gap: 8px; }
+  .chat-transfer-agent { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit; font-size: 14px; }
+  .chat-transfer-agent:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .chat-transfer-agent.is-selected { border-color: var(--accent); background: var(--accent-soft); }
+  .chat-transfer-agent-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .chat-transfer-agent .chat-agent-state { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .chat-agent-state.is-offline i { background: var(--faint); }
+  .chat-transfer-empty { color: var(--muted); font-size: 13px; }
+  .chat-transfer-confirm { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; }
+  .chat-transfer-confirm p { margin: 0 0 12px; font-size: 14px; }
+  .chat-transfer-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  #chat-transfer-error { margin-top: 12px; }
+  @media (max-width: 860px) {
+    .chat-panel-close, .chat-context-close { width: 40px; height: 40px; }
+    .chat-transfer-agent { min-height: 52px; }
+  }
 </style>
 </head>
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">

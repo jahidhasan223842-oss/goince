@@ -198,3 +198,9 @@ CREATE TABLE IF NOT EXISTS chat_blocked_visitors (
 -- ALTER TABLE chat_conversations ADD COLUMN human_requested_at DATETIME NULL;
 -- ALTER TABLE chat_conversations ADD COLUMN bot_failures INT NOT NULL DEFAULT 0;
 -- ALTER TABLE chat_conversations ADD COLUMN bot_handled TINYINT(1) NOT NULL DEFAULT 0;
+
+-- feat/chat-transfer-panel-close (also added by the guarded boot
+-- migration in lib/schema.js): transfer ring flag for the
+-- receiving agent, cleared when they open the thread.
+-- ALTER TABLE chat_conversations ADD COLUMN transfer_pending_agent_key VARCHAR(190) NULL;
+-- ALTER TABLE chat_conversations ADD COLUMN transfer_pending_at DATETIME NULL;
