@@ -244,6 +244,9 @@
         // the ring starts when the customer taps Human Support
         // or the bot escalates (needs_human flips true).
         if (c.needs_human === false || c.bot_state === 'auto') return;
+        // Department routing: another department's chat does not
+        // ring here (server stamps ring_for_me; owner always rings).
+        if (c.ring_for_me === false) return;
         ring = true; return;
       }
       // Marker = last CUSTOMER message id: an increase sounds

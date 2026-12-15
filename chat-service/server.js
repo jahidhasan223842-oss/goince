@@ -61,6 +61,7 @@ const chatTwoFactor = require('./lib/chat-two-factor');
 const chatQr = require('./lib/chat-qr');
 const chatBranding = require('./lib/chat-branding');
 const autoReply = require('./lib/chat-auto-reply');
+const tawk = require('./lib/chat-tawk');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
 
@@ -685,6 +686,9 @@ function createApp(db, options) {
     if (f.unreadOnly) out = out.filter((c) => Number(c.unread_admin || 0) > 0);
     // Join/claim filter: Mine / Unjoined / All joined states. It
     // composes with status/unread/search instead of replacing them.
+    if (f.departmentId) {
+      out = out.filter((c) => Number(c.department_id || 0) === Number(f.departmentId));
+    }
     if (f.assign === 'mine' && f.agentKey) {
       out = out.filter((c) => c.joined_agent_key === f.agentKey);
     } else if (f.assign === 'unjoined') {
@@ -997,20 +1001,245 @@ function createApp(db, options) {
   // hardcoded defaults only when the table is empty.
   async function listCanned() {
     try {
-      let [rows] = await db.query(
-        'SELECT id, title, body, sort_order FROM chat_quick_replies ORDER BY sort_order ASC, id ASC');
-      if (!rows.length) {
-        for (let i = 0; i < chatConfig.DEFAULT_CANNED.length; i++) {
-          const c = chatConfig.DEFAULT_CANNED[i];
-          await db.query('INSERT INTO chat_quick_replies (title, body, sort_order) VALUES (?, ?, ?)',
-            [c.title, c.body, i]);
-        }
+      let rows;
+      try {
+        [rows] = await db.query(
+          'SELECT id, title, body, sort_order, shortcut FROM chat_quick_replies ORDER BY sort_order ASC, id ASC');
+      } catch (e) {
+        // shortcut column not migrated yet — canned replies still work.
         [rows] = await db.query(
           'SELECT id, title, body, sort_order FROM chat_quick_replies ORDER BY sort_order ASC, id ASC');
       }
-      return rows;
+      if (!rows.length) {
+        for (let i = 0; i < chatConfig.DEFAULT_CANNED.length; i++) {
+          const c = chatConfig.DEFAULT_CANNED[i];
+          try {
+            await db.query('INSERT INTO chat_quick_replies (title, body, sort_order, shortcut) VALUES (?, ?, ?, ?)',
+              [c.title, c.body, i, c.shortcut || null]);
+          } catch (e) {
+            await db.query('INSERT INTO chat_quick_replies (title, body, sort_order) VALUES (?, ?, ?)',
+              [c.title, c.body, i]);
+          }
+        }
+        try {
+          [rows] = await db.query(
+            'SELECT id, title, body, sort_order, shortcut FROM chat_quick_replies ORDER BY sort_order ASC, id ASC');
+        } catch (e) {
+          [rows] = await db.query(
+            'SELECT id, title, body, sort_order FROM chat_quick_replies ORDER BY sort_order ASC, id ASC');
+        }
+      }
+      return rows.map((r) => ({ ...r, shortcut: tawk.cleanShortcut(r.shortcut) || null }));
     } catch (e) {
-      return chatConfig.DEFAULT_CANNED.map((c, i) => ({ id: null, title: c.title, body: c.body, sort_order: i }));
+      return chatConfig.DEFAULT_CANNED.map((c, i) => ({
+        id: null, title: c.title, body: c.body, sort_order: i, shortcut: c.shortcut || null,
+      }));
+    }
+  }
+
+  // ---------- tawk.to parity PR 1: departments / triggers / tickets ----------
+  // Departments (owner-created in Settings, agents assigned):
+  // a chat carries department_id + a name snapshot. Ring routing:
+  // only the department's agents ring (owner always); no
+  // department, or a department with no agents, rings everyone —
+  // an empty department must never silence the inbox.
+  async function listDepartments(onlyEnabled) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, name, enabled, sort_order FROM chat_departments ORDER BY sort_order ASC, id ASC');
+      let links = [];
+      try {
+        [links] = await db.query('SELECT department_id, agent_id FROM chat_department_agents');
+      } catch (e) { links = []; }
+      const byDept = new Map();
+      for (const l of links || []) {
+        const key = Number(l.department_id);
+        if (!byDept.has(key)) byDept.set(key, []);
+        byDept.get(key).push(Number(l.agent_id));
+      }
+      return (rows || []).map((r) => ({
+        id: Number(r.id),
+        name: tawk.cleanDepartmentName(r.name),
+        enabled: r.enabled === undefined ? true : !!Number(r.enabled),
+        sort_order: Number(r.sort_order) || 0,
+        agentIds: byDept.get(Number(r.id)) || [],
+      })).filter((d) => d.name && (!onlyEnabled || d.enabled));
+    } catch (e) {
+      return []; // table not migrated yet — chat works without departments
+    }
+  }
+  // Stamp ring_for_me on conversation rows for THIS agent, so the
+  // console ring (alerts-script) only sounds for their department.
+  async function decorateDepartmentRing(rows, identity) {
+    const list = rows || [];
+    if (!list.some((c) => c && c.department_id)) {
+      list.forEach((c) => { if (c) c.ring_for_me = true; });
+      return list;
+    }
+    const departments = await listDepartments(false).catch(() => []);
+    const byId = new Map(departments.map((d) => [d.id, d]));
+    list.forEach((c) => {
+      if (!c) return;
+      const dept = c.department_id ? byId.get(Number(c.department_id)) : null;
+      c.ring_for_me = dept ? tawk.ringForAgent(dept.agentIds, identity) : true;
+      if (dept && !c.department_name) c.department_name = dept.name;
+    });
+    return list;
+  }
+  // Assign a department to a conversation (id null = clear).
+  // Validates the department exists; name snapshot keeps display
+  // honest after a rename/delete. Returns the department or null.
+  async function assignDepartment(conversation, departmentId) {
+    const id = parseInt(departmentId, 10);
+    let dept = null;
+    if (Number.isFinite(id) && id > 0) {
+      dept = (await listDepartments(false)).find((d) => d.id === id) || null;
+      if (!dept) return undefined; // unknown department
+    }
+    await db.query(
+      'UPDATE chat_conversations SET department_id = ?, department_name = ? WHERE id = ?',
+      [dept ? dept.id : null, dept ? dept.name : null, conversation.id]);
+    conversation.department_id = dept ? dept.id : null;
+    conversation.department_name = dept ? dept.name : null;
+    return dept;
+  }
+  // Widget department picker: only when the owner turned it on,
+  // only an enabled department, and only while the chat has no
+  // department yet (an agent's assignment is never overridden by
+  // the widget). Best-effort — chat must open regardless.
+  async function applyWidgetDepartment(conversation, body) {
+    try {
+      if (!conversation || conversation.department_id) return;
+      const wanted = body && (body.departmentId != null ? body.departmentId : body.department_id);
+      if (wanted == null || wanted === '') return;
+      const cfg = await getConfig();
+      if (!cfg.departmentPickerEnabled) return;
+      const dept = (await listDepartments(true))
+        .find((d) => d.id === parseInt(wanted, 10));
+      if (dept) await assignDepartment(conversation, dept.id);
+    } catch (e) { /* departments are routing help, never a blocker */ }
+  }
+  // Trigger rules (Settings): condition -> proactive message,
+  // shown once per session per rule by the widget.
+  async function listTriggers(onlyEnabled) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, name, condition_type, condition_value, message, enabled, sort_order '
+        + 'FROM chat_triggers ORDER BY sort_order ASC, id ASC');
+      return (rows || []).map((r) => ({
+        id: Number(r.id),
+        name: String(r.name || '').slice(0, 80),
+        conditionType: String(r.condition_type || ''),
+        conditionValue: String(r.condition_value || ''),
+        message: String(r.message || ''),
+        enabled: r.enabled === undefined ? true : !!Number(r.enabled),
+        sort_order: Number(r.sort_order) || 0,
+      })).filter((t) => t.name && t.message
+        && tawk.TRIGGER_CONDITIONS.includes(t.conditionType)
+        && (!onlyEnabled || t.enabled));
+    } catch (e) {
+      return [];
+    }
+  }
+  // ---------- Ticketing ----------
+  function publicTicket(r) {
+    if (!r) return null;
+    return {
+      id: Number(r.id),
+      conversationId: r.conversation_id ? Number(r.conversation_id) : null,
+      subject: String(r.subject || ''),
+      customerName: r.customer_name || 'Guest',
+      customerPhone: r.customer_phone || null,
+      customerEmail: r.customer_email || null,
+      priority: tawk.cleanTicketPriority(r.priority),
+      status: tawk.cleanTicketStatus(r.status),
+      assigneeAgentId: r.assignee_agent_id ? Number(r.assignee_agent_id) : null,
+      assigneeName: r.assignee_name || null,
+      departmentId: r.department_id ? Number(r.department_id) : null,
+      departmentName: r.department_name || null,
+      source: r.source || 'chat',
+      createdByName: r.created_by_name || null,
+      resolvedAt: r.resolved_at || null,
+      createdAt: r.created_at || null,
+      updatedAt: r.updated_at || null,
+    };
+  }
+  async function listTickets() {
+    try {
+      const [rows] = await db.query('SELECT * FROM chat_tickets ORDER BY updated_at DESC, id DESC');
+      return (rows || []).map(publicTicket).filter(Boolean)
+        .sort((a, b) => {
+          const openA = a.status === 'resolved' ? 1 : 0;
+          const openB = b.status === 'resolved' ? 1 : 0;
+          if (openA !== openB) return openA - openB;
+          const rank = tawk.ticketPriorityRank(b.priority) - tawk.ticketPriorityRank(a.priority);
+          if (rank) return rank;
+          return new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0);
+        });
+    } catch (e) {
+      return [];
+    }
+  }
+  async function getTicket(id) {
+    try {
+      const [[row]] = await db.query('SELECT * FROM chat_tickets WHERE id = ?', [Number(id) || 0]);
+      return publicTicket(row);
+    } catch (e) { return null; }
+  }
+  async function openTicketForConversation(conversationId) {
+    try {
+      const [rows] = await db.query(
+        "SELECT * FROM chat_tickets WHERE conversation_id = ? AND status IN ('open', 'pending') ORDER BY id DESC",
+        [conversationId]);
+      return publicTicket((rows || [])[0]);
+    } catch (e) { return null; }
+  }
+  // Create a ticket from a conversation (offline auto-ticket and
+  // the agent's Convert button share this). One unresolved ticket
+  // per conversation: converting again returns the existing one.
+  async function createTicketForConversation(conversation, options) {
+    const opts = options || {};
+    const existing = await openTicketForConversation(conversation.id);
+    if (existing) return { ticket: existing, created: false };
+    const subject = chatConfig.cleanText(
+      opts.subject || ('Chat with ' + (conversation.customer_name || 'Guest')), 255);
+    const [result] = await db.query(
+      'INSERT INTO chat_tickets (conversation_id, subject, customer_name, customer_phone, '
+      + 'customer_email, priority, status, assignee_agent_id, assignee_name, '
+      + 'department_id, department_name, source, created_by_name) '
+      + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [conversation.id, subject,
+        conversation.customer_name || 'Guest',
+        conversation.customer_phone || null,
+        chatConfig.cleanEmail(conversation.customer_email),
+        tawk.cleanTicketPriority(opts.priority), 'open',
+        opts.assigneeAgentId || null, opts.assigneeName || null,
+        conversation.department_id || null, conversation.department_name || null,
+        opts.source === 'offline' ? 'offline' : 'chat',
+        opts.createdByName || null]);
+    return { ticket: await getTicket(result.insertId), created: true };
+  }
+  // Offline/away message -> ticket: the customer wrote while
+  // nobody was around and the bot did not answer, so the message
+  // becomes an Open ticket instead of sitting unseen. Owner can
+  // turn this off in Settings > Tickets. Never blocks the send.
+  async function maybeAutoTicketOffline(conversation, previewText) {
+    try {
+      const cfg = await getConfig();
+      if (cfg.autoTicketOfflineEnabled === false) return null;
+      if (isClosedConversation(conversation) || Number(conversation.blocked || 0)) return null;
+      if (!isUnjoinedRow(conversation)) return null;
+      const presence = await presenceState();
+      if (presence.online) return null;
+      const subject = chatConfig.cleanText(
+        'Offline message from ' + (conversation.customer_name || 'Guest')
+        + (previewText ? ': ' + String(previewText).slice(0, 120) : ''), 255);
+      const { ticket } = await createTicketForConversation(conversation, {
+        subject, source: 'offline', createdByName: 'Offline message',
+      });
+      return ticket;
+    } catch (e) {
+      return null; // ticketing must never break the customer send
     }
   }
   async function presenceState() {
@@ -1205,6 +1434,22 @@ function createApp(db, options) {
         name: cfg.autoReplyName || 'অটো রিপ্লাই',
         humanLabel: cfg.autoReplyHumanLabel || 'মানব সাপোর্ট',
       },
+      // Departments (tawk parity): the picker shows only when the
+      // owner turned it on AND departments exist.
+      departments: {
+        pickerEnabled: !!cfg.departmentPickerEnabled,
+        list: cfg.departmentPickerEnabled
+          ? (await listDepartments(true)).map((d) => ({ id: d.id, name: d.name }))
+          : [],
+      },
+      // Triggers: enabled rules only; the widget fires each once
+      // per session. Message variables are substituted here.
+      triggers: (await listTriggers(true)).map((t) => ({
+        id: t.id,
+        conditionType: t.conditionType,
+        conditionValue: t.conditionValue,
+        message: chatConfig.substituteVariables(t.message, cfg, {}),
+      })),
       typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
       // Auto-open minimized widget on a new agent message (owner
       // toggle, default ON) + the per-event sounds the widget
@@ -2642,6 +2887,7 @@ function createApp(db, options) {
       }
       let conversation = await getOrCreateConversation(identifier, chatConfig.cleanName(req.body && (req.body.customer_name || req.body.name)) || 'Guest');
       conversation = await saveProfile(conversation, req.body || {});
+      await applyWidgetDepartment(conversation, req.body || {});
       try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [chatConfig.hashIp(req.ip), conversation.id]); } catch (e) { /* ignore */ }
       // The widget reports the shop page the customer is on; store it
       // (best effort — the column may not exist yet on a DB the boot
@@ -2654,6 +2900,8 @@ function createApp(db, options) {
           id: conversation.id, chat_identifier: conversation.chat_identifier,
           customer_name: conversation.customer_name,
           blocked: !!Number(conversation.blocked || 0),
+          departmentId: conversation.department_id || null,
+          departmentName: conversation.department_name || null,
           status: publicStatus(conversation),
           closedBy: conversation.closed_by || null,
           csatRating: conversation.csat_rating ? Number(conversation.csat_rating) : null,
@@ -2809,6 +3057,7 @@ function createApp(db, options) {
       let conversation = await createConversationForVisitor(
         identifier, req.body && (req.body.customer_name || req.body.name), profile, current);
       conversation = await saveProfile(conversation, req.body || {});
+      await applyWidgetDepartment(conversation, req.body || {});
       try { await db.query('UPDATE chat_conversations SET ip_hash = ? WHERE id = ?', [ipHash, conversation.id]); } catch (e) { /* ignore */ }
       await saveCurrentPage(conversation, req.body || {});
       await saveContext(conversation, req, req.body || {});
@@ -3084,7 +3333,11 @@ function createApp(db, options) {
       // alerts inside escalateToHuman (throttled either way).
       if (!bot.answered) {
         maybeSendAwayAlert(conversation, check.text).catch(() => { /* logged inside */ });
+        // Offline/away message -> Open ticket (owner toggle in
+        // Settings > Tickets), so it is never lost unseen.
+        await maybeAutoTicketOffline(conversation, check.text).catch(() => null);
       }
+      await applyWidgetDepartment(conversation, req.body || {});
       // The saved CUSTOMER message by id — the latest row may now
       // be the bot's answer, which rides separately below.
       const [savedRows] = await db.query(
@@ -3777,6 +4030,7 @@ function createApp(db, options) {
         unreadOnly: req.query.unread === '1',
         assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
         agentKey: identity.key,
+        departmentId: parseInt(req.query.department, 10) || null,
         q: String(req.query.q || ''),
       };
       // Default view is Open conversations (closed ones stay out of
@@ -3792,17 +4046,19 @@ function createApp(db, options) {
       const unreadCount = all.reduce((n, c) => n + Number(c.unread_admin || 0), 0);
       const presence = await presenceState();
       const avatarByKey = await agentAvatarMap();
+      await decorateDepartmentRing(all, identity);
       conversations.forEach((c) => {
         c.flag = consoleUi.flagEmoji(c.country_code, c.country);
         decorateCustomerIdentity(c);
         c.joinedAvatarUrl = (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null;
       });
       res.render('conversations', {
+        departments: await listDepartments(false),
         conversations, filter, openCount, unreadCount, totalCount: all.length,
         agentsPanel: agentsPanel(identity),
         closedCount: all.filter((c) => isClosedConversation(c)).length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
-        unjoinedCount: all.filter((c) => needsHumanRow(c)).length,
+        unjoinedCount: all.filter((c) => needsHumanRow(c) && c.ring_for_me !== false).length,
         page, pageCount, filteredCount: filtered.length,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
@@ -3826,6 +4082,7 @@ function createApp(db, options) {
         unreadOnly: req.query.unread === '1',
         assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
         agentKey: identity.key,
+        departmentId: parseInt(req.query.department, 10) || null,
         q: String(req.query.q || ''),
       };
       const all = await listConversations();
@@ -3839,6 +4096,8 @@ function createApp(db, options) {
         ? filtered.slice(0, 200)
         : filtered.slice((page - 1) * pageSize, page * pageSize);
       const avatarByKey = await agentAvatarMap();
+      await decorateDepartmentRing(all, identity);
+      await decorateDepartmentRing(conversations, identity);
       const withTyping = conversations.map((c) => ({
         ...publicConversationRow(c),
         joinedAvatarUrl: (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null,
@@ -3853,7 +4112,7 @@ function createApp(db, options) {
         unreadCount: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
         totalCount: all.length,
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
-        unjoinedCount: all.filter((c) => needsHumanRow(c)).length,
+        unjoinedCount: all.filter((c) => needsHumanRow(c) && c.ring_for_me !== false).length,
         currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
       });
     } catch (err) {
@@ -3906,7 +4165,7 @@ function createApp(db, options) {
       const openCount = allConversations.filter((c) => !isClosedConversation(c)).length;
       const cfg = await getConfig();
       const canned = (await listCanned()).map((c) => ({
-        id: c.id, title: c.title,
+        id: c.id, title: c.title, shortcut: c.shortcut || null,
         body: chatConfig.substituteVariables(c.body, cfg, { name: conversation.customer_name }),
       }));
       const presence = await presenceState();
@@ -3947,6 +4206,8 @@ function createApp(db, options) {
       // Opening the thread acknowledges a transfer to me (ring off).
       const transferAcked = await ackTransferPending(conversation, identity);
       res.render('conversation', {
+        departments: await listDepartments(false),
+        conversationTicket: await openTicketForConversation(conversation.id),
         transferAcked,
         transferAgents: await transferAgentList(identity, joinedState(conversation)),
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
@@ -4435,6 +4696,26 @@ function createApp(db, options) {
           joinedBy: joined,
         });
       }
+      // Transfer may also change the department: 'keep' (or no
+      // field) leaves it, ''/'0' clears it, an id moves the chat
+      // to that department (validated before anything changes).
+      const deptField = req.body && (req.body.department_id != null
+        ? req.body.department_id : req.body.departmentId);
+      let transferDept; // undefined = keep, null = clear, object = set
+      if (deptField != null && String(deptField) !== 'keep') {
+        if (String(deptField) === '' || String(deptField) === '0') {
+          transferDept = null;
+        } else {
+          transferDept = (await listDepartments(false))
+            .find((d) => d.id === parseInt(deptField, 10)) || undefined;
+          if (transferDept === undefined) {
+            return fail(400, {
+              ok: false, error: 'That department was not found. Please choose another department.',
+              joinedBy: joined,
+            });
+          }
+        }
+      }
       const targetName = String(target.name || 'Agent').slice(0, 120);
       const pendingKey = target.key === identity.key ? null : target.key;
       const setClause = 'joined_agent_id = ?, joined_agent_key = ?, joined_by_name = ?, joined_at = NOW(), '
@@ -4488,9 +4769,15 @@ function createApp(db, options) {
           joinedBy: nowJoined,
         });
       }
+      if (transferDept !== undefined) {
+        try { await assignDepartment(conversation, transferDept ? transferDept.id : null); }
+        catch (e) { /* transfer itself already landed */ }
+      }
       const actorName = String(identity.name || identity.email || 'An agent').slice(0, 120);
       await insertJoinEvent(conversation.id, identity, 'transfer',
-        'Transferred to ' + targetName + ' by ' + actorName);
+        'Transferred to ' + targetName + ' by ' + actorName
+        + (transferDept !== undefined
+          ? ' · Department: ' + (transferDept ? transferDept.name : 'None') : ''));
       const newJoined = {
         agentId: target.id, key: target.key, name: targetName,
         avatarUrl: target.avatarUrl || null, joinedAt: new Date(),
@@ -4499,6 +4786,11 @@ function createApp(db, options) {
         return res.json({
           ok: true, joinedBy: newJoined,
           transferredTo: { id: target.id, key: target.key, name: targetName },
+          department: transferDept !== undefined
+            ? (transferDept ? { id: transferDept.id, name: transferDept.name } : null)
+            : (conversation.department_id
+              ? { id: Number(conversation.department_id), name: conversation.department_name || null }
+              : null),
           transferPending: !!pendingKey,
           unjoinedCount: await unjoinedOpenCount(),
         });
@@ -4770,6 +5062,331 @@ function createApp(db, options) {
     }
   });
 
+  // Change a chat's department without transferring the agent.
+  // Same gate as tags: the joined agent, or the owner on a closed
+  // chat (housekeeping). Ring routing follows the new department.
+  app.post('/admin/conversations/:id/department', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'That could not be done. Please try again.'));
+    };
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const gate = requireJoinedOrClosedOwner(conversation, currentIdentity(req));
+      if (!gate.ok) return fail(409, gateErrorBody(gate));
+      const field = req.body && (req.body.department_id != null
+        ? req.body.department_id : req.body.departmentId);
+      const dept = await assignDepartment(
+        conversation, (field === '' || field === '0' || field == null) ? null : field);
+      if (dept === undefined) {
+        return fail(400, { ok: false, error: 'That department was not found. Please choose another department.' });
+      }
+      const identity = currentIdentity(req);
+      await insertJoinEvent(conversation.id, identity, 'department',
+        'Department changed to ' + (dept ? dept.name : 'None')
+        + ' by ' + String(identity.name || identity.email || 'An agent').slice(0, 120));
+      if (wantsJson) {
+        return res.json({ ok: true, department: dept ? { id: dept.id, name: dept.name } : null });
+      }
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: department change error:', err);
+      return fail(500, { ok: false, error: 'Could not change the department. Please try again.' });
+    }
+  });
+
+  // Convert a chat (open or closed) to a ticket. One unresolved
+  // ticket per conversation — converting again opens the existing
+  // ticket instead of making a duplicate.
+  app.post('/admin/conversations/:id/ticket', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'That could not be done. Please try again.'));
+    };
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        return res.redirect('/admin');
+      }
+      const identity = currentIdentity(req);
+      const gate = requireJoinedOrClosedOwner(conversation, identity);
+      if (!gate.ok) return fail(409, gateErrorBody(gate));
+      const { ticket, created } = await createTicketForConversation(conversation, {
+        priority: req.body && req.body.priority,
+        subject: req.body && req.body.subject,
+        assigneeAgentId: identity.agentId || null,
+        assigneeName: identity.name || identity.email || null,
+        source: 'chat',
+        createdByName: identity.name || identity.email || null,
+      });
+      if (wantsJson) return res.json({ ok: true, ticket, created });
+      return res.redirect('/admin/tickets/' + ticket.id);
+    } catch (err) {
+      console.error('Chat service: convert to ticket error:', err);
+      return fail(500, { ok: false, error: 'Could not create the ticket. Please try again.' });
+    }
+  });
+
+  // ---------- Tickets view (menubar) ----------
+  app.get('/admin/tickets', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const all = await listTickets();
+      const filter = {
+        status: tawk.TICKET_STATUSES.includes(req.query.status) ? req.query.status : 'all',
+        priority: tawk.TICKET_PRIORITIES.includes(req.query.priority) ? req.query.priority : 'all',
+        mine: req.query.mine === '1',
+      };
+      let tickets = all;
+      if (filter.status !== 'all') tickets = tickets.filter((t) => t.status === filter.status);
+      if (filter.priority !== 'all') tickets = tickets.filter((t) => t.priority === filter.priority);
+      if (filter.mine) {
+        tickets = tickets.filter((t) => identity.agentId
+          && t.assigneeAgentId === Number(identity.agentId));
+      }
+      const presence = await presenceState();
+      res.render('tickets', {
+        tickets, filter,
+        counts: {
+          all: all.length,
+          open: all.filter((t) => t.status === 'open').length,
+          pending: all.filter((t) => t.status === 'pending').length,
+          resolved: all.filter((t) => t.status === 'resolved').length,
+        },
+        priorityLabels: tawk.TICKET_PRIORITY_LABELS,
+        statusLabels: tawk.TICKET_STATUS_LABELS,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0,
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: tickets page error:', err);
+      res.status(500).send('Could not load tickets. Please try again.');
+    }
+  });
+
+  app.get('/admin/tickets/:id', requireAdminUi, async (req, res) => {
+    try {
+      const ticket = await getTicket(req.params.id);
+      if (!ticket) return res.redirect('/admin/tickets');
+      const identity = currentIdentity(req);
+      const conversation = ticket.conversationId
+        ? await getConversationById(ticket.conversationId).catch(() => null) : null;
+      const messages = conversation
+        ? (await getMessages(conversation.id)).filter((m) => !isInternalMessage(m)) : [];
+      let replies = [];
+      try {
+        const [rows] = await db.query(
+          'SELECT id, ticket_id, agent_name, channel, body, created_at FROM chat_ticket_replies WHERE ticket_id = ? ORDER BY created_at ASC, id ASC',
+          [ticket.id]);
+        replies = rows || [];
+      } catch (e) { replies = []; }
+      const agents = (await chatAgents.listAgents(db).catch(() => []))
+        .filter((a) => a.isActive);
+      const presence = await presenceState();
+      res.render('ticket', {
+        ticket, conversation, messages, replies, agents,
+        departments: await listDepartments(false),
+        priorityLabels: tawk.TICKET_PRIORITY_LABELS,
+        statusLabels: tawk.TICKET_STATUS_LABELS,
+        conversationClosed: conversation ? isClosedConversation(conversation) : false,
+        pageError: req.query.error ? String(req.query.error).slice(0, 300) : null,
+        saved: req.query.saved === '1',
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0,
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: ticket page error:', err);
+      res.status(500).send('Could not load this ticket. Please try again.');
+    }
+  });
+
+  // Ticket housekeeping: priority / status / assignee / department.
+  // Owner or the assignee may change it; an unassigned ticket may
+  // be taken by any agent (assigning it to themselves).
+  function canManageTicket(ticket, identity) {
+    if (identity.isOwner) return true;
+    if (!ticket.assigneeAgentId) return true;
+    return !!(identity.agentId && ticket.assigneeAgentId === Number(identity.agentId));
+  }
+  app.post('/admin/tickets/:id/update', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/tickets/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'That could not be saved. Please try again.'));
+    };
+    try {
+      const ticket = await getTicket(req.params.id);
+      if (!ticket) return fail(404, { ok: false, error: 'Ticket not found.' });
+      const identity = currentIdentity(req);
+      if (!canManageTicket(ticket, identity)) {
+        return fail(403, {
+          ok: false,
+          error: 'This ticket is assigned to ' + (ticket.assigneeName || 'another agent')
+            + '. Only they or the owner can change it.',
+        });
+      }
+      const body = req.body || {};
+      const status = body.status != null ? tawk.cleanTicketStatus(body.status) : ticket.status;
+      const priority = body.priority != null
+        ? tawk.cleanTicketPriority(body.priority) : ticket.priority;
+      let assigneeAgentId = ticket.assigneeAgentId;
+      let assigneeName = ticket.assigneeName;
+      if (body.assignee_agent_id != null) {
+        const wanted = parseInt(body.assignee_agent_id, 10);
+        if (!Number.isFinite(wanted) || wanted <= 0) {
+          assigneeAgentId = null; assigneeName = null;
+        } else {
+          const agents = await chatAgents.listAgents(db).catch(() => []);
+          const target = agents.find((a) => a.id === wanted && a.isActive);
+          if (!target) return fail(400, { ok: false, error: 'That agent was not found. Please choose another agent.' });
+          assigneeAgentId = target.id; assigneeName = target.name;
+        }
+      }
+      let departmentId = ticket.departmentId;
+      let departmentName = ticket.departmentName;
+      if (body.department_id != null) {
+        if (String(body.department_id) === '' || String(body.department_id) === '0') {
+          departmentId = null; departmentName = null;
+        } else {
+          const dept = (await listDepartments(false))
+            .find((d) => d.id === parseInt(body.department_id, 10));
+          if (!dept) return fail(400, { ok: false, error: 'That department was not found. Please choose another department.' });
+          departmentId = dept.id; departmentName = dept.name;
+        }
+      }
+      await db.query(
+        'UPDATE chat_tickets SET priority = ?, status = ?, assignee_agent_id = ?, '
+        + 'assignee_name = ?, department_id = ?, department_name = ?, '
+        + 'resolved_at = ' + (status === 'resolved' ? 'NOW()' : 'NULL')
+        + ' WHERE id = ?',
+        [priority, status, assigneeAgentId, assigneeName,
+          departmentId, departmentName, ticket.id]);
+      if (wantsJson) return res.json({ ok: true, ticket: await getTicket(ticket.id) });
+      return res.redirect('/admin/tickets/' + ticket.id + '?saved=1');
+    } catch (err) {
+      console.error('Chat service: ticket update error:', err);
+      return fail(500, { ok: false, error: 'Could not save the ticket. Please try again.' });
+    }
+  });
+
+  // Reply to a ticket: through the linked chat while it is open
+  // (join rules still apply — an unassigned/unjoined chat is
+  // claimed by the replying assignee/owner), or by email through
+  // the shop mailer webhook when the chat is closed. Every reply
+  // is recorded on the ticket.
+  app.post('/admin/tickets/:id/reply', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, body) => {
+      if (wantsJson) return res.status(status).json(body);
+      return res.redirect('/admin/tickets/' + req.params.id
+        + '?error=' + encodeURIComponent(body.error || 'The reply could not be sent. Please try again.'));
+    };
+    try {
+      const ticket = await getTicket(req.params.id);
+      if (!ticket) return fail(404, { ok: false, error: 'Ticket not found.' });
+      const identity = currentIdentity(req);
+      const check = validMessage(req.body && req.body.message);
+      if (!check.ok) return fail(400, { ok: false, error: check.error });
+      const conversation = ticket.conversationId
+        ? await getConversationById(ticket.conversationId).catch(() => null) : null;
+      const joined = conversation ? joinedState(conversation) : null;
+      const mine = !!(joined && joined.key && joined.key === identity.key);
+      const isAssignee = !!(identity.agentId && ticket.assigneeAgentId === Number(identity.agentId));
+      if (!identity.isOwner && !isAssignee && !mine) {
+        return fail(403, {
+          ok: false,
+          error: ticket.assigneeName
+            ? 'This ticket is assigned to ' + ticket.assigneeName + '. Only they or the owner can reply.'
+            : 'Assign this ticket to yourself first, then reply.',
+        });
+      }
+      const wantedChannel = String((req.body && req.body.channel) || 'auto');
+      const chatOpen = !!(conversation && !isClosedConversation(conversation));
+      const channel = wantedChannel === 'email' ? 'email'
+        : wantedChannel === 'chat' ? 'chat'
+          : (chatOpen ? 'chat' : 'email');
+      if (channel === 'chat') {
+        if (!conversation) return fail(400, { ok: false, error: 'This ticket has no linked chat. Reply by email instead.' });
+        if (!chatOpen) return fail(409, { ok: false, closed: true, error: 'This chat has been closed. Reply by email, or reopen the chat first.' });
+        if (!mine) {
+          if (joined) {
+            return fail(409, {
+              ok: false,
+              error: joined.name + ' has already joined this chat. Join anyway in the chat first, then reply.',
+              joinedBy: joined,
+            });
+          }
+          const claim = await claimJoin(conversation, identity, false);
+          if (!claim.ok) return fail(claim.status || 409, gateErrorBody(claim));
+        }
+        await insertChatMessage(conversation.id, 'admin', check.text, identity, null);
+        await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?',
+          [conversation.id]).catch(() => {});
+      } else {
+        const cfg = await getConfig();
+        let to = chatConfig.cleanEmail(ticket.customerEmail)
+          || (conversation ? chatConfig.cleanEmail(conversation.customer_email) : null);
+        if (!to && conversation) {
+          const prof = await loadVisitorProfile(visitorKeyOf(conversation)).catch(() => null);
+          if (prof) to = chatConfig.cleanEmail(prof.email);
+        }
+        if (!to) {
+          return fail(400, {
+            ok: false,
+            error: 'The customer did not leave an email address, so an email reply cannot be sent. Reply in the chat instead.',
+          });
+        }
+        postShopEmailWebhook({
+          type: 'ticket-reply',
+          to,
+          shopName: cfg.shopName,
+          customerName: ticket.customerName,
+          subject: ticket.subject,
+          message: check.text,
+          agentName: identity.name || identity.email || cfg.shopName,
+          ticketId: ticket.id,
+          conversationId: ticket.conversationId,
+        });
+        if (conversation) {
+          // Keep the email reply visible in the chat history as an
+          // internal note (never sent to the widget).
+          await insertChatMessage(conversation.id, 'note',
+            'Ticket reply sent by email: ' + check.text, identity, null).catch(() => {});
+        }
+      }
+      try {
+        await db.query(
+          'INSERT INTO chat_ticket_replies (ticket_id, agent_name, channel, body) VALUES (?, ?, ?, ?)',
+          [ticket.id, identity.name || identity.email || 'Agent', channel, check.text]);
+      } catch (e) { /* reply already sent; record is best-effort on old DBs */ }
+      // A reply means we are waiting on the customer: Open -> Pending.
+      if (ticket.status === 'open') {
+        await db.query(
+          "UPDATE chat_tickets SET status = 'pending', resolved_at = NULL WHERE id = ? AND status = 'open'",
+          [ticket.id]).catch(() => {});
+      }
+      if (wantsJson) return res.json({ ok: true, channel, ticket: await getTicket(ticket.id) });
+      return res.redirect('/admin/tickets/' + ticket.id + '?saved=1');
+    } catch (err) {
+      console.error('Chat service: ticket reply error:', err);
+      return fail(500, { ok: false, error: 'The reply could not be sent. Please try again.' });
+    }
+  });
+
   // Presence toggle in the top bar: Auto (hours/console) or Away.
   app.post('/admin/presence', requireAdminUi, requireCsrf, async (req, res) => {
     try {
@@ -4805,6 +5422,9 @@ function createApp(db, options) {
       const security = await securityStateFor(req, identity);
       res.render('settings', {
         cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
+        departments: await listDepartments(false),
+        triggers: await listTriggers(false),
+        triggerConditionLabels: tawk.TRIGGER_CONDITION_LABELS,
         agents, soundCfg, security,
         branding: chatBranding.brandingPayload(cfg),
         saved: req.query.saved === '1',
@@ -4894,6 +5514,15 @@ function createApp(db, options) {
         patch.autoReplyFallback = body.auto_reply_fallback;
         patch.autoReplyHumanLabel = body.auto_reply_human_label;
       }
+      // Departments / Tickets toggles: only patched when the form
+      // carries the section marker, so an older form can never
+      // silently turn the picker or auto-ticket off.
+      if (body.departments_present === '1') {
+        patch.departmentPickerEnabled = body.department_picker_enabled === '1';
+      }
+      if (body.tickets_present === '1') {
+        patch.autoTicketOfflineEnabled = body.auto_ticket_offline_enabled === '1';
+      }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
       if (identity.isOwner && body.ring_sound !== undefined) {
@@ -4923,23 +5552,48 @@ function createApp(db, options) {
     }
   });
 
-  // Canned replies CRUD.
+  // Canned replies CRUD (+ /shortcut keyword for the composer).
   app.post('/admin/settings/canned', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
       const title = chatConfig.cleanText(req.body && req.body.title, 120);
       const bodyText = chatConfig.cleanText(req.body && req.body.body, 1000);
       const id = parseInt(req.body && req.body.id, 10);
+      const shortcut = tawk.cleanShortcut(req.body && req.body.shortcut);
+      if (shortcut === undefined) {
+        return res.redirect('/admin/settings?error='
+          + encodeURIComponent('A shortcut must be one word: letters, numbers, - or _ (for example delivery). Nothing was saved.')
+          + '#canned');
+      }
+      if (shortcut) {
+        const clash = (await listCanned()).find((c) => c.shortcut === shortcut
+          && Number(c.id) !== (Number.isFinite(id) ? id : -1));
+        if (clash) {
+          return res.redirect('/admin/settings?error='
+            + encodeURIComponent('The shortcut /' + shortcut + ' is already used by "' + clash.title + '". Choose another shortcut. Nothing was saved.')
+            + '#canned');
+        }
+      }
       if (title && bodyText) {
         if (Number.isFinite(id) && id > 0) {
-          await db.query('UPDATE chat_quick_replies SET title = ?, body = ? WHERE id = ?', [title, bodyText, id]);
+          try {
+            await db.query('UPDATE chat_quick_replies SET title = ?, body = ?, shortcut = ? WHERE id = ?',
+              [title, bodyText, shortcut, id]);
+          } catch (e) {
+            await db.query('UPDATE chat_quick_replies SET title = ?, body = ? WHERE id = ?', [title, bodyText, id]);
+          }
         } else {
           const [[row]] = await db.query('SELECT COALESCE(MAX(sort_order), -1) AS m FROM chat_quick_replies').catch(() => [[{ m: 0 }]]);
-          await db.query('INSERT INTO chat_quick_replies (title, body, sort_order) VALUES (?, ?, ?)',
-            [title, bodyText, Number(row.m) + 1]);
+          try {
+            await db.query('INSERT INTO chat_quick_replies (title, body, sort_order, shortcut) VALUES (?, ?, ?, ?)',
+              [title, bodyText, Number(row.m) + 1, shortcut]);
+          } catch (e) {
+            await db.query('INSERT INTO chat_quick_replies (title, body, sort_order) VALUES (?, ?, ?)',
+              [title, bodyText, Number(row.m) + 1]);
+          }
         }
       }
     } catch (err) { console.error('Chat service: canned save error:', err); }
-    res.redirect('/admin/settings?saved=1');
+    res.redirect('/admin/settings?saved=1#canned');
   });
   app.post('/admin/settings/canned/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
     try {
@@ -5002,6 +5656,151 @@ function createApp(db, options) {
       }
     } catch (err) { console.error('Chat service: faq move error:', err); }
     res.redirect('/admin/settings?saved=1');
+  });
+
+  // ---------- departments (owner only) ----------
+  // Create/edit a department and tick which agents belong to it.
+  // Only real, active agent ids are stored (checked server-side).
+  async function saveDepartmentAgents(departmentId, wantedIds) {
+    const agents = await chatAgents.listAgents(db).catch(() => []);
+    const valid = new Set(agents.filter((a) => a.isActive).map((a) => a.id));
+    const ids = tawk.cleanAgentIds(wantedIds).filter((id) => valid.has(id));
+    await db.query('DELETE FROM chat_department_agents WHERE department_id = ?', [departmentId]);
+    for (const agentId of ids) {
+      await db.query(
+        'INSERT INTO chat_department_agents (department_id, agent_id) VALUES (?, ?)',
+        [departmentId, agentId]);
+    }
+    return ids;
+  }
+  function departmentRedirect(res, err) {
+    if (err) {
+      return res.redirect('/admin/settings?error='
+        + encodeURIComponent(err.message || 'That could not be saved.') + '#departments');
+    }
+    return res.redirect('/admin/settings?saved=1#departments');
+  }
+  app.post('/admin/settings/departments', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const name = tawk.cleanDepartmentName(req.body && req.body.name);
+      if (!name) {
+        const err = new Error('Give the department a name (for example Sales or Support).');
+        return departmentRedirect(res, err);
+      }
+      const id = parseInt(req.body && req.body.id, 10);
+      const enabledRaw = req.body && req.body.enabled;
+      const enabledValue = Array.isArray(enabledRaw)
+        ? enabledRaw[enabledRaw.length - 1] : enabledRaw;
+      const enabled = String(enabledValue == null ? '1' : enabledValue) !== '0';
+      const clash = (await listDepartments(false)).find((d) =>
+        d.name.toLowerCase() === name.toLowerCase()
+        && d.id !== (Number.isFinite(id) ? id : -1));
+      if (clash) {
+        return departmentRedirect(res,
+          new Error('A department named "' + clash.name + '" already exists.'));
+      }
+      let departmentId;
+      if (Number.isFinite(id) && id > 0) {
+        const existing = (await listDepartments(false)).find((d) => d.id === id);
+        if (!existing) return departmentRedirect(res, new Error('That department was not found.'));
+        await db.query('UPDATE chat_departments SET name = ?, enabled = ? WHERE id = ?',
+          [name, enabled ? 1 : 0, id]);
+        departmentId = id;
+        // Keep the name snapshot on chats/tickets in step.
+        await db.query('UPDATE chat_conversations SET department_name = ? WHERE department_id = ?',
+          [name, id]).catch(() => {});
+        await db.query('UPDATE chat_tickets SET department_name = ? WHERE department_id = ?',
+          [name, id]).catch(() => {});
+      } else {
+        const [[row]] = await db.query(
+          'SELECT COALESCE(MAX(sort_order), -1) AS m FROM chat_departments').catch(() => [[{ m: 0 }]]);
+        const [result] = await db.query(
+          'INSERT INTO chat_departments (name, enabled, sort_order) VALUES (?, ?, ?)',
+          [name, enabled ? 1 : 0, Number(row.m) + 1]);
+        departmentId = result.insertId;
+      }
+      await saveDepartmentAgents(departmentId, req.body && req.body.agent_ids);
+      return departmentRedirect(res, null);
+    } catch (err) {
+      console.error('Chat service: department save error:', err);
+      return departmentRedirect(res, new Error('Could not save the department. Please try again.'));
+    }
+  });
+  app.post('/admin/settings/departments/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      await db.query('DELETE FROM chat_department_agents WHERE department_id = ?', [id]).catch(() => {});
+      // Chats/tickets keep their name snapshot; only the link goes.
+      await db.query('UPDATE chat_conversations SET department_id = NULL WHERE department_id = ?', [id]).catch(() => {});
+      await db.query('UPDATE chat_tickets SET department_id = NULL WHERE department_id = ?', [id]).catch(() => {});
+      await db.query('DELETE FROM chat_departments WHERE id = ?', [id]);
+      return departmentRedirect(res, null);
+    } catch (err) {
+      console.error('Chat service: department delete error:', err);
+      return departmentRedirect(res, new Error('Could not delete the department. Please try again.'));
+    }
+  });
+
+  // ---------- triggers (owner only) ----------
+  function triggerRedirect(res, err) {
+    if (err) {
+      return res.redirect('/admin/settings?error='
+        + encodeURIComponent(err.message || 'That could not be saved.') + '#triggers');
+    }
+    return res.redirect('/admin/settings?saved=1#triggers');
+  }
+  app.post('/admin/settings/triggers', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const checked = tawk.cleanTrigger({
+        name: body.name,
+        conditionType: body.condition_type,
+        conditionValue: body.condition_value,
+        message: body.message,
+        enabled: body.enabled === '1',
+      });
+      if (!checked.ok) return triggerRedirect(res, new Error(checked.error));
+      const rule = checked.rule;
+      const id = parseInt(body.id, 10);
+      if (Number.isFinite(id) && id > 0) {
+        await db.query(
+          'UPDATE chat_triggers SET name = ?, condition_type = ?, condition_value = ?, message = ?, enabled = ? WHERE id = ?',
+          [rule.name, rule.conditionType, rule.conditionValue, rule.message,
+            rule.enabled ? 1 : 0, id]);
+      } else {
+        const [[row]] = await db.query(
+          'SELECT COALESCE(MAX(sort_order), -1) AS m FROM chat_triggers').catch(() => [[{ m: 0 }]]);
+        await db.query(
+          'INSERT INTO chat_triggers (name, condition_type, condition_value, message, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+          [rule.name, rule.conditionType, rule.conditionValue, rule.message,
+            rule.enabled ? 1 : 0, Number(row.m) + 1]);
+      }
+      return triggerRedirect(res, null);
+    } catch (err) {
+      console.error('Chat service: trigger save error:', err);
+      return triggerRedirect(res, new Error('Could not save the trigger. Please try again.'));
+    }
+  });
+  app.post('/admin/settings/triggers/:id/toggle', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const rule = (await listTriggers(false)).find((t) => t.id === id);
+      if (rule) {
+        await db.query('UPDATE chat_triggers SET enabled = ? WHERE id = ?',
+          [rule.enabled ? 0 : 1, id]);
+      }
+      return triggerRedirect(res, null);
+    } catch (err) {
+      return triggerRedirect(res, new Error('Could not change the trigger. Please try again.'));
+    }
+  });
+  app.post('/admin/settings/triggers/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      await db.query('DELETE FROM chat_triggers WHERE id = ?', [parseInt(req.params.id, 10)]);
+      return triggerRedirect(res, null);
+    } catch (err) {
+      return triggerRedirect(res, new Error('Could not delete the trigger. Please try again.'));
+    }
   });
 
   // ---------- agents (owner only) ----------

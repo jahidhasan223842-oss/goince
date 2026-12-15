@@ -96,8 +96,9 @@ function makeDb() {
       st.canned.push(row); return [{ insertId: row.id, affectedRows: 1 }];
     }
     if (s.startsWith('UPDATE chat_quick_replies SET title')) {
-      const row = st.canned.find((r) => r.id === Number(p[2]));
-      if (row) { row.title = p[0]; row.body = p[1]; }
+      // title, body, [shortcut,] id (shortcut: feat/chat-tawk-parity1)
+      const row = st.canned.find((r) => r.id === Number(p[p.length - 1]));
+      if (row) { row.title = p[0]; row.body = p[1]; if (p.length === 4) row.shortcut = p[2]; }
       return [{ affectedRows: row ? 1 : 0 }];
     }
     if (s.startsWith('DELETE FROM chat_quick_replies')) {

@@ -32,6 +32,9 @@
   <a class="chat-settings-card" href="/admin/settings#auto-reply" data-settings-card="auto-reply"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Auto reply</b><span class="desc">Automatic answers from live website data, before an agent joins.</span></span></a>
   <a class="chat-settings-card" href="/admin/settings#faq" data-settings-card="faq"><span class="chat-settings-icon" aria-hidden="true">❓</span><span><b>FAQ</b><span class="desc">Questions and answers shown in the chat box.</span></span></a>
   <a class="chat-settings-card" href="/admin/settings#delivery" data-settings-card="delivery"><span class="chat-settings-icon" aria-hidden="true">🚚</span><span><b>Delivery</b><span class="desc">Delivery charges shown in chat.</span></span></a>
+  <a class="chat-settings-card" href="/admin/settings#departments" data-settings-card="departments"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Sales, Support… chats ring only that department's agents.</span></span></a>
+  <a class="chat-settings-card" href="/admin/settings#triggers" data-settings-card="triggers"><span class="chat-settings-icon" aria-hidden="true">🎯</span><span><b>Triggers</b><span class="desc">Automatic message when a visitor stays, opens a page, returns or opens chat.</span></span></a>
+  <a class="chat-settings-card" href="/admin/settings#tickets" data-settings-card="tickets"><span class="chat-settings-icon" aria-hidden="true">🎫</span><span><b>Tickets</b><span class="desc">Offline messages become tickets so nothing is lost.</span></span></a>
 </div>
 <p class="chat-settings-back" id="settings-back" hidden><a href="/admin/settings">&larr; All settings</a></p>
   <form method="POST" action="/admin/settings" style="display:contents;" id="chat-settings-form">
@@ -348,6 +351,27 @@
         <% } %>
       </p></div></div>
     </section>
+    <section data-settings-section="departments" data-settings-panel="departments">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Department picker in chat box</h2>
+      <p class="hint">When on, customers choose a department (for example Sales or Support) on the chat home screen, and the chat rings only that department's agents — you (the owner) always ring. Create departments below first.</p></div></div>
+      <input type="hidden" name="departments_present" value="1">
+      <label class="chat-check">
+        <input type="checkbox" name="department_picker_enabled" value="1" <%= cfg.departmentPickerEnabled ? 'checked' : '' %>>
+        <span>Show department picker to customers</span>
+      </label>
+    </section>
+
+    <section data-settings-section="tickets" data-settings-panel="tickets">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎫</span><div><h2>Tickets from offline messages</h2>
+      <p class="hint">When a customer writes while nobody is around and auto reply could not answer, the message becomes an Open ticket in the Tickets view (top menu), so it is never lost. Any chat can also be converted to a ticket from the chat screen.</p></div></div>
+      <input type="hidden" name="tickets_present" value="1">
+      <label class="chat-check">
+        <input type="checkbox" name="auto_ticket_offline_enabled" value="1" <%= cfg.autoTicketOfflineEnabled !== false ? 'checked' : '' %>>
+        <span>Create a ticket from offline / away messages</span>
+      </label>
+      <p class="hint"><a href="/admin/tickets">Open Tickets &rarr;</a></p>
+    </section>
+
     <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
   </form>
 
@@ -552,7 +576,7 @@
 
   <section data-settings-section="canned" id="settings-canned" data-settings-panel="canned">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚡</span><div><h2>Canned replies</h2>
-    <p class="hint">Ready-made replies in the composer. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges.</p></div></div>
+    <p class="hint">Ready-made replies in the composer. Give one a shortcut (for example <b>delivery</b>) and agents can type <b>/delivery</b> in the reply box to insert it. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges.</p></div></div>
     <% canned.forEach(function (c) { %>
     <div class="chat-canned-row">
       <form method="POST" action="/admin/settings/canned">
@@ -560,6 +584,9 @@
         <input type="hidden" name="id" value="<%= c.id %>">
         <label class="chat-field">Title
           <input type="text" name="title" value="<%= c.title %>" maxlength="120" required>
+        </label>
+        <label class="chat-field">Shortcut (type /shortcut in the reply box)
+          <input type="text" name="shortcut" value="<%= c.shortcut || '' %>" maxlength="40" placeholder="e.g. delivery">
         </label>
         <label class="chat-field">Reply text
           <textarea name="body" rows="2" maxlength="1000" required><%= c.body %></textarea>
@@ -577,6 +604,9 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <label class="chat-field">New canned reply — title
           <input type="text" name="title" maxlength="120" placeholder="e.g. Payment" required>
+        </label>
+        <label class="chat-field">Shortcut (type /shortcut in the reply box)
+          <input type="text" name="shortcut" maxlength="40" placeholder="e.g. payment">
         </label>
         <label class="chat-field">Reply text
           <textarea name="body" rows="2" maxlength="1000" placeholder="e.g. Hello {name}, you can pay by Cash on Delivery." required></textarea>
@@ -637,6 +667,121 @@
       </form>
     </div>
   </section>
+  <section data-settings-section="departments" id="settings-departments" data-settings-panel="departments">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Departments</h2>
+    <p class="hint">Create departments and tick the agents in each one. A chat in a department rings only those agents (the owner always rings). A department with no agents rings everyone, so a chat is never silent. Transferring a chat can also change its department.</p></div></div>
+    <% (typeof departments !== 'undefined' ? departments : []).forEach(function (d) { %>
+    <div class="chat-canned-row">
+      <form method="POST" action="/admin/settings/departments">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="id" value="<%= d.id %>">
+        <label class="chat-field">Department name
+          <input type="text" name="name" value="<%= d.name %>" maxlength="80" required>
+        </label>
+        <label class="chat-check">
+          <input type="checkbox" name="enabled" value="1" <%= d.enabled ? 'checked' : '' %> onchange="this.nextElementSibling.value=this.checked?'1':'0'">
+          <input type="hidden" name="enabled" value="<%= d.enabled ? '1' : '0' %>">
+          <span>Show this department to customers</span>
+        </label>
+        <p class="hint" style="margin:8px 0 4px;">Agents in this department:</p>
+        <% (typeof agents !== 'undefined' ? agents : []).filter(function (a) { return a.isActive; }).forEach(function (a) { %>
+        <label class="chat-check">
+          <input type="checkbox" name="agent_ids" value="<%= a.id %>" <%= d.agentIds.includes(a.id) ? 'checked' : '' %>>
+          <span><%= a.name %><%= a.isOwner ? ' (Owner)' : '' %></span>
+        </label>
+        <% }) %>
+        <% if (!(typeof agents !== 'undefined' && agents.length)) { %><p class="hint">Add agents in Settings &rarr; Agents first.</p><% } %>
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save department</button>
+      </form>
+      <form method="POST" action="/admin/settings/departments/<%= d.id %>/delete" style="display:inline;" onsubmit="return confirm('Delete this department? Chats keep the department name, but the ring routing stops.');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+      </form>
+    </div>
+    <% }) %>
+    <div class="chat-canned-row">
+      <form method="POST" action="/admin/settings/departments">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">New department — name
+          <input type="text" name="name" maxlength="80" placeholder="e.g. Sales" required>
+        </label>
+        <p class="hint" style="margin:8px 0 4px;">Agents in this department:</p>
+        <% (typeof agents !== 'undefined' ? agents : []).filter(function (a) { return a.isActive; }).forEach(function (a) { %>
+        <label class="chat-check">
+          <input type="checkbox" name="agent_ids" value="<%= a.id %>">
+          <span><%= a.name %><%= a.isOwner ? ' (Owner)' : '' %></span>
+        </label>
+        <% }) %>
+        <button type="submit" class="chat-btn chat-btn-sm">Add department</button>
+      </form>
+    </div>
+  </section>
+
+  <section data-settings-section="triggers" id="settings-triggers" data-settings-panel="triggers">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎯</span><div><h2>Triggers</h2>
+    <p class="hint">Show an automatic message when a condition happens — each trigger shows once per visit. {shop} and delivery charges work in the message, like canned replies.</p></div></div>
+    <% (typeof triggers !== 'undefined' ? triggers : []).forEach(function (t) { %>
+    <div class="chat-canned-row">
+      <form method="POST" action="/admin/settings/triggers">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="id" value="<%= t.id %>">
+        <label class="chat-field">Trigger name
+          <input type="text" name="name" value="<%= t.name %>" maxlength="80" required>
+        </label>
+        <label class="chat-field">When this happens
+          <select name="condition_type">
+            <% Object.keys(triggerConditionLabels).forEach(function (key) { %><option value="<%= key %>"<%= t.conditionType === key ? ' selected' : '' %>><%= triggerConditionLabels[key] %></option><% }) %>
+          </select>
+        </label>
+        <label class="chat-field">Seconds (for time on page) or URL text (for page URL contains)
+          <input type="text" name="condition_value" value="<%= t.conditionValue %>" maxlength="200" placeholder="e.g. 30 or /product/">
+        </label>
+        <label class="chat-field">Message to show
+          <textarea name="message" rows="2" maxlength="500" required><%= t.message %></textarea>
+        </label>
+        <label class="chat-check">
+          <input type="checkbox" name="enabled" value="1" <%= t.enabled ? 'checked' : '' %>>
+          <span>Trigger is on</span>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save trigger</button>
+      </form>
+      <div class="chat-row-actions" style="margin-top:8px;">
+        <form method="POST" action="/admin/settings/triggers/<%= t.id %>/toggle">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= t.enabled ? 'Turn off' : 'Turn on' %></button>
+        </form>
+        <form method="POST" action="/admin/settings/triggers/<%= t.id %>/delete" onsubmit="return confirm('Delete this trigger?');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
+        </form>
+      </div>
+    </div>
+    <% }) %>
+    <div class="chat-canned-row">
+      <form method="POST" action="/admin/settings/triggers">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">New trigger — name
+          <input type="text" name="name" maxlength="80" placeholder="e.g. Product page help" required>
+        </label>
+        <label class="chat-field">When this happens
+          <select name="condition_type">
+            <% Object.keys(triggerConditionLabels).forEach(function (key) { %><option value="<%= key %>"><%= triggerConditionLabels[key] %></option><% }) %>
+          </select>
+        </label>
+        <label class="chat-field">Seconds (for time on page) or URL text (for page URL contains)
+          <input type="text" name="condition_value" maxlength="200" placeholder="e.g. 30 or /product/">
+        </label>
+        <label class="chat-field">Message to show
+          <textarea name="message" rows="2" maxlength="500" placeholder="e.g. Need help choosing? Chat with us!" required></textarea>
+        </label>
+        <label class="chat-check">
+          <input type="checkbox" name="enabled" value="1" checked>
+          <span>Trigger is on</span>
+        </label>
+        <button type="submit" class="chat-btn chat-btn-sm">Add trigger</button>
+      </form>
+    </div>
+  </section>
 </div>
 </div>
 
@@ -676,6 +821,8 @@
       'settings-branding': 'branding', 'settings-agents': 'agents',
       'settings-security': 'security', 'settings-canned': 'canned',
       'settings-faq': 'faq', 'settings-delivery': 'delivery',
+      'settings-departments': 'departments', 'settings-triggers': 'triggers',
+      'settings-tickets': 'tickets',
       'two-factor': 'security', 'auto-close': 'inactivity',
       'history': 'retention', 'saved-replies': 'canned' };
     var index = document.getElementById('settings-index');

@@ -1,0 +1,93 @@
+<%- include('partials/head', { title: 'Ticket #' + ticket.id }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Ticket #<%= ticket.id %></h1>
+    <p><%= ticket.subject %></p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/tickets">&larr; All tickets</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <% if (typeof saved !== 'undefined' && saved) { %><div class="chat-saved">Ticket saved.</div><% } %>
+  <% if (typeof pageError !== 'undefined' && pageError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= pageError %></div><% } %>
+
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎫</span><div><h2>Ticket details</h2>
+    <p class="hint">
+      Customer: <b><%= ticket.customerName %></b><% if (ticket.customerPhone) { %> · <%= ticket.customerPhone %><% } %><% if (ticket.customerEmail) { %> · <%= ticket.customerEmail %><% } %>
+      · <%= ticket.source === 'offline' ? 'Created from an offline message' : 'Converted from a chat' %><% if (ticket.createdByName) { %> by <%= ticket.createdByName %><% } %>
+      <% if (conversation) { %> · <a href="/admin/conversations/<%= conversation.id %>">Open the chat &rarr;</a> (<%= conversationClosed ? 'closed' : 'open' %>)<% } %>
+    </p></div></div>
+    <p>
+      <span class="chat-pill chat-pill-priority-<%= ticket.priority %>"><%= priorityLabels[ticket.priority] %> priority</span>
+      <span class="chat-pill <%= ticket.status === 'resolved' ? 'chat-pill-closed' : 'chat-pill-open' %>"><%= statusLabels[ticket.status] %></span>
+      <% if (ticket.departmentName) { %><span class="chat-pill chat-pill-department">🏢 <%= ticket.departmentName %></span><% } %>
+      <span class="chat-pill chat-pill-department"><%= ticket.assigneeName ? 'Assigned to ' + ticket.assigneeName : 'Unassigned' %></span>
+    </p>
+    <form method="POST" action="/admin/tickets/<%= ticket.id %>/update">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Priority
+        <select name="priority">
+          <% Object.keys(priorityLabels).forEach(function (key) { %><option value="<%= key %>"<%= ticket.priority === key ? ' selected' : '' %>><%= priorityLabels[key] %></option><% }) %>
+        </select>
+      </label>
+      <label class="chat-field">Status
+        <select name="status">
+          <% Object.keys(statusLabels).forEach(function (key) { %><option value="<%= key %>"<%= ticket.status === key ? ' selected' : '' %>><%= statusLabels[key] %></option><% }) %>
+        </select>
+      </label>
+      <label class="chat-field">Assignee
+        <select name="assignee_agent_id">
+          <option value="">Unassigned</option>
+          <% agents.forEach(function (a) { %><option value="<%= a.id %>"<%= ticket.assigneeAgentId === a.id ? ' selected' : '' %>><%= a.name %><%= a.isOwner ? ' (Owner)' : '' %></option><% }) %>
+        </select>
+      </label>
+      <label class="chat-field">Department
+        <select name="department_id">
+          <option value="">No department</option>
+          <% departments.forEach(function (d) { %><option value="<%= d.id %>"<%= ticket.departmentId === d.id ? ' selected' : '' %>><%= d.name %></option><% }) %>
+        </select>
+      </label>
+      <button type="submit" class="chat-btn chat-btn-sm">Save ticket</button>
+    </form>
+  </section>
+
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>Conversation</h2>
+    <p class="hint"><%= conversation ? (conversationClosed ? 'This chat is closed — reply by email below, or reopen the chat.' : 'Reply below goes into this chat; the customer sees it in the chat box.') : 'This ticket has no linked chat.' %></p></div></div>
+    <% if (!messages.length) { %><p class="hint">No chat messages yet.</p><% } %>
+    <% messages.forEach(function (m) { %>
+    <p style="margin:0 0 10px;"><b><%= m.sender === 'admin' ? (m.sender_name || 'Agent') : m.sender === 'bot' ? (m.sender_name || 'Auto reply') : m.sender === 'system' ? 'System' : ticket.customerName %>:</b>
+      <%= m.message %><% if (m.attachment_name) { %> <span class="hint">[attachment]</span><% } %>
+      <span class="hint"><%= m.created_at ? new Date(m.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></span></p>
+    <% }) %>
+    <% replies.forEach(function (r) { %>
+    <p style="margin:0 0 10px;"><b><%= r.agent_name || 'Agent' %>:</b> <%= r.body %>
+      <span class="hint">(ticket reply by <%= r.channel %>)</span></p>
+    <% }) %>
+  </section>
+
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">↩️</span><div><h2>Reply to customer</h2>
+    <p class="hint">Chat reply goes into the live chat. Email reply is sent to the customer's email through the shop mailer. After a reply the ticket becomes Pending (waiting for the customer).</p></div></div>
+    <form method="POST" action="/admin/tickets/<%= ticket.id %>/reply">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Reply
+        <textarea name="message" rows="4" maxlength="2000" required placeholder="Write your reply..."></textarea>
+      </label>
+      <label class="chat-field">Send by
+        <select name="channel">
+          <option value="auto"><%= conversation && !conversationClosed ? 'Chat (chat is open)' : 'Email (chat is closed)' %></option>
+          <option value="chat">Chat</option>
+          <option value="email">Email</option>
+        </select>
+      </label>
+      <button type="submit" class="chat-btn chat-btn-sm">Send reply</button>
+    </form>
+  </section>
+</div>
+</div>
+<%- include('partials/foot') %>

@@ -410,7 +410,7 @@ const mp4Bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypiso
     && executed.some((s) => /ALTER TABLE chat_conversations ADD COLUMN joined_agent_key/.test(s)),
     executed.filter((s) => s.startsWith('ALTER')).slice(0, 3).join(' | '));
   check('schema: existing columns are skipped, missing ones added',
-    !executed.some((s) => /ADD COLUMN status /.test(s))
+    !executed.some((s) => /ALTER TABLE chat_conversations ADD COLUMN status /.test(s))
     && !executed.some((s) => /ALTER TABLE chat_conversations ADD COLUMN customer_phone /.test(s))
     && applied.length === schema.SCHEMA_STATEMENTS.length,
     'applied=' + applied.length + '/' + schema.SCHEMA_STATEMENTS.length);

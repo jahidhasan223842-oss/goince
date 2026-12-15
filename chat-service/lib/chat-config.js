@@ -158,15 +158,22 @@ const DEFAULT_CONFIG = {
   // Guide tab (console redesign): owner-written help notes /
   // macros reference shown to agents in the composer. Plain text,
   // edited in console Settings; never shown to customers.
+  // tawk.to parity PR 1: department picker in the widget home
+  // (off until the owner creates departments and turns it on) and
+  // auto-ticket for offline/away messages (a customer message that
+  // arrives while nobody is around and the bot did not answer
+  // becomes an Open ticket so it is never lost).
+  departmentPickerEnabled: false,
+  autoTicketOfflineEnabled: true,
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
 const DEFAULT_CANNED = [
-  { title: 'Greeting', body: 'Hello {name}! How can I help you?' },
-  { title: 'Delivery charge', body: 'Delivery charge is {delivery_inside} inside Dhaka and {delivery_outside} outside Dhaka.' },
-  { title: 'Cash on Delivery', body: 'Yes, Cash on Delivery is available.' },
-  { title: 'Order status', body: "Could you please share your order number? I'll check the status for you." },
-  { title: 'Closing', body: 'Thank you for shopping with Goince!' },
+  { title: 'Greeting', shortcut: 'hello', body: 'Hello {name}! How can I help you?' },
+  { title: 'Delivery charge', shortcut: 'delivery', body: 'Delivery charge is {delivery_inside} inside Dhaka and {delivery_outside} outside Dhaka.' },
+  { title: 'Cash on Delivery', shortcut: 'cod', body: 'Yes, Cash on Delivery is available.' },
+  { title: 'Order status', shortcut: 'order', body: "Could you please share your order number? I'll check the status for you." },
+  { title: 'Closing', shortcut: 'thanks', body: 'Thank you for shopping with Goince!' },
 ];
 
 function cleanText(value, max) {
@@ -258,6 +265,8 @@ function sanitizeConfig(input) {
     }
   }
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
+  if (src.departmentPickerEnabled !== undefined) cfg.departmentPickerEnabled = bool(src.departmentPickerEnabled);
+  if (src.autoTicketOfflineEnabled !== undefined) cfg.autoTicketOfflineEnabled = bool(src.autoTicketOfflineEnabled);
   if (src.capsVersion !== undefined) cfg.capsVersion = 2;
   if (src.uploadMaxMb !== undefined) {
     cfg.uploadMaxMb = cleanCapMb(src.uploadMaxMb, 25, DEFAULT_CONFIG.uploadMaxMb);

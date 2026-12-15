@@ -201,6 +201,10 @@ function decideAlerts(conversations, seen, currentAgentKey) {
     const joined = !!(c.joined_agent_key || c.joined_by_name);
     if (!joined) {
       if (c.needs_human === false || c.bot_state === 'auto') continue;
+      // Department routing (tawk parity): the server stamps
+      // ring_for_me=false for chats in another department, so
+      // only that department's agents (and the owner) ring.
+      if (c.ring_for_me === false) continue;
       ring = true; continue;
     }
     // The marker is the last CUSTOMER message id, so an increase

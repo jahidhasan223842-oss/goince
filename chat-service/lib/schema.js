@@ -271,6 +271,100 @@ const STATEMENTS = [
   // (takeover / leave / close / reopen) can never ring wrongly.
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS transfer_pending_agent_key VARCHAR(190) NULL DEFAULT NULL",
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS transfer_pending_at DATETIME NULL DEFAULT NULL",
+  // feat/chat-tawk-parity1 (tawk.to parity PR 1): Departments,
+  // Triggers, Shortcuts, Ticketing. New tables may already exist
+  // with unknown columns on a live DB, so create IF NOT EXISTS +
+  // guarded column adds, like chat_quick_replies. Department name
+  // is snapshotted on the conversation/ticket so a renamed or
+  // deleted department still displays honestly.
+  'CREATE TABLE IF NOT EXISTS chat_departments ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'name VARCHAR(80) NOT NULL DEFAULT \'\', '
+    + 'enabled TINYINT(1) NOT NULL DEFAULT 1, '
+    + 'sort_order INT NOT NULL DEFAULT 0, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_departments ADD COLUMN IF NOT EXISTS name VARCHAR(80) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_departments ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_departments ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
+  'CREATE TABLE IF NOT EXISTS chat_department_agents ('
+    + 'department_id INT NOT NULL, '
+    + 'agent_id INT NOT NULL, '
+    + 'PRIMARY KEY (department_id, agent_id), '
+    + 'KEY idx_agent_id (agent_id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_department_agents ADD COLUMN IF NOT EXISTS department_id INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_department_agents ADD COLUMN IF NOT EXISTS agent_id INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS department_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS department_name VARCHAR(80) NULL DEFAULT NULL",
+  // Shortcuts: the /keyword typed in the composer for a canned reply.
+  "ALTER TABLE chat_quick_replies ADD COLUMN IF NOT EXISTS shortcut VARCHAR(40) NULL DEFAULT NULL",
+  'CREATE TABLE IF NOT EXISTS chat_triggers ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'name VARCHAR(80) NOT NULL DEFAULT \'\', '
+    + 'condition_type VARCHAR(40) NOT NULL DEFAULT \'\', '
+    + 'condition_value VARCHAR(200) NOT NULL DEFAULT \'\', '
+    + 'message TEXT NULL, '
+    + 'enabled TINYINT(1) NOT NULL DEFAULT 1, '
+    + 'sort_order INT NOT NULL DEFAULT 0, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_triggers ADD COLUMN IF NOT EXISTS name VARCHAR(80) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_triggers ADD COLUMN IF NOT EXISTS condition_type VARCHAR(40) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_triggers ADD COLUMN IF NOT EXISTS condition_value VARCHAR(200) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_triggers ADD COLUMN IF NOT EXISTS message TEXT NULL",
+  "ALTER TABLE chat_triggers ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_triggers ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
+  // Tickets: offline/away messages and closed chats become
+  // tickets with priority / assignee / status. conversation_id
+  // links back to the chat (reply goes through the chat, or by
+  // email when the chat is closed). source: 'offline' (auto,
+  // message arrived while away) | 'chat' (converted by an agent).
+  'CREATE TABLE IF NOT EXISTS chat_tickets ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'conversation_id INT NULL DEFAULT NULL, '
+    + 'subject VARCHAR(255) NOT NULL DEFAULT \'\', '
+    + 'customer_name VARCHAR(255) NULL DEFAULT NULL, '
+    + 'customer_phone VARCHAR(32) NULL DEFAULT NULL, '
+    + 'customer_email VARCHAR(254) NULL DEFAULT NULL, '
+    + 'priority VARCHAR(20) NOT NULL DEFAULT \'normal\', '
+    + 'status VARCHAR(20) NOT NULL DEFAULT \'open\', '
+    + 'assignee_agent_id INT NULL DEFAULT NULL, '
+    + 'assignee_name VARCHAR(120) NULL DEFAULT NULL, '
+    + 'department_id INT NULL DEFAULT NULL, '
+    + 'department_name VARCHAR(80) NULL DEFAULT NULL, '
+    + 'source VARCHAR(20) NOT NULL DEFAULT \'chat\', '
+    + 'created_by_name VARCHAR(120) NULL DEFAULT NULL, '
+    + 'resolved_at DATETIME NULL DEFAULT NULL, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, '
+    + 'KEY idx_conversation_id (conversation_id), '
+    + 'KEY idx_status (status)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS conversation_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS subject VARCHAR(255) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(32) NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS customer_email VARCHAR(254) NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS priority VARCHAR(20) NOT NULL DEFAULT 'normal'",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'open'",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS assignee_agent_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS assignee_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS department_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS department_name VARCHAR(80) NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS source VARCHAR(20) NOT NULL DEFAULT 'chat'",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS resolved_at DATETIME NULL DEFAULT NULL",
+  'CREATE TABLE IF NOT EXISTS chat_ticket_replies ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'ticket_id INT NOT NULL, '
+    + 'agent_name VARCHAR(120) NULL DEFAULT NULL, '
+    + 'channel VARCHAR(20) NOT NULL DEFAULT \'chat\', '
+    + 'body TEXT NULL, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'KEY idx_ticket_id (ticket_id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS ticket_id INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS agent_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'chat'",
+  "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS body TEXT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -338,7 +432,9 @@ const CHARSET_TABLES = [
   'chat_conversations', 'chat_messages', 'chat_admin_users',
   'chat_settings', 'chat_quick_replies', 'chat_sessions',
   'chat_faqs', 'chat_sounds', 'chat_visitor_profiles',
-  'chat_blocked_visitors',
+  'chat_blocked_visitors', 'chat_departments',
+  'chat_department_agents', 'chat_triggers', 'chat_tickets',
+  'chat_ticket_replies',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];
