@@ -96,9 +96,17 @@ for (const file of files) {
     // feat/chat-full-setup-phase-3 exception: the live-chat widget's
     // bn: string table is Bangla BY DESIGN — it only shows when the
     // owner switches the widget language to Bangla in the chat
-    // console Settings (default English). Blank ONLY that table;
-    // the rest of the file is still scanned like everything else.
-    stripped = stripped.replace(/bn: \{[\s\S]*?\n    \},/, (m) => blankOut(m));
+    // console Settings (default English). fix/chat-call-audit adds
+    // a second bn: table: the widget CALL UI is Bangla by the
+    // owner's explicit request (console call UI stays English).
+    // Blank ONLY those tables; the rest is still scanned.
+    stripped = stripped.replace(/bn: \{[\s\S]*?\n    \},/g, (m) => blankOut(m));
+    // Auto-reply exception (owner, 2026-12-15): auto replies and
+    // the Human Support button are Bangla regardless of widget
+    // language. Blank ONLY those five en-table lines.
+    stripped = stripped.replace(
+      /^\s*(autoReply|humanSupport|connectingHuman|humanRequested|humanFailed):.*$/gm,
+      (m) => blankOut(m));
   }
   const hits = [];
   stripped.split('\n').forEach((line, idx) => {

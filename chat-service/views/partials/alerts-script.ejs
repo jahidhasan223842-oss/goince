@@ -262,6 +262,40 @@
     return { ring: ring, messageFor: messageFor, transferFor: transferFor };
   }
 
+  var callBannerEl = null;
+  var notifiedCallId = 0;
+  function renderCallBanner(calls) {
+    var call = calls && calls[0];
+    // Already looking at that thread: the in-thread call bar with
+    // Accept/Reject is the UI; a banner would only duplicate it.
+    var onThread = call
+      && window.location.pathname === '/admin/conversations/' + call.conversationId;
+    if (!call || onThread) {
+      if (callBannerEl) callBannerEl.hidden = true;
+      if (!call) notifiedCallId = 0;
+      return;
+    }
+    if (!callBannerEl) {
+      callBannerEl = document.createElement('a');
+      callBannerEl.id = 'glc-incoming-call-banner';
+      callBannerEl.setAttribute('role', 'alert');
+      callBannerEl.style.cssText = 'position:fixed;top:60px;right:16px;z-index:999;'
+        + 'background:var(--waiting-bg,#fff4d6);color:var(--waiting-text,#8a5a00);'
+        + 'border:2px solid var(--waiting-border,#e8a20b);border-radius:14px;'
+        + 'padding:12px 16px;font-weight:700;box-shadow:0 12px 32px rgba(0,0,0,.25);'
+        + 'text-decoration:none;max-width:min(360px,calc(100vw - 32px))';
+      document.body.appendChild(callBannerEl);
+    }
+    callBannerEl.href = '/admin/conversations/' + call.conversationId;
+    callBannerEl.textContent = (call.kind === 'video' ? '📹 Incoming video call from '
+      : '📞 Incoming voice call from ') + (call.customerName || 'Guest')
+      + ' — open the chat to answer';
+    callBannerEl.hidden = false;
+    if (notifiedCallId !== call.id) {
+      notifiedCallId = call.id;
+      notify('Incoming call', (call.customerName || 'Guest') + ' is calling.');
+    }
+  }
   function loadConfig() {
     if (typeof fetch !== 'function') return Promise.resolve();
     return fetch('/admin/sound-config.json', { credentials: 'same-origin' })
@@ -297,13 +331,23 @@
         }
         var decision = decide(data.conversations || [],
           data.currentAgent && data.currentAgent.key);
+        // Incoming customer call (fix/chat-call-audit): ring +
+        // banner on EVERY console page until answered/rejected/
+        // missed — the thread page alone was not enough when the
+        // agent was in Settings or another chat.
+        var incomingCalls = Array.isArray(data.incomingCalls)
+          ? data.incomingCalls : [];
+        renderCallBanner(incomingCalls);
+        if (incomingCalls.length && canPlay()) startRing();
+        else if (incomingCalls.length) render();
+        var callRinging = incomingCalls.length > 0;
         if (!first && decision.transferFor.length) {
           var tc = decision.transferFor[0];
           notify('Chat transferred to you',
             (tc.customer_name || 'Guest') + ' — open the chat to reply.');
         }
         if (decision.ring && canPlay()) startRing();
-        else if (!decision.ring) stopRing();
+        else if (!decision.ring && !callRinging) stopRing();
         else render();
         if (!first && decision.messageFor.length && canPlay()) {
           // Every new customer message sounds: stagger up to

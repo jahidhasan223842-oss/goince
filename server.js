@@ -998,6 +998,14 @@ app.set('views', path.join(__dirname, 'views'));
 // before — the live server terminates TLS in front of the app).
 const { cspPolicy } = require('./lib/admin-ops');
 app.use(helmet({ contentSecurityPolicy: { directives: Object.fromEntries(cspPolicy().split('; ').map((d) => { const [k, ...v] = d.split(' '); return [k, v]; })) }, hsts: false }));
+// Camera/mic/screen-share for the live-chat call bar, this origin
+// only (fix/chat-call-audit) — explicit so a restrictive host-level
+// Permissions-Policy cannot silently kill getUserMedia.
+app.use((req, res, next) => {
+  res.setHeader('Permissions-Policy',
+    'camera=(self), microphone=(self), display-capture=(self)');
+  next();
+});
 
 // ---------- HTTPS Force Redirect (SSL thik moto kaj korle-i .env e
 // FORCE_HTTPS=true kore চালু korben, nahole site বন্ধ হয়ে jete pare) ----------
