@@ -1216,6 +1216,10 @@
       <a href="/admin/tickets"<%- _section === 'Tickets' ? ' aria-current="page"' : '' %>>🎫 Tickets</a>
       <a href="/admin/contacts"<%- _section === 'Contacts' ? ' aria-current="page"' : '' %>>👥 Contacts</a>
       <a href="/admin/visitors"<%- _section === 'Visitors' ? ' aria-current="page"' : '' %>>👀 Visitors</a>
+      <a href="/admin/pipeline">💼 Pipeline</a>
+      <a href="/admin/activities">✅ Tasks</a>
+      <a href="/admin/bookings">📅 Bookings</a>
+      <a href="/admin/feedback">💡 Feedback</a>
       <a href="/admin/reports">📊 Reports</a>
       <a href="/admin/leads">🎯 Leads</a>
       <a href="/admin/agent-chat"<%- _section === 'Agent chat' ? ' aria-current="page"' : '' %>>🗨️ Agent chat<% if (_agentUnread) { %> <span class="admin-nav-badge" data-agent-chat-badge><%= _agentUnread %></span><% } else { %> <span class="admin-nav-badge" data-agent-chat-badge hidden></span><% } %></a>
@@ -1241,6 +1245,10 @@
         <a href="/admin/tickets" class="admin-topnav-link<%= _section === 'Tickets' ? ' is-active' : '' %>"<%- _section === 'Tickets' ? ' aria-current="page"' : '' %>>🎫 Tickets</a>
         <a href="/admin/contacts" class="admin-topnav-link<%= _section === 'Contacts' ? ' is-active' : '' %>"<%- _section === 'Contacts' ? ' aria-current="page"' : '' %>>👥 Contacts</a>
         <a href="/admin/visitors" class="admin-topnav-link<%= _section === 'Visitors' ? ' is-active' : '' %>"<%- _section === 'Visitors' ? ' aria-current="page"' : '' %>>👀 Visitors</a>
+        <a href="/admin/pipeline" class="admin-topnav-link">💼 Pipeline</a>
+        <a href="/admin/activities" class="admin-topnav-link">✅ Tasks</a>
+        <a href="/admin/bookings" class="admin-topnav-link">📅 Bookings</a>
+        <a href="/admin/feedback" class="admin-topnav-link">💡 Feedback</a>
         <a href="/admin/reports" class="admin-topnav-link">📊 Reports</a>
         <a href="/admin/leads" class="admin-topnav-link">🎯 Leads</a>
         <a href="/admin/agent-chat" class="admin-topnav-link<%= _section === 'Agent chat' ? ' is-active' : '' %>"<%- _section === 'Agent chat' ? ' aria-current="page"' : '' %>>🗨️ Agent chat<% if (_agentUnread) { %> <span class="admin-nav-badge" data-agent-chat-badge><%= _agentUnread %></span><% } else { %> <span class="admin-nav-badge" data-agent-chat-badge hidden></span><% } %></a>

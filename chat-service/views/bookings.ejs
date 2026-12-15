@@ -1,0 +1,25 @@
+<%- include('partials/head', { title: 'Bookings' }) %>
+<%- include('partials/alerts-script') %>
+<div class="chat-page-head">
+  <div><h1>Bookings</h1><p>Appointment bookings from the chat box.</p></div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+<div class="chat-scroll"><div class="chat-settings">
+  <section style="overflow-x:auto;">
+    <% if (!bookings.length) { %><p class="hint">No bookings yet. Turn booking on in Settings &rarr; Pipeline &amp; booking.</p><% } else { %>
+    <table class="chat-ticket-table">
+      <thead><tr><th>Date</th><th>Time</th><th>Name</th><th>Mobile</th><th>Email</th><th>Note</th><th>Status</th><th></th></tr></thead>
+      <tbody><% bookings.forEach(function (b) { %><tr>
+        <td><%= b.booking_date %></td><td><%= b.booking_time %></td>
+        <td><%= b.name || '—' %></td><td><%= b.phone || '—' %></td><td><%= b.email || '—' %></td>
+        <td><%= b.note || '—' %></td><td><span class="chat-pill chat-pill-open"><%= b.status %></span></td>
+        <td><form method="POST" action="/admin/bookings/<%= b.id %>" style="display:inline-flex;gap:6px;">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <select name="status"><% ['pending','confirmed','cancelled','done'].forEach(function (st) { %><option value="<%= st %>"<%= b.status === st ? ' selected' : '' %>><%= st %></option><% }) %></select>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save</button>
+        </form></td>
+      </tr><% }) %></tbody>
+    </table><% } %>
+  </section>
+</div></div>
+<%- include('partials/foot') %>

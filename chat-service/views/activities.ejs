@@ -1,0 +1,45 @@
+<%- include('partials/head', { title: 'Activities' }) %>
+<%- include('partials/alerts-script') %>
+<div class="chat-page-head">
+  <div><h1>Activities &amp; tasks</h1><p>Tasks, reminders, notes and calls. Overdue items are highlighted.</p></div>
+  <span><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/activities?mine=1">My tasks</a>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/activities">All</a>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Inbox</a></span>
+</div>
+<div class="chat-scroll"><div class="chat-settings">
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✅</span><div><h2>Add activity</h2></div></div>
+    <form method="POST" action="/admin/activities" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field" style="margin:0;">Type
+        <select name="type"><option value="task">Task</option><option value="reminder">Reminder</option><option value="note">Note</option><option value="call">Call</option></select></label>
+      <label class="chat-field" style="margin:0;flex:1;">Title <input type="text" name="title" required maxlength="255"></label>
+      <label class="chat-field" style="margin:0;">Due <input type="datetime-local" name="due_at"></label>
+      <label class="chat-field" style="margin:0;">Chat # <input type="number" name="conversation_id" min="1"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Add</button>
+    </form>
+  </section>
+  <section>
+    <% if (!activities.length) { %><p class="hint">No activities yet.</p><% } %>
+    <% activities.forEach(function (a) { var overdue = !a.done && a.due_at && new Date(a.due_at).getTime() < now; %>
+    <div class="chat-agent-row"<% if (overdue) { %> style="border-color:#fca5a5;background:#fef2f2;"<% } %>>
+      <div class="chat-agent-head">
+        <span class="chat-pill chat-pill-department"><%= a.type %></span>
+        <strong><%= a.title %></strong>
+        <% if (a.done) { %><span class="chat-pill chat-pill-closed">Done</span><% } %>
+        <% if (overdue) { %><span class="chat-pill chat-pill-blocked">Overdue</span><% } %>
+        <% if (a.due_at) { %><span class="hint">Due <%= new Date(a.due_at).toLocaleString('en-GB') %></span><% } %>
+        <% if (a.assigned_name) { %><span class="hint"><%= a.assigned_name %></span><% } %>
+        <% if (a.conversation_id) { %><a href="/admin/conversations/<%= a.conversation_id %>">Chat #<%= a.conversation_id %></a><% } %>
+        <% if (a.contact_key) { %><a href="/admin/contacts/<%= encodeURIComponent(a.contact_key) %>">Contact</a><% } %>
+      </div>
+      <form method="POST" action="/admin/activities/<%= a.id %>/done" style="display:inline;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="done" value="<%= a.done ? '0' : '1' %>">
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= a.done ? 'Reopen' : 'Mark done' %></button>
+      </form>
+    </div>
+    <% }) %>
+  </section>
+</div></div>
+<%- include('partials/foot') %>
