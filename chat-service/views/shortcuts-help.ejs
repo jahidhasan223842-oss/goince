@@ -1,0 +1,28 @@
+<%- include('partials/head', { title: 'Keyboard shortcuts' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Keyboard shortcuts</h1>
+    <p>These work anywhere in the console (not while typing in a field, except Escape).</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <section>
+    <div class="chat-fact"><span><kbd>g</kbd> then <kbd>i</kbd></span><span>Inbox</span></div>
+    <div class="chat-fact"><span><kbd>g</kbd> then <kbd>d</kbd></span><span>Dashboard</span></div>
+    <div class="chat-fact"><span><kbd>g</kbd> then <kbd>t</kbd></span><span>Tickets</span></div>
+    <div class="chat-fact"><span><kbd>g</kbd> then <kbd>c</kbd></span><span>Contacts</span></div>
+    <div class="chat-fact"><span><kbd>g</kbd> then <kbd>v</kbd></span><span>Visitors</span></div>
+    <div class="chat-fact"><span><kbd>g</kbd> then <kbd>s</kbd></span><span>Settings</span></div>
+    <div class="chat-fact"><span><kbd>/</kbd></span><span>Global search</span></div>
+    <div class="chat-fact"><span><kbd>?</kbd></span><span>This shortcuts page</span></div>
+    <div class="chat-fact"><span><kbd>Escape</kbd></span><span>Close panel / back to inbox</span></div>
+  </section>
+</div>
+</div>
+
+<%- include('partials/foot') %>

@@ -106,6 +106,21 @@
   </section>
   <% } %>
 
+  <section id="agent-status">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🟢</span><div><h2>Agent status &amp; capacity</h2>
+    <p class="hint">Online, Away or Invisible. Max concurrent chats limits auto-assign (0 = no limit).</p></div></div>
+    <form method="POST" action="/admin/profile/status">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Status
+        <select name="agent_status">
+          <option value="online">Online</option><option value="away">Away</option><option value="invisible">Invisible</option>
+        </select></label>
+      <label class="chat-field">Max concurrent chats <input type="number" name="max_chats" min="0" max="50" value="0"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Save status</button>
+    </form>
+    <p class="hint"><a href="/admin/dashboard">Dashboard</a> · <a href="/admin/search">Global search</a> · <a href="/admin/shortcuts-help">Keyboard shortcuts</a></p>
+  </section>
+
   <section id="aliases">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎭</span><div><h2>Aliases &amp; job title</h2>
     <p class="hint">Display names you can pick per chat. Your job title shows on your agent profile page.</p></div></div>

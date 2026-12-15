@@ -504,3 +504,12 @@ CREATE TABLE IF NOT EXISTS chat_custom_tabs (
   sort_order INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 8: KB feedback, ticket fields, shortcut categories, agent status.
+CREATE TABLE IF NOT EXISTS chat_kb_feedback (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  article_id INT NOT NULL,
+  helpful TINYINT(1) NOT NULL DEFAULT 1,
+  voter_key VARCHAR(80) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
