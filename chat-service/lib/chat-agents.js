@@ -53,6 +53,7 @@ function publicAgent(row) {
     email: cleanEmail(row.email),
     isActive: row.is_active === undefined || row.is_active === null ? true : !!Number(row.is_active),
     isOwner: !!Number(row.is_owner || 0),
+    role: (!!Number(row.is_owner || 0) || row.role === 'admin') ? 'admin' : 'agent',
     shopManaged: !!Number(row.shop_managed || 0),
     key: agentKeyFor(row),
     avatarName: /^[a-f0-9]{32}\.(jpg|png|gif|webp)$/.test(String(row.avatar_name || ''))
@@ -68,7 +69,7 @@ function publicAgent(row) {
   };
 }
 
-const AGENT_COLUMNS = 'id, email, password, name, is_active, is_owner, shop_managed, avatar_name, two_factor_secret, two_factor_enabled, two_factor_backup_codes, two_factor_failed_attempts, two_factor_locked_until, created_at, updated_at';
+const AGENT_COLUMNS = 'id, email, password, name, is_active, is_owner, shop_managed, role, avatar_name, two_factor_secret, two_factor_enabled, two_factor_backup_codes, two_factor_failed_attempts, two_factor_locked_until, created_at, updated_at';
 async function listAgentRows(db) {
   try {
     const [rows] = await db.query(
@@ -162,10 +163,16 @@ async function createAgent(db, actor, input) {
     throw fail(409, 'An agent with that email already exists.');
   }
   const hash = await bcrypt.hash(password, 10);
+  const role = input && input.role === 'admin' ? 'admin' : 'agent';
   const [result] = await db.query(
     'INSERT INTO chat_admin_users (email, password, name, is_active, is_owner, shop_managed) VALUES (?, ?, ?, 1, 0, 0)',
     [email, hash, name]);
-  return { id: result.insertId, name, email, isActive: true, isOwner: false, shopManaged: false };
+  if (role === 'admin') {
+    try {
+      await db.query('UPDATE chat_admin_users SET role = ? WHERE id = ?', [role, result.insertId]);
+    } catch (e) { /* role column not migrated yet */ }
+  }
+  return { id: result.insertId, name, email, isActive: true, isOwner: false, shopManaged: false, role };
 }
 
 async function findAgentRow(db, id) {
@@ -201,6 +208,16 @@ async function setAgentActive(db, actor, id, active) {
   if (!active) guardRemoval(rows, row, actor, 'disable');
   await db.query('UPDATE chat_admin_users SET is_active = ? WHERE id = ?', [active ? 1 : 0, row.id]);
   return publicAgent({ ...row, is_active: active ? 1 : 0 });
+}
+
+async function setAgentRole(db, actor, id, roleInput) {
+  requireOwner(actor);
+  const role = roleInput === 'admin' ? 'admin' : 'agent';
+  const { row } = await findAgentRow(db, id);
+  if (!row) throw fail(404, 'Agent not found.');
+  if (Number(row.is_owner || 0)) throw fail(400, 'The owner is always an Admin.');
+  await db.query('UPDATE chat_admin_users SET role = ? WHERE id = ?', [role, row.id]);
+  return publicAgent({ ...row, role });
 }
 
 async function deleteAgent(db, actor, id) {
@@ -352,7 +369,7 @@ module.exports = {
   cleanEmail, isValidEmail, isBcryptHash, cleanName,
   agentKeyFor, identityKey, publicAgent,
   listAgentRows, ensureLegacyOwnerAgent, listAgents,
-  createAgent, renameAgent, resetAgentPassword, setAgentActive, deleteAgent,
+  createAgent, renameAgent, resetAgentPassword, setAgentActive, setAgentRole, deleteAgent,
   changeAgentEmail, changeAgentPassword, renameOwnAgent,
   setChatLogin, clearChatLogin, verifyLocalChatLogin,
 };

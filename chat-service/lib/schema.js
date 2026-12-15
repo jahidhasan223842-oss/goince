@@ -365,6 +365,157 @@ const STATEMENTS = [
   "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS agent_name VARCHAR(120) NULL DEFAULT NULL",
   "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'chat'",
   "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  // feat/chat-tawk-parity2 (tawk.to parity PR 2): Knowledge Base
+  // articles, Contacts notes/tags, agent-to-agent messages.
+  // Visitors + widget settings need no table (in-memory presence +
+  // chat_settings config). New tables may already exist with
+  // unknown columns on a live DB, so create IF NOT EXISTS +
+  // guarded column adds, like chat_quick_replies.
+  'CREATE TABLE IF NOT EXISTS chat_kb_articles ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'title VARCHAR(160) NOT NULL DEFAULT \'\', '
+    + 'category VARCHAR(80) NOT NULL DEFAULT \'General\', '
+    + 'body TEXT NULL, '
+    + 'published TINYINT(1) NOT NULL DEFAULT 1, '
+    + 'sort_order INT NOT NULL DEFAULT 0, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS title VARCHAR(160) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS category VARCHAR(80) NOT NULL DEFAULT 'General'",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS published TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
+  // Contacts CRM: owner notes/tags per grouped customer. The
+  // contact_key is derived from conversations (user:/phone:/
+  // email:/visitor:/chat:) — see lib/chat-tawk.js.
+  'CREATE TABLE IF NOT EXISTS chat_contacts ('
+    + 'contact_key VARCHAR(190) NOT NULL PRIMARY KEY, '
+    + 'notes TEXT NULL, '
+    + 'tags VARCHAR(500) NULL DEFAULT NULL, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS notes TEXT NULL",
+  "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS tags VARCHAR(500) NULL DEFAULT NULL",
+  // Agent-to-agent internal chat: identity keys (agent:<id> /
+  // shop:<email>) + name snapshots, read stamp for unread badges.
+  // Completely separate from customer chats.
+  'CREATE TABLE IF NOT EXISTS chat_agent_messages ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'from_key VARCHAR(190) NOT NULL DEFAULT \'\', '
+    + 'from_name VARCHAR(120) NULL DEFAULT NULL, '
+    + 'to_key VARCHAR(190) NOT NULL DEFAULT \'\', '
+    + 'to_name VARCHAR(120) NULL DEFAULT NULL, '
+    + 'body TEXT NULL, '
+    + 'read_at DATETIME NULL DEFAULT NULL, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'KEY idx_to_key (to_key), '
+    + 'KEY idx_from_key (from_key)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS from_key VARCHAR(190) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS from_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS to_key VARCHAR(190) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS to_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS read_at DATETIME NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_bans (id INT AUTO_INCREMENT PRIMARY KEY, kind VARCHAR(20) NOT NULL DEFAULT 'visitor', value VARCHAR(190) NOT NULL DEFAULT '', label VARCHAR(190) NULL DEFAULT NULL, created_by VARCHAR(120) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_ban (kind, value)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_bans ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'visitor'",
+  "ALTER TABLE chat_bans ADD COLUMN IF NOT EXISTS value VARCHAR(190) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_bans ADD COLUMN IF NOT EXISTS label VARCHAR(190) NULL DEFAULT NULL",
+  "ALTER TABLE chat_bans ADD COLUMN IF NOT EXISTS created_by VARCHAR(120) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_agent_invites (id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(254) NOT NULL DEFAULT '', code_hash VARCHAR(128) NOT NULL DEFAULT '', role VARCHAR(20) NOT NULL DEFAULT 'agent', expires_at DATETIME NULL DEFAULT NULL, used_at DATETIME NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_agent_invites ADD COLUMN IF NOT EXISTS email VARCHAR(254) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_invites ADD COLUMN IF NOT EXISTS code_hash VARCHAR(128) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_invites ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'agent'",
+  "ALTER TABLE chat_agent_invites ADD COLUMN IF NOT EXISTS expires_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_agent_invites ADD COLUMN IF NOT EXISTS used_at DATETIME NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_kb_events (id INT AUTO_INCREMENT PRIMARY KEY, article_id INT NULL DEFAULT NULL, kind VARCHAR(20) NOT NULL DEFAULT 'view', query VARCHAR(190) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY idx_kind (kind)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_kb_events ADD COLUMN IF NOT EXISTS article_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_kb_events ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'view'",
+  "ALTER TABLE chat_kb_events ADD COLUMN IF NOT EXISTS query VARCHAR(190) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_contact_attributes (contact_key VARCHAR(190) NOT NULL, attr_key VARCHAR(40) NOT NULL, value VARCHAR(500) NULL DEFAULT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (contact_key, attr_key)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_contact_attributes ADD COLUMN IF NOT EXISTS value VARCHAR(500) NULL DEFAULT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT \'agent\'",
+  "CREATE TABLE IF NOT EXISTS chat_deals (id INT AUTO_INCREMENT PRIMARY KEY, title VARCHAR(190) NOT NULL DEFAULT '', stage VARCHAR(60) NOT NULL DEFAULT 'New', value DECIMAL(12,2) NOT NULL DEFAULT 0, contact_key VARCHAR(190) NULL DEFAULT NULL, conversation_id INT NULL DEFAULT NULL, assigned_name VARCHAR(120) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_deals ADD COLUMN IF NOT EXISTS title VARCHAR(190) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_deals ADD COLUMN IF NOT EXISTS stage VARCHAR(60) NOT NULL DEFAULT 'New'",
+  "ALTER TABLE chat_deals ADD COLUMN IF NOT EXISTS value DECIMAL(12,2) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_deals ADD COLUMN IF NOT EXISTS contact_key VARCHAR(190) NULL DEFAULT NULL",
+  "ALTER TABLE chat_deals ADD COLUMN IF NOT EXISTS conversation_id INT NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_activities (id INT AUTO_INCREMENT PRIMARY KEY, contact_key VARCHAR(190) NULL DEFAULT NULL, conversation_id INT NULL DEFAULT NULL, type VARCHAR(20) NOT NULL DEFAULT 'task', title VARCHAR(255) NOT NULL DEFAULT '', due_at DATETIME NULL DEFAULT NULL, done TINYINT(1) NOT NULL DEFAULT 0, assigned_key VARCHAR(190) NULL DEFAULT NULL, assigned_name VARCHAR(120) NULL DEFAULT NULL, created_by VARCHAR(120) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_activities ADD COLUMN IF NOT EXISTS type VARCHAR(20) NOT NULL DEFAULT 'task'",
+  "ALTER TABLE chat_activities ADD COLUMN IF NOT EXISTS title VARCHAR(255) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_activities ADD COLUMN IF NOT EXISTS due_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_activities ADD COLUMN IF NOT EXISTS done TINYINT(1) NOT NULL DEFAULT 0",
+  "CREATE TABLE IF NOT EXISTS chat_feedback (id INT AUTO_INCREMENT PRIMARY KEY, kind VARCHAR(20) NOT NULL DEFAULT 'idea', title VARCHAR(190) NOT NULL DEFAULT '', body TEXT NULL, author_name VARCHAR(120) NULL DEFAULT NULL, status VARCHAR(30) NOT NULL DEFAULT 'open', votes INT NOT NULL DEFAULT 0, published TINYINT(1) NOT NULL DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_feedback ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'idea'",
+  "ALTER TABLE chat_feedback ADD COLUMN IF NOT EXISTS title VARCHAR(190) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_feedback ADD COLUMN IF NOT EXISTS status VARCHAR(30) NOT NULL DEFAULT 'open'",
+  "ALTER TABLE chat_feedback ADD COLUMN IF NOT EXISTS votes INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_feedback ADD COLUMN IF NOT EXISTS published TINYINT(1) NOT NULL DEFAULT 1",
+  "CREATE TABLE IF NOT EXISTS chat_feedback_votes (feedback_id INT NOT NULL, voter_key VARCHAR(190) NOT NULL, PRIMARY KEY (feedback_id, voter_key)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "CREATE TABLE IF NOT EXISTS chat_automations (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(160) NOT NULL DEFAULT '', event VARCHAR(40) NOT NULL DEFAULT 'new_chat', condition_type VARCHAR(40) NOT NULL DEFAULT 'none', condition_value VARCHAR(190) NULL DEFAULT NULL, action_type VARCHAR(40) NOT NULL DEFAULT 'add_tag', action_value TEXT NULL, enabled TINYINT(1) NOT NULL DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_automations ADD COLUMN IF NOT EXISTS name VARCHAR(160) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_automations ADD COLUMN IF NOT EXISTS event VARCHAR(40) NOT NULL DEFAULT 'new_chat'",
+  "ALTER TABLE chat_automations ADD COLUMN IF NOT EXISTS condition_type VARCHAR(40) NOT NULL DEFAULT 'none'",
+  "ALTER TABLE chat_automations ADD COLUMN IF NOT EXISTS action_type VARCHAR(40) NOT NULL DEFAULT 'add_tag'",
+  "ALTER TABLE chat_automations ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
+  "CREATE TABLE IF NOT EXISTS chat_automation_runs (id INT AUTO_INCREMENT PRIMARY KEY, automation_id INT NOT NULL DEFAULT 0, conversation_id INT NULL DEFAULT NULL, result VARCHAR(255) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY idx_auto (automation_id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_automation_runs ADD COLUMN IF NOT EXISTS result VARCHAR(255) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_organizations (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(160) NOT NULL DEFAULT '', domain VARCHAR(190) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_organizations ADD COLUMN IF NOT EXISTS name VARCHAR(160) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_organizations ADD COLUMN IF NOT EXISTS domain VARCHAR(190) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_segments (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL DEFAULT '', tag VARCHAR(60) NULL DEFAULT NULL, country VARCHAR(80) NULL DEFAULT NULL, last_chat_days INT NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_segments ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_segments ADD COLUMN IF NOT EXISTS tag VARCHAR(60) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_webhooks (id INT AUTO_INCREMENT PRIMARY KEY, url VARCHAR(500) NOT NULL DEFAULT '', secret VARCHAR(128) NULL DEFAULT NULL, events VARCHAR(255) NOT NULL DEFAULT 'chat_started', enabled TINYINT(1) NOT NULL DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_webhooks ADD COLUMN IF NOT EXISTS url VARCHAR(500) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_webhooks ADD COLUMN IF NOT EXISTS events VARCHAR(255) NOT NULL DEFAULT 'chat_started'",
+  "ALTER TABLE chat_webhooks ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
+  "CREATE TABLE IF NOT EXISTS chat_api_keys (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL DEFAULT '', key_hash VARCHAR(128) NOT NULL DEFAULT '', prefix VARCHAR(20) NULL DEFAULT NULL, last_used_at DATETIME NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_api_keys ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_api_keys ADD COLUMN IF NOT EXISTS key_hash VARCHAR(128) NOT NULL DEFAULT ''",
+  "CREATE TABLE IF NOT EXISTS chat_widget_profiles (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL DEFAULT '', theme VARCHAR(30) NOT NULL DEFAULT 'neon', color VARCHAR(20) NULL DEFAULT NULL, position VARCHAR(10) NOT NULL DEFAULT 'right', language VARCHAR(5) NOT NULL DEFAULT 'en', greeting VARCHAR(500) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_widget_profiles ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_widget_profiles ADD COLUMN IF NOT EXISTS theme VARCHAR(30) NOT NULL DEFAULT 'neon'",
+  "CREATE TABLE IF NOT EXISTS chat_bookings (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NULL DEFAULT NULL, phone VARCHAR(30) NULL DEFAULT NULL, email VARCHAR(254) NULL DEFAULT NULL, booking_date VARCHAR(20) NOT NULL DEFAULT '', booking_time VARCHAR(20) NOT NULL DEFAULT '', note VARCHAR(500) NULL DEFAULT NULL, status VARCHAR(20) NOT NULL DEFAULT 'pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_bookings ADD COLUMN IF NOT EXISTS booking_date VARCHAR(20) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_bookings ADD COLUMN IF NOT EXISTS booking_time VARCHAR(20) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_bookings ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending'",
+  "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS organization VARCHAR(160) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_agent_aliases (id INT AUTO_INCREMENT PRIMARY KEY, agent_key VARCHAR(190) NOT NULL DEFAULT '', name VARCHAR(120) NOT NULL DEFAULT '', photo_name VARCHAR(80) NULL DEFAULT NULL, job_title VARCHAR(120) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_agent_aliases ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_aliases ADD COLUMN IF NOT EXISTS job_title VARCHAR(120) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_notification_prefs (agent_key VARCHAR(190) NOT NULL, event VARCHAR(40) NOT NULL, sound TINYINT(1) NOT NULL DEFAULT 1, preview TINYINT(1) NOT NULL DEFAULT 1, volume INT NOT NULL DEFAULT 80, repeat_count INT NOT NULL DEFAULT 1, desktop TINYINT(1) NOT NULL DEFAULT 0, email TINYINT(1) NOT NULL DEFAULT 0, PRIMARY KEY (agent_key, event)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_notification_prefs ADD COLUMN IF NOT EXISTS sound TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_notification_prefs ADD COLUMN IF NOT EXISTS preview TINYINT(1) NOT NULL DEFAULT 1",
+  "CREATE TABLE IF NOT EXISTS chat_agent_groups (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL DEFAULT '', created_by VARCHAR(190) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_agent_groups ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
+  "CREATE TABLE IF NOT EXISTS chat_agent_group_members (group_id INT NOT NULL, agent_key VARCHAR(190) NOT NULL, agent_name VARCHAR(120) NULL DEFAULT NULL, last_read_id INT NOT NULL DEFAULT 0, PRIMARY KEY (group_id, agent_key)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_agent_group_members ADD COLUMN IF NOT EXISTS agent_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_agent_group_members ADD COLUMN IF NOT EXISTS last_read_id INT NOT NULL DEFAULT 0",
+  "CREATE TABLE IF NOT EXISTS chat_agent_group_messages (id INT AUTO_INCREMENT PRIMARY KEY, group_id INT NOT NULL, sender_key VARCHAR(190) NOT NULL DEFAULT '', sender_name VARCHAR(120) NULL DEFAULT NULL, message TEXT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_agent_group_messages ADD COLUMN IF NOT EXISTS message TEXT NULL",
+  "ALTER TABLE chat_agent_group_messages ADD COLUMN IF NOT EXISTS sender_name VARCHAR(120) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_custom_tabs (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', kind VARCHAR(20) NOT NULL DEFAULT 'text', url VARCHAR(500) NULL DEFAULT NULL, body TEXT NULL, enabled TINYINT(1) NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_custom_tabs ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'text'",
+  "ALTER TABLE chat_custom_tabs ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1",
+  "CREATE TABLE IF NOT EXISTS chat_kb_feedback (id INT AUTO_INCREMENT PRIMARY KEY, article_id INT NOT NULL, helpful TINYINT(1) NOT NULL DEFAULT 1, voter_key VARCHAR(80) NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_kb_feedback ADD COLUMN IF NOT EXISTS helpful TINYINT(1) NOT NULL DEFAULT 1",
+  "CREATE TABLE IF NOT EXISTS chat_calls (id INT AUTO_INCREMENT PRIMARY KEY, conversation_id INT NOT NULL, kind VARCHAR(20) NOT NULL DEFAULT 'voice', status VARCHAR(20) NOT NULL DEFAULT 'ringing', started_by VARCHAR(20) NOT NULL DEFAULT 'agent', started_by_name VARCHAR(120) NULL DEFAULT NULL, started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, answered_at DATETIME NULL DEFAULT NULL, ended_at DATETIME NULL DEFAULT NULL, duration_seconds INT NOT NULL DEFAULT 0) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_calls ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'voice'",
+  "ALTER TABLE chat_calls ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'ringing'",
+  "ALTER TABLE chat_calls ADD COLUMN IF NOT EXISTS duration_seconds INT NOT NULL DEFAULT 0",
+  "CREATE TABLE IF NOT EXISTS chat_call_signals (id INT AUTO_INCREMENT PRIMARY KEY, call_id INT NOT NULL, sender VARCHAR(20) NOT NULL DEFAULT 'agent', signal_type VARCHAR(20) NOT NULL DEFAULT 'ice', payload TEXT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_call_signals ADD COLUMN IF NOT EXISTS signal_type VARCHAR(20) NOT NULL DEFAULT 'ice'",
+  "ALTER TABLE chat_call_signals ADD COLUMN IF NOT EXISTS payload TEXT NULL",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS is_private TINYINT(1) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_tickets ADD COLUMN IF NOT EXISTS custom_fields TEXT NULL",
+  "ALTER TABLE chat_quick_replies ADD COLUMN IF NOT EXISTS category VARCHAR(80) NULL DEFAULT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS agent_status VARCHAR(20) NOT NULL DEFAULT 'online'",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS max_chats INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS spam TINYINT(1) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_alias_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS job_title VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS merged_into VARCHAR(190) NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -432,9 +583,19 @@ const CHARSET_TABLES = [
   'chat_conversations', 'chat_messages', 'chat_admin_users',
   'chat_settings', 'chat_quick_replies', 'chat_sessions',
   'chat_faqs', 'chat_sounds', 'chat_visitor_profiles',
-  'chat_blocked_visitors', 'chat_departments',
-  'chat_department_agents', 'chat_triggers', 'chat_tickets',
-  'chat_ticket_replies',
+  'chat_blocked_visitors', 'chat_departments', 'chat_department_agents',
+  'chat_triggers', 'chat_tickets', 'chat_ticket_replies',
+  'chat_kb_articles', 'chat_contacts', 'chat_agent_messages',
+  'chat_bans', 'chat_agent_invites', 'chat_kb_events',
+  'chat_contact_attributes', 'chat_deals', 'chat_activities',
+  'chat_feedback', 'chat_feedback_votes', 'chat_automations',
+  'chat_automation_runs', 'chat_organizations', 'chat_segments',
+  'chat_webhooks', 'chat_api_keys', 'chat_widget_profiles',
+  'chat_bookings', 'chat_agent_aliases',
+  'chat_notification_prefs', 'chat_agent_groups',
+  'chat_agent_group_members', 'chat_agent_group_messages',
+  'chat_custom_tabs', 'chat_kb_feedback', 'chat_calls',
+  'chat_call_signals',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];

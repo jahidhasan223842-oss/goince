@@ -411,10 +411,12 @@ function capFieldValue(html, name) {
     headEjs.includes("href: '/admin/settings', linkLabel:")
     && !headEjs.includes("href: '/admin/settings#messages'")
     && !headEjs.includes('assign=mine'));
-  check('settings index cards list every section inside the page',
-    ['messages', 'hours', 'inactivity', 'widget', 'features', 'retention',
-     'email', 'sounds', 'branding', 'agents', 'security', 'canned', 'faq', 'delivery']
-      .every((k) => settingsEjs.includes(`data-settings-card="${k}"`)));
+  check('settings nav lists every section inside the page (tawk.to style)',
+    ['general', 'chat-widget', 'auto-reply', 'departments', 'triggers',
+     'shortcuts', 'knowledge-base', 'faq', 'tickets', 'contacts', 'agents',
+     'sounds', 'security', 'branding']
+      .every((k) => settingsEjs.includes(`data-settings-nav="${k}"`))
+    && settingsEjs.includes('data-panels="messages,hours,inactivity,retention,email,delivery"'));
   const qr = require('../chat-service/lib/chat-qr');
   const qrMatrix = qr.buildMatrix('otpauth://totp/Goince:owner@example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Goince');
   check('qr: otpauth matrix version/size + finder pattern',
@@ -526,23 +528,27 @@ function capFieldValue(html, name) {
     const visiblePanels = () => [...doc.querySelectorAll('[data-settings-panel]')]
       .filter((p) => !p.hidden).map((p) => p.getAttribute('data-settings-panel'));
     check('sections dom: no tab pills in page', !doc.querySelector('[data-settings-tab]'));
-    check('sections dom: card index visible, no section open on load',
-      visiblePanels().length === 0
-      && !doc.getElementById('settings-index').hidden
-      && doc.querySelectorAll('[data-settings-card]').length === 18, // +Departments/Triggers/Tickets (feat/chat-tawk-parity1)
+    check('sections dom: left nav visible, General section open on load',
+      visiblePanels().length > 0
+      && visiblePanels().every((n) => ['messages', 'hours', 'inactivity', 'retention', 'email', 'delivery'].includes(n))
+      && !!doc.getElementById('settings-nav')
+      && doc.querySelectorAll('[data-settings-nav]').length === 27
+      && doc.querySelector('[data-settings-nav="general"]').classList.contains('is-active'),
       visiblePanels().join(','));
     dom.window.location.hash = '#messages';
     dom.window.dispatchEvent(new dom.window.Event('hashchange'));
-    check('sections dom: card/hash opens only Messages + back link',
+    check('sections dom: old #messages hash opens General section',
       visiblePanels().length > 0
-      && visiblePanels().every((n) => n === 'messages')
-      && doc.getElementById('settings-index').hidden
-      && !doc.getElementById('settings-back').hidden,
+      && visiblePanels().every((n) => ['messages', 'hours', 'inactivity', 'retention', 'email', 'delivery'].includes(n))
+      && doc.querySelector('[data-settings-nav="general"]').classList.contains('is-active'),
       visiblePanels().join(','));
     dom.window.location.hash = '#features';
     dom.window.dispatchEvent(new dom.window.Event('hashchange'));
-    check('sections dom: #features hash shows only Features',
-      visiblePanels().join(',') === 'features', visiblePanels().join(','));
+    check('sections dom: #features hash shows Chat Widget section',
+      visiblePanels().every((n) => ['widget', 'widget-appearance', 'features'].includes(n))
+      && visiblePanels().includes('features')
+      && doc.querySelector('[data-settings-nav="chat-widget"]').classList.contains('is-active'),
+      visiblePanels().join(','));
     check('sections dom: cap fields still in form while other sections hidden',
       !!doc.querySelector('input[name="video_max_mb"]')
       && !!doc.querySelector('input[name="greeting"]')

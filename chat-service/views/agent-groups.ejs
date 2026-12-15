@@ -1,0 +1,56 @@
+<%- include('partials/head', { title: 'Agent group chats' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Agent group chats</h1>
+    <p>Internal group conversations between agents — separate from customer chats.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/agent-chat">Direct messages</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Your groups</h2></div></div>
+    <% if (!groups.length) { %><p class="hint">No groups yet. Create one below.</p><% } %>
+    <% groups.forEach(function (g) { %>
+    <div class="chat-agent-row"><div class="chat-agent-head">
+      <a href="/admin/agent-groups?group=<%= g.id %>"><strong><%= g.name %></strong></a>
+      <span class="hint"><%= g.members.length %> member(s)<% if (g.unread) { %> · <%= g.unread %> unread<% } %></span>
+    </div>
+    <% if (g.lastMessage) { %><p class="hint"><%= g.lastMessage.sender_name || '' %>: <%= g.lastMessage.message %></p><% } %>
+    </div>
+    <% }) %>
+    <form method="POST" action="/admin/agent-groups">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Group name <input type="text" name="name" maxlength="120" required placeholder="e.g. Support team"></label>
+      <label class="chat-field">Members
+        <select name="members" multiple size="4">
+          <% (agents || []).forEach(function (a) { %><option value="<%= a.id %>"><%= a.name %> (<%= a.email %>)</option><% }) %>
+        </select></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Create group</button>
+    </form>
+  </section>
+
+  <% if (groupId) { var current = groups.find(function (g) { return g.id === groupId; }); %>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2><%= current ? current.name : 'Group' %></h2>
+    <p class="hint">Members: <%= current ? current.members.map(function (m) { return m.agent_name || m.agent_key; }).join(', ') : '' %></p></div></div>
+    <div>
+      <% messages.forEach(function (m) { %>
+      <p style="margin:0 0 8px;"><strong><%= m.sender_name || 'Agent' %></strong> <span class="hint"><%= m.created_at ? new Date(m.created_at).toLocaleString('en-GB') : '' %></span><br><%= m.message %></p>
+      <% }) %>
+      <% if (!messages.length) { %><p class="hint">No messages yet.</p><% } %>
+    </div>
+    <form method="POST" action="/admin/agent-groups/<%= groupId %>/message" style="display:flex;gap:10px;align-items:end;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field" style="margin:0;flex:1;">Message <input type="text" name="message" maxlength="2000" required></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Send</button>
+    </form>
+  </section>
+  <% } %>
+</div>
+</div>
+
+<%- include('partials/foot') %>

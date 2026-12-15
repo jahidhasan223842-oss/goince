@@ -22,11 +22,24 @@
         <span class="glc-online"><span class="glc-dot glc-dot-away" id="glc-dot" aria-hidden="true"></span><span id="glc-presence">Chat with us</span></span>
       </div>
       <div class="glc-header-actions">
+        <button type="button" id="glc-call-voice" class="glc-end-chat" title="Voice call">📞</button>
+        <button type="button" id="glc-call-video" class="glc-end-chat" title="Video call">📹</button>
         <button type="button" id="glc-end-chat" class="glc-end-chat" hidden>End chat</button>
         <button type="button" id="glc-close" class="glc-close" aria-label="Minimize chat">✕</button>
       </div>
     </div>
 
+    <div id="glc-call-bar" hidden style="padding:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+      <span id="glc-call-status" role="status">Call</span>
+      <video id="glc-call-remote" autoplay playsinline hidden style="width:160px;border-radius:10px;"></video>
+      <video id="glc-call-local" autoplay playsinline muted hidden style="width:80px;border-radius:10px;"></video>
+      <button type="button" id="glc-call-accept" hidden>Accept</button>
+      <button type="button" id="glc-call-reject" hidden>Reject</button>
+      <button type="button" id="glc-call-mute">Mute</button>
+      <button type="button" id="glc-call-cam">Camera off</button>
+      <button type="button" id="glc-call-share">Share screen</button>
+      <button type="button" id="glc-call-end">End call</button>
+    </div>
     <div id="glc-home" class="glc-home">
       <div class="glc-home-avatar" id="glc-home-avatar" aria-hidden="true">G</div>
       <div class="glc-home-name" id="glc-home-name"><%= (typeof siteName !== 'undefined' && siteName) ? siteName : 'Goince' %></div>
@@ -40,6 +53,7 @@
       <div class="glc-faq" id="glc-faq" hidden>
         <p class="glc-faq-title" id="glc-faq-title">Frequently asked questions</p>
         <div id="glc-faq-list"></div>
+        <a class="glc-help-link" id="glc-help-link" href="#" target="_blank" rel="noopener" hidden>📚 Help centre — search articles</a>
       </div>
       <div class="glc-department" id="glc-department" hidden>
         <label for="glc-department-select" id="glc-department-label">Choose a department</label>

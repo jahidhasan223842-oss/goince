@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help — <%= brand.widgetName || shopName %></title>
+<script>
+  (function () {
+    var stored = null;
+    try { stored = localStorage.getItem('goince-theme'); } catch (e) {}
+    document.documentElement.setAttribute('data-theme', stored === 'dark' ? 'dark' : 'light');
+  })();
+</script>
+<style>
+  :root { --bg:#f7f9fb; --surface:#fff; --border:#dde3ea; --text:#1a1a2e; --muted:#5d7180; --accent:#2563eb; --gold:#f0a500; }
+  html[data-theme="dark"] { --bg:#0d1526; --surface:#16213a; --border:#26354b; --text:#e8eef7; --muted:#9fb3c8; --accent:#8bb4ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif; background:var(--bg); color:var(--text); }
+  .help-top { background:#1a1a2e; color:#fff; border-bottom:3px solid var(--gold); padding:16px 20px; display:flex; align-items:center; gap:12px; }
+  .help-top img { width:36px; height:36px; border-radius:9px; object-fit:contain; background:#fff; }
+  .help-top b { font-size:18px; }
+  .help-top span { color:#c7d2de; font-size:14px; }
+  .help-wrap { max-width:860px; margin:0 auto; padding:28px 18px 48px; }
+  h1 { margin:0 0 6px; font-size:28px; }
+  .help-sub { color:var(--muted); margin:0 0 20px; }
+  .help-search { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .help-search input[type="search"] { flex:1 1 260px; padding:13px 16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); font:inherit; font-size:16px; }
+  .help-search button { padding:13px 22px; border:none; border-radius:12px; background:var(--accent); color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+  html[data-theme="dark"] .help-search button { background:var(--gold); color:#1a1a2e; }
+  .help-cats { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
+  .help-cats a { padding:8px 14px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text); text-decoration:none; font-size:14px; font-weight:600; }
+  .help-cats a.is-active { border-color:var(--gold); box-shadow:inset 0 -3px 0 var(--gold); }
+  .help-card { display:block; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px 20px; margin-bottom:12px; color:var(--text); text-decoration:none; box-shadow:0 2px 10px rgba(0,0,0,.06); }
+  .help-card:hover { border-color:var(--gold); }
+  .help-card b { font-size:17px; display:block; margin-bottom:4px; }
+  .help-card .cat { color:var(--muted); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+  .help-card p { color:var(--muted); margin:6px 0 0; font-size:14px; line-height:1.55; }
+  .help-empty { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:28px 20px; text-align:center; color:var(--muted); }
+  .help-foot { text-align:center; color:var(--muted); font-size:14px; margin-top:28px; }
+  .help-foot a { color:var(--accent); font-weight:700; }
+</style>
+</head>
+<body>
+<header class="help-top">
+  <% if (brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt=""><% } %>
+  <div><b><%= brand.widgetName || shopName %></b><br><span>Help centre</span></div>
+</header>
+<main class="help-wrap">
+  <h1>How can we help?</h1>
+  <p class="help-sub">Search our help articles, or browse by category.</p>
+  <form class="help-search" method="get" action="/help" role="search">
+    <input type="search" name="q" value="<%= q %>" placeholder="Search help articles…" aria-label="Search help articles">
+    <% if (category) { %><input type="hidden" name="category" value="<%= category %>"><% } %>
+    <button type="submit">Search</button>
+  </form>
+  <% if (categories.length) { %>
+  <nav class="help-cats" aria-label="Help categories">
+    <a href="/help<%= q ? '?q=' + encodeURIComponent(q) : '' %>" class="<%= !category ? 'is-active' : '' %>">All</a>
+    <% categories.forEach(function (cat) { %>
+    <a href="/help?category=<%= encodeURIComponent(cat) %><%= q ? '&q=' + encodeURIComponent(q) : '' %>" class="<%= category === cat ? 'is-active' : '' %>"><%= cat %></a>
+    <% }) %>
+  </nav>
+  <% } %>
+  <% if (!articles.length) { %>
+  <div class="help-empty">
+    <% if (q) { %>No help article matches “<%= q %>”. Please try another word, or chat with us on the website.<% } else { %>No help articles yet. Please chat with us on the website and we will help you.<% } %>
+  </div>
+  <% } %>
+  <% articles.forEach(function (a) { %>
+  <a class="help-card" href="/help/<%= a.id %>">
+    <span class="cat"><%= a.category %></span>
+    <b><%= a.title %></b>
+    <p><%= String(a.body || '').replace(/\s+/g, ' ').slice(0, 180) %><%= String(a.body || '').length > 180 ? '…' : '' %></p>
+  </a>
+  <% }) %>
+  <p class="help-foot">Still need help? <a href="https://goince.com">Chat with us at goince.com</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<%- include('partials/head', { title: 'Search' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Search</h1>
+    <p>Search chats, tickets, contacts and help articles in one place.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <section>
+    <form method="get" action="/admin/search" style="display:flex;gap:10px;align-items:end;">
+      <label class="chat-field" style="margin:0;flex:1;">Search <input type="search" name="q" value="<%= q %>" placeholder="Name, phone, message, ticket, article…" autofocus></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Search</button>
+    </form>
+  </section>
+  <% if (q) { %>
+  <section><h2>Chats (<%= chats.length %>)</h2>
+    <% chats.forEach(function (c) { %><div class="chat-agent-row"><a href="/admin/conversations/<%= c.id %>"><strong><%= c.customer_name || 'Guest' %></strong></a> <span class="hint"><%= c.last_message || '' %></span></div><% }) %>
+    <% if (!chats.length) { %><p class="hint">No chats match.</p><% } %>
+  </section>
+  <section><h2>Tickets (<%= tickets.length %>)</h2>
+    <% tickets.forEach(function (t) { %><div class="chat-agent-row"><a href="/admin/tickets/<%= t.id %>"><strong>#<%= t.id %> <%= t.subject || '' %></strong></a> <span class="hint"><%= t.status %></span></div><% }) %>
+    <% if (!tickets.length) { %><p class="hint">No tickets match.</p><% } %>
+  </section>
+  <section><h2>Contacts (<%= contacts.length %>)</h2>
+    <% contacts.forEach(function (c) { %><div class="chat-agent-row"><a href="/admin/contacts/<%= encodeURIComponent(c.key) %>"><strong><%= c.name || 'Guest' %></strong></a> <span class="hint"><%= c.phone || c.email || '' %></span></div><% }) %>
+    <% if (!contacts.length) { %><p class="hint">No contacts match.</p><% } %>
+  </section>
+  <section><h2>Help articles (<%= articles.length %>)</h2>
+    <% articles.forEach(function (a) { %><div class="chat-agent-row"><a href="/help/<%= a.id %>" target="_blank" rel="noopener"><strong><%= a.title %></strong></a> <span class="hint"><%= a.category || '' %></span></div><% }) %>
+    <% if (!articles.length) { %><p class="hint">No articles match.</p><% } %>
+  </section>
+  <% } %>
+</div>
+</div>
+
+<%- include('partials/foot') %>

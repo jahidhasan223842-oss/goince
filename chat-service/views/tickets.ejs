@@ -41,7 +41,7 @@
     <table class="chat-ticket-table">
       <thead><tr>
         <th>Ticket</th><th>Customer</th><th>Priority</th><th>Status</th>
-        <th>Assignee</th><th>Department</th><th>Updated</th>
+        <th>Assignee</th><% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><th>Department</th><% } %><th>Updated</th>
       </tr></thead>
       <tbody>
       <% tickets.forEach(function (t) { %>
@@ -52,7 +52,7 @@
           <td><span class="chat-pill chat-pill-priority-<%= t.priority %>"><%= priorityLabels[t.priority] %></span></td>
           <td><span class="chat-pill <%= t.status === 'resolved' ? 'chat-pill-closed' : 'chat-pill-open' %>"><%= statusLabels[t.status] %></span></td>
           <td><%= t.assigneeName || 'Unassigned' %></td>
-          <td><%= t.departmentName || '—' %></td>
+          <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><td><%= t.departmentName || '—' %></td><% } %>
           <td><%= t.updatedAt ? new Date(t.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></td>
         </tr>
       <% }) %>

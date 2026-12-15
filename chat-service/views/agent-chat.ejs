@@ -1,0 +1,55 @@
+<%- include('partials/head', { title: 'Agent chat' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Agent chat</h1>
+    <p>Internal messages between agents — customers never see these.<% if (agentUnreadCount) { %> You have <%= agentUnreadCount %> unread message(s).<% } %></p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <% if (!peers.length) { %>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>No other agents yet</h2>
+    <p class="hint">Add agents in Settings &rarr; Agents, then message them here.</p></div></div>
+  </section>
+  <% } else { %>
+  <section style="overflow-x:auto;">
+    <table class="chat-ticket-table">
+      <thead><tr><th>Agent</th><th>Status</th><th>Last message</th><th>Unread</th></tr></thead>
+      <tbody>
+      <% peers.forEach(function (peer) { %>
+        <tr>
+          <td><a href="/admin/agent-chat/<%= encodeURIComponent(peer.key) %>"><b><%= peer.name %></b></a><% if (peer.isOwner) { %> <span class="chat-pill chat-pill-joined">Owner</span><% } %></td>
+          <td><span class="chat-pill <%= peer.status === 'online' ? 'chat-pill-open' : peer.status === 'away' ? 'chat-pill-unjoined' : 'chat-pill-closed' %>"><%= peer.status === 'online' ? 'Online now' : peer.status === 'away' ? 'Away now' : 'Offline' %></span></td>
+          <td><%= peer.lastBody || '—' %><% if (peer.lastAt) { %><br><span class="hint"><%= new Date(peer.lastAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) %></span><% } %></td>
+          <td><% if (peer.unread) { %><span class="chat-pill chat-pill-blocked"><%= peer.unread %> unread</span><% } else { %>—<% } %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </section>
+  <% } %>
+</div>
+</div>
+<script>
+  // Live unread refresh: reload the list when a new agent message
+  // lands (the alert script already sounds + badges the menu).
+  (function () {
+    var known = <%= Number(agentUnreadCount) || 0 %>;
+    setInterval(function () {
+      if (document.visibilityState === 'hidden') return;
+      fetch('/admin/agent-chat.json', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && typeof data.agentUnreadCount === 'number'
+              && data.agentUnreadCount !== known) window.location.reload();
+        })
+        .catch(function () { /* next tick retries */ });
+    }, 10000);
+  })();
+</script>
+<%- include('partials/foot') %>

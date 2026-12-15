@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback — <%= brand.widgetName || shopName %></title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Hind Siliguri",Arial,sans-serif;background:#f7f9fb;color:#1a1a2e}
+  .top{background:#1a1a2e;color:#fff;border-bottom:3px solid #f0a500;padding:16px 20px;display:flex;gap:12px;align-items:center}
+  .top img{width:36px;height:36px;border-radius:9px;background:#fff;object-fit:contain}
+  .wrap{max-width:760px;margin:20px auto;padding:0 14px 40px}
+  .card{background:#fff;border:1px solid #dde3ea;border-radius:14px;padding:18px;margin-bottom:16px}
+  input,textarea{width:100%;padding:10px 12px;border:1px solid #dde3ea;border-radius:9px;margin:0 0 10px;font:inherit;box-sizing:border-box}
+  button{background:#2563eb;color:#fff;border:0;border-radius:9px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .vote{background:#eef2f7;color:#1a1a2e;padding:6px 12px}
+  .hint{color:#5d7180;font-size:13px} .pill{background:#eef2f7;border-radius:999px;padding:2px 10px;font-size:12px}
+</style></head><body>
+<header class="top"><% if (brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt=""><% } %>
+<div><b><%= brand.widgetName || shopName %> — Feedback</b></div></header>
+<main class="wrap">
+<% if (!enabled) { %><div class="card"><p>Feedback is turned off right now.</p></div><% } else { %>
+<% if (saved) { %><div class="card"><p>✅ Thanks! Your idea was posted.</p></div><% } %>
+<div class="card"><h2>Share an idea</h2>
+<form method="POST" action="/feedback">
+  <input type="text" name="name" placeholder="Your name" maxlength="120">
+  <input type="text" name="title" placeholder="Idea title" required maxlength="190">
+  <textarea name="body" rows="3" placeholder="Tell us more…" maxlength="2000"></textarea>
+  <button type="submit">Post idea</button>
+</form></div>
+<div class="card"><h2>Ideas</h2>
+<% if (!ideas.length) { %><p class="hint">No ideas yet — be the first.</p><% } %>
+<% ideas.forEach(function (f) { %>
+  <div style="display:flex;gap:12px;align-items:flex-start;margin:12px 0;">
+    <form method="POST" action="/feedback/<%= f.id %>/vote"><button class="vote" type="submit">▲ <%= f.votes %></button></form>
+    <div><b><%= f.title %></b> <span class="pill"><%= f.status %></span>
+    <% if (f.body) { %><p class="hint"><%= f.body %></p><% } %>
+    <p class="hint"><%= f.author_name || 'Guest' %></p></div>
+  </div>
+<% }) %></div>
+<div class="card"><h2>Roadmap</h2>
+<% if (!roadmap.length) { %><p class="hint">Nothing planned publicly yet.</p><% } %>
+<% roadmap.forEach(function (f) { %><p><b><%= f.title %></b> <span class="pill"><%= f.status %></span><% if (f.body) { %><br><span class="hint"><%= f.body %></span><% } %></p><% }) %>
+</div>
+<div class="card"><h2>Changelog</h2>
+<% if (!changelog.length) { %><p class="hint">No updates posted yet.</p><% } %>
+<% changelog.forEach(function (f) { %><p><b><%= f.title %></b><% if (f.body) { %><br><span class="hint"><%= f.body %></span><% } %></p><% }) %>
+</div>
+<% } %>
+</main></body></html>

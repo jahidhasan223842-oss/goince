@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const chatSounds = require('./chat-sounds');
 const chatBranding = require('./chat-branding');
+const tawk = require('./chat-tawk');
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_LABELS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
@@ -163,8 +164,110 @@ const DEFAULT_CONFIG = {
   // auto-ticket for offline/away messages (a customer message that
   // arrives while nobody is around and the bot did not answer
   // becomes an Open ticket so it is never lost).
+  // Departments master switch (owner addition, PR 2): OFF by
+  // default. While off there is no picker, filter, badge, routing
+  // or ring restriction anywhere — chat is exactly as before
+  // departments, and department data is kept for when the owner
+  // turns it on in Settings > Departments. The picker toggle below
+  // only matters while this is on.
+  departmentsEnabled: false,
   departmentPickerEnabled: false,
   autoTicketOfflineEnabled: true,
+  // tawk.to parity PR 2: Knowledge Base public help page + bot
+  // search, and widget appearance (Settings > Widget appearance).
+  // Theme 'neon' keeps the current dark-neon design untouched; a
+  // preset/custom colour recolours toggle/header/buttons. Country
+  // rule uses the shop GeoIP country (signed context); unknown
+  // country always shows the widget.
+  kbEnabled: true,
+  widgetTheme: 'neon',
+  widgetThemeColor: '#7c3aed',
+  widgetPosition: 'right', // 'right' | 'left'
+  widgetCountryMode: 'all', // 'all' | 'only' | 'hide'
+  widgetCountries: [],
+  attentionEnabled: false,
+  attentionText: 'Need help? Chat with us!',
+  attentionAnimation: true,
+  attentionDelaySeconds: 5,
+  // tawk.to parity PR 3: widget behaviour + content, scheduler
+  // switch, consent, pre-chat/offline form fields, custom contact
+  // attributes. Defaults keep today's behaviour exactly.
+  widgetStatusEnabled: true,
+  widgetOfflineWhenAgentsOffline: false,
+  hideWidgetWhenOffline: false,
+  hideOnLoadDesktop: false,
+  hideOnLoadMobile: false,
+  estimatedWaitEnabled: true,
+  visitorSoundEnabled: true,
+  messagePreviewDesktop: true,
+  messagePreviewMobile: true,
+  agentTypingShown: true,
+  visitorTypingShown: true,
+  tabTitleNotification: true,
+  emojiEnabled: true,
+  fileUploadEnabled: true,
+  chatRatingEnabled: true,
+  emailTranscriptEnabled: true,
+  widgetClickAction: 'maximize', // maximize | popout | slide
+  onlineText: 'Online',
+  awayText: 'Away',
+  offlineText: 'Offline',
+  homeHeading: '',
+  homeText: '',
+  cardKbEnabled: true,
+  cardChatEnabled: true,
+  cardPreviousEnabled: true,
+  preChatName: true, preChatNameRequired: false,
+  preChatPhone: true, preChatPhoneRequired: false,
+  preChatEmail: true, preChatEmailRequired: false,
+  preChatDepartment: true, preChatDepartmentRequired: false,
+  preChatMessage: false, preChatMessageRequired: false,
+  offlineName: true, offlineNameRequired: true,
+  offlinePhone: true, offlinePhoneRequired: false,
+  offlineEmail: true, offlineEmailRequired: true,
+  offlineMessage: true, offlineMessageRequired: true,
+  consentEnabled: false,
+  consentText: 'I agree to be contacted about my enquiry.',
+  schedulerEnabled: true,
+  customAttributeFields: [], // [{key,label}] owner-defined, max 10
+  // tawk.to parity PR 4: pipeline stages, feedback board,
+  // channels, booking. Secrets (Telegram token) are stored
+  // server-side and never rendered back into Settings.
+  dealStages: ['New', 'Qualified', 'Proposal', 'Won', 'Lost'],
+  feedbackEnabled: true,
+  telegramBotToken: '',
+  telegramChatId: '',
+  telegramWebhookSecret: '',
+  whatsappNumber: '',
+  messengerPageId: '',
+  instagramUsername: '',
+  smsNumber: '',
+  lineId: '',
+  bookingEnabled: false,
+  bookingDays: ['sat', 'sun', 'mon', 'tue', 'wed', 'thu'],
+  bookingTimes: ['10:00', '12:00', '15:00', '17:00'],
+  weeklyRoundupEnabled: false,
+  roundupEmail: '',
+  lastRoundupAt: 0,
+  allowedDomains: [],
+  consoleIpAllowlist: [],
+  recordVisitorIp: true,
+  widgetApiSecret: '',
+  mailNotifyTranscript: '',
+  mailNotifyTicket: '',
+  mailNotifyOffline: '',
+  mailNotifyMissed: '',
+  propertyName: '',
+  propertyUrl: '',
+  propertyActive: true,
+  propertyTimezone: 'Asia/Dhaka',
+  propertyLanguage: 'en',
+  ticketForwardingEmail: '',
+  suggestedMessages: [],
+  autoAssignMode: 'manual',
+  ticketCustomFields: [],
+  callsEnabled: true,
+  screenShareEnabled: true,
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -265,8 +368,25 @@ function sanitizeConfig(input) {
     }
   }
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
+  if (src.departmentsEnabled !== undefined) cfg.departmentsEnabled = bool(src.departmentsEnabled);
   if (src.departmentPickerEnabled !== undefined) cfg.departmentPickerEnabled = bool(src.departmentPickerEnabled);
   if (src.autoTicketOfflineEnabled !== undefined) cfg.autoTicketOfflineEnabled = bool(src.autoTicketOfflineEnabled);
+  if (src.kbEnabled !== undefined) cfg.kbEnabled = bool(src.kbEnabled);
+  if (src.widgetTheme !== undefined) cfg.widgetTheme = tawk.cleanWidgetTheme(src.widgetTheme);
+  if (src.widgetThemeColor !== undefined) {
+    cfg.widgetThemeColor = tawk.cleanHexColor(src.widgetThemeColor, DEFAULT_CONFIG.widgetThemeColor);
+  }
+  if (src.widgetPosition !== undefined) cfg.widgetPosition = tawk.cleanWidgetPosition(src.widgetPosition);
+  if (src.widgetCountryMode !== undefined) cfg.widgetCountryMode = tawk.cleanCountryMode(src.widgetCountryMode);
+  if (src.widgetCountries !== undefined) cfg.widgetCountries = tawk.cleanCountryCodes(src.widgetCountries);
+  if (src.attentionEnabled !== undefined) cfg.attentionEnabled = bool(src.attentionEnabled);
+  if (src.attentionText !== undefined) {
+    cfg.attentionText = cleanText(src.attentionText, 200) || DEFAULT_CONFIG.attentionText;
+  }
+  if (src.attentionAnimation !== undefined) cfg.attentionAnimation = bool(src.attentionAnimation);
+  if (src.attentionDelaySeconds !== undefined) {
+    cfg.attentionDelaySeconds = Math.min(600, Math.max(0, parseInt(src.attentionDelaySeconds, 10) || 0));
+  }
   if (src.capsVersion !== undefined) cfg.capsVersion = 2;
   if (src.uploadMaxMb !== undefined) {
     cfg.uploadMaxMb = cleanCapMb(src.uploadMaxMb, 25, DEFAULT_CONFIG.uploadMaxMb);
@@ -317,6 +437,104 @@ function sanitizeConfig(input) {
   if (src.emailConfigured !== undefined) cfg.emailConfigured = bool(src.emailConfigured);
   if (src.alertEmail !== undefined) cfg.alertEmail = cleanEmail(src.alertEmail) || '';
   if (src.lastAdminSeenAt !== undefined) cfg.lastAdminSeenAt = Number(src.lastAdminSeenAt) || 0;
+  for (const key of ['widgetStatusEnabled','widgetOfflineWhenAgentsOffline','hideWidgetWhenOffline',
+    'hideOnLoadDesktop','hideOnLoadMobile','estimatedWaitEnabled','visitorSoundEnabled',
+    'messagePreviewDesktop','messagePreviewMobile','agentTypingShown','visitorTypingShown',
+    'tabTitleNotification','emojiEnabled','fileUploadEnabled','chatRatingEnabled',
+    'emailTranscriptEnabled','cardKbEnabled','cardChatEnabled','cardPreviousEnabled',
+    'preChatName','preChatNameRequired','preChatPhone','preChatPhoneRequired',
+    'preChatEmail','preChatEmailRequired','preChatDepartment','preChatDepartmentRequired',
+    'preChatMessage','preChatMessageRequired','offlineName','offlineNameRequired',
+    'offlinePhone','offlinePhoneRequired','offlineEmail','offlineEmailRequired',
+    'offlineMessage','offlineMessageRequired','consentEnabled','schedulerEnabled']) {
+    if (src[key] !== undefined) cfg[key] = bool(src[key]);
+  }
+  if (src.widgetClickAction !== undefined) {
+    cfg.widgetClickAction = ['maximize','popout','slide'].includes(src.widgetClickAction)
+      ? src.widgetClickAction : 'maximize';
+  }
+  for (const key of ['onlineText','awayText','offlineText']) {
+    if (src[key] !== undefined) cfg[key] = cleanText(src[key], 60) || DEFAULT_CONFIG[key];
+  }
+  if (src.homeHeading !== undefined) cfg.homeHeading = cleanText(src.homeHeading, 120);
+  if (src.homeText !== undefined) cfg.homeText = cleanText(src.homeText, 500);
+  if (src.consentText !== undefined) {
+    cfg.consentText = cleanText(src.consentText, 500) || DEFAULT_CONFIG.consentText;
+  }
+  if (src.customAttributeFields !== undefined) {
+    cfg.customAttributeFields = tawk.cleanAttributeFields(src.customAttributeFields);
+  }
+  if (src.dealStages !== undefined) {
+    const stages = (Array.isArray(src.dealStages) ? src.dealStages : String(src.dealStages).split(','))
+      .map((x) => cleanText(x, 60)).filter(Boolean).slice(0, 12);
+    if (stages.length) cfg.dealStages = [...new Set(stages)];
+  }
+  if (src.feedbackEnabled !== undefined) cfg.feedbackEnabled = bool(src.feedbackEnabled);
+  if (src.bookingEnabled !== undefined) cfg.bookingEnabled = bool(src.bookingEnabled);
+  for (const key of ['telegramBotToken','telegramChatId','telegramWebhookSecret',
+    'whatsappNumber','messengerPageId','instagramUsername','smsNumber','lineId']) {
+    if (src[key] !== undefined) cfg[key] = cleanText(src[key], 300);
+  }
+  if (src.bookingDays !== undefined) {
+    const days = (Array.isArray(src.bookingDays) ? src.bookingDays : String(src.bookingDays).split(','))
+      .map((d) => String(d).trim().toLowerCase()).filter((d) => DAYS.includes(d));
+    cfg.bookingDays = [...new Set(days)];
+  }
+  if (src.bookingTimes !== undefined) {
+    const times = (Array.isArray(src.bookingTimes) ? src.bookingTimes : String(src.bookingTimes).split(','))
+      .map((t) => validTime(String(t).trim())).filter(Boolean).slice(0, 20);
+    cfg.bookingTimes = [...new Set(times)];
+  }
+  if (src.weeklyRoundupEnabled !== undefined) cfg.weeklyRoundupEnabled = bool(src.weeklyRoundupEnabled);
+  if (src.roundupEmail !== undefined) cfg.roundupEmail = cleanEmail(src.roundupEmail) || '';
+  if (src.lastRoundupAt !== undefined) cfg.lastRoundupAt = Math.max(0, Number(src.lastRoundupAt) || 0);
+  if (src.allowedDomains !== undefined) {
+    cfg.allowedDomains = (Array.isArray(src.allowedDomains) ? src.allowedDomains
+      : String(src.allowedDomains || '').split(/[\s,]+/))
+      .map((d) => String(d || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0])
+      .filter((d) => /^[a-z0-9.-]+$/.test(d)).slice(0, 20);
+  }
+  if (src.consoleIpAllowlist !== undefined) {
+    cfg.consoleIpAllowlist = (Array.isArray(src.consoleIpAllowlist) ? src.consoleIpAllowlist
+      : String(src.consoleIpAllowlist || '').split(/[\s,]+/))
+      .map((d) => String(d || '').trim()).filter((d) => /^[0-9a-fA-F:.]+$/.test(d)).slice(0, 20);
+  }
+  if (src.recordVisitorIp !== undefined) cfg.recordVisitorIp = bool(src.recordVisitorIp);
+  if (src.widgetApiSecret !== undefined) {
+    cfg.widgetApiSecret = String(src.widgetApiSecret || '').trim().slice(0, 128);
+  }
+  for (const key of ['mailNotifyTranscript', 'mailNotifyTicket', 'mailNotifyOffline', 'mailNotifyMissed']) {
+    if (src[key] !== undefined) cfg[key] = cleanEmail(src[key]) || '';
+  }
+  if (src.propertyName !== undefined) cfg.propertyName = cleanText(src.propertyName, 120) || '';
+  if (src.propertyUrl !== undefined) cfg.propertyUrl = cleanText(src.propertyUrl, 255) || '';
+  if (src.propertyActive !== undefined) cfg.propertyActive = bool(src.propertyActive);
+  if (src.propertyTimezone !== undefined) {
+    cfg.propertyTimezone = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(String(src.propertyTimezone || ''))
+      ? String(src.propertyTimezone) : 'Asia/Dhaka';
+  }
+  if (src.propertyLanguage !== undefined) {
+    cfg.propertyLanguage = ['en', 'bn'].includes(src.propertyLanguage) ? src.propertyLanguage : 'en';
+  }
+  if (src.ticketForwardingEmail !== undefined) {
+    cfg.ticketForwardingEmail = cleanEmail(src.ticketForwardingEmail) || '';
+  }
+  if (src.suggestedMessages !== undefined) {
+    cfg.suggestedMessages = (Array.isArray(src.suggestedMessages) ? src.suggestedMessages
+      : String(src.suggestedMessages || '').split('\n'))
+      .map((m) => cleanText(m, 120)).filter(Boolean).slice(0, 4);
+  }
+  if (src.autoAssignMode !== undefined) {
+    cfg.autoAssignMode = ['manual', 'round_robin', 'least_busy'].includes(src.autoAssignMode)
+      ? src.autoAssignMode : 'manual';
+  }
+  if (src.ticketCustomFields !== undefined) {
+    cfg.ticketCustomFields = (Array.isArray(src.ticketCustomFields) ? src.ticketCustomFields
+      : String(src.ticketCustomFields || '').split('\n'))
+      .map((f) => cleanText(f, 60)).filter(Boolean).slice(0, 10);
+  }
+  if (src.callsEnabled !== undefined) cfg.callsEnabled = bool(src.callsEnabled);
+  if (src.screenShareEnabled !== undefined) cfg.screenShareEnabled = bool(src.screenShareEnabled);
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
   }

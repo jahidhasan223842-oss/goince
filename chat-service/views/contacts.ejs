@@ -1,0 +1,83 @@
+<%- include('partials/head', { title: 'Contacts' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Contacts</h1>
+    <p>Every customer who has chatted — <%= totalCount %> contact(s). Click a contact for their history, tags and notes.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <form method="get" action="/admin/contacts" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px;" role="search">
+    <label class="chat-field" style="margin:0;flex:1 1 260px;">Search contacts
+      <input type="search" name="q" value="<%= q %>" placeholder="Name, mobile, email, tag or note…">
+    </label>
+    <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Search</button>
+    <% if (q) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts">Clear</a><% } %>
+  </form>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎯</span><div><h2>Segments &amp; organizations</h2>
+    <p class="hint">Saved filters (tag / country / last chat within days) and customer organizations.</p></div></div>
+    <p>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts">All contacts</a>
+      <% (typeof segments !== 'undefined' ? segments : []).forEach(function (seg) { %>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts?segment=<%= seg.id %>"><%= seg.name %></a>
+      <form method="POST" action="/admin/segments/<%= seg.id %>/delete" style="display:inline;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">×</button>
+      </form>
+      <% }) %>
+    </p>
+    <form method="POST" action="/admin/segments" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field" style="margin:0;">Segment name <input type="text" name="name" required maxlength="120"></label>
+      <label class="chat-field" style="margin:0;">Tag <input type="text" name="tag" maxlength="60"></label>
+      <label class="chat-field" style="margin:0;">Country <input type="text" name="country" maxlength="80"></label>
+      <label class="chat-field" style="margin:0;">Last chat within days <input type="number" name="last_chat_days" min="1"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Save segment</button>
+    </form>
+    <form method="POST" action="/admin/organizations" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field" style="margin:0;">Organization <input type="text" name="name" required maxlength="160"></label>
+      <label class="chat-field" style="margin:0;">Domain <input type="text" name="domain" maxlength="190"></label>
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Add organization</button>
+    </form>
+    <% if ((typeof organizations !== 'undefined' ? organizations : []).length) { %>
+    <p class="hint">Organizations: <%= organizations.map(function (o) { return o.name; }).join(', ') %> — assign one on a contact page.</p>
+    <% } %>
+  </section>
+
+  <% if (!contacts.length) { %>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>No contacts here</h2>
+    <p class="hint"><% if (q) { %>No contact matches “<%= q %>”.<% } else { %>When a customer chats, they appear here with their name, mobile and chat history.<% } %></p></div></div>
+  </section>
+  <% } else { %>
+  <section style="overflow-x:auto;">
+    <table class="chat-ticket-table">
+      <thead><tr>
+        <th>Customer</th><th>Mobile / Email</th><th>Chats</th>
+        <th>Tags</th><th>Last chat</th>
+      </tr></thead>
+      <tbody>
+      <% contacts.forEach(function (c) { %>
+        <tr>
+          <td><a href="/admin/contacts/<%= encodeURIComponent(c.key) %>"><b><%= c.flag ? c.flag + ' ' : '' %><%= c.name %></b></a>
+            <% if (c.country) { %><br><span class="hint"><%= c.country %></span><% } %><% if (c.organization) { %><br><span class="hint">🏢 <%= c.organization %></span><% } %>
+            <% if (c.notes) { %><br><span class="hint">📝 <%= String(c.notes).replace(/\s+/g, ' ').slice(0, 80) %></span><% } %></td>
+          <td><%= c.phone || '—' %><% if (c.email) { %><br><span class="hint"><%= c.email %></span><% } %></td>
+          <td><%= c.chats %><% if (c.openChats) { %> <span class="chat-pill chat-pill-open"><%= c.openChats %> open</span><% } %></td>
+          <td><% (c.tags || []).forEach(function (tag) { %><span class="chat-pill chat-pill-department"><%= tag %></span> <% }) %><% if (!(c.tags || []).length) { %>—<% } %></td>
+          <td><%= c.lastChatAt ? new Date(c.lastChatAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </section>
+  <% } %>
+</div>
+</div>
+<%- include('partials/foot') %>

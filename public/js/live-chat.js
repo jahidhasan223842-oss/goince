@@ -63,6 +63,8 @@
       sendingFile: 'Sending file...',
       sendingVideo: 'Sending video...',
       faqTitle: 'Frequently asked questions',
+      helpCentre: '📚 Help centre — search articles',
+      previousChats: 'Previous conversations',
       departmentLabel: 'Choose a department', departmentAny: 'General (any agent)',
       trackOrder: 'Track my order',
       orderFormIntro: 'Enter your order number and the mobile number you ordered with.',
@@ -131,6 +133,8 @@
       sendingFile: 'ফাইল পাঠানো হচ্ছে...',
       sendingVideo: 'ভিডিও পাঠানো হচ্ছে...',
       faqTitle: 'সাধারণ জিজ্ঞাসা',
+      helpCentre: '📚 হেল্প সেন্টার — আর্টিকেল খুঁজুন',
+      previousChats: 'আগের কথোপকথন',
       departmentLabel: 'একটি বিভাগ বেছে নিন', departmentAny: 'সাধারণ (যেকোনো এজেন্ট)',
       trackOrder: 'আমার অর্ডার ট্র্যাক করুন',
       orderFormIntro: 'আপনার অর্ডার নম্বর ও যে মোবাইল নম্বর দিয়ে অর্ডার করেছেন তা দিন।',
@@ -230,6 +234,17 @@
     selectedDepartmentId = parseInt(localStorage.getItem('glc-department-id') || '', 10) || null;
   } catch (e) { selectedDepartmentId = null; }
   var triggerRules = [];
+  // Widget appearance + Knowledge Base + visitors (tawk parity PR 2)
+  var helpCfg = null;
+  var widgetCfg = null;
+  var behaviorCfg = null; // PR 3 widget behaviour
+  var allowedDomainsCfg = null; // PR 6 domain restriction
+  var contentCfg = null; // PR 3 widget content
+  var isOnlineNow = false;
+  var originalTitle = document.title;
+  var titleTimer = null;
+  var visitorCountryCode = null;
+  var attentionTimer = null;
   var triggerTimers = {};
   var pageLoadedAt = Date.now();
   var hasOpened = false;
@@ -282,6 +297,7 @@
     document.addEventListener('keydown', unlockAudio);
   }
   function playWidgetSound(kind) {
+    if (behaviorCfg && behaviorCfg.visitorSoundEnabled === false) return;
     try {
       if (!widgetSounds || widgetSounds.enabled === false) return;
       var sel = widgetSounds[kind];
@@ -409,6 +425,10 @@
         if (data && data.token) {
           contextToken = data.token;
           contextFetchedAt = Date.now();
+        }
+        if (data && data.countryCode) {
+          visitorCountryCode = String(data.countryCode).toUpperCase();
+          applyCountryRule();
         }
       })
       .catch(function () { /* context is a bonus, chat still works */ })
@@ -721,17 +741,49 @@
     else if (autoReply.showHumanButton) showHumanButton();
     else if (m) hideHumanButton();
   }
-  function setTypingVisible(visible) { if (typing) typing.hidden = !visible; }
+  function setTypingVisible(visible) { if (typing) typing.hidden = !visible || (behaviorCfg && behaviorCfg.agentTypingShown === false); }
 
   function setPresence(online) {
+    isOnlineNow = !!online;
+    if (behaviorCfg && (behaviorCfg.statusEnabled === false
+        || (behaviorCfg.hideWhenOffline && !online))) {
+      root.style.display = 'none';
+      if (open) setOpen(false);
+    } else if (!widgetCfg || !widgetCfg.countryMode || widgetCfg.countryMode === 'all') {
+      root.style.display = '';
+    }
     if (!presenceEl) return;
     if (online) {
-      presenceEl.textContent = t('online') + expectedReply;
+      var wait = (!behaviorCfg || behaviorCfg.estimatedWaitEnabled !== false)
+        ? ' — ' + expectedReply : '';
+      presenceEl.textContent = ((contentCfg && contentCfg.onlineText) || t('online')) + wait;
       if (presenceDot) presenceDot.classList.remove('glc-dot-away');
     } else {
-      presenceEl.textContent = awayMessage || t('away');
+      presenceEl.textContent = awayMessage
+        || (contentCfg && (contentCfg.awayText || contentCfg.offlineText)) || t('away');
       if (presenceDot) presenceDot.classList.add('glc-dot-away');
     }
+  }
+  function flashTabTitle() {
+    if (!behaviorCfg || behaviorCfg.tabTitleNotification === false || !document.hidden) return;
+    if (titleTimer) return;
+    var flip = false;
+    titleTimer = setInterval(function () {
+      flip = !flip;
+      document.title = flip ? '(1) New message — ' + originalTitle : originalTitle;
+      if (!document.hidden) { clearInterval(titleTimer); titleTimer = null; document.title = originalTitle; }
+    }, 1000);
+  }
+  function showMessagePreview(text) {
+    if (!behaviorCfg || open) return;
+    var mobile = window.innerWidth <= 640;
+    if (mobile ? behaviorCfg.messagePreviewMobile === false
+               : behaviorCfg.messagePreviewDesktop === false) return;
+    var bubble = document.getElementById('glc-proactive');
+    var bubbleText = document.getElementById('glc-proactive-text');
+    if (!bubble || !bubbleText || !text) return;
+    bubbleText.textContent = String(text).slice(0, 120);
+    bubble.hidden = false;
   }
   // Built-in chrome labels (Phase 3): every static label in the
   // widget markup is (re)applied through t() once the owner
@@ -757,6 +809,7 @@
     updateIdentity();
     setAttr('glc-proactive-close', 'aria-label', 'dismiss');
     setText('glc-faq-title', 'faqTitle');
+    setText('glc-help-link', 'helpCentre');
     var orderBtnEl = document.getElementById('glc-order-btn');
     if (orderBtnEl) orderBtnEl.textContent = '📦 ' + t('trackOrder');
     setText('glc-profile-text', 'profile');
@@ -785,6 +838,103 @@
     setAttr('glc-lightbox-close', 'aria-label', 'closePhoto');
     var lightboxImgEl = document.getElementById('glc-lightbox-img');
     if (lightboxImgEl) lightboxImgEl.alt = t('chatPhoto');
+  }
+  function applyPreChatFields() {
+    if (!contentCfg) return;
+    var fields = isOnlineNow ? contentCfg.preChat : contentCfg.offlineForm;
+    if (!fields) fields = contentCfg.preChat;
+    var map = [['glc-profile-name', 'name'], ['glc-profile-phone', 'phone'],
+      ['glc-profile-email', 'email']];
+    map.forEach(function (pair) {
+      var el = document.getElementById(pair[0]);
+      if (!el) return;
+      el.hidden = fields[pair[1]] === false;
+      el.required = !!fields[pair[1] + 'Required'];
+      if (el.required && el.placeholder.indexOf('*') === -1) el.placeholder += ' *';
+    });
+    var deptWrap = document.getElementById('glc-department');
+    if (deptWrap && contentCfg.preChat && contentCfg.preChat.department === false) deptWrap.hidden = true;
+    if (contentCfg.consentEnabled && !document.getElementById('glc-consent')) {
+      var profile = document.getElementById('glc-profile');
+      if (profile) {
+        var label = document.createElement('label');
+        label.className = 'glc-consent';
+        var boxEl = document.createElement('input');
+        boxEl.type = 'checkbox'; boxEl.id = 'glc-consent';
+        label.appendChild(boxEl);
+        label.appendChild(document.createTextNode(' ' + (contentCfg.consentText || '')));
+        profile.appendChild(label);
+      }
+    }
+  }
+  function loadPreviousConversations() {
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/previous',
+      { headers: { 'Accept': 'application/json' } }, 8000)
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var list = (data && data.conversations) || [];
+        var home = document.getElementById('glc-home');
+        if (!home || !list.length || document.getElementById('glc-previous')) return;
+        var wrap = document.createElement('div');
+        wrap.id = 'glc-previous'; wrap.className = 'glc-previous';
+        var title = document.createElement('p');
+        title.className = 'glc-faq-title'; title.textContent = t('previousChats') || 'Previous conversations';
+        wrap.appendChild(title);
+        list.slice(0, 5).forEach(function (c) {
+          var item = document.createElement('button');
+          item.type = 'button'; item.className = 'glc-faq-item';
+          item.textContent = (c.status === 'closed' ? '✓ ' : '● ')
+            + (c.lastMessage || ('Chat #' + c.id));
+          item.addEventListener('click', function () { showThread(); });
+          wrap.appendChild(item);
+        });
+        home.appendChild(wrap);
+      }).catch(function () { /* previous chats are a bonus */ });
+  }
+  function renderBooking(booking) {
+    var home = document.getElementById('glc-home');
+    if (!home || document.getElementById('glc-booking')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'glc-booking'; wrap.className = 'glc-booking';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'glc-order-btn';
+    btn.textContent = '📅 Book an appointment';
+    var form = document.createElement('div');
+    form.hidden = true;
+    var date = document.createElement('input');
+    date.type = 'date'; date.id = 'glc-booking-date';
+    var time = document.createElement('select');
+    time.id = 'glc-booking-time';
+    (booking.times || []).forEach(function (t) {
+      var o = document.createElement('option'); o.value = t; o.textContent = t; time.appendChild(o);
+    });
+    var name = document.createElement('input');
+    name.type = 'text'; name.placeholder = 'Your name'; name.id = 'glc-booking-name';
+    var phone = document.createElement('input');
+    phone.type = 'tel'; phone.placeholder = 'Mobile number'; phone.id = 'glc-booking-phone';
+    var submit = document.createElement('button');
+    submit.type = 'button'; submit.className = 'glc-start'; submit.textContent = 'Book';
+    var status = document.createElement('p');
+    status.className = 'glc-booking-status';
+    btn.addEventListener('click', function () { form.hidden = !form.hidden; });
+    submit.addEventListener('click', function () {
+      fetchWithTimeout(serviceUrl + '/api/booking', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: date.value, time: time.value,
+          name: name.value.trim(), phone: phone.value.trim(),
+        }),
+      }, 10000).then(function (r) { return r.json(); }).then(function (data) {
+        status.textContent = data && data.ok
+          ? '✅ Booked! We will confirm soon.'
+          : ((data && data.error) || 'Could not book. Please try again.');
+      }).catch(function () { status.textContent = 'Could not book. Please try again.'; });
+    });
+    form.appendChild(date); form.appendChild(time);
+    form.appendChild(name); form.appendChild(phone);
+    form.appendChild(submit); form.appendChild(status);
+    wrap.appendChild(btn); wrap.appendChild(form);
+    home.appendChild(wrap);
   }
   function applyConfig(cfg) {
     if (!cfg) return;
@@ -841,11 +991,14 @@
         homeAvatarEl.textContent = (brandName || 'G').charAt(0).toUpperCase();
       }
     }
-    if (Array.isArray(cfg.quickChips) && cfg.quickChips.length) {
+    var suggested = Array.isArray(cfg.suggestedMessages) ? cfg.suggestedMessages.slice(0, 4) : [];
+    var chipTexts = suggested.length ? suggested
+      : (Array.isArray(cfg.quickChips) ? cfg.quickChips : []);
+    if (chipTexts.length) {
       var chipsBox = document.getElementById('glc-chips');
       if (chipsBox) {
         chipsBox.innerHTML = '';
-        cfg.quickChips.forEach(function (chipText) {
+        chipTexts.forEach(function (chipText) {
           var b = document.createElement('button');
           b.type = 'button'; b.className = 'glc-chip'; b.textContent = chipText;
           b.addEventListener('click', function () { showThread(); send(chipText); });
@@ -859,7 +1012,29 @@
     applyChrome();
     if (typeof cfg.online === 'boolean') setPresence(cfg.online);
     // Phase 2: FAQ on the home state
+    if (cfg.help) helpCfg = cfg.help;
+    if (Array.isArray(cfg.allowedDomains)) allowedDomainsCfg = cfg.allowedDomains;
+    if (cfg.propertyActive === false && typeof widgetApi !== 'undefined') widgetApi.hideWidget();
+    if (cfg.callsEnabled === false) {
+      ['glc-call-voice', 'glc-call-video'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.hidden = true;
+      });
+    }
     if (Array.isArray(cfg.faqs)) renderFaqs(cfg.faqs);
+    else renderHelpLink();
+    // Widget appearance (PR 2): theme colour, position, country
+    // rule, attention grabber.
+    if (cfg.widget) {
+      widgetCfg = cfg.widget;
+      applyWidgetAppearance();
+      scheduleAttention();
+      if (widgetCfg.countryMode && widgetCfg.countryMode !== 'all'
+          && Array.isArray(widgetCfg.countries) && widgetCfg.countries.length
+          && !visitorCountryCode) {
+        loadContext();
+      }
+    }
     // Phase 2: attach + order lookup visibility
     uploadsEnabled = !!cfg.uploadsEnabled;
     if (cfg.uploadMaxMb) uploadMaxMb = cfg.uploadMaxMb;
@@ -890,6 +1065,38 @@
       proactiveCfg = cfg.proactive;
       scheduleProactive();
     }
+    if (cfg.behavior) {
+      behaviorCfg = cfg.behavior;
+      var emojiBtnEl = document.getElementById('glc-emoji-btn');
+      if (emojiBtnEl) emojiBtnEl.hidden = behaviorCfg.emojiEnabled === false;
+      var dlEl = document.getElementById('glc-download-transcript');
+      if (dlEl && behaviorCfg.emailTranscriptEnabled === false) dlEl.hidden = true;
+      var mobileNow = window.innerWidth <= 640;
+      if (!hasOpened && ((mobileNow && behaviorCfg.hideOnLoadMobile)
+          || (!mobileNow && behaviorCfg.hideOnLoadDesktop))) {
+        root.style.display = 'none';
+      }
+      if (typeof cfg.online === 'boolean') setPresence(cfg.online);
+    }
+    if (cfg.content) {
+      contentCfg = cfg.content;
+      if (contentCfg.homeHeading) {
+        var hh = document.getElementById('glc-home-name');
+        if (hh) hh.textContent = contentCfg.homeHeading;
+      }
+      if (contentCfg.homeText) {
+        var ht = document.getElementById('glc-home-greeting');
+        if (ht) ht.textContent = contentCfg.homeText;
+      }
+      var faqWrap = document.getElementById('glc-faq');
+      if (faqWrap && contentCfg.cardKb === false) faqWrap.hidden = true;
+      var startEl = document.getElementById('glc-start');
+      if (startEl && contentCfg.cardChat === false) startEl.hidden = true;
+      applyPreChatFields();
+      if (contentCfg.cardPrevious !== false) loadPreviousConversations();
+      if (typeof cfg.online === 'boolean') setPresence(cfg.online);
+    }
+    if (cfg.booking && cfg.booking.enabled) renderBooking(cfg.booking);
     renderDepartments(cfg.departments);
     if (Array.isArray(cfg.triggers)) {
       triggerRules = cfg.triggers;
@@ -901,7 +1108,7 @@
     var list = document.getElementById('glc-faq-list');
     if (!wrap || !list) return;
     list.innerHTML = '';
-    if (!faqs.length) { wrap.hidden = true; return; }
+    if (!faqs.length) { wrap.hidden = !(helpCfg && helpCfg.enabled); renderHelpLink(); return; }
     wrap.hidden = false;
     faqs.forEach(function (faq) {
       var b = document.createElement('button');
@@ -926,6 +1133,70 @@
       });
       list.appendChild(b);
     });
+    renderHelpLink();
+  }
+  // Knowledge Base link in the FAQ area (PR 2): opens the public
+  // help page on the chat service in a new tab.
+  function renderHelpLink() {
+    var link = document.getElementById('glc-help-link');
+    var wrap = document.getElementById('glc-faq');
+    if (!link) return;
+    if (helpCfg && helpCfg.enabled && helpCfg.url) {
+      link.href = serviceUrl + helpCfg.url;
+      link.textContent = t('helpCentre');
+      link.hidden = false;
+      if (wrap) wrap.hidden = false;
+    } else {
+      link.hidden = true;
+    }
+  }
+  // Widget appearance (PR 2). Mirrors lib/chat-tawk.js rules:
+  // theme colour null = neon design untouched; unknown country
+  // always shows the widget.
+  function applyWidgetAppearance() {
+    if (typeof applyDomainRestriction === 'function' && typeof widgetApi !== 'undefined') applyDomainRestriction();
+    if (!widgetCfg) return;
+    if (widgetCfg.themeColor && /^#[0-9a-f]{6}$/i.test(widgetCfg.themeColor)) {
+      root.style.setProperty('--glc-theme', widgetCfg.themeColor);
+      root.classList.add('glc-themed');
+    } else {
+      root.classList.remove('glc-themed');
+      root.style.removeProperty('--glc-theme');
+    }
+    root.classList.toggle('glc-left', widgetCfg.position === 'left');
+    applyCountryRule();
+  }
+  function applyCountryRule() {
+    if (!widgetCfg) return;
+    var mode = widgetCfg.countryMode || 'all';
+    var codes = Array.isArray(widgetCfg.countries) ? widgetCfg.countries : [];
+    var visible = true;
+    if (mode !== 'all' && codes.length && visitorCountryCode) {
+      var listed = codes.indexOf(visitorCountryCode) !== -1;
+      visible = mode === 'only' ? listed : !listed;
+    }
+    root.style.display = visible ? '' : 'none';
+    if (!visible && open) setOpen(false);
+  }
+  // Attention grabber: bubble + optional button animation, once
+  // per visit (dismissing the bubble remembers for the session).
+  function scheduleAttention() {
+    var att = widgetCfg && widgetCfg.attention;
+    if (!att || !att.enabled || !att.text) return;
+    var dismissed = false;
+    try { dismissed = sessionStorage.getItem('glc-attention-dismissed') === '1'; } catch (e) { /* ignore */ }
+    if (dismissed || open || hasOpened || attentionTimer !== null) return;
+    var delay = Math.max(0, Number(att.delaySeconds) || 0) * 1000;
+    attentionTimer = setTimeout(function () {
+      attentionTimer = null;
+      if (open || hasOpened || Object.keys(renderedIds).length > 0) return;
+      var bubble = document.getElementById('glc-proactive');
+      var text = document.getElementById('glc-proactive-text');
+      if (!bubble || !text || !bubble.hidden) return;
+      text.textContent = att.text;
+      bubble.hidden = false;
+      if (att.animation !== false) root.classList.add('glc-attention');
+    }, delay);
   }
   function scheduleProactive() {
     if (!proactiveCfg || !proactiveCfg.enabled) return;
@@ -952,6 +1223,11 @@
   function hideProactive(remember) {
     var bubble = document.getElementById('glc-proactive');
     if (bubble) bubble.hidden = true;
+    root.classList.remove('glc-attention');
+    if (attentionTimer !== null) { clearTimeout(attentionTimer); attentionTimer = null; }
+    if (remember) {
+      try { sessionStorage.setItem('glc-attention-dismissed', '1'); } catch (e) { /* ignore */ }
+    }
     if (proactiveTimer !== null) { clearTimeout(proactiveTimer); proactiveTimer = null; }
     if (remember) {
       try { localStorage.setItem('glc-proactive-dismissed', '1'); } catch (e) { /* ignore */ }
@@ -1125,6 +1401,7 @@
         var messages = (data && data.messages) || [];
         var sawAdmin = false;
         var newAdminCount = 0;
+        var lastAdminPreviewText = '';
         // First poll after load (or after a conversation switch)
         // renders history — old agent messages must not auto-open
         // the widget or play a sound. Only later polls count.
@@ -1140,6 +1417,7 @@
           if (m.sender === 'admin' || m.sender === 'bot') {
             sawAdmin = true;
             newAdminCount += 1;
+            if (m.message) lastAdminPreviewText = m.message;
             if (!open) unseenAdmin += 1;
           }
         });
@@ -1193,6 +1471,8 @@
         if (!isBaselinePoll && !switchedConversation && newAdminCount > 0
           && !statusClosed) {
           playWidgetSound('widget');
+          flashTabTitle();
+          if (!open) showMessagePreview(lastAdminPreviewText);
           if (!open && autoOpenEnabled) {
             setOpen(true);
             showThread();
@@ -1647,7 +1927,15 @@
     }
   }
 
-  toggle.addEventListener('click', function () { setOpen(!open); });
+  toggle.addEventListener('click', function () {
+    if (!open && behaviorCfg && behaviorCfg.clickAction === 'popout') {
+      window.open(serviceUrl + (behaviorCfg.directChatUrl || '/chat'), '_blank', 'noopener');
+      return;
+    }
+    if (behaviorCfg && behaviorCfg.clickAction === 'slide') root.classList.add('glc-slide');
+    root.style.display = '';
+    setOpen(!open);
+  });
   var closeBtn = document.getElementById('glc-close');
   if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); });
   var startBtn = document.getElementById('glc-start');
@@ -2414,8 +2702,315 @@
     window.addEventListener('popstate', function () { reportCurrentPage(true); });
     window.addEventListener('hashchange', function () { reportCurrentPage(true); });
   }
+  // Visitors live list (PR 2): heartbeat the page being viewed
+  // (path/title + the same context fields a chat sends) every 30s
+  // while visible, conversation or not, so the console Visitors
+  // view shows who is on the site now. In-memory on the server,
+  // expires in 2 minutes; no new data is collected.
+  function reportVisitor() {
+    if (!serviceUrl || typeof fetch !== 'function') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    var fields = contextFields();
+    fields.identifier = identifier;
+    fetchWithTimeout(serviceUrl + '/api/visitors/heartbeat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(fields),
+    }, 8000).catch(function () { /* best effort; heartbeat retries */ });
+  }
+  if (typeof setInterval === 'function') setInterval(reportVisitor, 30000);
+  if (window.addEventListener) {
+    window.addEventListener('popstate', reportVisitor);
+    window.addEventListener('hashchange', reportVisitor);
+  }
+  // ---- Widget JavaScript API (tawk.to parity PR 6) ----
+  var apiEvents = {};
+  function fireApiEvent(name, data) {
+    (apiEvents[name] || []).forEach(function (fn) {
+      try { fn(data); } catch (e) { /* host page callback */ }
+    });
+    if (typeof window.Tawk_API === 'object' && typeof window.Tawk_API[name] === 'function') {
+      try { window.Tawk_API[name](data); } catch (e) { /* host page callback */ }
+    }
+  }
+  function onApiEvent(name) {
+    return function (fn) {
+      if (typeof fn !== 'function') return;
+      (apiEvents[name] = apiEvents[name] || []).push(fn);
+    };
+  }
+  function apiPost(path, body) {
+    if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve(null);
+    return fetchWithTimeout(serviceUrl + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(body || {}),
+    }, 8000).then(function (r) { return r.json().catch(function () { return null; }); })
+      .catch(function () { return null; });
+  }
+  var widgetApi = {
+    showWidget: function () { if (toggle) toggle.style.display = ''; if (panel) panel.style.display = ''; },
+    hideWidget: function () { if (toggle) toggle.style.display = 'none'; if (panel) panel.style.display = 'none'; },
+    toggle: function () { setOpen(!open); },
+    maximize: function () { setOpen(true); fireApiEvent('onChatMaximized'); },
+    minimize: function () { setOpen(false); fireApiEvent('onChatMinimized'); },
+    popup: function () {
+      if (serviceUrl && window.open) window.open(serviceUrl + '/chat', '_blank', 'noopener');
+    },
+    endChat: function () { endChat(); fireApiEvent('onChatEnded'); },
+    setAttributes: function (attrs, callback) {
+      var clean = {};
+      Object.keys(attrs || {}).slice(0, 50).forEach(function (k) { clean[k] = attrs[k]; });
+      apiPost('/api/conversations/' + identifier + '/attributes', { attributes: clean })
+        .then(function (r) { if (callback) callback(r); });
+    },
+    addEvent: function (name, metadata, callback) {
+      apiPost('/api/conversations/' + identifier + '/event', { name: name, metadata: metadata || {} })
+        .then(function (r) { if (callback) callback(r); });
+    },
+    addTags: function (tags, callback) {
+      apiPost('/api/conversations/' + identifier + '/tags',
+        { add: (tags || []).slice(0, 10) }).then(function (r) {
+          fireApiEvent('onTagsUpdated', r && r.tags);
+          if (callback) callback(r);
+        });
+    },
+    removeTags: function (tags, callback) {
+      apiPost('/api/conversations/' + identifier + '/tags',
+        { remove: (tags || []).slice(0, 10) }).then(function (r) {
+          fireApiEvent('onTagsUpdated', r && r.tags);
+          if (callback) callback(r);
+        });
+    },
+    customStyle: function (style) {
+      if (!style || typeof style !== 'object') return;
+      var el = document.getElementById('glc-custom-style');
+      if (!el) {
+        el = document.createElement('style');
+        el.id = 'glc-custom-style';
+        document.head.appendChild(el);
+      }
+      el.textContent = String(style.css || '');
+      if (style.zIndex && panel) panel.style.zIndex = String(style.zIndex);
+    },
+    switchWidget: function (profileId, callback) {
+      if (!serviceUrl || typeof fetch !== 'function') return;
+      fetchWithTimeout(serviceUrl + '/api/widget-profile/' + encodeURIComponent(profileId), {}, 8000)
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && data.profile) {
+            widgetCfg = widgetCfg || {};
+            widgetCfg.theme = data.profile.theme;
+            widgetCfg.color = data.profile.color;
+            widgetCfg.position = data.profile.position;
+            applyWidgetAppearance();
+          }
+          if (callback) callback(data);
+        }).catch(function () { if (callback) callback(null); });
+    },
+    visitor: {},
+    setVisitor: function (visitor) {
+      widgetApi.visitor = visitor || {};
+      if (visitor && visitor.name) fireApiEvent('onVisitorNameChanged', visitor.name);
+      if (visitor && visitor.hash) {
+        apiPost('/api/widget/verify', { identifier: identifier, hash: visitor.hash });
+      }
+    },
+    onLoad: onApiEvent('onLoad'),
+    onBeforeLoad: onApiEvent('onBeforeLoad'),
+    onStatusChange: onApiEvent('onStatusChange'),
+    onChatMaximized: onApiEvent('onChatMaximized'),
+    onChatMinimized: onApiEvent('onChatMinimized'),
+    onChatStarted: onApiEvent('onChatStarted'),
+    onChatEnded: onApiEvent('onChatEnded'),
+    onChatSatisfaction: onApiEvent('onChatSatisfaction'),
+    onVisitorNameChanged: onApiEvent('onVisitorNameChanged'),
+    onFileUpload: onApiEvent('onFileUpload'),
+    onTagsUpdated: onApiEvent('onTagsUpdated'),
+  };
+  window.GoinceChat = widgetApi;
+  window.Tawk_API = window.Tawk_API || {};
+  Object.keys(widgetApi).forEach(function (key) {
+    if (typeof window.Tawk_API[key] === 'undefined') window.Tawk_API[key] = widgetApi[key];
+  });
+  fireApiEvent('onBeforeLoad');
+  // Domain restriction: hide the widget on non-allowed domains.
+  function applyDomainRestriction() {
+    var domains = allowedDomainsCfg;
+    if (!domains || !domains.length) return;
+    var host = String(window.location.hostname || '').toLowerCase();
+    if (!domains.includes(host)) widgetApi.hideWidget();
+  }
+  var callBase = serviceUrl + '/api/conversations/' + identifier + '/call';
+  var callCsrf = '';
+  var callSelf = 'customer';
+  // ---- WebRTC voice/video call (browser-to-browser, PR 9) ----
+  // Signaling polls the chat service; media is peer-to-peer with
+  // public STUN (strict networks may need TURN — not included).
+  var callState = { pc: null, stream: null, call: null, since: 0, pollTimer: null, muted: false, camOff: false };
+  function callEl(id) { return document.getElementById(id); }
+  function callApi(path, body) {
+    return fetch(callBase + path, {
+      method: body ? 'POST' : 'GET', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) { return r.json().catch(function () { return null; }); })
+      .catch(function () { return null; });
+  }
+  function showCallBar(text, incoming) {
+    var bar = callEl('glc-call-bar');
+    if (!bar) return;
+    bar.hidden = false;
+    callEl('glc-call-status').textContent = text;
+    callEl('glc-call-accept').hidden = !incoming;
+    callEl('glc-call-reject').hidden = !incoming;
+  }
+  function hideCallBar() {
+    var bar = callEl('glc-call-bar');
+    if (bar) bar.hidden = true;
+    var remote = callEl('glc-call-remote');
+    if (remote) remote.hidden = true;
+  }
+  function stopCallMedia() {
+    if (callState.stream) callState.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (callState.pc) callState.pc.close();
+    callState.pc = null; callState.stream = null; callState.call = null; callState.since = 0;
+    hideCallBar();
+  }
+  function ensurePeer(kind) {
+    if (callState.pc) return Promise.resolve(callState.pc);
+    var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    callState.pc = pc;
+    pc.onicecandidate = function (ev) {
+      if (ev.candidate) callApi('/signal', { type: 'ice', payload: ev.candidate, _csrf: callCsrf });
+    };
+    pc.ontrack = function (ev) {
+      var remote = callEl('glc-call-remote');
+      if (remote && ev.streams[0]) { remote.srcObject = ev.streams[0]; remote.hidden = false; }
+    };
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' })
+      .then(function (stream) {
+        callState.stream = stream;
+        stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
+        var local = callEl('glc-call-local');
+        if (local && kind === 'video') { local.srcObject = stream; local.hidden = false; }
+        return pc;
+      });
+  }
+  function startCall(kind) {
+    callApi('/start', { kind: kind, _csrf: callCsrf }).then(function (data) {
+      if (!data || !data.ok) { showCallBar((data && data.error) || 'Call could not start.', false); return; }
+      callState.call = data.call;
+      showCallBar((kind === 'video' ? 'Video' : 'Voice') + ' call ringing…', false);
+      ensurePeer(kind).then(function (pc) {
+        return pc.createOffer().then(function (offer) {
+          return pc.setLocalDescription(offer).then(function () {
+            callApi('/signal', { type: 'offer', payload: offer, _csrf: callCsrf });
+          });
+        });
+      }).catch(function () { showCallBar('Microphone/camera permission needed.', false); });
+      pollCall();
+    });
+  }
+  function acceptCall() {
+    if (!callState.call) return;
+    callApi('/signal', { type: 'accept', _csrf: callCsrf });
+    showCallBar('Call connected', false);
+    ensurePeer(callState.call.kind).catch(function () {
+      showCallBar('Microphone/camera permission needed.', false);
+    });
+  }
+  function endCall(type) {
+    callApi('/signal', { type: type || 'end', _csrf: callCsrf });
+    stopCallMedia();
+  }
+  function handleSignal(signal) {
+    callState.since = Math.max(callState.since, signal.id || 0);
+    if (signal.type === 'offer') {
+      ensurePeer(callState.call ? callState.call.kind : 'voice').then(function (pc) {
+        return pc.setRemoteDescription(new RTCSessionDescription(signal.payload))
+          .then(function () { return pc.createAnswer(); })
+          .then(function (answer) {
+            return pc.setLocalDescription(answer).then(function () {
+              callApi('/signal', { type: 'answer', payload: answer, _csrf: callCsrf });
+            });
+          });
+      }).catch(function () { /* media permission */ });
+    } else if (signal.type === 'answer' && callState.pc) {
+      callState.pc.setRemoteDescription(new RTCSessionDescription(signal.payload)).catch(function () {});
+    } else if (signal.type === 'ice' && callState.pc) {
+      callState.pc.addIceCandidate(new RTCIceCandidate(signal.payload)).catch(function () {});
+    } else if (signal.type === 'accept') {
+      showCallBar('Call connected', false);
+    } else if (signal.type === 'reject' || signal.type === 'end') {
+      stopCallMedia();
+    }
+  }
+  function pollCall() {
+    if (callState.pollTimer) return;
+    callState.pollTimer = setInterval(function () {
+      callApi('/poll?since=' + callState.since).then(function (data) {
+        if (!data || !data.ok) return;
+        if (data.call && !callState.call) {
+          callState.call = data.call;
+          if (data.call.startedBy !== callSelf) {
+            showCallBar('Incoming ' + data.call.kind + ' call from '
+              + (data.call.startedByName || 'the other side'), true);
+            if (typeof playWidgetSound === 'function') playWidgetSound();
+          }
+        }
+        if (!data.call && callState.call) stopCallMedia();
+        (data.signals || []).forEach(handleSignal);
+      });
+    }, 2000);
+  }
+  function wireCallButtons() {
+    var voice = callEl('glc-call-voice');
+    var video = callEl('glc-call-video');
+    if (voice) voice.addEventListener('click', function () { startCall('voice'); });
+    if (video) video.addEventListener('click', function () { startCall('video'); });
+    var accept = callEl('glc-call-accept');
+    if (accept) accept.addEventListener('click', acceptCall);
+    var reject = callEl('glc-call-reject');
+    if (reject) reject.addEventListener('click', function () { endCall('reject'); });
+    var end = callEl('glc-call-end');
+    if (end) end.addEventListener('click', function () { endCall('end'); });
+    var mute = callEl('glc-call-mute');
+    if (mute) mute.addEventListener('click', function () {
+      callState.muted = !callState.muted;
+      if (callState.stream) callState.stream.getAudioTracks()
+        .forEach(function (t) { t.enabled = !callState.muted; });
+      mute.textContent = callState.muted ? 'Unmute' : 'Mute';
+    });
+    var cam = callEl('glc-call-cam');
+    if (cam) cam.addEventListener('click', function () {
+      callState.camOff = !callState.camOff;
+      if (callState.stream) callState.stream.getVideoTracks()
+        .forEach(function (t) { t.enabled = !callState.camOff; });
+      cam.textContent = callState.camOff ? 'Camera on' : 'Camera off';
+    });
+    var share = callEl('glc-call-share');
+    if (share) share.addEventListener('click', function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return;
+      navigator.mediaDevices.getDisplayMedia({ video: true }).then(function (screen) {
+        var track = screen.getVideoTracks()[0];
+        if (callState.pc && track) {
+          var sender = callState.pc.getSenders().find(function (s) {
+            return s.track && s.track.kind === 'video';
+          });
+          if (sender) sender.replaceTrack(track);
+          else callState.pc.addTrack(track, screen);
+        }
+      }).catch(function () { /* user cancelled */ });
+    });
+    pollCall();
+  }
+
+  wireCallButtons();
   loadConfig();
   refresh();
+  reportVisitor();
+  fireApiEvent('onLoad');
 
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound, reportVisitor: reportVisitor, applyWidgetAppearance: applyWidgetAppearance };
 })();

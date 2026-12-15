@@ -1,0 +1,31 @@
+<%- include('partials/head', { title: 'Multi-chat' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Multi-chat</h1>
+    <p>Up to 4 conversations side by side. Open a chat to join and reply.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
+  <% conversations.forEach(function (c) { %>
+  <section style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;">
+    <h2 style="margin:0 0 4px;font-size:16px;"><%= c.customer_name || 'Guest' %>
+      <span class="chat-pill <%= (c.status === 'closed' || c.status === 'resolved') ? 'chat-pill-closed' : 'chat-pill-open' %>"><%= (c.status === 'closed' || c.status === 'resolved') ? 'Closed' : 'Open' %></span></h2>
+    <p class="hint" style="margin:0 0 10px;"><%= c.customer_phone || '' %> <%= c.joined_by_name ? '· ' + c.joined_by_name : '· Unjoined' %></p>
+    <div style="max-height:320px;overflow:auto;">
+      <% c.messages.filter(function (m) { return m.sender !== 'note'; }).slice(-20).forEach(function (m) { %>
+      <p style="margin:0 0 8px;"><strong><%= m.sender_name || m.sender %></strong><br><%= m.message %></p>
+      <% }) %>
+    </div>
+    <a class="chat-btn chat-btn-sm" href="/admin/conversations/<%= c.id %>">Open chat</a>
+  </section>
+  <% }) %>
+  <% if (!conversations.length) { %><p class="hint">No open conversations right now.</p><% } %>
+</div>
+</div>
+
+<%- include('partials/foot') %>

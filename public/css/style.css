@@ -6341,3 +6341,45 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 .glc-human-btn { align-self: center; margin-top: 10px; padding: 11px 22px; min-height: 44px; border-radius: 999px; border: 1px solid rgba(103,232,249,.65); background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 26px rgba(124,58,237,.45); }
 .glc-human-btn:hover:not(:disabled) { filter: brightness(1.1); }
 .glc-human-btn:disabled { opacity: .65; cursor: wait; }
+/* ===== Widget appearance + Knowledge Base (tawk parity PR 2) =====
+   Owner choices in chat Settings > Widget appearance: colour
+   theme (neon default untouched), left/right position, attention
+   grabber animation. Help link sits in the FAQ area. */
+.glc-help-link { display: block; margin-top: 10px; padding: 11px 12px; border: 1px solid rgba(34,211,238,.45); border-radius: 10px; color: #67e8f9; font-size: 14px; font-weight: 700; text-decoration: none; text-align: left; background: rgba(15,23,48,.82); }
+.glc-help-link:hover { border-color: #e879f9; color: #fff; }
+.glc-help-link[hidden] { display: none; }
+#goince-live-chat.glc-left { right: auto; left: 20px; }
+#goince-live-chat.glc-left #glc-panel { right: auto; left: 20px; }
+#goince-live-chat.glc-left .glc-proactive { right: auto; left: 0; }
+@media (max-width: 640px) {
+  #goince-live-chat.glc-left { left: 12px; }
+  #goince-live-chat.glc-left #glc-panel { left: 0; right: 0; }
+}
+#goince-live-chat.glc-themed #glc-toggle,
+#goince-live-chat.glc-themed .glc-header,
+#goince-live-chat.glc-themed .glc-start,
+#goince-live-chat.glc-themed .glc-start-new,
+#goince-live-chat.glc-themed .glc-profile-save,
+#goince-live-chat.glc-themed .glc-talk-btn,
+#goince-live-chat.glc-themed .glc-human-btn,
+#goince-live-chat.glc-themed .glc-home-avatar,
+#goince-live-chat.glc-themed .glc-customer,
+#goince-live-chat.glc-themed .glc-send { background: var(--glc-theme); }
+#goince-live-chat.glc-themed #glc-toggle { border-color: var(--glc-theme); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+#goince-live-chat.glc-themed .glc-chip:hover,
+#goince-live-chat.glc-themed .glc-faq-item:hover,
+#goince-live-chat.glc-themed .glc-help-link:hover { border-color: var(--glc-theme); }
+@keyframes glcAttentionPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+#goince-live-chat.glc-attention #glc-toggle { animation: glcAttentionPulse 1.1s ease-in-out 6; }
+@media (prefers-reduced-motion: reduce) {
+  #goince-live-chat.glc-attention #glc-toggle { animation: none; }
+}
+
+/* Widget behaviour (tawk parity PR 3): slide-in panel, consent,
+   previous conversations card. */
+#goince-live-chat.glc-slide .glc-panel { transition: transform .35s ease, opacity .35s ease; }
+.glc-consent { display:flex; gap:8px; align-items:flex-start; font-size:13px; margin:8px 0; }
+.glc-previous { margin-top:12px; }

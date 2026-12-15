@@ -266,3 +266,272 @@ CREATE TABLE IF NOT EXISTS chat_ticket_replies (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_ticket_id (ticket_id)
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- feat/chat-tawk-parity2 (tawk.to parity PR 2; also added by the
+-- guarded boot migration in lib/schema.js): Knowledge Base,
+-- Contacts notes/tags, agent-to-agent messages.
+CREATE TABLE IF NOT EXISTS chat_kb_articles (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(160) NOT NULL DEFAULT '',
+  category VARCHAR(80) NOT NULL DEFAULT 'General',
+  body TEXT NULL,
+  published TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_contacts (
+  contact_key VARCHAR(190) NOT NULL PRIMARY KEY,
+  notes TEXT NULL,
+  tags VARCHAR(500) NULL DEFAULT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  from_key VARCHAR(190) NOT NULL DEFAULT '',
+  from_name VARCHAR(120) NULL DEFAULT NULL,
+  to_key VARCHAR(190) NOT NULL DEFAULT '',
+  to_name VARCHAR(120) NULL DEFAULT NULL,
+  body TEXT NULL,
+  read_at DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_to_key (to_key),
+  KEY idx_from_key (from_key)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 3: bans, agent invites, KB events, contact attributes.
+CREATE TABLE IF NOT EXISTS chat_bans (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(20) NOT NULL DEFAULT 'visitor',
+  value VARCHAR(190) NOT NULL DEFAULT '',
+  label VARCHAR(190) NULL DEFAULT NULL,
+  created_by VARCHAR(120) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_ban (kind,
+  value)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_invites (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(254) NOT NULL DEFAULT '',
+  code_hash VARCHAR(128) NOT NULL DEFAULT '',
+  role VARCHAR(20) NOT NULL DEFAULT 'agent',
+  expires_at DATETIME NULL DEFAULT NULL,
+  used_at DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_kb_events (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  article_id INT NULL DEFAULT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'view',
+  query VARCHAR(190) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_kind (kind)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_contact_attributes (
+  contact_key VARCHAR(190) NOT NULL,
+  attr_key VARCHAR(40) NOT NULL,
+  value VARCHAR(500) NULL DEFAULT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (contact_key,
+  attr_key)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 4: deals, activities, feedback, automations, orgs, segments, webhooks, API keys, widget profiles, bookings.
+CREATE TABLE IF NOT EXISTS chat_deals (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(190) NOT NULL DEFAULT '',
+  stage VARCHAR(60) NOT NULL DEFAULT 'New',
+  value DECIMAL(12,2) NOT NULL DEFAULT 0,
+  contact_key VARCHAR(190) NULL DEFAULT NULL,
+  conversation_id INT NULL DEFAULT NULL,
+  assigned_name VARCHAR(120) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_activities (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  contact_key VARCHAR(190) NULL DEFAULT NULL,
+  conversation_id INT NULL DEFAULT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT 'task',
+  title VARCHAR(255) NOT NULL DEFAULT '',
+  due_at DATETIME NULL DEFAULT NULL,
+  done TINYINT(1) NOT NULL DEFAULT 0,
+  assigned_key VARCHAR(190) NULL DEFAULT NULL,
+  assigned_name VARCHAR(120) NULL DEFAULT NULL,
+  created_by VARCHAR(120) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_feedback (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(20) NOT NULL DEFAULT 'idea',
+  title VARCHAR(190) NOT NULL DEFAULT '',
+  body TEXT NULL,
+  author_name VARCHAR(120) NULL DEFAULT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'open',
+  votes INT NOT NULL DEFAULT 0,
+  published TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_feedback_votes (
+  feedback_id INT NOT NULL,
+  voter_key VARCHAR(190) NOT NULL,
+  PRIMARY KEY (feedback_id,
+  voter_key)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_automations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(160) NOT NULL DEFAULT '',
+  event VARCHAR(40) NOT NULL DEFAULT 'new_chat',
+  condition_type VARCHAR(40) NOT NULL DEFAULT 'none',
+  condition_value VARCHAR(190) NULL DEFAULT NULL,
+  action_type VARCHAR(40) NOT NULL DEFAULT 'add_tag',
+  action_value TEXT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_automation_runs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  automation_id INT NOT NULL DEFAULT 0,
+  conversation_id INT NULL DEFAULT NULL,
+  result VARCHAR(255) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_auto (automation_id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_organizations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(160) NOT NULL DEFAULT '',
+  domain VARCHAR(190) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_segments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  tag VARCHAR(60) NULL DEFAULT NULL,
+  country VARCHAR(80) NULL DEFAULT NULL,
+  last_chat_days INT NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_webhooks (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  url VARCHAR(500) NOT NULL DEFAULT '',
+  secret VARCHAR(128) NULL DEFAULT NULL,
+  events VARCHAR(255) NOT NULL DEFAULT 'chat_started',
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_api_keys (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  key_hash VARCHAR(128) NOT NULL DEFAULT '',
+  prefix VARCHAR(20) NULL DEFAULT NULL,
+  last_used_at DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_widget_profiles (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  theme VARCHAR(30) NOT NULL DEFAULT 'neon',
+  color VARCHAR(20) NULL DEFAULT NULL,
+  position VARCHAR(10) NOT NULL DEFAULT 'right',
+  language VARCHAR(5) NOT NULL DEFAULT 'en',
+  greeting VARCHAR(500) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_bookings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NULL DEFAULT NULL,
+  phone VARCHAR(30) NULL DEFAULT NULL,
+  email VARCHAR(254) NULL DEFAULT NULL,
+  booking_date VARCHAR(20) NOT NULL DEFAULT '',
+  booking_time VARCHAR(20) NOT NULL DEFAULT '',
+  note VARCHAR(500) NULL DEFAULT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 5: trash/spam, aliases, notification prefs, contact merges.
+CREATE TABLE IF NOT EXISTS chat_agent_aliases (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  agent_key VARCHAR(190) NOT NULL DEFAULT '',
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  photo_name VARCHAR(80) NULL DEFAULT NULL,
+  job_title VARCHAR(120) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_notification_prefs (
+  agent_key VARCHAR(190) NOT NULL,
+  event VARCHAR(40) NOT NULL,
+  sound TINYINT(1) NOT NULL DEFAULT 1,
+  preview TINYINT(1) NOT NULL DEFAULT 1,
+  volume INT NOT NULL DEFAULT 80,
+  repeat_count INT NOT NULL DEFAULT 1,
+  desktop TINYINT(1) NOT NULL DEFAULT 0,
+  email TINYINT(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (agent_key,
+  event)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 6: agent groups, custom tabs.
+CREATE TABLE IF NOT EXISTS chat_agent_groups (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL DEFAULT '',
+  created_by VARCHAR(190) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_group_members (
+  group_id INT NOT NULL,
+  agent_key VARCHAR(190) NOT NULL,
+  agent_name VARCHAR(120) NULL DEFAULT NULL,
+  last_read_id INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (group_id,
+  agent_key)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_group_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  group_id INT NOT NULL,
+  sender_key VARCHAR(190) NOT NULL DEFAULT '',
+  sender_name VARCHAR(120) NULL DEFAULT NULL,
+  message TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_custom_tabs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL DEFAULT '',
+  kind VARCHAR(20) NOT NULL DEFAULT 'text',
+  url VARCHAR(500) NULL DEFAULT NULL,
+  body TEXT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 8: KB feedback, ticket fields, shortcut categories, agent status.
+CREATE TABLE IF NOT EXISTS chat_kb_feedback (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  article_id INT NOT NULL,
+  helpful TINYINT(1) NOT NULL DEFAULT 1,
+  voter_key VARCHAR(80) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 9: WebRTC voice/video calls.
+CREATE TABLE IF NOT EXISTS chat_calls (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  conversation_id INT NOT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'voice',
+  status VARCHAR(20) NOT NULL DEFAULT 'ringing',
+  started_by VARCHAR(20) NOT NULL DEFAULT 'agent',
+  started_by_name VARCHAR(120) NULL DEFAULT NULL,
+  started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  answered_at DATETIME NULL DEFAULT NULL,
+  ended_at DATETIME NULL DEFAULT NULL,
+  duration_seconds INT NOT NULL DEFAULT 0
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_call_signals (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  call_id INT NOT NULL,
+  sender VARCHAR(20) NOT NULL DEFAULT 'agent',
+  signal_type VARCHAR(20) NOT NULL DEFAULT 'ice',
+  payload TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

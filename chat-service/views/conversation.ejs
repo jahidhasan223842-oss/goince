@@ -1,5 +1,173 @@
 <%- include('partials/head', { title: 'Chat with ' + (conversation.customer_name || 'Guest') }) %>
 <%- include('partials/alerts-script') %>
+<script>
+  var callBase = '/admin/conversations/<%= conversation.id %>/call';
+  var callCsrf = '<%= csrfToken %>';
+  var callSelf = 'agent';
+  // ---- WebRTC voice/video call (browser-to-browser, PR 9) ----
+  // Signaling polls the chat service; media is peer-to-peer with
+  // public STUN (strict networks may need TURN — not included).
+  var callState = { pc: null, stream: null, call: null, since: 0, pollTimer: null, muted: false, camOff: false };
+  function callEl(id) { return document.getElementById(id); }
+  function callApi(path, body) {
+    return fetch(callBase + path, {
+      method: body ? 'POST' : 'GET', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) { return r.json().catch(function () { return null; }); })
+      .catch(function () { return null; });
+  }
+  function showCallBar(text, incoming) {
+    var bar = callEl('glc-call-bar');
+    if (!bar) return;
+    bar.hidden = false;
+    callEl('glc-call-status').textContent = text;
+    callEl('glc-call-accept').hidden = !incoming;
+    callEl('glc-call-reject').hidden = !incoming;
+  }
+  function hideCallBar() {
+    var bar = callEl('glc-call-bar');
+    if (bar) bar.hidden = true;
+    var remote = callEl('glc-call-remote');
+    if (remote) remote.hidden = true;
+  }
+  function stopCallMedia() {
+    if (callState.stream) callState.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (callState.pc) callState.pc.close();
+    callState.pc = null; callState.stream = null; callState.call = null; callState.since = 0;
+    hideCallBar();
+  }
+  function ensurePeer(kind) {
+    if (callState.pc) return Promise.resolve(callState.pc);
+    var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    callState.pc = pc;
+    pc.onicecandidate = function (ev) {
+      if (ev.candidate) callApi('/signal', { type: 'ice', payload: ev.candidate, _csrf: callCsrf });
+    };
+    pc.ontrack = function (ev) {
+      var remote = callEl('glc-call-remote');
+      if (remote && ev.streams[0]) { remote.srcObject = ev.streams[0]; remote.hidden = false; }
+    };
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' })
+      .then(function (stream) {
+        callState.stream = stream;
+        stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
+        var local = callEl('glc-call-local');
+        if (local && kind === 'video') { local.srcObject = stream; local.hidden = false; }
+        return pc;
+      });
+  }
+  function startCall(kind) {
+    callApi('/start', { kind: kind, _csrf: callCsrf }).then(function (data) {
+      if (!data || !data.ok) { showCallBar((data && data.error) || 'Call could not start.', false); return; }
+      callState.call = data.call;
+      showCallBar((kind === 'video' ? 'Video' : 'Voice') + ' call ringing…', false);
+      ensurePeer(kind).then(function (pc) {
+        return pc.createOffer().then(function (offer) {
+          return pc.setLocalDescription(offer).then(function () {
+            callApi('/signal', { type: 'offer', payload: offer, _csrf: callCsrf });
+          });
+        });
+      }).catch(function () { showCallBar('Microphone/camera permission needed.', false); });
+      pollCall();
+    });
+  }
+  function acceptCall() {
+    if (!callState.call) return;
+    callApi('/signal', { type: 'accept', _csrf: callCsrf });
+    showCallBar('Call connected', false);
+    ensurePeer(callState.call.kind).catch(function () {
+      showCallBar('Microphone/camera permission needed.', false);
+    });
+  }
+  function endCall(type) {
+    callApi('/signal', { type: type || 'end', _csrf: callCsrf });
+    stopCallMedia();
+  }
+  function handleSignal(signal) {
+    callState.since = Math.max(callState.since, signal.id || 0);
+    if (signal.type === 'offer') {
+      ensurePeer(callState.call ? callState.call.kind : 'voice').then(function (pc) {
+        return pc.setRemoteDescription(new RTCSessionDescription(signal.payload))
+          .then(function () { return pc.createAnswer(); })
+          .then(function (answer) {
+            return pc.setLocalDescription(answer).then(function () {
+              callApi('/signal', { type: 'answer', payload: answer, _csrf: callCsrf });
+            });
+          });
+      }).catch(function () { /* media permission */ });
+    } else if (signal.type === 'answer' && callState.pc) {
+      callState.pc.setRemoteDescription(new RTCSessionDescription(signal.payload)).catch(function () {});
+    } else if (signal.type === 'ice' && callState.pc) {
+      callState.pc.addIceCandidate(new RTCIceCandidate(signal.payload)).catch(function () {});
+    } else if (signal.type === 'accept') {
+      showCallBar('Call connected', false);
+    } else if (signal.type === 'reject' || signal.type === 'end') {
+      stopCallMedia();
+    }
+  }
+  function pollCall() {
+    if (callState.pollTimer) return;
+    callState.pollTimer = setInterval(function () {
+      callApi('/poll?since=' + callState.since).then(function (data) {
+        if (!data || !data.ok) return;
+        if (data.call && !callState.call) {
+          callState.call = data.call;
+          if (data.call.startedBy !== callSelf) {
+            showCallBar('Incoming ' + data.call.kind + ' call from '
+              + (data.call.startedByName || 'the other side'), true);
+            if (typeof playWidgetSound === 'function') playWidgetSound();
+          }
+        }
+        if (!data.call && callState.call) stopCallMedia();
+        (data.signals || []).forEach(handleSignal);
+      });
+    }, 2000);
+  }
+  function wireCallButtons() {
+    var voice = callEl('glc-call-voice');
+    var video = callEl('glc-call-video');
+    if (voice) voice.addEventListener('click', function () { startCall('voice'); });
+    if (video) video.addEventListener('click', function () { startCall('video'); });
+    var accept = callEl('glc-call-accept');
+    if (accept) accept.addEventListener('click', acceptCall);
+    var reject = callEl('glc-call-reject');
+    if (reject) reject.addEventListener('click', function () { endCall('reject'); });
+    var end = callEl('glc-call-end');
+    if (end) end.addEventListener('click', function () { endCall('end'); });
+    var mute = callEl('glc-call-mute');
+    if (mute) mute.addEventListener('click', function () {
+      callState.muted = !callState.muted;
+      if (callState.stream) callState.stream.getAudioTracks()
+        .forEach(function (t) { t.enabled = !callState.muted; });
+      mute.textContent = callState.muted ? 'Unmute' : 'Mute';
+    });
+    var cam = callEl('glc-call-cam');
+    if (cam) cam.addEventListener('click', function () {
+      callState.camOff = !callState.camOff;
+      if (callState.stream) callState.stream.getVideoTracks()
+        .forEach(function (t) { t.enabled = !callState.camOff; });
+      cam.textContent = callState.camOff ? 'Camera on' : 'Camera off';
+    });
+    var share = callEl('glc-call-share');
+    if (share) share.addEventListener('click', function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return;
+      navigator.mediaDevices.getDisplayMedia({ video: true }).then(function (screen) {
+        var track = screen.getVideoTracks()[0];
+        if (callState.pc && track) {
+          var sender = callState.pc.getSenders().find(function (s) {
+            return s.track && s.track.kind === 'video';
+          });
+          if (sender) sender.replaceTrack(track);
+          else callState.pc.addTrack(track, screen);
+        }
+      }).catch(function () { /* user cancelled */ });
+    });
+    pollCall();
+  }
+
+  wireCallButtons();
+</script>
 
 <% const firstMessage = messages && messages.length ? messages[0] : null; %>
 <% const lastMessage = messages && messages.length ? messages[messages.length - 1] : null; %>
@@ -40,6 +208,8 @@
         <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-voice" title="Voice call">📞 Call</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-video" title="Video call">📹 Video</button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="true" aria-controls="chat-context" title="Visitor info — show or hide the info panel">Details</button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-transfer-btn" aria-haspopup="dialog"<%= isClosed ? ' hidden' : '' %><%= _canTransfer ? '' : ' disabled title="' + (_joined ? 'Only ' + _joined.name + ' or the owner can transfer this chat' : 'Join this chat first') + '"' %>>Transfer</button>
         <span class="chat-pill <%= isClosed ? 'chat-pill-closed' : 'chat-pill-open' %>" id="chat-status-pill"><%= isClosed ? 'Closed' : 'Open' %></span>
@@ -56,12 +226,36 @@
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="chat-btn chat-btn-sm" id="chat-reopen-btn">Reopen chat</button>
         </form>
+        <details class="chat-options-menu" style="position:relative;">
+          <summary class="chat-btn chat-btn-secondary chat-btn-sm" aria-label="Chat options">Options</summary>
+          <div style="position:absolute;right:0;top:110%;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:210px;box-shadow:0 12px 30px rgba(0,0,0,.18);">
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/ticket"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Create ticket</button></form>
+            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-copy-transcript">Copy transcript</button>
+            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" onclick="window.print()">Print transcript</button>
+            <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/conversations/<%= conversation.id %>" target="_blank" rel="noopener">Popout conversation window</a>
+            <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-session-info-btn">Session information</button>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/block"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="blocked" value="1"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Ban visitor</button></form>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/spam"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Mark spam</button></form>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/trash" onsubmit="return confirm('Move this chat to Trash?');"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-danger chat-btn-sm" style="width:100%;">Delete chat (Trash)</button></form>
+          </div>
+        </details>
         <a class="chat-panel-close" id="chat-panel-close" href="/admin?status=<%= (typeof sideFilter !== 'undefined' && sideFilter.status) ? sideFilter.status : (isClosed ? 'closed' : 'open') %>" title="Close panel" aria-label="Close panel">&times;</a>
       </div>
     </div>
 
     <% const _cp = (typeof currentPage !== 'undefined' && currentPage) ? currentPage : null; %>
     <% const _cpFresh = _cp && _cp.at && (Date.now() - new Date(_cp.at).getTime() < 90000); %>
+    <div id="glc-call-bar" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);">
+      <span id="glc-call-status" role="status">Call</span>
+      <video id="glc-call-remote" autoplay playsinline hidden style="width:180px;border-radius:10px;"></video>
+      <video id="glc-call-local" autoplay playsinline muted hidden style="width:90px;border-radius:10px;"></video>
+      <button type="button" class="chat-btn chat-btn-sm" id="glc-call-accept" hidden>Accept</button>
+      <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" id="glc-call-reject" hidden>Reject</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-mute">Mute</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-cam">Camera off</button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-share">Share screen</button>
+      <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" id="glc-call-end">End call</button>
+    </div>
     <div class="chat-now-bar" id="chat-now-viewing" role="status"<%= _cp ? '' : ' hidden' %>><% if (_cp) { %>👀 <span data-now-label><%= _cpFresh ? 'Now viewing:' : 'Last viewing:' %></span> <a href="https://goince.com<%= _cp.path %>" target="_blank" rel="noopener"><b><%= _cp.title %></b></a> <span class="chat-now-path"><%= _cp.path %></span><% if (_cp.at) { %> &middot; <span data-live-ago data-ts="<%= new Date(_cp.at).toISOString() %>"></span><% } %><% } %></div>
     <div class="chat-closed-banner" id="chat-closed-banner" role="status"<%= isClosed ? '' : ' hidden' %>><span id="chat-closed-banner-text">This chat has been closed<%= closedByText ? ' by ' + closedByText : '' %>. It is in History — you can read and export it, or reopen it to continue the conversation.</span>
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/reopen" id="chat-reopen-banner-form" style="display:inline-flex;margin-left:10px;" onsubmit="return confirm('Reopen this chat? It becomes active again for the customer, and you will be joined to it.');">
@@ -221,9 +415,113 @@
       <% } %>
     </div>
 
-    <h4>Department</h4>
-    <% if (conversation.department_name) { %><p style="margin:0 0 8px;"><span class="chat-pill chat-pill-department">🏢 <%= conversation.department_name %></span></p><% } %>
-    <% if (typeof departments !== 'undefined' && departments.length) { %>
+    <% if (typeof customTabs !== 'undefined' && customTabs.length) { %>
+    <h4>Tabs</h4>
+    <div role="tablist" aria-label="Custom tabs" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
+      <% customTabs.forEach(function (tab) { %>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-custom-tab="<%= tab.id %>"><%= tab.name %></button>
+      <% }) %>
+    </div>
+    <% customTabs.forEach(function (tab) { %>
+    <div data-custom-panel="<%= tab.id %>" hidden>
+      <% if (tab.kind === 'url' && tab.url) { %><iframe src="<%= tab.url %>" sandbox="allow-scripts allow-same-origin allow-forms" style="width:100%;height:320px;border:1px solid var(--border);border-radius:10px;" title="<%= tab.name %>"></iframe>
+      <% } else if (tab.kind === 'chat') { %><p><a href="/admin/agent-groups">Open agent group chats</a> · <a href="/admin/agent-chat">Direct messages</a></p>
+      <% } else if (tab.kind === 'kb') { %><p><a href="/help" target="_blank" rel="noopener">Open Knowledge Base</a></p>
+      <% } else if (tab.kind === 'shortcuts') { %><p class="hint">Shortcuts are in the composer shortcut picker and Settings → Shortcuts.</p>
+      <% } else if (tab.kind === 'history') { %><p class="hint">Previous chats are in Visitor Details → History below.</p>
+      <% } else { %><p style="white-space:pre-wrap;"><%= tab.body || '' %></p><% } %>
+    </div>
+    <% }) %>
+    <script>
+      document.querySelectorAll('[data-custom-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-custom-panel]').forEach(function (panel) {
+            panel.hidden = panel.getAttribute('data-custom-panel') !== btn.getAttribute('data-custom-tab');
+          });
+        });
+      });
+    </script>
+    <% } %>
+
+    <h4>Visitor Details</h4>
+    <div role="tablist" aria-label="Visitor details" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
+      <% ['About','Social Media','More Info','Notes','History'].forEach(function (tab, i) { %>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-visitor-tab="<%= tab %>" aria-selected="<%= i === 0 ? 'true' : 'false' %>"><%= tab %></button>
+      <% }) %>
+    </div>
+    <div data-visitor-panel="About">
+      <div class="chat-fact"><span>Name</span><span><%= conversation.customer_name || 'Guest' %></span></div>
+      <div class="chat-fact"><span>Email</span><span><%= conversation.customer_email || '—' %></span></div>
+      <div class="chat-fact"><span>Phone</span><span><%= conversation.customer_phone || '—' %></span></div>
+      <div class="chat-fact"><span>Job title</span><span><%= (typeof contactAttributes !== 'undefined' && contactAttributes.job_title) || '—' %></span></div>
+      <div class="chat-fact"><span>Tags</span><span><%= conversation.tags || '—' %></span></div>
+      <% if (typeof contactAttributes !== 'undefined') { Object.keys(contactAttributes).forEach(function (k) { %>
+      <div class="chat-fact"><span><%= k %></span><span><%= contactAttributes[k] %></span></div>
+      <% }) } %>
+    </div>
+    <div data-visitor-panel="Social Media" hidden>
+      <% var socialKeys = ['facebook','instagram','twitter','linkedin','youtube','tiktok']; var shownSocial = false; %>
+      <% if (typeof contactAttributes !== 'undefined') { socialKeys.forEach(function (k) { if (contactAttributes[k]) { shownSocial = true; %>
+      <div class="chat-fact"><span><%= k %></span><span><a href="<%= contactAttributes[k] %>" target="_blank" rel="noopener noreferrer"><%= contactAttributes[k] %></a></span></div>
+      <% } }) } %>
+      <% if (!shownSocial) { %><p style="color:var(--muted);font-size:13px;margin:0;">No social links saved. Add them as custom attributes on the contact page.</p><% } %>
+    </div>
+    <div data-visitor-panel="More Info" hidden id="chat-session-info">
+      <div class="chat-fact"><span>First chat</span><span><%= conversation.created_at ? new Date(conversation.created_at).toLocaleString('en-GB') : '—' %></span></div>
+      <div class="chat-fact"><span>Last message</span><span><%= conversation.last_message_at ? new Date(conversation.last_message_at).toLocaleString('en-GB') : '—' %></span></div>
+      <div class="chat-fact"><span>Country</span><span><%= conversation.country || conversation.country_code || '—' %></span></div>
+      <div class="chat-fact"><span>City / region</span><span><%= [conversation.city, conversation.region].filter(Boolean).join(', ') || '—' %></span></div>
+      <div class="chat-fact"><span>Device</span><span><%= conversation.device || '—' %></span></div>
+      <div class="chat-fact"><span>Browser / OS</span><span><%= [conversation.browser, conversation.os].filter(Boolean).join(' / ') || '—' %></span></div>
+      <div class="chat-fact"><span>Current page</span><span><%= conversation.current_page || conversation.last_page || '—' %></span></div>
+      <div class="chat-fact"><span>Language / timezone</span><span><%= [conversation.language, conversation.timezone].filter(Boolean).join(' / ') || '—' %></span></div>
+    </div>
+    <div data-visitor-panel="Notes" hidden>
+      <p style="color:var(--muted);font-size:13px;margin:0;">Internal notes are in the Internal notes section below; contact notes live on the Contacts page.</p>
+    </div>
+    <div data-visitor-panel="History" hidden>
+      <% if (typeof previousChats !== 'undefined' && previousChats.length) { previousChats.forEach(function (pc) { %>
+      <a class="chat-prev-chat" href="/admin/conversations/<%= pc.id %>"><span>Chat #<%= pc.id %></span></a>
+      <% }) } else { %><p style="color:var(--muted);font-size:13px;margin:0;">No earlier chats.</p><% } %>
+    </div>
+    <script>
+      document.querySelectorAll('[data-visitor-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-visitor-tab]').forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); });
+          document.querySelectorAll('[data-visitor-panel]').forEach(function (panel) {
+            panel.hidden = panel.getAttribute('data-visitor-panel') !== btn.getAttribute('data-visitor-tab');
+          });
+        });
+      });
+      var copyBtn = document.getElementById('chat-copy-transcript');
+      if (copyBtn) copyBtn.addEventListener('click', function () {
+        var text = Array.prototype.map.call(document.querySelectorAll('.chat-msg'), function (el) { return el.innerText; }).join('\n');
+        if (navigator.clipboard) navigator.clipboard.writeText(text);
+        copyBtn.textContent = 'Copied';
+      });
+      var sessionBtn = document.getElementById('chat-session-info-btn');
+      if (sessionBtn) sessionBtn.addEventListener('click', function () {
+        var tab = document.querySelector('[data-visitor-tab="More Info"]');
+        if (tab) tab.click();
+        var ctx = document.getElementById('chat-context');
+        if (ctx) ctx.scrollIntoView({ behavior: 'smooth' });
+      });
+    </script>
+    <% if (typeof aliases !== 'undefined' && aliases.length) { %>
+    <h4>Reply as (alias)</h4>
+    <form method="POST" action="/admin/conversations/<%= conversation.id %>/alias" class="chat-tags-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <select name="alias_id" aria-label="Alias">
+        <option value="">My own name</option>
+        <% aliases.forEach(function (a) { %><option value="<%= a.id %>"<%= conversation.joined_alias_name === a.name ? ' selected' : '' %>><%= a.name %><%= a.job_title ? ' — ' + a.job_title : '' %></option><% }) %>
+      </select>
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Use</button>
+    </form>
+    <% } %>
+
+    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><h4>Department</h4><% } %>
+    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && conversation.department_name) { %><p style="margin:0 0 8px;"><span class="chat-pill chat-pill-department">🏢 <%= conversation.department_name %></span></p><% } %>
+    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
     <form method="POST" action="/admin/conversations/<%= conversation.id %>/department" class="chat-tags-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <select name="department_id" id="chat-department-select" aria-label="Department"<%= _housekeepingLocked ? ' disabled' : '' %>>
@@ -232,7 +530,7 @@
       </select>
       <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"<%= _housekeepingLocked ? ' disabled title="Join this chat first"' : '' %>>Save</button>
     </form>
-    <% } else { %>
+    <% } else if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %>
     <p style="color:var(--muted);font-size:13px;margin:0;">No departments yet. The owner can create them in Settings &rarr; Departments.</p>
     <% } %>
 
@@ -270,7 +568,7 @@
     <div class="chat-facts">
       <div class="chat-fact"><span>Status</span><span id="chat-context-status"><%= isClosed ? 'Closed' : 'Open' %></span></div>
       <% if (isClosed) { %><div class="chat-fact"><span>Closed by</span><span id="chat-context-closed-by"><%= closedByText || '—' %></span></div><% } %>
-      <div class="chat-fact"><span>Department</span><span><%= conversation.department_name || 'None' %></span></div>
+      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><div class="chat-fact"><span>Department</span><span><%= conversation.department_name || 'None' %></span></div><% } %>
       <div class="chat-fact"><span>Joined by</span><span id="chat-context-joined"><%= (typeof joined !== 'undefined' && joined) ? joined.name : 'Unjoined' %></span></div>
       <div class="chat-fact"><span>Conversation</span><span>#<%= conversation.id %></span></div>
       <div class="chat-fact"><span>Channel</span><span>Live chat</span></div>
@@ -359,7 +657,7 @@
     <form method="POST" action="/admin/conversations/<%= conversation.id %>/transfer" id="chat-transfer-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="agent_id" id="chat-transfer-agent-id" value="">
-      <% if (typeof departments !== 'undefined' && departments.length) { %>
+      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
       <label class="chat-field" style="margin-top:12px;">Department after transfer
         <select name="department_id" id="chat-transfer-department">
           <option value="keep">Keep current department<%= conversation.department_name ? ' (' + conversation.department_name + ')' : '' %></option>
