@@ -881,6 +881,15 @@
 
   /* --- profile pill + menu, copied from admin --- */
   .admin-user-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 9px; cursor: pointer; font: inherit; }
+  /* Profile page open: the profile pill is the one menubar
+     highlight (fix/chat-activestate), same active colour as the
+     topnav items in both themes. */
+  .admin-user-btn.is-active { background: var(--admin-topbar-active); border-color: rgba(255,255,255,.85); }
+  .admin-profile-menu-link.is-active { background: var(--table-hover); color: var(--text-strong); font-weight: 700; }
+  /* Visitor-detail / custom tabs: the selected tab must LOOK
+     selected, not only carry aria-selected. */
+  button[data-visitor-tab][aria-selected="true"], button[data-custom-tab][aria-selected="true"] { background: var(--admin-blue); border-color: var(--admin-blue); color: #fff; }
+  html[data-theme="dark"] button[data-visitor-tab][aria-selected="true"], html[data-theme="dark"] button[data-custom-tab][aria-selected="true"] { background: var(--accent-gold); border-color: var(--accent-gold); color: var(--navy-ink); }
   .admin-user-avatar { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; background: var(--admin-blue); color: #fff; border-radius: 50%; font-size: 15px; flex-shrink: 0; overflow: hidden; }
   .admin-user-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
   .admin-topbar .admin-user-btn .admin-user-avatar { background: #fff; color: var(--admin-topbar); }
@@ -1485,8 +1494,22 @@
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
 <% const _t = String(typeof title !== 'undefined' ? title : ''); %>
-<% const _manageTitles = ['Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Dashboard']; %>
-<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'My Profile' ? 'Profile' : (_manageTitles.indexOf(_t) !== -1 || _t.indexOf('Ticket #') === 0) ? 'Manage' : 'Chats'; %>
+<% /* Menubar active state (fix/chat-activestate): exactly ONE
+     top-level highlight, for the page actually open. The old
+     catch-all defaulted every unknown title to 'Chats', so the
+     Inbox page highlighted Inbox AND Chats at once (owner
+     screenshot). Now each title maps explicitly: Inbox is its
+     own section (Chats dropdown stays unhighlighted there), a
+     dropdown parent lights only when one of its child pages is
+     current, and pages with no menubar item (Search, Keyboard
+     shortcuts, Accept invite) highlight nothing. */ %>
+<% const _manageTitles = ['Dashboard','Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats']; %>
+<% const _section = _t === 'Inbox' ? 'Inbox'
+  : _t === 'Chat Settings' ? 'Settings'
+  : _t === 'My Profile' ? 'Profile'
+  : (_t.indexOf('Chat with ') === 0 || _t === 'Multi-chat') ? 'Chats'
+  : (_manageTitles.indexOf(_t) !== -1 || _t.indexOf('Ticket #') === 0) ? 'Manage'
+  : ''; %>
 <% const _agentUnread = (typeof agentUnreadCount !== 'undefined' && Number(agentUnreadCount) > 0) ? Number(agentUnreadCount) : 0; %>
 <% const _crumbTitle = _t === 'Inbox' ? 'Active chats' : _t; %>
 <% const _name = (typeof adminName !== 'undefined' && adminName) ? String(adminName) : String(adminEmail).split('@')[0]; %>
@@ -1502,34 +1525,41 @@
     { href: '/admin?status=open&assign=unjoined', label: '⏳ Waiting to join' },
   ] },
   { key: 'manage', label: 'Manage', links: [
-    { href: '/admin/tickets', label: '🎫 Tickets' },
-    { href: '/admin/contacts', label: '👥 Contacts' },
-    { href: '/admin/visitors', label: '👀 Visitors' },
-    { href: '/admin/pipeline', label: '💼 Pipeline' },
-    { href: '/admin/activities', label: '✅ Tasks' },
-    { href: '/admin/bookings', label: '📅 Bookings' },
-    { href: '/admin/feedback', label: '💡 Feedback' },
-    { href: '/admin/reports', label: '📊 Reports' },
-    { href: '/admin/leads', label: '🎯 Leads' },
-    { href: '/admin/agent-chat', label: '🗨️ Agent chat', badge: _agentUnread, badgeHook: true },
-    { href: '/admin/stats', label: '📈 Stats' },
+    { href: '/admin/dashboard', label: '🏠 Dashboard', titles: ['Dashboard'] },
+    { href: '/admin/tickets', label: '🎫 Tickets', titles: ['Tickets'], titlePrefix: 'Ticket #' },
+    { href: '/admin/contacts', label: '👥 Contacts', titles: ['Contacts', 'Contact'] },
+    { href: '/admin/visitors', label: '👀 Visitors', titles: ['Visitors'] },
+    { href: '/admin/pipeline', label: '💼 Pipeline', titles: ['Pipeline'] },
+    { href: '/admin/activities', label: '✅ Tasks', titles: ['Activities', 'Tasks'] },
+    { href: '/admin/bookings', label: '📅 Bookings', titles: ['Bookings'] },
+    { href: '/admin/feedback', label: '💡 Feedback', titles: ['Feedback'] },
+    { href: '/admin/reports', label: '📊 Reports', titles: ['Reports'] },
+    { href: '/admin/leads', label: '🎯 Leads', titles: ['Leads'] },
+    { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true },
+    { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'] },
     { href: '/admin/settings#agents', label: '🧑‍💼 Agents' },
     { href: '/admin/settings#canned', label: '⚡ Saved replies' },
     { href: '/admin/settings#faq', label: '❓ FAQ' },
   ] },
   { key: 'settings', label: 'Settings', href: '/admin/settings', linkLabel: '⚙️ Chat Settings' },
 ]; %>
+<% /* A dropdown/sidebar child link is "current" only when its own
+     page is open (titles above). Chats children are status views
+     of the Inbox itself and Agents/Saved replies/FAQ are Settings
+     anchors, so they carry no titles and never double-highlight
+     next to the Inbox/Settings top-level item. */ %>
+<% const _linkCurrent = (l) => !!l && ((l.titles || []).indexOf(_t) !== -1 || (!!l.titlePrefix && _t.indexOf(l.titlePrefix) === 0)); %>
 <div class="admin-wrapper">
   <aside class="admin-sidebar" id="admin-sidebar" aria-label="Chat console navigation">
     <h2 class="admin-sidebar-brand"><% if (_brand.logoUrl) { %><img src="<%= _brand.logoUrl %>" alt=""><% } else { %>💬<% } %> <%= _brand.name %></h2>
     <nav>
-      <a href="/admin"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
+      <a href="/admin"<%- _section === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
       <% for (const _g of _navGroups) { %>
-      <% if (_g.href) { %><a href="<%= _g.href %>"><%= _g.linkLabel %></a><% continue; } %>
+      <% if (_g.href) { %><a href="<%= _g.href %>"<%- _section === _g.label ? ' aria-current="page"' : '' %>><%= _g.linkLabel %></a><% continue; } %>
       <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
       <div class="admin-nav-items" data-nav-group="<%= _g.key %>">
         <% for (const _l of _g.links) { %>
-        <a href="<%= _l.href %>"><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+        <a href="<%= _l.href %>"<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
         <% } %>
       </div>
       <% } %>
@@ -1542,14 +1572,14 @@
       <button type="button" class="admin-menu-btn" id="admin-menu-btn" aria-expanded="false" aria-controls="admin-sidebar" aria-label="Menu">☰</button>
       <a class="admin-topbar-brand" href="/admin"><% if (_brand.logoUrl) { %><img class="admin-logo-img" src="<%= _brand.logoUrl %>" alt=""><% } else { %><span class="admin-logo-mark" aria-hidden="true">💬</span><% } %> <span class="admin-brand-name"><%= _brand.name %></span></a>
       <nav class="admin-topnav" aria-label="Chat console navigation">
-        <a href="/admin" class="admin-topnav-link<%= _t === 'Inbox' ? ' is-active' : '' %>"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
+        <a href="/admin" class="admin-topnav-link<%= _section === 'Inbox' ? ' is-active' : '' %>"<%- _section === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
         <% for (const _g of _navGroups) { %>
-        <% if (_g.href) { %><a href="<%= _g.href %>" class="admin-topnav-link<%= _section === _g.label ? ' is-active' : '' %>"><%= _g.label %></a><% continue; } %>
+        <% if (_g.href) { %><a href="<%= _g.href %>" class="admin-topnav-link<%= _section === _g.label ? ' is-active' : '' %>"<%- _section === _g.label ? ' aria-current="page"' : '' %>><%= _g.label %></a><% continue; } %>
         <div class="admin-topnav-dropdown">
           <button type="button" class="admin-topnav-btn<%= _section === _g.label ? ' is-active' : '' %>" data-topnav-btn aria-haspopup="true" aria-expanded="false"><%= _g.label %> <span class="admin-topnav-chevron" aria-hidden="true">▾</span></button>
           <div class="admin-topnav-menu" role="menu" aria-label="<%= _g.label %>">
             <% for (const _l of _g.links) { %>
-            <a href="<%= _l.href %>" class="admin-topnav-menu-link"><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+            <a href="<%= _l.href %>" class="admin-topnav-menu-link<%= _linkCurrent(_l) ? ' is-active' : '' %>"<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
             <% } %>
           </div>
         </div>
@@ -1575,9 +1605,9 @@
           </div>
         </div>
         <a href="https://goince.com" target="_blank" rel="noopener" class="admin-topbar-icon-link" aria-label="View Site" title="View Site">🌐</a>
-        <button type="button" class="theme-toggle-btn admin-topbar-theme-btn" id="chat-theme-toggle" onclick="toggleGoinceTheme()" title="Dark mode" aria-label="Toggle dark mode">🌙</button>
+        <button type="button" class="theme-toggle-btn admin-topbar-theme-btn" id="chat-theme-toggle" onclick="toggleGoinceTheme()" title="Dark mode" aria-label="Toggle dark mode" aria-pressed="false">🌙</button>
         <div class="admin-topbar-dropdown admin-profile-dropdown">
-          <button type="button" class="admin-user-btn" id="admin-user-btn" data-dropdown-btn aria-haspopup="true" aria-label="Profile menu" aria-expanded="false"><% if (_photo) { %><span class="admin-user-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar" aria-hidden="true"><%= _initial %></span><% } %><span class="admin-user-name"><%= _name %></span><span class="admin-user-chevron" aria-hidden="true">▾</span></button>
+          <button type="button" class="admin-user-btn<%= _section === 'Profile' ? ' is-active' : '' %>" id="admin-user-btn" data-dropdown-btn aria-haspopup="true" aria-label="Profile menu" aria-expanded="false"><% if (_photo) { %><span class="admin-user-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar" aria-hidden="true"><%= _initial %></span><% } %><span class="admin-user-name"><%= _name %></span><span class="admin-user-chevron" aria-hidden="true">▾</span></button>
           <div class="admin-dropdown-menu admin-user-menu admin-profile-menu" id="admin-user-menu" role="menu" aria-label="Profile menu">
             <div class="admin-profile-menu-head">
               <% if (_photo) { %><span class="admin-user-avatar admin-profile-menu-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar admin-profile-menu-avatar" aria-hidden="true"><%= _initial %></span><% } %>
@@ -1588,7 +1618,7 @@
                 <span class="chat-presence-line"><span class="chat-online-dot"></span><%= _online ? 'Online' : 'Away' %></span>
               </span>
             </div>
-            <a class="admin-profile-menu-link" href="/admin/profile">👤 My Profile</a>
+            <a class="admin-profile-menu-link<%= _section === 'Profile' ? ' is-active' : '' %>" href="/admin/profile"<%- _section === 'Profile' ? ' aria-current="page"' : '' %>>👤 My Profile</a>
             <button type="button" class="admin-profile-menu-link" id="chat-pwa-install" hidden>📲 Install chat app</button>
             <form method="POST" action="/admin/presence">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -1601,7 +1631,7 @@
       </div>
     </header>
     <nav class="admin-breadcrumb" aria-label="Breadcrumb">
-      <a href="/admin">Live Chat</a><span aria-hidden="true"> / </span><span><%= _section %></span><span aria-hidden="true"> / </span><span aria-current="page"><%= _crumbTitle %></span>
+      <a href="/admin">Live Chat</a><% if (_section) { %><span aria-hidden="true"> / </span><span><%= _section %></span><% } %><span aria-hidden="true"> / </span><span aria-current="page"><%= _crumbTitle %></span>
     </nav>
 <% } %>
 <main class="chat-shell admin-content">
@@ -1615,9 +1645,11 @@
     document.querySelectorAll('.theme-toggle-btn').forEach(function (btn) {
       btn.textContent = dark ? '☀️' : '🌙';
       btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
     });
     document.querySelectorAll('.admin-login-theme-toggle').forEach(function (btn) {
       btn.textContent = dark ? '☀️ Light' : '🌙 Dark';
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
     });
   }
   window.toggleGoinceTheme = function () {

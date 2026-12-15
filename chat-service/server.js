@@ -4951,6 +4951,11 @@ function createApp(db, options) {
       const all = await listConversations();
       const identity = currentIdentity(req);
       if (req.query.view === 'tickets') return res.redirect('/admin/tickets');
+      // Inbox default view is Chats (fix/chat-activestate): only an
+      // explicit ?view= in the URL selects All/Trash/Spam. Nothing
+      // is remembered (no cookie/session/localStorage view), so a
+      // fresh landing on /admin can never reopen an empty Spam
+      // view; an explicit ?view=spam link is still honoured.
       const filter = {
         status: req.query.status === 'all' ? 'all' : (req.query.status === 'closed' || req.query.status === 'resolved') ? 'closed' : 'open',
         unreadOnly: req.query.unread === '1',
@@ -7014,7 +7019,11 @@ function createApp(db, options) {
   // response, tickets, KB views/searches. Date presets + custom,
   // agent/tag filters, CSV download, simple bar chart in the view.
   async function reportData(req) {
-    const preset = String(req.query.preset || '30d');
+    // Normalise so the preset select's selected option always
+    // matches the range actually computed (an unknown preset
+    // used to compute 30 days while the select showed Today).
+    const preset = ['today', '7d', '30d', '90d', 'custom'].includes(req.query.preset)
+      ? req.query.preset : '30d';
     const now = Date.now();
     let from = now - 30 * 86400000; let to = now;
     if (preset === 'today') from = now - 86400000;
@@ -7494,7 +7503,9 @@ function createApp(db, options) {
     try {
       const cfg = await getConfig();
       let deals = await listDeals();
-      const stage = String(req.query.stage || '');
+      // Normalise so the stage select never shows "All stages"
+      // while an unknown stage filters the board to empty.
+      const stage = (cfg.dealStages || []).includes(req.query.stage) ? req.query.stage : '';
       const q = String(req.query.q || '').trim().toLowerCase();
       if (stage) deals = deals.filter((d) => d.stage === stage);
       if (q) deals = deals.filter((d) => d.title.toLowerCase().includes(q));
@@ -8003,12 +8014,18 @@ function createApp(db, options) {
     app.post('/admin/conversations/:id/trash', requireAdminUi, requireCsrf, async (req, res) => {
     await db.query('UPDATE chat_conversations SET deleted_at = NOW() WHERE id = ?',
       [parseInt(req.params.id, 10) || 0]).catch(() => {});
-    return res.redirect('/admin?view=trash');
+    // Back to the default Chats inbox (fix/chat-activestate):
+    // landing on ?view=trash/spam trapped the owner on a view he
+    // never picked — empty whenever the chat was closed, since
+    // the status filter still defaults to Active — while the
+    // Active count showed chats waiting. Trash/Spam stay one
+    // explicit tab click away.
+    return res.redirect('/admin');
   });
   app.post('/admin/conversations/:id/spam', requireAdminUi, requireCsrf, async (req, res) => {
     await db.query('UPDATE chat_conversations SET spam = ? WHERE id = ?',
       [req.body.spam === '0' ? 0 : 1, parseInt(req.params.id, 10) || 0]).catch(() => {});
-    return res.redirect(req.body.spam === '0' ? '/admin' : '/admin?view=spam');
+    return res.redirect('/admin');
   });
 
   // Exports: chats/tickets JSON, contacts CSV.

@@ -1065,7 +1065,7 @@
     <h4>Tabs</h4>
     <div role="tablist" aria-label="Custom tabs" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
       <% customTabs.forEach(function (tab) { %>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-custom-tab="<%= tab.id %>"><%= tab.name %></button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-custom-tab="<%= tab.id %>" role="tab" aria-selected="false"><%= tab.name %></button>
       <% }) %>
     </div>
     <% customTabs.forEach(function (tab) { %>
@@ -1081,6 +1081,7 @@
     <script>
       document.querySelectorAll('[data-custom-tab]').forEach(function (btn) {
         btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-custom-tab]').forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); });
           document.querySelectorAll('[data-custom-panel]').forEach(function (panel) {
             panel.hidden = panel.getAttribute('data-custom-panel') !== btn.getAttribute('data-custom-tab');
           });
@@ -2025,6 +2026,16 @@
       var show = guidePanel && guidePanel.hidden;
       if (guidePanel) guidePanel.hidden = !show;
       tabGuide.setAttribute('aria-selected', show ? 'true' : 'false');
+      // One selected composer tab at a time (fix/chat-activestate):
+      // opening Guide deselects Message/Whisper visually; closing
+      // it restores the current composer mode's tab. The draft and
+      // whisper state themselves are untouched.
+      if (show) {
+        if (tabMessage) tabMessage.setAttribute('aria-selected', 'false');
+        if (noteToggle) noteToggle.setAttribute('aria-selected', 'false');
+      } else {
+        setComposerMode(composerMode);
+      }
     });
     function autoGrow() {
       input.style.height = 'auto';
