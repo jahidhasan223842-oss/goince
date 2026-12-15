@@ -532,7 +532,7 @@ function capFieldValue(html, name) {
       visiblePanels().length > 0
       && visiblePanels().every((n) => ['messages', 'hours', 'inactivity', 'retention', 'email', 'delivery'].includes(n))
       && !!doc.getElementById('settings-nav')
-      && doc.querySelectorAll('[data-settings-nav]').length === 27
+      && doc.querySelectorAll("[data-settings-nav]").length === 28
       && doc.querySelector('[data-settings-nav="general"]').classList.contains('is-active'),
       visiblePanels().join(','));
     dom.window.location.hash = '#messages';

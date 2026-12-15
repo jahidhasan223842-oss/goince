@@ -61,6 +61,7 @@ const chatTwoFactor = require('./lib/chat-two-factor');
 const chatQr = require('./lib/chat-qr');
 const chatBranding = require('./lib/chat-branding');
 const autoReply = require('./lib/chat-auto-reply');
+const chatTurn = require('./lib/chat-turn');
 const tawk = require('./lib/chat-tawk');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
@@ -1060,6 +1061,48 @@ function createApp(db, options) {
     await chatConfig.saveConfig(db, cfg);
     configCache = cfg; configLoadedAt = Date.now();
     return cfg;
+  }
+  // Cloudflare TURN relay (feat/chat-cloudflare-turn): exchanges
+  // the owner-saved TURN secret for short-lived ICE credentials
+  // server-side (lib/chat-turn.js). Tests inject opts.turnFetch
+  // (stubbed Cloudflare); production uses global fetch. The secret
+  // itself never leaves this process.
+  const turnClient = chatTurn.createTurnClient({
+    fetchImpl: opts.turnFetch || fetch,
+    now: opts.turnNow,
+  });
+  // Calls + TURN fields from a Settings form body -> config patch.
+  // Marker-gated (calls_present / turn_present) like every other
+  // section, so an older form can never wipe the saved TURN key.
+  // The token field is write-only: blank keeps the saved secret,
+  // the clear checkbox removes it. A malformed Key ID / token is
+  // an error the caller shows WITHOUT saving anything.
+  function callsPatchFromBody(body, before) {
+    const patch = {};
+    if (body.calls_present === '1') {
+      patch.callsEnabled = body.calls_enabled === '1';
+      patch.screenShareEnabled = body.screen_share_enabled === '1';
+    }
+    let turnChanged = false;
+    if (body.turn_present === '1') {
+      const keyIdRaw = String(body.turn_key_id || '').trim();
+      if (keyIdRaw && !chatTurn.cleanTurnKeyId(keyIdRaw)) {
+        return { error: 'That Cloudflare TURN Key ID does not look right — copy the Key ID (uid) from Cloudflare exactly, with no spaces. Nothing was saved.' };
+      }
+      const tokenRaw = String(body.turn_api_token || '').trim();
+      if (tokenRaw && !chatTurn.cleanTurnToken(tokenRaw)) {
+        return { error: 'That Cloudflare TURN API Token does not look right — paste the secret exactly, with no spaces. Nothing was saved.' };
+      }
+      patch.turnEnabled = body.turn_enabled === '1';
+      patch.turnKeyId = keyIdRaw;
+      if (body.turn_clear_token === '1') patch.turnApiToken = '';
+      else if (tokenRaw) patch.turnApiToken = tokenRaw;
+      turnChanged = patch.turnEnabled !== (before.turnEnabled === true)
+        || patch.turnKeyId !== (before.turnKeyId || '')
+        || (patch.turnApiToken !== undefined
+          && patch.turnApiToken !== (before.turnApiToken || ''));
+    }
+    return { patch, turnChanged };
   }
   // Branding for every console/login render (feat/chat-2fa-logo):
   // menubar + sidebar + sign-in page read res.locals.brand, so no
@@ -8396,6 +8439,49 @@ function createApp(db, options) {
       return res.status(result.ok ? 200 : (result.status || 400)).json(result);
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
+  // ICE servers for a live call (feat/chat-cloudflare-turn): the
+  // short-lived Cloudflare TURN credentials (or the public STUN
+  // fallback) go ONLY to an authorized participant of an active
+  // call — never to a visitor who merely opened the widget, and
+  // the TURN secret itself never leaves the server. No active
+  // call = no credentials (the client falls back to STUN).
+  async function iceServersPayload(res) {
+    const cfg = await getConfig();
+    const result = await turnClient.getIceServers(cfg);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true, iceServers: result.iceServers,
+      turn: result.turn, status: result.status,
+    });
+  }
+  app.get('/admin/conversations/:id/call/ice-servers', requireAdminUi, async (req, res) => {
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return res.status(404).json({ ok: false });
+      const call = await activeCallFor(conversation.id);
+      if (!call) return res.status(409).json({ ok: false, error: 'No active call.' });
+      const identity = currentIdentity(req);
+      // The joined agent / owner, or an agent about to answer a
+      // ringing customer call (accepting joins them) — nobody else.
+      const mayAnswer = call.started_by === 'customer' && call.status === 'ringing';
+      if (!requireJoinedOrOwner(conversation, identity).ok && !mayAnswer) {
+        return res.status(403).json({ ok: false, error: 'Join this chat first.' });
+      }
+      return await iceServersPayload(res);
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.get('/api/conversations/:identifier/call/ice-servers', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false });
+      if (await isBlockedVisitor(conversation, conversation.ip_hash || '')) {
+        return res.status(403).json({ ok: false, error: 'Blocked.' });
+      }
+      const call = await activeCallFor(conversation.id);
+      if (!call) return res.status(409).json({ ok: false, error: 'No active call.' });
+      return await iceServersPayload(res);
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
   async function handleCallSignal(conversation, sender, body) {
     const call = await activeCallFor(conversation.id);
     if (!call) return { ok: false, status: 409, error: 'No active call.' };
@@ -8480,7 +8566,13 @@ function createApp(db, options) {
       const apiKeyFlash = req.session.apiKeyFlash || null;
       delete req.session.apiKeyFlash;
       res.render('settings', {
-        cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
+        // The TURN secret is write-only: it is stripped before the
+        // page is rendered, so it can never appear in the HTML.
+        cfg: { ...cfg, turnApiToken: '' },
+        turnStatus: turnClient.status(cfg),
+        turnTokenSaved: !!cfg.turnApiToken,
+        turnTest: req.query.turnTest || null,
+        canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
         departments: await listDepartments(false),
         triggers: await listTriggers(false),
         kbArticles: await listKbArticles(false),
@@ -8707,9 +8799,15 @@ function createApp(db, options) {
         patch.autoAssignMode = body.auto_assign_mode;
         patch.ticketCustomFields = body.ticket_custom_fields;
       }
-      if (body.calls_present === '1') {
-        patch.callsEnabled = body.calls_enabled === '1';
-        patch.screenShareEnabled = body.screen_share_enabled === '1';
+      let turnChanged = false;
+      if (body.calls_present === '1' || body.turn_present === '1') {
+        const callsPatch = callsPatchFromBody(body, await getConfig(true));
+        if (callsPatch.error) {
+          return res.redirect('/admin/settings?error='
+            + encodeURIComponent(callsPatch.error) + '#calls');
+        }
+        Object.assign(patch, callsPatch.patch);
+        turnChanged = callsPatch.turnChanged;
       }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
@@ -8728,6 +8826,9 @@ function createApp(db, options) {
         }
       }
       await updateConfig(patch);
+      // A changed TURN key/token/toggle forgets the cached
+      // credential + status, so Settings never claims the old key.
+      if (turnChanged) turnClient.clearCache();
       // Turning the live preview off forgets every draft at once.
       if (!patch.typingPreviewEnabled) {
         customerDraftByConversation.clear();
@@ -8737,6 +8838,32 @@ function createApp(db, options) {
     } catch (err) {
       console.error('Chat service: settings save error:', err);
       res.status(500).send('Could not save chat settings. Please try again.');
+    }
+  });
+
+  // TURN "Test connection" (Settings > Calls): saves the Calls
+  // section first (same fields, owner/Admin only), then makes one
+  // fresh server-side call to Cloudflare with the saved key. The
+  // result lands back on the Calls section as Connected / Error /
+  // Not configured. Testing works even with the toggle still off,
+  // so the owner can check the key before turning TURN on.
+  app.post('/admin/settings/calls/turn-test', requireAdminUi, requireSettingsUi, requireCsrf, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const callsPatch = callsPatchFromBody(body, await getConfig(true));
+      if (callsPatch.error) {
+        return res.redirect('/admin/settings?error='
+          + encodeURIComponent(callsPatch.error) + '#calls');
+      }
+      const cfg = await updateConfig(callsPatch.patch);
+      if (callsPatch.turnChanged) turnClient.clearCache();
+      const result = await turnClient.testConnection({ ...cfg, turnEnabled: true });
+      const state = result.ok ? 'ok'
+        : (result.status.state === 'not-configured' ? 'not-configured' : 'fail');
+      return res.redirect('/admin/settings?turnTest=' + state + '#calls');
+    } catch (err) {
+      console.error('Chat service: TURN test error:', err && err.message);
+      return res.redirect('/admin/settings?turnTest=fail#calls');
     }
   });
 

@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const chatSounds = require('./chat-sounds');
 const chatBranding = require('./chat-branding');
 const tawk = require('./chat-tawk');
+const chatTurn = require('./chat-turn');
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_LABELS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
@@ -268,6 +269,15 @@ const DEFAULT_CONFIG = {
   ticketCustomFields: [],
   callsEnabled: true,
   screenShareEnabled: true,
+  // Cloudflare TURN relay (feat/chat-cloudflare-turn): optional,
+  // off until the owner pastes a TURN Key ID + secret in console
+  // Settings > Calls. The secret is write-only (never rendered
+  // back, never sent to a browser — lib/chat-turn.js exchanges it
+  // server-side for short-lived ICE credentials). Off/missing =
+  // public STUN exactly as before.
+  turnEnabled: false,
+  turnKeyId: '',
+  turnApiToken: '',
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -535,6 +545,9 @@ function sanitizeConfig(input) {
   }
   if (src.callsEnabled !== undefined) cfg.callsEnabled = bool(src.callsEnabled);
   if (src.screenShareEnabled !== undefined) cfg.screenShareEnabled = bool(src.screenShareEnabled);
+  if (src.turnEnabled !== undefined) cfg.turnEnabled = bool(src.turnEnabled);
+  if (src.turnKeyId !== undefined) cfg.turnKeyId = chatTurn.cleanTurnKeyId(src.turnKeyId);
+  if (src.turnApiToken !== undefined) cfg.turnApiToken = chatTurn.cleanTurnToken(src.turnApiToken);
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
   }

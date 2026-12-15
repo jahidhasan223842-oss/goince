@@ -703,7 +703,7 @@ const chatConfig = require('../chat-service/lib/chat-config');
       'Add-ons', 'Property Members', 'Mail Notifications', 'Ban List',
       'Ticket Forwarding Email', 'Widget live preview', 'Live preview',
       'Suggested messages'].every((k) => settingsEjs.includes(k)));
-  check('settings nav: 27 sections', (settingsEjs.match(/data-settings-nav="/g) || []).length === 27);
+  check('settings nav: 28 sections (incl. Calls)', (settingsEjs.match(/data-settings-nav="/g) || []).length === 28);
 
   const db = makeDb();
   const hash = (pw) => bcrypt.hashSync(pw, 4);
