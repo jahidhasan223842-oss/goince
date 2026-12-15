@@ -6395,3 +6395,17 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 .glc-call-btn[hidden] { display: none !important; }
 .glc-call-accept { background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); color: #fff; }
 .glc-call-danger { background: #b91c1c; border-color: rgba(248, 113, 113, .7); color: #fff; }
+
+/* Improvements (feat/chat-improvements): queue position bar,
+   callback form select, CSAT reason chips. Dark-neon widget
+   palette, matching the human-support button. */
+.glc-queue { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 14px; background: rgba(9,13,30,.92); border-bottom: 1px solid rgba(34,211,238,.32); color: #e8f6ff; font-size: 13.5px; line-height: 1.45; flex: none; }
+.glc-queue[hidden] { display: none !important; }
+.glc-queue-text, #glc-queue-text { flex: 1 1 auto; }
+.glc-queue-callback { min-height: 38px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(103,232,249,.65); background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); color: #fff; font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.glc-queue-callback[hidden] { display: none !important; }
+.glc-order-form select { padding: 10px 12px; border-radius: 12px; font-size: 16px; font-family: inherit; background: rgba(15,23,48,.92); border: 1px solid rgba(139,92,246,.50); color: #f1f5ff; }
+.glc-csat-reasons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.glc-csat-reasons:empty { display: none; }
+.glc-csat-reason { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(139,92,246,.55); background: rgba(15,23,48,.92); color: #f1f5ff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.glc-csat-reason.is-selected { background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); border-color: rgba(103,232,249,.8); color: #fff; }

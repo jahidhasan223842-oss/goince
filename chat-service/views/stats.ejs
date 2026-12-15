@@ -68,6 +68,16 @@
     </div>
   </section>
 
+  <% if (typeof csatReasons !== 'undefined' && csatReasons && csatReasons.reasons.length) { %>
+  <section class="chat-card chat-stats-chart" style="margin-top:16px;">
+    <h2>Rating reasons</h2>
+    <% csatReasons.reasons.forEach(function (r) { %>
+    <p style="margin:0 0 8px;font-size:14px;"><%= r.rating === 1 ? '👍' : '👎' %> <strong><%= r.label %></strong>: <%= r.count %></p>
+    <% }) %>
+    <p style="margin:0;font-size:13px;color:var(--muted);"><%= csatReasons.withComment %> rating comment<%= csatReasons.withComment === 1 ? '' : 's' %> in this period.</p>
+  </section>
+  <% } %>
+
   <% if (typeof csatComments !== 'undefined' && csatComments.length) { %>
   <section class="chat-card chat-stats-chart" style="margin-top:16px;">
     <h2>Recent rating comments</h2>

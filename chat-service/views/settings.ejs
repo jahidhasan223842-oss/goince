@@ -409,6 +409,33 @@
         <input type="checkbox" name="csat_enabled" value="1" <%= cfg.csatEnabled ? 'checked' : '' %>>
         <span>Ask for a rating after resolving<small>A thumbs up / down prompt, once per conversation. Results are on the Stats page.</small></span>
       </label>
+      <h3 class="chat-settings-subhead">Smart replies, queue, callback &amp; follow-ups</h3>
+      <input type="hidden" name="improvements_present" value="1">
+      <label class="chat-check">
+        <input type="checkbox" name="smart_replies_enabled" value="1" <%= cfg.smartRepliesEnabled !== false ? 'checked' : '' %>>
+        <span>Smart reply suggestions for agents<small>In the composer: suggested answers from auto reply knowledge, saved replies and help articles. Tapping inserts the text — the agent reviews and sends. No external AI.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="queue_position_enabled" value="1" <%= cfg.queuePositionEnabled !== false ? 'checked' : '' %>>
+        <span>Queue position &amp; estimated wait in the chat box<small>While a customer waits for a human, the widget shows their place in the queue and an approximate wait.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="callback_enabled" value="1" <%= cfg.callbackEnabled !== false ? 'checked' : '' %>>
+        <span>Callback request form<small>When you are offline, or while a customer waits, they can leave a mobile number + preferred time. It becomes a Callback ticket and a call task in Activities.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="csat_reasons_enabled" value="1" <%= cfg.csatReasonsEnabled !== false ? 'checked' : '' %>>
+        <span>Rating reason chips<small>After thumbs up/down, customers can tap a reason (fast reply, slow reply, problem solved...). Counts show in Reports and Stats.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="chat_summary_enabled" value="1" <%= cfg.chatSummaryEnabled !== false ? 'checked' : '' %>>
+        <span>Chat summary in the thread panel<small>Topic, outcome, duration and message counts, worked out from the chat itself.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="scheduled_messages_enabled" value="1" <%= cfg.scheduledMessagesEnabled !== false ? 'checked' : '' %>>
+        <span>Scheduled follow-up messages<small>The joined agent can park a message to send later (15 minutes to 3 days, or an exact time) and cancel it before it sends.</small></span>
+      </label>
+      <p class="hint">Install the console as an app: open your profile menu (top right) and tap “Install chat app” when your browser offers it.</p>
       <label class="chat-check">
         <input type="checkbox" name="order_lookup_enabled" value="1" <%= cfg.orderLookupEnabled ? 'checked' : '' %>>
         <span>Order-status lookup in chat<small>Customers enter their order number + phone and see the real status. Only an exact match is answered.</small></span>
@@ -1236,7 +1263,7 @@
         <textarea name="suggested_messages" rows="4" placeholder="Delivery charge koto?&#10;Order korte chai"><%= (cfg.suggestedMessages || []).join('\n') %></textarea></label>
       <button type="submit" class="chat-btn chat-btn-sm">Save suggested messages</button>
     </form>
-    <p class="hint">Ready-made replies in the composer. Give one a shortcut (for example <b>delivery</b>) and agents can type <b>/delivery</b> in the reply box to insert it. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges.</p></div></div>
+    <p class="hint">Ready-made replies in the composer. Give one a shortcut (for example <b>delivery</b>) and agents can type <b>/delivery</b> in the reply box to insert it. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges. You can also use {{customer_name}}, {{agent_name}}, {{order_id}}, {{customer_phone}}, {{customer_email}}, {{shop_name}}, {{delivery_inside}} and {{delivery_outside}} — they fill in for the open chat when the reply is inserted.</p></div></div>
     <% canned.forEach(function (c) { %>
     <div class="chat-canned-row">
       <form method="POST" action="/admin/settings/canned">

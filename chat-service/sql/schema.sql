@@ -535,3 +535,23 @@ CREATE TABLE IF NOT EXISTS chat_call_signals (
   payload TEXT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- feat/chat-improvements: CSAT reason chips + scheduled follow-ups.
+-- (Boot migration in lib/schema.js adds these on existing DBs;
+-- callback requests reuse chat_tickets + chat_activities.)
+-- ALTER TABLE chat_conversations ADD COLUMN csat_reason VARCHAR(40) NULL DEFAULT NULL;
+CREATE TABLE IF NOT EXISTS chat_scheduled_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  conversation_id INT NOT NULL,
+  body TEXT NULL,
+  send_at DATETIME NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  created_by_key VARCHAR(190) NULL DEFAULT NULL,
+  created_by_name VARCHAR(120) NULL DEFAULT NULL,
+  sent_message_id INT NULL DEFAULT NULL,
+  fail_reason VARCHAR(255) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_status_send (status, send_at),
+  KEY idx_conversation_id (conversation_id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

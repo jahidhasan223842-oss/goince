@@ -1,4 +1,16 @@
 </main>
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %></div></div><% } %>
+<script>
+  // Small menus (⋯ exports) close on outside click / Escape.
+  document.addEventListener('click', function (e) {
+    document.querySelectorAll('details.chat-menu[open]').forEach(function (d) {
+      if (!d.contains(e.target)) d.removeAttribute('open');
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('details.chat-menu[open]').forEach(function (d) { d.removeAttribute('open'); });
+  });
+</script>
 </body>
 </html>

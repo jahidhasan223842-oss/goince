@@ -6,12 +6,12 @@
 </div>
 <div class="chat-scroll"><div class="chat-settings">
   <section>
-    <form method="get" action="/admin/pipeline" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
-      <label class="chat-field" style="margin:0;">Stage
+    <form method="get" action="/admin/pipeline" class="chat-filter-grid" style="align-items:end;">
+      <label class="chat-filter-field">Stage
         <select name="stage"><option value="">All stages</option>
         <% stages.forEach(function (st) { %><option value="<%= st %>"<%= stage === st ? ' selected' : '' %>><%= st %></option><% }) %>
         </select></label>
-      <label class="chat-field" style="margin:0;flex:1;">Search <input type="search" name="q" value="<%= q %>" placeholder="Deal title…"></label>
+      <label class="chat-filter-field">Search <input type="search" name="q" value="<%= q %>" placeholder="Deal title…"></label>
       <button type="submit" class="chat-btn chat-btn-sm">Filter</button>
     </form>
     <p class="hint" style="margin-top:10px;"><% stages.forEach(function (st) { %><span class="chat-pill chat-pill-department"><%= st %>: <%= totals[st] ? totals[st].count : 0 %> deal(s), ৳<%= totals[st] ? totals[st].total : 0 %></span> <% }) %></p>
@@ -21,7 +21,7 @@
     <form method="POST" action="/admin/pipeline" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label class="chat-field" style="margin:0;flex:1;">Title <input type="text" name="title" required maxlength="190"></label>
-      <label class="chat-field" style="margin:0;">Stage <select name="stage"><% stages.forEach(function (st) { %><option value="<%= st %>"><%= st %></option><% }) %></select></label>
+      <label class="chat-filter-field">Stage <select name="stage"><% stages.forEach(function (st) { %><option value="<%= st %>"><%= st %></option><% }) %></select></label>
       <label class="chat-field" style="margin:0;">Value (৳) <input type="number" name="value" min="0" step="1" value="0"></label>
       <label class="chat-field" style="margin:0;">Chat # <input type="number" name="conversation_id" min="1"></label>
       <button type="submit" class="chat-btn chat-btn-sm">Add deal</button>

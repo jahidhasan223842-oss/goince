@@ -17,6 +17,7 @@ const chatSounds = require('./chat-sounds');
 const chatBranding = require('./chat-branding');
 const tawk = require('./chat-tawk');
 const chatTurn = require('./chat-turn');
+const improvements = require('./chat-improvements');
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_LABELS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
@@ -278,6 +279,14 @@ const DEFAULT_CONFIG = {
   turnEnabled: false,
   turnKeyId: '',
   turnApiToken: '',
+  // Improvements (feat/chat-improvements): each separate, all
+  // default ON, owner toggles in Settings > Features / Auto reply.
+  smartRepliesEnabled: true,
+  queuePositionEnabled: true,
+  callbackEnabled: true,
+  csatReasonsEnabled: true,
+  chatSummaryEnabled: true,
+  scheduledMessagesEnabled: true,
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -337,12 +346,14 @@ function sanitizeConfig(input) {
   if (src.widgetLanguage !== undefined) cfg.widgetLanguage = src.widgetLanguage === 'bn' ? 'bn' : 'en';
   if (src.linkFilter !== undefined) cfg.linkFilter = src.linkFilter === true || src.linkFilter === '1' || src.linkFilter === 'on';
   if (src.presenceOverride !== undefined) cfg.presenceOverride = src.presenceOverride === 'away' ? 'away' : 'auto';
+  // null / '' means "shop has not pushed charges yet" — keep it
+  // null (Number(null) is 0, which would invent a free delivery).
   if (src.deliveryInside !== undefined) {
-    const n = Number(src.deliveryInside);
+    const n = src.deliveryInside === null || src.deliveryInside === '' ? NaN : Number(src.deliveryInside);
     cfg.deliveryInside = Number.isFinite(n) && n >= 0 ? n : null;
   }
   if (src.deliveryOutside !== undefined) {
-    const n = Number(src.deliveryOutside);
+    const n = src.deliveryOutside === null || src.deliveryOutside === '' ? NaN : Number(src.deliveryOutside);
     cfg.deliveryOutside = Number.isFinite(n) && n >= 0 ? n : null;
   }
   if (src.shopName !== undefined) cfg.shopName = cleanText(src.shopName, 80) || 'Goince';
@@ -456,7 +467,9 @@ function sanitizeConfig(input) {
     'preChatEmail','preChatEmailRequired','preChatDepartment','preChatDepartmentRequired',
     'preChatMessage','preChatMessageRequired','offlineName','offlineNameRequired',
     'offlinePhone','offlinePhoneRequired','offlineEmail','offlineEmailRequired',
-    'offlineMessage','offlineMessageRequired','consentEnabled','schedulerEnabled']) {
+    'offlineMessage','offlineMessageRequired','consentEnabled','schedulerEnabled',
+    'smartRepliesEnabled','queuePositionEnabled','callbackEnabled',
+    'csatReasonsEnabled','chatSummaryEnabled','scheduledMessagesEnabled']) {
     if (src[key] !== undefined) cfg[key] = bool(src[key]);
   }
   if (src.widgetClickAction !== undefined) {
@@ -681,7 +694,21 @@ function isWithinHours(cfg, date) {
 function substituteVariables(text, cfg, vars) {
   const v = vars || {};
   const money = (n) => (n === null || n === undefined ? 'the delivery charge shown at checkout' : '৳' + (Number.isInteger(n) ? String(n) : String(n)));
-  return String(text || '')
+  // Double-brace variables first ({{customer_name}} etc. — see
+  // lib/chat-improvements.js), then the original single-brace
+  // forms, so both spellings work in canned replies / shortcuts /
+  // greeting / triggers everywhere this helper is used.
+  const expanded = improvements.expandVariables(text, {
+    customerName: v.customerName || v.name,
+    agentName: v.agentName,
+    orderId: v.orderId,
+    customerPhone: v.customerPhone,
+    customerEmail: v.customerEmail,
+    shopName: (cfg && cfg.shopName) || v.shopName,
+    deliveryInside: cfg ? cfg.deliveryInside : null,
+    deliveryOutside: cfg ? cfg.deliveryOutside : null,
+  });
+  return expanded
     .replace(/\{name\}/gi, v.name && v.name !== 'Guest' ? v.name : 'there')
     .replace(/\{delivery_inside\}/gi, money(cfg.deliveryInside))
     .replace(/\{delivery_outside\}/gi, money(cfg.deliveryOutside))
