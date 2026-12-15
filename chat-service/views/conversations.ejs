@@ -6,6 +6,7 @@
     <div class="chat-inbox-search">
       <form method="get" action="/admin" class="chat-search" role="search">
         <input type="hidden" name="status" value="<%= filter.status %>">
+        <% if (filter.view && filter.view !== 'chats') { %><input type="hidden" name="view" value="<%= filter.view %>"><% } %>
         <% if (filter.unreadOnly) { %><input type="hidden" name="unread" value="1"><% } %>
         <% if (filter.assign && filter.assign !== 'all') { %><input type="hidden" name="assign" value="<%= filter.assign %>"><% } %>
         <input type="search" name="q" id="chat-search" placeholder="Search conversations..." autocomplete="off" value="<%= filter.q %>">
@@ -93,12 +94,12 @@
         </div>
         <div class="chat-filter-actions">
           <button type="submit" class="chat-btn chat-btn-sm">Apply filters</button>
-          <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin?view=<%= filter.view || 'chats' %>">Clear all</a>
+          <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">Clear all</a>
         </div>
       </form>
     </details>
     <% if (_activeFilters.length) { %>
-    <p class="chat-filter-summary"><% _activeFilters.forEach(function (f) { %><span class="chat-active-chip"><%= f %></span><% }) %><a href="/admin?view=<%= filter.view || 'chats' %>">Clear</a></p>
+    <p class="chat-filter-summary"><% _activeFilters.forEach(function (f) { %><span class="chat-active-chip"><%= f %></span><% }) %><a href="/admin">Clear</a></p>
     <% } %>
     <% if (filter.assign === 'mine') { %><p class="chat-section-label">My chats &middot; <%= typeof mineCount !== 'undefined' ? mineCount : 0 %> &middot; Joined by you</p><% } %>
     <div class="chat-bulk-bar" id="chat-bulk-bar" hidden style="margin:0 14px 10px;">
@@ -133,7 +134,7 @@
     <p class="chat-list-empty-note" id="chat-no-match" hidden>No conversations match your search.</p>
     <% if (typeof pageCount !== 'undefined' && pageCount > 1) { %>
     <nav class="chat-pagination" aria-label="Conversation pages">
-      <% const _qs = function (pg) { return '/admin?status=' + filter.status + (filter.unreadOnly ? '&unread=1' : '') + (filter.assign && filter.assign !== 'all' ? '&assign=' + filter.assign : '') + (filter.q ? '&q=' + encodeURIComponent(filter.q) : '') + '&page=' + pg; }; %>
+      <% const _qs = function (pg) { return '/admin?status=' + filter.status + (filter.view && filter.view !== 'chats' ? '&view=' + filter.view : '') + (filter.unreadOnly ? '&unread=1' : '') + (filter.assign && filter.assign !== 'all' ? '&assign=' + filter.assign : '') + (filter.q ? '&q=' + encodeURIComponent(filter.q) : '') + '&page=' + pg; }; %>
       <% if (page > 1) { %><a href="<%= _qs(page - 1) %>">&larr; Newer</a><% } %>
       <span>Page <%= page %> of <%= pageCount %> (<%= filteredCount %> conversations)</span>
       <% if (page < pageCount) { %><a href="<%= _qs(page + 1) %>">Older &rarr;</a><% } %>
