@@ -293,7 +293,7 @@ async function boot(db) {
     serviceSecret: SECRET, shopDb, sessionSecret: 'auto-reply-test-session',
     allowedOrigins: ['https://goince.com'], uploadDir,
     shopApiUrl: 'https://shop.example',
-    knowledgeCacheMs: 1,
+    knowledgeCacheMs: 1, botDuplicateMs: 300,
     shopFetch: shopFetchStub,
   });
   const server = await new Promise((resolve) => {
@@ -609,12 +609,43 @@ const shopApi = require('../lib/chat-shop-api');
       row.bot_state === 'human' && row.needs_human === true
       && chatSounds.decideAlerts([row], {}).ring === true
       && r.json.unjoinedCount === 1);
-    // Bot stays silent after escalation.
+    // Regression (live Boka Test): agent VIEWED/seen the thread
+    // but never joined, chat escalated to human — a fresh
+    // answerable question must still get a bot answer while the
+    // human ring/waiting state stays until an agent joins.
+    await owner.get(`/admin/conversations/${conv2.id}`);
+    check('seen: viewing does not join', !conv2.joined_agent_key && !conv2.joined_by_name);
+    r = await anon.postJson(`/api/conversations/${id2}/messages`,
+      { message: 'delivery charge koto?' });
+    check('seen+escalated, unjoined: bot answers delivery in Bangla',
+      r.json.autoReply.message && r.json.autoReply.message.sender === 'bot'
+      && r.json.autoReply.message.message.includes('ডেলিভারি চার্জ')
+      && r.json.autoReply.humanRequested === true
+      && Number(conv2.human_requested) === 1, r.text.slice(0, 300));
+    r = await owner.get('/admin/conversations.json?status=open&all=1');
+    row = (r.json.conversations || []).find((c) => c.id === conv2.id);
+    check('seen+escalated: ring/waiting stays after bot answer',
+      row.bot_state === 'human' && row.needs_human === true
+      && chatSounds.decideAlerts([row], {}).ring === true);
+    // Identical repeat inside the duplicate window is suppressed,
+    // but the same question after the window is answered again.
+    r = await anon.postJson(`/api/conversations/${id2}/messages`,
+      { message: 'delivery charge koto?' });
+    check('duplicate: identical repeat inside window suppressed',
+      !r.json.autoReply.message, r.text.slice(0, 200));
+    await sleep(400);
+    r = await anon.postJson(`/api/conversations/${id2}/messages`,
+      { message: 'delivery charge koto?' });
+    check('duplicate: repeat after window answered again',
+      r.json.autoReply.message
+      && r.json.autoReply.message.message.includes('ডেলিভারি চার্জ'),
+      r.text.slice(0, 300));
+    // Unanswerable while human already requested: no fallback spam.
     const botCountBefore = db.state.messages
       .filter((m) => m.conversation_id === conv2.id && m.sender === 'bot').length;
     r = await anon.postJson(`/api/conversations/${id2}/messages`,
-      { message: 'BINBOND watch price?' });
-    check('escalate: bot does not answer after human requested',
+      { message: 'poiuy lkjhg mnbvc' });
+    check('escalate: no second fallback while human requested',
       !r.json.autoReply.message
       && db.state.messages.filter((m) => m.conversation_id === conv2.id && m.sender === 'bot').length === botCountBefore);
 

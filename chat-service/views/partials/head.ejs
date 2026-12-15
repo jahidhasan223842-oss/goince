@@ -834,6 +834,25 @@
   .admin-topnav-menu.open .admin-topnav-menu-link:nth-of-type(8), .admin-dropdown-menu.open a:nth-of-type(8) { animation-delay: 210ms; }
   .admin-nav-badge { background: var(--admin-blue); color: #fff; font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 7px; margin-left: auto; flex-shrink: 0; }
   .admin-topbar-right { display: flex; align-items: center; gap: 12px; margin-left: auto; flex-shrink: 0; }
+  /* Menubar fit (fix/chat-menubar-autoreply): only Inbox + Chats +
+     Manage + Settings sit on the bar; every secondary page lives
+     inside Manage, so nothing overlaps or covers Settings at
+     1280px. Brand truncates first; right cluster never shrinks. */
+  .admin-topbar { gap: 8px; }
+  .admin-topbar-brand { min-width: 0; flex-shrink: 1; }
+  .admin-brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+  .admin-topnav { flex: 0 1 auto; }
+  .admin-topnav-link, .admin-topnav-btn { padding: 0 11px; }
+  .admin-topbar-right { gap: 8px; }
+  .admin-topnav-menu { max-height: calc(100vh - 76px); overflow-y: auto; }
+  @media (max-width: 1400px) {
+    .admin-topbar .admin-topbar-icon-link { display: none; }
+    .admin-brand-name { max-width: 120px; }
+  }
+  @media (max-width: 1100px) {
+    .admin-user-name, .admin-user-chevron { display: none; }
+    .chat-presence-pill { padding: 6px 8px; }
+  }
   .admin-topbar-dropdown { position: relative; flex-shrink: 0; }
   .admin-topbar-search-btn, .admin-bell-btn, .admin-topbar-icon-link, .admin-topbar .theme-toggle-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 9px; font-size: 18px; cursor: pointer; text-decoration: none; margin: 0; }
   .admin-topbar .theme-toggle-btn { font-size: 17px; }
@@ -1185,7 +1204,8 @@
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
 <% const _t = String(typeof title !== 'undefined' ? title : ''); %>
-<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'Chat Stats' ? 'Manage' : _t === 'My Profile' ? 'Profile' : (_t === 'Tickets' || _t.indexOf('Ticket #') === 0) ? 'Tickets' : (_t === 'Contacts' || _t === 'Contact') ? 'Contacts' : _t === 'Visitors' ? 'Visitors' : _t === 'Agent chat' ? 'Agent chat' : 'Chats'; %>
+<% const _manageTitles = ['Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Dashboard']; %>
+<% const _section = _t === 'Chat Settings' ? 'Settings' : _t === 'My Profile' ? 'Profile' : (_manageTitles.indexOf(_t) !== -1 || _t.indexOf('Ticket #') === 0) ? 'Manage' : 'Chats'; %>
 <% const _agentUnread = (typeof agentUnreadCount !== 'undefined' && Number(agentUnreadCount) > 0) ? Number(agentUnreadCount) : 0; %>
 <% const _crumbTitle = _t === 'Inbox' ? 'Active chats' : _t; %>
 <% const _name = (typeof adminName !== 'undefined' && adminName) ? String(adminName) : String(adminEmail).split('@')[0]; %>
@@ -1201,8 +1221,18 @@
     { href: '/admin?status=open&assign=unjoined', label: '⏳ Waiting to join' },
   ] },
   { key: 'manage', label: 'Manage', links: [
-    { href: '/admin/stats', label: '📊 Stats' },
-    { href: '/admin/settings#agents', label: '👥 Agents' },
+    { href: '/admin/tickets', label: '🎫 Tickets' },
+    { href: '/admin/contacts', label: '👥 Contacts' },
+    { href: '/admin/visitors', label: '👀 Visitors' },
+    { href: '/admin/pipeline', label: '💼 Pipeline' },
+    { href: '/admin/activities', label: '✅ Tasks' },
+    { href: '/admin/bookings', label: '📅 Bookings' },
+    { href: '/admin/feedback', label: '💡 Feedback' },
+    { href: '/admin/reports', label: '📊 Reports' },
+    { href: '/admin/leads', label: '🎯 Leads' },
+    { href: '/admin/agent-chat', label: '🗨️ Agent chat', badge: _agentUnread, badgeHook: true },
+    { href: '/admin/stats', label: '📈 Stats' },
+    { href: '/admin/settings#agents', label: '🧑‍💼 Agents' },
     { href: '/admin/settings#canned', label: '⚡ Saved replies' },
     { href: '/admin/settings#faq', label: '❓ FAQ' },
   ] },
@@ -1213,22 +1243,12 @@
     <h2 class="admin-sidebar-brand"><% if (_brand.logoUrl) { %><img src="<%= _brand.logoUrl %>" alt=""><% } else { %>💬<% } %> <%= _brand.name %></h2>
     <nav>
       <a href="/admin"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
-      <a href="/admin/tickets"<%- _section === 'Tickets' ? ' aria-current="page"' : '' %>>🎫 Tickets</a>
-      <a href="/admin/contacts"<%- _section === 'Contacts' ? ' aria-current="page"' : '' %>>👥 Contacts</a>
-      <a href="/admin/visitors"<%- _section === 'Visitors' ? ' aria-current="page"' : '' %>>👀 Visitors</a>
-      <a href="/admin/pipeline">💼 Pipeline</a>
-      <a href="/admin/activities">✅ Tasks</a>
-      <a href="/admin/bookings">📅 Bookings</a>
-      <a href="/admin/feedback">💡 Feedback</a>
-      <a href="/admin/reports">📊 Reports</a>
-      <a href="/admin/leads">🎯 Leads</a>
-      <a href="/admin/agent-chat"<%- _section === 'Agent chat' ? ' aria-current="page"' : '' %>>🗨️ Agent chat<% if (_agentUnread) { %> <span class="admin-nav-badge" data-agent-chat-badge><%= _agentUnread %></span><% } else { %> <span class="admin-nav-badge" data-agent-chat-badge hidden></span><% } %></a>
       <% for (const _g of _navGroups) { %>
       <% if (_g.href) { %><a href="<%= _g.href %>"><%= _g.linkLabel %></a><% continue; } %>
       <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
       <div class="admin-nav-items" data-nav-group="<%= _g.key %>">
         <% for (const _l of _g.links) { %>
-        <a href="<%= _l.href %>"><%= _l.label %><% if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+        <a href="<%= _l.href %>"><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
         <% } %>
       </div>
       <% } %>
@@ -1242,23 +1262,13 @@
       <a class="admin-topbar-brand" href="/admin"><% if (_brand.logoUrl) { %><img class="admin-logo-img" src="<%= _brand.logoUrl %>" alt=""><% } else { %><span class="admin-logo-mark" aria-hidden="true">💬</span><% } %> <span class="admin-brand-name"><%= _brand.name %></span></a>
       <nav class="admin-topnav" aria-label="Chat console navigation">
         <a href="/admin" class="admin-topnav-link<%= _t === 'Inbox' ? ' is-active' : '' %>"<%- _t === 'Inbox' ? ' aria-current="page"' : '' %>>🏠 Inbox</a>
-        <a href="/admin/tickets" class="admin-topnav-link<%= _section === 'Tickets' ? ' is-active' : '' %>"<%- _section === 'Tickets' ? ' aria-current="page"' : '' %>>🎫 Tickets</a>
-        <a href="/admin/contacts" class="admin-topnav-link<%= _section === 'Contacts' ? ' is-active' : '' %>"<%- _section === 'Contacts' ? ' aria-current="page"' : '' %>>👥 Contacts</a>
-        <a href="/admin/visitors" class="admin-topnav-link<%= _section === 'Visitors' ? ' is-active' : '' %>"<%- _section === 'Visitors' ? ' aria-current="page"' : '' %>>👀 Visitors</a>
-        <a href="/admin/pipeline" class="admin-topnav-link">💼 Pipeline</a>
-        <a href="/admin/activities" class="admin-topnav-link">✅ Tasks</a>
-        <a href="/admin/bookings" class="admin-topnav-link">📅 Bookings</a>
-        <a href="/admin/feedback" class="admin-topnav-link">💡 Feedback</a>
-        <a href="/admin/reports" class="admin-topnav-link">📊 Reports</a>
-        <a href="/admin/leads" class="admin-topnav-link">🎯 Leads</a>
-        <a href="/admin/agent-chat" class="admin-topnav-link<%= _section === 'Agent chat' ? ' is-active' : '' %>"<%- _section === 'Agent chat' ? ' aria-current="page"' : '' %>>🗨️ Agent chat<% if (_agentUnread) { %> <span class="admin-nav-badge" data-agent-chat-badge><%= _agentUnread %></span><% } else { %> <span class="admin-nav-badge" data-agent-chat-badge hidden></span><% } %></a>
         <% for (const _g of _navGroups) { %>
         <% if (_g.href) { %><a href="<%= _g.href %>" class="admin-topnav-link<%= _section === _g.label ? ' is-active' : '' %>"><%= _g.label %></a><% continue; } %>
         <div class="admin-topnav-dropdown">
           <button type="button" class="admin-topnav-btn<%= _section === _g.label ? ' is-active' : '' %>" data-topnav-btn aria-haspopup="true" aria-expanded="false"><%= _g.label %> <span class="admin-topnav-chevron" aria-hidden="true">▾</span></button>
           <div class="admin-topnav-menu" role="menu" aria-label="<%= _g.label %>">
             <% for (const _l of _g.links) { %>
-            <a href="<%= _l.href %>" class="admin-topnav-menu-link"><%= _l.label %><% if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+            <a href="<%= _l.href %>" class="admin-topnav-menu-link"><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
             <% } %>
           </div>
         </div>
