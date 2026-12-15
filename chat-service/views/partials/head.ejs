@@ -1199,6 +1199,209 @@
     .chat-panel-close, .chat-context-close { width: 40px; height: 40px; }
     .chat-transfer-agent { min-height: 52px; }
   }
+
+  /* =========================================================
+     RESPONSIVE CONSOLE FIX (fix/chat-console-responsive)
+     Owner screenshot: at laptop widths the thread header
+     squeezed the customer name/subtitle into a narrow column
+     (subtitle wrapped word-by-word, making the header very
+     tall) and the Call/Video/Details/Reopen/Options buttons
+     shrank and wrapped their labels into tall, mostly-empty
+     boxes. Root cause: .chat-thread-head never wrapped above
+     860px, .chat-thread-who could shrink to ~0, the subtitle
+     had no truncation, and header buttons had no nowrap /
+     fixed height, so flexbox crushed every item instead of
+     wrapping. This layer (appended last, wins the cascade)
+     makes every console surface compact and predictable at
+     1920 / 1366 / 1024 / 768 / 390px in both themes:
+     - buttons are one-line, normal height, never stretched;
+     - name + subtitle truncate to one line with ellipsis;
+     - secondary header actions go icon-only (with title +
+       aria-label) at laptop widths, labels return when wide;
+     - on phones the actions wrap to a clean second row;
+     - lists, details panel, composer, tables, settings and
+       profile get the same no-overflow treatment.
+     ========================================================= */
+  img, video { max-width: 100%; }
+  .chat-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; line-height: 1.2; text-decoration: none; }
+  .chat-btn:hover { text-decoration: none; }
+  .chat-btn-sm { min-height: 36px; padding: 7px 13px; }
+  summary.chat-btn { list-style: none; cursor: pointer; }
+  summary.chat-btn::-webkit-details-marker { display: none; }
+  .chat-btn:focus-visible, summary.chat-btn:focus-visible, .chat-tool-btn:focus-visible,
+  .chat-panel-close:focus-visible, .chat-context-close:focus-visible {
+    outline: 2px solid #76a5ff; outline-offset: 2px;
+  }
+  /* Bare form controls in inline filter/action forms (tickets,
+     pipeline, bookings, feedback, inbox filters...) were
+     unstyled and uneven heights; give them the admin shape. */
+  select, textarea,
+  input[type="text"]:not(.chat-2fa-digit), input[type="search"],
+  input[type="number"], input[type="date"], input[type="datetime-local"],
+  input[type="email"], input[type="tel"], input[type="url"],
+  input[type="password"], input[type="time"] {
+    max-width: 100%; min-height: 36px; padding: 7px 10px;
+    border: 1px solid var(--border-strong); border-radius: 8px;
+    background: var(--surface); color: var(--text); font: inherit; font-size: 14px;
+  }
+  input[type="file"] { max-width: 100%; }
+  .chat-field input, .chat-field textarea, .chat-field select { min-height: 42px; }
+  .chat-search input { min-height: 42px; }
+  .chat-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+
+  /* --- thread header: compact, truncating, wrapping --- */
+  .chat-thread-head { flex-wrap: wrap; row-gap: 8px; column-gap: 10px; padding: 10px 14px; }
+  .chat-thread-head > .chat-avatar, .chat-back { flex: none; }
+  .chat-back { white-space: nowrap; }
+  .chat-thread-who { flex: 1 1 150px; min-width: 0; }
+  .chat-thread-who h2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #chat-customer-name-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .chat-thread-who .chat-in-badge, .chat-thread-who .chat-csat-badge { flex: none; margin-left: 0; white-space: nowrap; }
+  .chat-thread-who p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-thread-actions { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; row-gap: 6px; column-gap: 6px; min-width: 0; }
+  .chat-thread-actions > * { flex: none; }
+  .chat-thread-actions form { display: inline-flex; margin: 0; }
+  .chat-thread-actions .chat-btn, .chat-thread-actions summary.chat-btn {
+    height: 36px; min-height: 36px; padding: 0 12px; font-size: 13px;
+  }
+  .chat-thread-actions .chat-panel-close { width: 36px; height: 36px; }
+  .chat-options-menu { position: relative; }
+  .chat-options-menu > div { max-width: calc(100vw - 32px); }
+  .chat-options-menu .chat-btn { width: 100%; justify-content: flex-start; }
+  /* Laptop widths: the three panes leave the thread ~650px, so
+     secondary actions become icon-only squares (title +
+     aria-label keep them discoverable) and the duplicate
+     Open/Closed pill hides (the In/Closed badge by the name
+     stays). Leave/Close/Reopen keep their labels. */
+  @media (max-width: 1500px) {
+    .chat-inbox { grid-template-columns: 320px minmax(0, 1fr) 280px; }
+    .chat-thread-actions .is-iconable { width: 36px; padding: 0; font-size: 15px; }
+    .chat-thread-actions .is-iconable .chat-btn-label { display: none; }
+    .chat-thread-actions #chat-status-pill { display: none; }
+  }
+  @media (min-width: 1181px) and (max-width: 1500px) {
+    .chat-inbox.is-context-hidden { grid-template-columns: 320px minmax(0, 1fr); }
+  }
+  @media (max-width: 1300px) {
+    .chat-inbox-page { grid-template-columns: 360px minmax(0, 1fr); }
+  }
+  /* Phones: name row first, actions on a clean second row. */
+  @media (max-width: 640px) {
+    .chat-thread-head { padding: 10px 12px; }
+    .chat-thread-actions { flex-basis: 100%; justify-content: flex-start; }
+  }
+
+  /* --- inbox conversation list --- */
+  .chat-conv-name, .chat-conv-last { min-width: 0; }
+  .chat-conv-last { flex: 1; }
+  .chat-conv-top, .chat-conv-bottom { min-width: 0; }
+  .chat-view-tabs a { min-width: 0; white-space: nowrap; }
+  .chat-primary-tabs a.chat-primary-tab { overflow: hidden; text-overflow: ellipsis; }
+  .chat-bulk-bar input { flex: 1 1 140px; min-width: 0; }
+  .chat-bulk-bar .chat-btn { flex: none; }
+  .chat-agent-line { min-width: 0; }
+  .chat-agent-line b { min-width: 0; }
+  .chat-inbox-search .chat-search { min-width: 0; }
+  .chat-inbox-list, .chat-context { min-width: 0; }
+  #chat-department-filter { min-width: 0; }
+
+  /* --- visitor / details right panel --- */
+  .chat-context-who h3, .chat-context-who p { overflow-wrap: anywhere; }
+  .chat-fact { min-width: 0; }
+  .chat-fact span:first-child { flex: none; }
+  .chat-fact span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .chat-contact-btns { flex-wrap: wrap; }
+  .chat-tags-form select { flex: 1; min-width: 0; }
+  .chat-tags-form .chat-btn { flex: none; }
+  .chat-context-actions .chat-btn { white-space: normal; min-height: 38px; text-align: center; }
+  .chat-prev-chat span { min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 1180px) {
+    /* Drawer covers the full height (the top bar wraps to two
+       rows at <=1024px, so top:56px left it overlapping). */
+    .chat-context { top: 0; height: 100dvh; z-index: 920; }
+  }
+
+  /* --- composer + banners + call bar --- */
+  .chat-composer-tabs { overflow-x: auto; scrollbar-width: none; }
+  .chat-composer-tabs::-webkit-scrollbar { display: none; }
+  .chat-composer-tab { flex: none; white-space: nowrap; }
+  .chat-tool-btn { height: auto; min-height: 38px; white-space: nowrap; flex: none; border-radius: 999px; }
+  .chat-char-count { flex: none; white-space: nowrap; }
+  .chat-reply textarea { min-width: 0; }
+  #chat-send-btn { flex: none; white-space: nowrap; }
+  .chat-canned-menu, .chat-emoji-menu { max-width: calc(100vw - 32px); }
+  .chat-voice-bar { flex-wrap: wrap; }
+  .chat-attach-preview-btns { flex-wrap: wrap; }
+  .chat-join-banner #chat-join-text { min-width: min(200px, 100%); }
+  .chat-closed-banner form { flex-wrap: wrap; }
+  #glc-call-bar .chat-btn-sm { height: 36px; }
+  #glc-call-bar video { max-width: 42vw; height: auto; }
+  .chat-visited li { min-width: 0; }
+  .chat-visited a, .chat-visited .chat-visited-path { min-width: 0; }
+
+  /* --- page heads (Tickets, Contacts, Visitors, Pipeline,
+         Tasks, Bookings, Feedback, Reports, Leads, Agent
+         chat, Dashboard, Settings, Profile...) --- */
+  .chat-page-head > div { min-width: 0; }
+  .chat-page-head h1 { overflow-wrap: anywhere; }
+  .chat-page-head > .chat-btn, .chat-page-head > .chat-filter { flex: none; }
+  .chat-page-head > span { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .chat-settings section p .chat-btn { margin: 0 6px 8px 0; }
+  .chat-agent-head strong { overflow-wrap: anywhere; min-width: 0; }
+  .chat-agent-row form { max-width: 100%; flex-wrap: wrap; }
+  .chat-settings form .chat-field { min-width: 0; }
+  .chat-settings-head > div { min-width: 0; }
+  .chat-settings-head h2, .chat-settings-head .hint { overflow-wrap: anywhere; }
+
+  /* --- tables scroll inside their card, never the page --- */
+  .chat-settings section:has(> table.chat-ticket-table),
+  .chat-settings section:has(> .chat-hours-table) { overflow-x: auto; }
+  .chat-ticket-table { min-width: 560px; }
+  .chat-ticket-table td { overflow-wrap: break-word; }
+  .chat-ticket-table th { white-space: nowrap; }
+  .chat-hours-table { min-width: 480px; }
+
+  /* --- cards / grids never force a wider page --- */
+  .chat-stats-cards { grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); }
+  .chat-welcome-cards { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+  .chat-settings-index { grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); }
+  .chat-settings-card { min-width: 0; }
+  .chat-settings-card > span:last-child, .chat-settings-nav-item > span:last-child { min-width: 0; }
+  .chat-stat-value { overflow-wrap: anywhere; }
+  .chat-sound-row .chat-field { min-width: min(200px, 100%); }
+  .chat-agent-forms label, .chat-agent-forms input { min-width: 0; max-width: 100%; }
+  .chat-settings-savebar .chat-btn { flex: none; }
+  .chat-2fa-digit { width: min(44px, 12.5vw); padding: 0; }
+  @media (max-width: 640px) {
+    .chat-settings section { padding: 16px; }
+    .chat-page-head { padding: 12px 14px 8px; }
+    .chat-welcome { padding: 20px 16px; }
+  }
+  @media (max-width: 480px) {
+    .chat-2fa-codes { columns: 1; }
+    .chat-login-card, .admin-login-box { padding: 24px 18px; }
+  }
+
+  /* --- top bar + breadcrumb + drawer at phone widths --- */
+  .admin-breadcrumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .admin-sidebar { width: min(252px, 86vw); min-width: 0; }
+  @media (max-width: 1024px) {
+    .admin-topnav { overflow-x: auto; scrollbar-width: none; }
+    .admin-topnav::-webkit-scrollbar { display: none; }
+  }
+  @media (max-width: 560px) {
+    /* Menu + logo + Sound + search + bell + theme + profile
+       overflowed a 390px screen; compact every control. */
+    .admin-topbar { gap: 4px; padding: 0 8px; }
+    .admin-menu-btn { width: 40px; height: 40px; }
+    .admin-topbar-right { gap: 4px; }
+    .admin-topbar-search-btn, .admin-bell-btn, .admin-topbar .theme-toggle-btn {
+      width: 40px; height: 40px;
+    }
+    .chat-top-pill { min-height: 40px; padding: 6px 8px; font-size: 12px; }
+    .admin-user-btn { min-height: 40px; padding: 5px; }
+    .admin-breadcrumb { padding: 10px 12px 0; }
+  }
 </style>
 </head>
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
