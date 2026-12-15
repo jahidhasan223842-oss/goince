@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat — <%= brand.widgetName || shopName %></title>
+<style>
+  :root { --bg:#f7f9fb; --surface:#fff; --border:#dde3ea; --text:#1a1a2e; --muted:#5d7180; --accent:#2563eb; --gold:#f0a500; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif; background:var(--bg); color:var(--text); }
+  .dc-top { background:#1a1a2e; color:#fff; border-bottom:3px solid var(--gold); padding:16px 20px; display:flex; align-items:center; gap:12px; }
+  .dc-top img { width:36px; height:36px; border-radius:9px; object-fit:contain; background:#fff; }
+  .dc-top b { font-size:18px; } .dc-top span { color:#cbd5e1; font-size:13px; display:block; }
+  .dc-wrap { max-width:640px; margin:20px auto; padding:0 14px 30px; }
+  .dc-card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; }
+  .dc-msgs { display:grid; gap:8px; max-height:50vh; overflow-y:auto; margin:14px 0; }
+  .dc-msg { padding:9px 12px; border-radius:12px; max-width:85%; white-space:pre-wrap; word-break:break-word; }
+  .dc-customer { background:var(--accent); color:#fff; justify-self:end; }
+  .dc-admin, .dc-bot { background:#eef2f7; justify-self:start; }
+  .dc-system { color:var(--muted); font-size:13px; justify-self:center; }
+  input, textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:9px; margin:0 0 10px; font:inherit; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:9px; padding:11px 18px; font:inherit; font-weight:600; cursor:pointer; }
+  .hint { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header class="dc-top">
+  <% if (brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt=""><% } %>
+  <div><b><%= brand.widgetName || shopName %></b>
+  <span><%= online ? onlineText : offlineText %> — <%= greeting %></span></div>
+</header>
+<main class="dc-wrap"><div class="dc-card">
+  <p class="hint">Share this page link anywhere — customers can chat with you here without visiting the website.</p>
+  <div id="dc-start">
+    <input id="dc-name" type="text" placeholder="Your name" maxlength="80" autocomplete="name">
+    <input id="dc-phone" type="tel" placeholder="Mobile number (01...)" maxlength="20" autocomplete="tel">
+    <% if (consentEnabled) { %><label class="hint"><input type="checkbox" id="dc-consent" style="width:auto;"> <%= consentText %></label><% } %>
+  </div>
+  <div class="dc-msgs" id="dc-msgs" aria-live="polite"></div>
+  <textarea id="dc-input" rows="2" placeholder="Write your message…"></textarea>
+  <button type="button" id="dc-send">Send message</button>
+  <p class="hint" id="dc-status"></p>
+</div></main>
+<script>
+(function () {
+  var identifier = null;
+  try { identifier = localStorage.getItem('glc-direct-id'); } catch (e) {}
+  if (!identifier || !/^[a-f0-9]{32}$/.test(identifier)) {
+    identifier = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+      .map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    try { localStorage.setItem('glc-direct-id', identifier); } catch (e) {}
+  }
+  var seen = {};
+  var msgs = document.getElementById('dc-msgs');
+  function add(m) {
+    if (m.id && seen[m.id]) return;
+    if (m.id) seen[m.id] = 1;
+    var div = document.createElement('div');
+    div.className = 'dc-msg dc-' + (m.sender || 'system');
+    div.textContent = m.message || '';
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+  function poll() {
+    fetch('/api/conversations/' + identifier + '/messages')
+      .then(function (r) { return r.json(); })
+      .then(function (data) { (data.messages || []).forEach(add); })
+      .catch(function () {});
+  }
+  document.getElementById('dc-send').addEventListener('click', function () {
+    var input = document.getElementById('dc-input');
+    var text = input.value.trim();
+    if (!text) return;
+    var consent = document.getElementById('dc-consent');
+    if (consent && !consent.checked) {
+      document.getElementById('dc-status').textContent = 'Please tick the consent box first.';
+      return;
+    }
+    input.value = '';
+    fetch('/api/conversations', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: identifier,
+        name: document.getElementById('dc-name').value.trim(),
+        phone: document.getElementById('dc-phone').value.trim(),
+        page: '/chat',
+      }),
+    }).then(function () {
+      return fetch('/api/conversations/' + identifier + '/messages', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text }),
+      });
+    }).then(function (r) { return r.json(); }).then(function () { poll(); })
+      .catch(function () {
+        document.getElementById('dc-status').textContent = 'Could not send. Please try again.';
+      });
+  });
+  poll();
+  setInterval(poll, 5000);
+})();
+</script>
+</body>
+</html>

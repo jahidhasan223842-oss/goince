@@ -369,6 +369,95 @@ function widgetVisibleForCountry(mode, codes, countryCode) {
   return m === 'only' ? list.includes(code) : !list.includes(code);
 }
 
+
+// ---------- PR 3: custom attributes, reporting, leads ----------
+function cleanAttributeFields(input) {
+  const list = Array.isArray(input) ? input : String(input || '').split('\n')
+    .map((line) => { const [key, ...rest] = line.split(':'); return { key, label: rest.join(':') }; });
+  const out = [];
+  for (const row of list) {
+    const key = String((row && row.key) || '').trim().toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+    const label = String((row && row.label) || '').trim().slice(0, 80);
+    if (!key || !label || out.some((f) => f.key === key)) continue;
+    out.push({ key, label });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+function cleanAttributeValues(input, fields) {
+  const allowed = new Set((fields || []).map((f) => f.key));
+  const out = {};
+  for (const [key, value] of Object.entries(input || {})) {
+    if (!allowed.has(key)) continue;
+    const v = String(value == null ? '' : value).trim().slice(0, 500);
+    if (v) out[key] = v;
+  }
+  return out;
+}
+function csvEscape(value) {
+  const v = String(value == null ? '' : value);
+  return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+function toCsv(headers, rows) {
+  return [headers.join(',')].concat(rows.map((r) => r.map(csvEscape).join(','))).join('\n') + '\n';
+}
+// Report buckets: conversations/messages/tickets already loaded by
+// the caller (bounded); pure so it is unit-testable.
+function buildReport(input) {
+  const convs = input.conversations || [];
+  const msgs = input.messages || [];
+  const tickets = input.tickets || [];
+  const kbEvents = input.kbEvents || [];
+  const byDay = {};
+  const dayKey = (d) => { const t = new Date(d); return isNaN(t) ? '' : t.toISOString().slice(0, 10); };
+  let missed = 0; let offline = 0; let rated = 0; let satisfied = 0;
+  const firstResponse = [];
+  const msgsByConv = new Map();
+  for (const m of msgs) {
+    if (!msgsByConv.has(m.conversation_id)) msgsByConv.set(m.conversation_id, []);
+    msgsByConv.get(m.conversation_id).push(m);
+  }
+  for (const c of convs) {
+    const day = dayKey(c.created_at);
+    if (day) byDay[day] = (byDay[day] || 0) + 1;
+    const list = (msgsByConv.get(c.id) || []).slice()
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    const firstCustomer = list.find((m) => m.sender === 'customer');
+    const firstAgent = list.find((m) => m.sender === 'admin');
+    if (firstCustomer && !firstAgent && !list.some((m) => m.sender === 'bot')) missed += 1;
+    if (c.source === 'offline' || c.offline) offline += 1;
+    if (c.csat_rating) { rated += 1; if (Number(c.csat_rating) > 0) satisfied += 1; }
+    if (firstCustomer && firstAgent) {
+      const mins = (new Date(firstAgent.created_at) - new Date(firstCustomer.created_at)) / 60000;
+      if (mins >= 0 && mins < 10080) firstResponse.push(mins);
+    }
+  }
+  const avg = firstResponse.length
+    ? Math.round((firstResponse.reduce((a, b) => a + b, 0) / firstResponse.length) * 10) / 10 : null;
+  return {
+    chats: convs.length, missed, offlineMessages: offline,
+    satisfaction: rated ? Math.round((satisfied / rated) * 100) : null,
+    rated, avgFirstResponseMinutes: avg,
+    ticketsNew: tickets.length,
+    ticketsSolved: tickets.filter((t) => ['solved', 'closed'].includes(t.status)).length,
+    kbViews: kbEvents.filter((e) => e.kind === 'view').length,
+    kbSearches: kbEvents.filter((e) => e.kind === 'search').length,
+    byDay,
+  };
+}
+function leadRows(conversations) {
+  return (conversations || [])
+    .filter((c) => c.customer_phone || c.customer_email)
+    .map((c) => ({
+      id: c.id, name: c.customer_name || 'Guest',
+      phone: c.customer_phone || '', email: c.customer_email || '',
+      source: c.source || 'chat', status: c.status || 'open',
+      tags: c.tags || '', createdAt: c.created_at || null,
+      lastMessageAt: c.last_message_at || c.created_at || null,
+    }));
+}
+
 module.exports = {
   cleanDepartmentName, cleanAgentIds, ringForAgent,
   TRIGGER_CONDITIONS, TRIGGER_CONDITION_LABELS, cleanTrigger, triggerMatches,
@@ -382,4 +471,6 @@ module.exports = {
   WIDGET_THEMES, cleanWidgetTheme, cleanHexColor, widgetThemeColor,
   cleanWidgetPosition, cleanCountryCodes, cleanCountryMode,
   widgetVisibleForCountry,
+  cleanAttributeFields, cleanAttributeValues,
+  csvEscape, toCsv, buildReport, leadRows,
 };
