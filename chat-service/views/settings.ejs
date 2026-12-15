@@ -17,10 +17,14 @@
 
 
 <nav class="chat-settings-nav" id="settings-nav" aria-label="Settings sections">
+  <p class="chat-section-label" style="margin:4px 8px;">Overview</p>
+  <a class="chat-settings-nav-item" href="/admin/settings#overview" data-settings-nav="overview" data-panels="overview" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏠</span><span><b>Overview</b><span class="desc">Property name, URL, status, timezone, language.</span></span></a>
+  <p class="chat-section-label" style="margin:10px 8px 4px;">Channels</p>
   <a class="chat-settings-nav-item" href="/admin/settings#general" data-settings-nav="general" data-panels="messages,hours,inactivity,retention,email,delivery" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💬</span><span><b>General</b><span class="desc">Greeting, hours, auto-close, email, history and delivery.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#chat-widget" data-settings-nav="chat-widget" data-panels="widget,widget-appearance,features" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Chat Widget</b><span class="desc">Language, colour, side, country rule, features and attention grabber.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-settings-nav="widget-behavior" data-panels="widget-behavior" data-save="1"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><span><b>Widget behaviour</b><span class="desc">Wait time, previews, typing, hide rules, click action.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#widget-content" data-settings-nav="widget-content" data-panels="widget-content" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📝</span><span><b>Widget content</b><span class="desc">State texts, home cards, pre-chat/offline fields, consent.</span></span></a>
+  <p class="chat-section-label" style="margin:10px 8px 4px;">Settings</p>
   <a class="chat-settings-nav-item" href="/admin/settings#ban-list" data-settings-nav="ban-list" data-panels="ban-list"><span class="chat-settings-icon" aria-hidden="true">🚫</span><span><b>Ban List</b><span class="desc">Banned visitors and IPs; unban any time.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-settings-nav="auto-reply" data-panels="auto-reply" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Auto reply</b><span class="desc">Automatic answers from live website data and help articles.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#departments" data-settings-nav="departments" data-panels="departments" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Optional. Off by default — no picker, filter or ring routing.</span></span></a>
@@ -32,16 +36,19 @@
   <a class="chat-settings-nav-item" href="/admin/settings#contacts" data-settings-nav="contacts" data-panels="contacts"><span class="chat-settings-icon" aria-hidden="true">👤</span><span><b>Contacts</b><span class="desc">Customer list with chat history, tags and notes.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#automations" data-settings-nav="automations" data-panels="automations"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Automations</b><span class="desc">Rules: event + condition + action, templates and run log.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#channels" data-settings-nav="channels" data-panels="channels"><span class="chat-settings-icon" aria-hidden="true">📡</span><span><b>Channels</b><span class="desc">Telegram bot, WhatsApp, Messenger, Instagram, SMS, LINE, email.</span></span></a>
+  <p class="chat-section-label" style="margin:10px 8px 4px;">Integrations &amp; Add-ons</p>
   <a class="chat-settings-nav-item" href="/admin/settings#integrations" data-settings-nav="integrations" data-panels="integrations"><span class="chat-settings-icon" aria-hidden="true">🔌</span><span><b>Integrations</b><span class="desc">Webhooks and API keys for the chat API.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#widget-profiles" data-settings-nav="widget-profiles" data-panels="widget-profiles"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Widget profiles</b><span class="desc">Named widget configs with embed snippet.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#pipeline-booking" data-settings-nav="pipeline-booking" data-panels="pipeline-booking" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💼</span><span><b>Pipeline & booking</b><span class="desc">Deal stages, feedback board, appointment booking.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#agents" data-settings-nav="agents" data-panels="agents"><span class="chat-settings-icon" aria-hidden="true">👥</span><span><b>Agents</b><span class="desc">People who can sign in and reply to chats.</span></span></a>
+  <p class="chat-section-label" style="margin:10px 8px 4px;">User Management</p>
+  <a class="chat-settings-nav-item" href="/admin/settings#agents" data-settings-nav="agents" data-panels="agents"><span class="chat-settings-icon" aria-hidden="true">👥</span><span><b>Property Members</b><span class="desc">Admin/Agent members, invite, disable.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#sounds" data-settings-nav="sounds" data-panels="sounds" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🔔</span><span><b>Sounds</b><span class="desc">Ring and message sounds for every event.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#security" data-settings-nav="security" data-panels="security"><span class="chat-settings-icon" aria-hidden="true">🔐</span><span><b>Security</b><span class="desc">Two-factor authentication for your sign-in.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#tabs" data-settings-nav="tabs" data-panels="tabs"><span class="chat-settings-icon" aria-hidden="true">🗂️</span><span><b>Tabs</b><span class="desc">Custom tabs in the thread panel.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#mail-notifications" data-settings-nav="mail-notifications" data-panels="mail-notifications" data-save="1"><span class="chat-settings-icon" aria-hidden="true">✉️</span><span><b>Mail Notifications</b><span class="desc">Transcript, ticket, offline and missed-chat emails.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#privacy" data-settings-nav="privacy" data-panels="privacy" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><span><b>Privacy</b><span class="desc">Domains, IP restriction, retention, widget API.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#branding" data-settings-nav="branding" data-panels="branding"><span class="chat-settings-icon" aria-hidden="true">🎨</span><span><b>Branding</b><span class="desc">Logo and brand name in console and chat box.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#addons" data-settings-nav="addons" data-panels="addons"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Add-ons</b><span class="desc">AI/auto-reply status, branding, phone note.</span></span></a>
 </nav>
   <section data-settings-section="contacts" data-settings-panel="contacts">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👤</span><div><h2>Contacts</h2>
@@ -568,6 +575,34 @@
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎨</span><div><h2>Widget appearance</h2>
       <p class="hint">How the chat box looks on the website. Neon keeps the current dark-neon design exactly; a colour theme recolours the chat button, header and send buttons. The default language is in Settings &rarr; Widget.</p></div></div>
       <input type="hidden" name="widget_appearance_present" value="1">
+      <div id="widget-live-preview" aria-label="Widget live preview" style="border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px;">
+        <p class="hint" style="margin:0 0 8px;">Live preview — changes as you pick theme, colour and position.</p>
+        <div id="widget-preview-box" style="max-width:280px;border-radius:14px;overflow:hidden;border:1px solid var(--border);">
+          <div id="widget-preview-head" style="padding:12px;color:#fff;font-weight:700;background:linear-gradient(90deg,#06b6d4,#8b5cf6,#ec4899);"><%= cfg.shopName || 'Goince' %></div>
+          <div style="padding:12px;background:var(--surface);"><p style="margin:0 0 8px;">Hello! How can we help?</p>
+          <span id="widget-preview-btn" class="chat-btn chat-btn-sm">Start chat</span></div>
+        </div>
+      </div>
+      <script>
+        (function () {
+          var themeSel = document.querySelector('[name="widget_theme"]');
+          var colorInput = document.querySelector('[name="widget_theme_color"]');
+          var posSel = document.querySelector('[name="widget_position"]');
+          var head = document.getElementById('widget-preview-head');
+          var btn = document.getElementById('widget-preview-btn');
+          var box = document.getElementById('widget-preview-box');
+          var colors = { blue:'#2563eb', teal:'#0d9488', green:'#16a34a', purple:'#7c3aed', orange:'#ea580c', pink:'#db2777' };
+          function update() {
+            var theme = themeSel ? themeSel.value : 'neon';
+            var color = theme === 'custom' && colorInput ? colorInput.value : colors[theme];
+            if (color) { head.style.background = color; btn.style.background = color; }
+            else { head.style.background = 'linear-gradient(90deg,#06b6d4,#8b5cf6,#ec4899)'; btn.style.background = ''; }
+            box.style.marginLeft = posSel && posSel.value === 'left' ? '0' : 'auto';
+          }
+          [themeSel, colorInput, posSel].forEach(function (el) { if (el) el.addEventListener('change', update); });
+          update();
+        })();
+      </script>
       <label class="chat-field">Colour theme
         <select name="widget_theme">
           <% Object.keys(typeof widgetThemes !== 'undefined' ? widgetThemes : { neon: { label: 'Neon (current design)' } }).forEach(function (key) { %>
@@ -852,6 +887,40 @@
       <p class="hint">Closed chats auto-delete after the period chosen in General → Retention. Delete a contact or export visitor data from the Contacts page.</p>
     </section>
 
+    <section data-settings-section="overview" data-settings-panel="overview">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏠</span><div><h2>Overview</h2>
+      <p class="hint">Your property: name, image (Branding logo), URL, status, timezone and language.</p></div></div>
+      <input type="hidden" name="overview_present" value="1">
+      <label class="chat-field">Property name <input type="text" name="property_name" value="<%= cfg.propertyName %>" placeholder="<%= cfg.shopName || 'Goince' %>"></label>
+      <label class="chat-field">Property URL <input type="url" name="property_url" value="<%= cfg.propertyUrl %>" placeholder="https://goince.com"></label>
+      <label class="chat-check"><input type="checkbox" name="property_active" value="1" <%= cfg.propertyActive !== false ? 'checked' : '' %>><span>Property active (inactive hides the widget)</span></label>
+      <label class="chat-field">Timezone
+        <select name="property_timezone">
+          <% ['Asia/Dhaka','Asia/Kolkata','Asia/Dubai','Europe/London','America/New_York','UTC'].forEach(function (tz) { %>
+          <option value="<%= tz %>"<%= cfg.propertyTimezone === tz ? ' selected' : '' %>><%= tz %></option>
+          <% }) %>
+        </select></label>
+      <label class="chat-field">Language
+        <select name="property_language">
+          <option value="en"<%= cfg.propertyLanguage === 'en' ? ' selected' : '' %>>English</option>
+          <option value="bn"<%= cfg.propertyLanguage === 'bn' ? ' selected' : '' %>>Bangla</option>
+        </select></label>
+      <label class="chat-field">Ticket Forwarding Email <input type="email" name="ticket_forwarding_email" value="<%= cfg.ticketForwardingEmail %>" placeholder="New tickets are forwarded here"></label>
+      <p class="hint">Property image: set the logo in Branding. One property (goince.com); use Widget profiles for extra widget configs.</p>
+    </section>
+
+    <section data-settings-section="addons" data-settings-panel="addons">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧩</span><div><h2>Add-ons</h2>
+      <p class="hint">What is on, what is free in your own system, and what needs a paid external service.</p></div></div>
+      <div class="chat-fact"><span>AI / Auto reply</span><span><%= cfg.autoReplyEnabled ? 'On (shop data + Knowledge Base, no AI credits)' : 'Off — turn on in Auto reply' %></span></div>
+      <div class="chat-fact"><span>Remove branding</span><span>Free — your own system, logo/name in Branding</span></div>
+      <div class="chat-fact"><span>Phone / voice &amp; video calls</span><span>Not included — needs a paid phone/call service</span></div>
+      <div class="chat-fact"><span>Hire agents</span><span>Not included — paid external service</span></div>
+      <div class="chat-fact"><span>Visitor enrichment</span><span>Not included — paid external service</span></div>
+      <div class="chat-fact"><span>Native mobile apps</span><span>Not included — console works in phone browser</span></div>
+      <div class="chat-fact"><span>WhatsApp / Messenger / Instagram / SMS / LINE sync</span><span>Setup in Channels — Meta/Twilio/LINE credentials + app review needed</span></div>
+    </section>
+
     <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
   </form>
 
@@ -1110,6 +1179,13 @@
 
   <section data-settings-section="canned" id="settings-canned" data-settings-panel="canned">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚡</span><div><h2>Canned replies</h2>
+    <form method="POST" action="/admin/settings" style="margin-bottom:16px;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="suggested_present" value="1">
+      <label class="chat-field">Suggested messages for customers (one per line, up to 4 — clickable quick-reply buttons in the widget)
+        <textarea name="suggested_messages" rows="4" placeholder="Delivery charge koto?&#10;Order korte chai"><%= (cfg.suggestedMessages || []).join('\n') %></textarea></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Save suggested messages</button>
+    </form>
     <p class="hint">Ready-made replies in the composer. Give one a shortcut (for example <b>delivery</b>) and agents can type <b>/delivery</b> in the reply box to insert it. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges.</p></div></div>
     <% canned.forEach(function (c) { %>
     <div class="chat-canned-row">
