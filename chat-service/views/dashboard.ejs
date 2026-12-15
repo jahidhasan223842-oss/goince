@@ -1,51 +1,254 @@
 <%- include('partials/head', { title: 'Dashboard' }) %>
 <%- include('partials/alerts-script') %>
+<%
+  const k = dash.kpis;
+  const waitLabel = (m) => m < 1 ? 'just now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr ' + (m % 60) + ' min';
+  const dayLabel = (iso) => { const d = new Date(iso + 'T00:00:00'); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+  const hourLabel = (h) => { const hh = h % 12 === 0 ? 12 : h % 12; return hh + (h < 12 ? 'am' : 'pm'); };
+  const attention = k.waiting + (k.unread > 0 ? 1 : 0) + (ticketsOpen > 0 ? 1 : 0);
+%>
+<style>
+  .dash-wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+  .dash-quick { display: flex; flex-wrap: wrap; gap: 10px; }
+  .dash-quick a { flex: 1 1 150px; text-align: center; padding: 12px 10px; border-radius: 12px; font-weight: 700; font-size: 14px; color: #fff; text-decoration: none; box-shadow: var(--admin-elev); transition: transform .18s ease; }
+  .dash-quick a:hover { transform: translateY(-2px); }
+  .dash-quick .qa-inbox { background: #1f6feb; } .dash-quick .qa-multi { background: #7c3aed; }
+  .dash-quick .qa-tickets { background: #d97706; } .dash-quick .qa-reports { background: #0d9488; }
+  .dash-quick .qa-search { background: #475569; } .dash-quick .qa-settings { background: #be185d; }
+  .dash-attention { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--gold); border-radius: 12px; box-shadow: var(--admin-elev); padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; font-size: 14px; }
+  .dash-attention strong { color: var(--text-strong); }
+  .dash-attention a { font-weight: 700; }
+  .dash-attention .is-clear { color: var(--muted); }
+  .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; }
+  .dash-kpi { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 12px; box-shadow: var(--admin-elev); padding: 16px 18px; display: grid; gap: 3px; align-content: start; transition: transform .18s ease, box-shadow .18s ease; }
+  .dash-kpi:hover { transform: translateY(-3px); }
+  .dash-kpi.k-waiting { border-top-color: #e11d48; } .dash-kpi.k-open { border-top-color: #1f6feb; }
+  .dash-kpi.k-today { border-top-color: #7c3aed; } .dash-kpi.k-response { border-top-color: #d97706; }
+  .dash-kpi.k-csat { border-top-color: #16a34a; } .dash-kpi.k-agents { border-top-color: #0d9488; }
+  .dash-kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .dash-kpi-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .dash-kpi-icon { font-size: 18px; line-height: 1; }
+  .dash-kpi-value { font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--text-strong); overflow-wrap: anywhere; }
+  .dash-kpi-foot { font-size: 13px; color: var(--muted); }
+  .trend-up { color: #16a34a; font-weight: 700; } .trend-down { color: #e11d48; font-weight: 700; }
+  .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px; align-items: start; }
+  .dash-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev); padding: 18px; min-width: 0; }
+  .dash-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .dash-panel-head h2 { font-size: 16px; margin: 0; color: var(--text-strong); }
+  .dash-panel-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .dash-range { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .dash-range a { padding: 5px 14px; font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: none; }
+  .dash-range a[aria-current="true"] { background: var(--accent); color: #fff; }
+  .dash-chart { width: 100%; height: auto; display: block; }
+  .dash-chart .bar { fill: var(--accent); }
+  .dash-chart .bar-today { fill: var(--gold); }
+  .dash-chart text { fill: var(--muted); font-size: 10px; }
+  .dash-chart .bar-value { fill: var(--text-strong); font-weight: 700; font-size: 11px; }
+  .dash-empty { padding: 18px 10px; text-align: center; color: var(--muted); font-size: 14px; background: var(--surface-2); border: 1px dashed var(--border); border-radius: 10px; }
+  .dash-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+  .dash-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .dash-avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(135deg, #1f6feb, #7c3aed); }
+  .dash-row-main { flex: 1; min-width: 0; }
+  .dash-row-main strong { display: block; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-row-main span { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-wait { flex: none; text-align: right; font-size: 13px; }
+  .dash-wait strong { display: block; color: #e11d48; }
+  .dash-wait span { color: var(--muted); }
+  .dash-badge { flex: none; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-2); }
+  .dash-badge.is-closed { background: var(--surface-2); color: var(--muted); }
+  .dash-badge.is-unread { background: var(--unread); color: #fff; }
+  .dash-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
+  .dash-dot.online { background: var(--online); } .dash-dot.away { background: var(--gold); }
+  .dash-rank { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: var(--surface-2); color: var(--muted); }
+  .dash-rank.first { background: var(--gold); color: #1a1a2e; }
+  .dash-join { flex: none; }
+  @media (max-width: 640px) {
+    .dash-kpi-value { font-size: 24px; }
+    .dash-panel { padding: 14px; }
+    .dash-quick a { flex-basis: calc(50% - 5px); }
+  }
+</style>
 
 <div class="chat-page-head">
   <div>
-    <h1>Dashboard</h1>
-    <p>Today at a glance — waiting chats, online agents and quick actions.</p>
+    <h1>Dashboard Overview</h1>
+    <p>Live chat at a glance — waiting customers, response time and agent activity (Asia/Dhaka).</p>
   </div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">Open inbox</a>
 </div>
 
 <div class="chat-scroll">
-<div class="chat-settings">
-  <section>
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📊</span><div><h2>Today</h2></div></div>
-    <div class="chat-fact"><span>Chats today</span><span><%= stats.todayChats %></span></div>
-    <div class="chat-fact"><span>Open chats</span><span><%= stats.openChats %></span></div>
-    <div class="chat-fact"><span>Waiting for an agent</span><span><%= stats.waitingChats %></span></div>
-    <div class="chat-fact"><span>Unread messages</span><span><%= stats.unread %></span></div>
-    <div class="chat-fact"><span>Open tickets</span><span><%= stats.ticketsOpen %></span></div>
-    <div class="chat-fact"><span>Satisfaction today</span><span>👍 <%= stats.ratedPositive %> · 👎 <%= stats.ratedNegative %></span></div>
+<div class="dash-wrap">
+
+  <section class="dash-quick" aria-label="Quick actions">
+    <a class="qa-inbox" href="/admin">💬 Inbox</a>
+    <a class="qa-multi" href="/admin/multi">🗂️ Multi-chat</a>
+    <a class="qa-tickets" href="/admin/tickets">🎫 Tickets<% if (ticketsOpen) { %> (<%= ticketsOpen %>)<% } %></a>
+    <a class="qa-reports" href="/admin/reports">📊 Reports</a>
+    <a class="qa-search" href="/admin/search">🔍 Search</a>
+    <a class="qa-settings" href="/admin/settings">⚙️ Settings</a>
   </section>
 
-  <section>
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⏳</span><div><h2>Waiting chats</h2></div></div>
-    <% if (!waiting.length) { %><p class="hint">Nobody is waiting right now.</p><% } %>
-    <% waiting.forEach(function (c) { %>
-    <div class="chat-agent-row"><div class="chat-agent-head">
-      <a href="/admin/conversations/<%= c.id %>"><strong><%= c.customer_name || 'Guest' %></strong></a>
-      <span class="hint"><%= c.last_message || '' %></span>
-    </div></div>
-    <% }) %>
+  <section class="dash-attention" aria-label="Needs attention">
+    <strong>Needs attention</strong>
+    <% if (!attention) { %><span class="is-clear">Nothing needs attention right now. 🎉</span><% } %>
+    <% if (k.waiting) { %><span>⏳ <%= k.waiting %> customer<%= k.waiting === 1 ? '' : 's' %> waiting for an agent — <a href="#waiting">join now</a></span><% } %>
+    <% if (k.unread) { %><span>✉️ <%= k.unread %> unread message<%= k.unread === 1 ? '' : 's' %> — <a href="/admin">open inbox</a></span><% } %>
+    <% if (ticketsOpen) { %><span>🎫 <%= ticketsOpen %> open ticket<%= ticketsOpen === 1 ? '' : 's' %> — <a href="/admin/tickets">view tickets</a></span><% } %>
   </section>
 
-  <section>
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents</h2></div></div>
-    <% agents.forEach(function (a) { %>
-    <div class="chat-fact"><span><%= a.name %></span><span><%= a.isActive ? 'Active' : 'Disabled' %> · <%= a.role || 'agent' %></span></div>
-    <% }) %>
-    <p style="margin-top:12px;">
-      <a class="chat-btn chat-btn-sm" href="/admin">Inbox</a>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/multi">Multi-chat</a>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/tickets">Tickets</a>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports">Reports</a>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/search">Search</a>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/settings">Settings</a>
-    </p>
+  <section class="dash-kpis" aria-label="Chat metrics">
+    <article class="dash-kpi k-waiting">
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Waiting for agent</span><span class="dash-kpi-icon">⏳</span></div>
+      <strong class="dash-kpi-value"><%= k.waiting %></strong>
+      <span class="dash-kpi-foot"><%= k.waiting ? 'Longest wait ' + waitLabel(dash.waiting[0].waitMinutes) : 'Nobody is waiting' %></span>
+    </article>
+    <article class="dash-kpi k-open">
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Open chats</span><span class="dash-kpi-icon">💬</span></div>
+      <strong class="dash-kpi-value"><%= k.open %></strong>
+      <span class="dash-kpi-foot"><%= k.unread %> unread · <%= k.resolvedToday %> closed today</span>
+    </article>
+    <article class="dash-kpi k-today">
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Chats today</span><span class="dash-kpi-icon">📅</span></div>
+      <strong class="dash-kpi-value"><%= k.todayChats %></strong>
+      <span class="dash-kpi-foot"><% if (k.todayTrendPct === null) { %>Yesterday: <%= k.yesterdayChats %> (no trend yet)<% } else { %><span class="<%= k.todayTrendPct >= 0 ? 'trend-up' : 'trend-down' %>"><%= k.todayTrendPct > 0 ? '↑' : k.todayTrendPct < 0 ? '↓' : '→' %> <%= Math.abs(k.todayTrendPct) %>%</span> vs yesterday (<%= k.yesterdayChats %>)<% } %></span>
+    </article>
+    <article class="dash-kpi k-response">
+      <div class="dash-kpi-top"><span class="dash-kpi-label">First response</span><span class="dash-kpi-icon">⚡</span></div>
+      <strong class="dash-kpi-value"><%= k.firstResponseMedianSeconds === null ? '—' : formatDuration(k.firstResponseMedianSeconds) %></strong>
+      <span class="dash-kpi-foot"><%= k.firstResponseCount ? 'Median, last 7 days (' + k.firstResponseCount + ' chats)' : 'No agent replies in the last 7 days yet' %></span>
+    </article>
+    <article class="dash-kpi k-csat">
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Satisfaction</span><span class="dash-kpi-icon">⭐</span></div>
+      <strong class="dash-kpi-value"><%= k.csatPercent === null ? '—' : k.csatPercent + '%' %></strong>
+      <span class="dash-kpi-foot"><%= (k.csatUp + k.csatDown) ? '👍 ' + k.csatUp + ' · 👎 ' + k.csatDown + ' (last 30 days)' : 'No ratings in the last 30 days yet' %></span>
+    </article>
+    <article class="dash-kpi k-agents">
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Agents online</span><span class="dash-kpi-icon">👥</span></div>
+      <strong class="dash-kpi-value"><%= k.agentsOnline %><span style="font-size:16px;color:var(--muted);"> / <%= k.agentsTotal %></span></strong>
+      <span class="dash-kpi-foot"><%= k.agentsAway %> away · widget is <%= presenceOnline ? 'online' : 'offline' %></span>
+    </article>
   </section>
+
+  <div class="dash-grid">
+    <section class="dash-panel" aria-label="Chat volume">
+      <div class="dash-panel-head">
+        <div><h2>Chat volume</h2><p><%= dash.volumeTotal %> chats in the last <%= days %> days</p></div>
+        <span class="dash-range" role="group" aria-label="Volume period">
+          <a href="/admin/dashboard?days=7" <%- days === 7 ? 'aria-current="true"' : '' %>>7 days</a>
+          <a href="/admin/dashboard?days=30" <%- days === 30 ? 'aria-current="true"' : '' %>>30 days</a>
+        </span>
+      </div>
+      <% if (!dash.volumeTotal) { %><div class="dash-empty">No chats in this period yet. New customer chats will appear here.</div><% } else { %>
+      <% const W = 640, H = 190, base = 158, top = 22, slot = W / dash.volume.length, bw = Math.max(3, Math.min(44, slot * 0.62)); %>
+      <svg class="dash-chart" viewBox="0 0 <%= W %> <%= H %>" role="img" aria-label="Chats per day, last <%= days %> days">
+        <line x1="0" y1="<%= base %>" x2="<%= W %>" y2="<%= base %>" stroke="var(--border)" stroke-width="1"></line>
+        <% dash.volume.forEach(function (d, i) { const h = Math.max(2, Math.round((d.count / dash.volumeMax) * (base - top))); const x = i * slot + (slot - bw) / 2; const isToday = i === dash.volume.length - 1; %>
+        <rect class="<%= isToday ? 'bar-today' : 'bar' %>" x="<%= x.toFixed(1) %>" y="<%= base - h %>" width="<%= bw.toFixed(1) %>" height="<%= h %>" rx="3"><title><%= d.date %>: <%= d.count %> chat<%= d.count === 1 ? '' : 's' %></title></rect>
+        <% if (d.count && (days === 7 || i % 5 === 0 || isToday)) { %><text class="bar-value" x="<%= (x + bw / 2).toFixed(1) %>" y="<%= base - h - 5 %>" text-anchor="middle"><%= d.count %></text><% } %>
+        <% if (days === 7 || i % 5 === 0 || isToday) { %><text x="<%= (x + bw / 2).toFixed(1) %>" y="<%= base + 16 %>" text-anchor="middle"><%= dayLabel(d.date) %></text><% } %>
+        <% }) %>
+      </svg>
+      <% } %>
+    </section>
+
+    <section class="dash-panel" aria-label="Chats by hour today">
+      <div class="dash-panel-head">
+        <div><h2>Chats by hour — today</h2><p>When customers start chats (Asia/Dhaka)</p></div>
+      </div>
+      <% if (!k.todayChats) { %><div class="dash-empty">No chats started today yet.</div><% } else { %>
+      <% const W2 = 640, H2 = 190, base2 = 158, top2 = 22, slot2 = W2 / 24, bw2 = slot2 * 0.66; %>
+      <svg class="dash-chart" viewBox="0 0 <%= W2 %> <%= H2 %>" role="img" aria-label="Chats started per hour today">
+        <line x1="0" y1="<%= base2 %>" x2="<%= W2 %>" y2="<%= base2 %>" stroke="var(--border)" stroke-width="1"></line>
+        <% dash.hourly.forEach(function (h) { const bh = Math.max(2, Math.round((h.count / dash.hourlyMax) * (base2 - top2))); const x = h.hour * slot2 + (slot2 - bw2) / 2; %>
+        <rect class="bar" x="<%= x.toFixed(1) %>" y="<%= base2 - bh %>" width="<%= bw2.toFixed(1) %>" height="<%= bh %>" rx="3"><title><%= hourLabel(h.hour) %>: <%= h.count %> chat<%= h.count === 1 ? '' : 's' %></title></rect>
+        <% if (h.count) { %><text class="bar-value" x="<%= (x + bw2 / 2).toFixed(1) %>" y="<%= base2 - bh - 5 %>" text-anchor="middle"><%= h.count %></text><% } %>
+        <% if (h.hour % 3 === 0) { %><text x="<%= (x + bw2 / 2).toFixed(1) %>" y="<%= base2 + 16 %>" text-anchor="middle"><%= hourLabel(h.hour) %></text><% } %>
+        <% }) %>
+      </svg>
+      <% } %>
+    </section>
+
+    <section class="dash-panel" id="waiting" aria-label="Waiting chats">
+      <div class="dash-panel-head">
+        <div><h2>Waiting chats</h2><p>Oldest first — join to answer</p></div>
+        <a href="/admin">Open inbox →</a>
+      </div>
+      <% if (!dash.waiting.length) { %><div class="dash-empty">🎉 Nobody is waiting right now.</div><% } %>
+      <% dash.waiting.forEach(function (c) { %>
+      <div class="dash-row">
+        <span class="dash-avatar" aria-hidden="true"><%= (c.name || 'G').trim().charAt(0).toUpperCase() %></span>
+        <div class="dash-row-main">
+          <strong><%= c.name %><% if (c.departmentName) { %> · <%= c.departmentName %><% } %></strong>
+          <span><%= c.preview || 'Waiting for a human agent' %></span>
+        </div>
+        <% if (c.unread) { %><span class="dash-badge is-unread"><%= c.unread %> new</span><% } %>
+        <span class="dash-wait"><strong><%= waitLabel(c.waitMinutes) %></strong><span>waiting</span></span>
+        <form class="dash-join" method="POST" action="/admin/conversations/<%= c.id %>/join">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="chat-btn chat-btn-sm">Join</button>
+        </form>
+      </div>
+      <% }) %>
+    </section>
+
+    <section class="dash-panel" aria-label="Recent chats">
+      <div class="dash-panel-head">
+        <div><h2>Recent chats</h2><p>Latest activity first</p></div>
+        <a href="/admin">View all →</a>
+      </div>
+      <% if (!dash.recent.length) { %><div class="dash-empty">No chats yet. Customer chats from the website will appear here.</div><% } %>
+      <% dash.recent.forEach(function (c) { %>
+      <div class="dash-row">
+        <span class="dash-avatar" aria-hidden="true"><%= (c.name || 'G').trim().charAt(0).toUpperCase() %></span>
+        <div class="dash-row-main">
+          <strong><a href="/admin/conversations/<%= c.id %>"><%= c.name %></a><% if (c.joinedBy) { %> · <%= c.joinedBy %><% } %></strong>
+          <span><%= c.preview || 'No messages yet' %></span>
+        </div>
+        <% if (c.unread) { %><span class="dash-badge is-unread"><%= c.unread %> new</span><% } %>
+        <span class="dash-badge <%= c.closed ? 'is-closed' : '' %>"><%= c.closed ? 'Closed' : 'Open' %></span>
+      </div>
+      <% }) %>
+    </section>
+
+    <section class="dash-panel" aria-label="Agent leaderboard">
+      <div class="dash-panel-head">
+        <div><h2>Agent leaderboard</h2><p>Replies in the last 7 days</p></div>
+      </div>
+      <% if (!dash.leaderboard.length) { %><div class="dash-empty">No agent replies in the last 7 days yet.</div><% } %>
+      <% dash.leaderboard.forEach(function (a, i) { %>
+      <div class="dash-row">
+        <span class="dash-rank <%= i === 0 ? 'first' : '' %>"><%= i + 1 %></span>
+        <span class="dash-dot <%= a.status %>" title="<%= a.status %>"></span>
+        <div class="dash-row-main">
+          <strong><%= a.name %></strong>
+          <span><%= a.chats %> chat<%= a.chats === 1 ? '' : 's' %> · <%= a.status %></span>
+        </div>
+        <span class="dash-badge"><%= a.replies %> repl<%= a.replies === 1 ? 'y' : 'ies' %></span>
+      </div>
+      <% }) %>
+    </section>
+
+    <section class="dash-panel" aria-label="Agents">
+      <div class="dash-panel-head">
+        <div><h2>Agents</h2><p>Who is around right now</p></div>
+        <% if (isOwner) { %><a href="/admin/settings">Manage →</a><% } %>
+      </div>
+      <% if (!dash.agents.length) { %><div class="dash-empty">No agent accounts yet.</div><% } %>
+      <% dash.agents.forEach(function (a) { %>
+      <div class="dash-row">
+        <span class="dash-avatar" aria-hidden="true"><%= (a.name || 'A').trim().charAt(0).toUpperCase() %></span>
+        <div class="dash-row-main">
+          <strong><%= a.name %><% if (a.isYou) { %> (you)<% } %></strong>
+          <span><%= a.role || 'agent' %></span>
+        </div>
+        <span class="dash-dot <%= a.status %>"></span>
+        <span class="dash-badge <%= a.status === 'offline' ? 'is-closed' : '' %>"><%= a.status %></span>
+      </div>
+      <% }) %>
+    </section>
+  </div>
+
 </div>
 </div>
 

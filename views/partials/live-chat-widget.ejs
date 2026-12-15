@@ -61,6 +61,7 @@
         <select id="glc-department-select"></select>
       </div>
       <button type="button" id="glc-order-btn" class="glc-order-btn" hidden>📦 Track my order</button>
+      <button type="button" id="glc-callback-btn" class="glc-order-btn" hidden>📞 কলব্যাক অনুরোধ করুন</button>
       <button type="button" id="glc-start" class="glc-start">Start chat</button>
     </div>
 
@@ -90,6 +91,26 @@
         </div>
       </div>
 
+      <div id="glc-queue" class="glc-queue" role="status" hidden>
+        <span id="glc-queue-text"></span>
+        <button type="button" id="glc-queue-callback" class="glc-queue-callback" hidden>📞 কলব্যাক অনুরোধ করুন</button>
+      </div>
+      <div id="glc-callback" class="glc-order-form" hidden>
+        <p id="glc-callback-intro">আপনার মোবাইল নম্বর দিন — আমরা আপনাকে ফোন করব।</p>
+        <input type="text" id="glc-callback-name" placeholder="আপনার নাম" autocomplete="name" maxlength="80">
+        <input type="tel" id="glc-callback-phone" placeholder="মোবাইল নম্বর (01...)" autocomplete="tel" maxlength="20">
+        <select id="glc-callback-time" aria-label="কখন ফোন করব">
+          <option value="asap">যত তাড়াতাড়ি সম্ভব</option>
+          <option value="morning">সকাল (৯টা–১২টা)</option>
+          <option value="afternoon">দুপুর (১২টা–৫টা)</option>
+          <option value="evening">সন্ধ্যা (৫টা–১০টা)</option>
+        </select>
+        <input type="text" id="glc-callback-note" placeholder="কী বিষয়ে? (ঐচ্ছিক)" maxlength="500">
+        <div class="glc-profile-btns">
+          <button type="button" id="glc-callback-send" class="glc-profile-save">কলব্যাক পাঠান</button>
+          <button type="button" id="glc-callback-cancel" class="glc-profile-skip">বাতিল</button>
+        </div>
+      </div>
       <div id="glc-messages" class="glc-messages" aria-live="polite"></div>
       <div id="glc-csat" class="glc-csat" hidden>
         <p id="glc-csat-text">Was this chat helpful?</p>
@@ -99,6 +120,7 @@
           <button type="button" id="glc-csat-dismiss" class="glc-csat-dismiss" aria-label="Dismiss rating">✕</button>
         </div>
         <div id="glc-csat-comment-wrap" class="glc-csat-comment-wrap" hidden>
+          <div id="glc-csat-reasons" class="glc-csat-reasons" role="group" aria-label="কারণ বেছে নিন"></div>
           <textarea id="glc-csat-comment" rows="2" maxlength="500" placeholder="Tell us more (optional)"></textarea>
           <button type="button" id="glc-csat-send" class="glc-profile-save">Send feedback</button>
         </div>

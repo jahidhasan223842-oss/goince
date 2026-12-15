@@ -115,6 +115,12 @@
       bookFailed: 'Could not book. Please try again.',
       bookNeedDetails: 'Please choose a date and give your name and a valid mobile number (01...).',
       bookingSending: 'Booking...',
+      queuePosition: 'আপনি সারিতে {position} নম্বরে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
+      queueNext: 'আপনি সারির সামনে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
+      callbackDone: 'ধন্যবাদ! আপনার কলব্যাক অনুরোধ পেয়েছি — আমরা ফোন করব।',
+      callbackAlready: 'আপনার কলব্যাক অনুরোধ আগেই পেয়েছি — আমরা ফোন করব।',
+      callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01...) দিয়ে আবার চেষ্টা করুন।',
+      callbackSending: 'পাঠানো হচ্ছে...',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -191,6 +197,12 @@
       bookFailed: 'বুক করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
       bookNeedDetails: 'অনুগ্রহ করে তারিখ, আপনার নাম ও সঠিক মোবাইল নম্বর (01...) দিন।',
       bookingSending: 'বুক করা হচ্ছে...',
+      queuePosition: 'আপনি সারিতে {position} নম্বরে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
+      queueNext: 'আপনি সারির সামনে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
+      callbackDone: 'ধন্যবাদ! আপনার কলব্যাক অনুরোধ পেয়েছি — আমরা ফোন করব।',
+      callbackAlready: 'আপনার কলব্যাক অনুরোধ আগেই পেয়েছি — আমরা ফোন করব।',
+      callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01...) দিয়ে আবার চেষ্টা করুন।',
+      callbackSending: 'পাঠানো হচ্ছে...',
     },
   };
   var lang = 'en';
@@ -294,6 +306,10 @@
   var autoReplyCfg = { enabled: true, name: null, humanLabel: null };
   var humanButtonEl = null;
   var humanRequested = false;
+  // Improvements: queue position, callback form, CSAT reasons.
+  var callbackEnabled = true;
+  var csatReasonsEnabled = true;
+  var pendingCsatReason = null;
   function unlockAudio() {
     try {
       var Ctx = window.AudioContext || window.webkitAudioContext;
@@ -710,6 +726,7 @@
           addBubble(ack.sender || 'bot', ack.message, ack.created_at, ack.attachment, ack.senderName);
         }
         if (data && data.autoReply) applyAutoReplyState(data.autoReply);
+        if (data && data.queue) applyQueue(data.queue);
         showNotice(t('humanRequested'));
         setTimeout(refresh, 800);
       });
@@ -752,6 +769,73 @@
     if (humanRequested || chatClosed) hideHumanButton();
     else if (autoReply.showHumanButton) showHumanButton();
     else if (m) hideHumanButton();
+  }
+  // Queue position + estimated wait (Bangla, like the human
+  // support strings): shown only while this chat is really
+  // waiting for a human; the estimate is labelled approximate.
+  function applyQueue(queue) {
+    var bar = document.getElementById('glc-queue');
+    if (!bar) return;
+    if (!queue || queue.enabled === false || !queue.queued || chatClosed) {
+      bar.hidden = true;
+      return;
+    }
+    var text = document.getElementById('glc-queue-text');
+    var minutes = queue.estimatedWaitMinutes || 2;
+    if (text) {
+      text.textContent = (queue.position <= 1 ? t('queueNext') : t('queuePosition'))
+        .replace('{position}', String(queue.position))
+        .replace('{minutes}', String(minutes));
+    }
+    var cb = document.getElementById('glc-queue-callback');
+    if (cb) cb.hidden = !callbackEnabled;
+    bar.hidden = false;
+  }
+  function showCallbackForm() {
+    showThread();
+    var formEl = document.getElementById('glc-callback');
+    if (!formEl) return;
+    formEl.hidden = false;
+    var nameEl = document.getElementById('glc-callback-name');
+    var phoneEl = document.getElementById('glc-callback-phone');
+    if (nameEl && !nameEl.value && profile && profile.name) nameEl.value = profile.name;
+    if (phoneEl && !phoneEl.value && profile && profile.phone) phoneEl.value = profile.phone;
+    if (phoneEl && phoneEl.focus) phoneEl.focus();
+  }
+  function hideCallbackForm() {
+    var formEl = document.getElementById('glc-callback');
+    if (formEl) formEl.hidden = true;
+  }
+  function submitCallback() {
+    var sendBtn = document.getElementById('glc-callback-send');
+    var phoneEl = document.getElementById('glc-callback-phone');
+    var nameEl = document.getElementById('glc-callback-name');
+    var timeEl = document.getElementById('glc-callback-time');
+    var noteEl = document.getElementById('glc-callback-note');
+    if (!serviceUrl || typeof fetch !== 'function') { showNotice(t('unavailable')); return; }
+    if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = t('callbackSending'); }
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/callback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        name: nameEl ? nameEl.value.trim() : '',
+        phone: phoneEl ? phoneEl.value.trim() : '',
+        preferredTime: timeEl ? timeEl.value : 'asap',
+        note: noteEl ? noteEl.value.trim() : '',
+      }),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'কলব্যাক পাঠান'; }
+        if (!res.ok) { showNotice(t('callbackFailed')); return; }
+        hideCallbackForm();
+        if (data.conversationId) conversationId = data.conversationId;
+        showNotice(data.alreadyRequested ? t('callbackAlready') : t('callbackDone'));
+        setTimeout(refresh, 800);
+      });
+    }).catch(function () {
+      if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'কলব্যাক পাঠান'; }
+      showNotice(t('callbackFailed'));
+    });
   }
   function setTypingVisible(visible) { if (typing) typing.hidden = !visible || (behaviorCfg && behaviorCfg.agentTypingShown === false); }
 
@@ -1080,6 +1164,10 @@
     var orderBtn = document.getElementById('glc-order-btn');
     if (orderBtn) orderBtn.hidden = !cfg.orderLookupEnabled;
     csatEnabled = cfg.csatEnabled !== false;
+    if (cfg.callback) callbackEnabled = cfg.callback.enabled !== false;
+    if (typeof cfg.csatReasonsEnabled === 'boolean') csatReasonsEnabled = cfg.csatReasonsEnabled;
+    var callbackBtn = document.getElementById('glc-callback-btn');
+    if (callbackBtn) callbackBtn.hidden = !callbackEnabled || cfg.online !== false;
     if (cfg.autoReply) applyAutoReplyState(cfg.autoReply);
     typingPreviewEnabled = cfg.typingPreviewEnabled !== false;
     if (!typingPreviewEnabled) cancelDraftSync();
@@ -1455,6 +1543,8 @@
         if (data && data.csatRating) csatRating = data.csatRating;
         if (data && data.profile) applyServerProfile(data.profile);
         if (data && data.autoReply) applyAutoReplyState(data.autoReply);
+        if (data && data.queue) applyQueue(data.queue);
+        if (data && typeof data.callbackEnabled === 'boolean') callbackEnabled = data.callbackEnabled;
         if (data && data.account) applyAccountIdentity(data.account);
         // Agent closed it (or another tab started a new chat):
         // reflect within one poll, composer locked / fresh thread.
@@ -1816,6 +1906,9 @@
     if (endBtn) endBtn.hidden = chatClosed || !inThread;
     if (chatClosed) {
       hideHumanButton();
+      var queueBar = document.getElementById('glc-queue');
+      if (queueBar) queueBar.hidden = true;
+      hideCallbackForm();
       setTypingVisible(false);
       var orderFormEl = document.getElementById('glc-order-form');
       if (orderFormEl) orderFormEl.hidden = true;
@@ -1838,6 +1931,10 @@
     lastSender = null;
     lastTs = 0;
     csatRating = null;
+    pendingCsatReason = null;
+    var queueBar2 = document.getElementById('glc-queue');
+    if (queueBar2) queueBar2.hidden = true;
+    hideCallbackForm();
     noticeEl = null;
     greeted = true;
     greetingBubble = addBubble('admin', greetingText, null);
@@ -2087,7 +2184,7 @@
     }
   }
   var pendingCsatRating = null;
-  function sendCsat(rating, comment) {
+  function sendCsat(rating, comment, reason) {
     var el = document.getElementById('glc-csat');
     if (!serviceUrl || typeof fetch !== 'function') {
       showNotice(t('unavailable'));
@@ -2097,7 +2194,7 @@
     fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/csat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ rating: rating, comment: comment || '', conversationId: conversationId }),
+      body: JSON.stringify({ rating: rating, comment: comment || '', reason: reason || pendingCsatReason || '', conversationId: conversationId }),
     }).then(function (res) {
       // 409 = already rated / not closed yet: the first rating
       // stands, thanking the customer is still honest.
@@ -2115,6 +2212,40 @@
       if (el) el.hidden = false;
     });
   }
+  // CSAT reason chips (Bangla labels, fixed keys the server
+  // counts in Reports). Optional — tapping again deselects.
+  var CSAT_REASON_LABELS = {
+    1: [['fast_reply', 'দ্রুত উত্তর'], ['helpful', 'সহায়ক উত্তর'],
+      ['solved', 'সমস্যার সমাধান হয়েছে'], ['polite', 'ভদ্র ব্যবহার']],
+    '-1': [['slow_reply', 'দেরিতে উত্তর'], ['not_helpful', 'সহায়ক হয়নি'],
+      ['not_solved', 'সমস্যার সমাধান হয়নি'], ['wrong_info', 'ভুল তথ্য']],
+  };
+  function renderCsatReasons(rating) {
+    var boxEl = document.getElementById('glc-csat-reasons');
+    if (!boxEl) return;
+    boxEl.innerHTML = '';
+    if (!csatReasonsEnabled) return;
+    (CSAT_REASON_LABELS[String(rating)] || []).forEach(function (pair) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'glc-csat-reason';
+      b.textContent = pair[1];
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', function () {
+        var selected = pendingCsatReason === pair[0];
+        pendingCsatReason = selected ? null : pair[0];
+        Array.prototype.forEach.call(boxEl.children, function (child) {
+          child.classList.remove('is-selected');
+          child.setAttribute('aria-pressed', 'false');
+        });
+        if (!selected) {
+          b.classList.add('is-selected');
+          b.setAttribute('aria-pressed', 'true');
+        }
+      });
+      boxEl.appendChild(b);
+    });
+  }
   var csatUp = document.getElementById('glc-csat-up');
   var csatDown = document.getElementById('glc-csat-down');
   var csatDismiss = document.getElementById('glc-csat-dismiss');
@@ -2123,6 +2254,8 @@
     // dismiss). The rating is only sent with the comment step so
     // one request carries both; dismissing sends the rating alone.
     pendingCsatRating = rating;
+    pendingCsatReason = null;
+    renderCsatReasons(rating);
     var wrap = document.getElementById('glc-csat-comment-wrap');
     if (wrap) wrap.hidden = false;
     ['glc-csat-up', 'glc-csat-down'].forEach(function (id) {
@@ -2151,6 +2284,16 @@
     var el = document.getElementById('glc-csat');
     if (el) el.hidden = true;
   });
+
+  // ---- Callback request buttons ----
+  var callbackBtnEl = document.getElementById('glc-callback-btn');
+  if (callbackBtnEl) callbackBtnEl.addEventListener('click', showCallbackForm);
+  var queueCallbackEl = document.getElementById('glc-queue-callback');
+  if (queueCallbackEl) queueCallbackEl.addEventListener('click', showCallbackForm);
+  var callbackSendEl = document.getElementById('glc-callback-send');
+  if (callbackSendEl) callbackSendEl.addEventListener('click', submitCallback);
+  var callbackCancelEl = document.getElementById('glc-callback-cancel');
+  if (callbackCancelEl) callbackCancelEl.addEventListener('click', hideCallbackForm);
 
   // ---- Phase 2: proactive bubble buttons ----
   var proactiveText = document.getElementById('glc-proactive-text');

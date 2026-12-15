@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <% const _brand = (typeof brand !== 'undefined' && brand) ? brand : { name: 'Goince Live Chat', logoUrl: null }; %>
 <title><%= title %> — <%= _brand.name %></title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<link rel="apple-touch-icon" href="/pwa/icon-192.png">
 <script>
   // Theme copied from the shop admin panel (admin-header.ejs):
   // light is the default, the 🌙/☀️ toggle choice is remembered
@@ -1402,7 +1405,82 @@
     .admin-user-btn { min-height: 40px; padding: 5px; }
     .admin-breadcrumb { padding: 10px 12px 0; }
   }
+
+  /* Improvements: smart replies, chat summary, scheduled list. */
+  .chat-smart-panel { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 10px; margin-bottom: 8px; display: grid; gap: 6px; }
+  .chat-smart-panel[hidden] { display: none !important; }
+  .chat-smart-head { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .chat-smart-item { text-align: left; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); padding: 8px 10px; cursor: pointer; font: inherit; font-size: 13.5px; line-height: 1.4; }
+  .chat-smart-item:hover { border-color: var(--accent); }
+  .chat-smart-item b { display: block; font-size: 12px; color: var(--accent); margin-bottom: 2px; }
+  .chat-summary-box { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 10px 12px; margin-bottom: 10px; }
+  .chat-scheduled-item { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 8px 10px; margin-bottom: 6px; font-size: 13px; }
+  .chat-scheduled-item .chat-scheduled-meta { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
+  .chat-schedule-form { display: grid; gap: 6px; margin-bottom: 10px; }
+  .chat-schedule-form textarea, .chat-schedule-form select, .chat-schedule-form input { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 13.5px; background: var(--surface); color: var(--text); }
+
+  /* Tidy filter bar (feat/chat-improvements): one Filters button
+     opening a labelled panel, exports in a small menu, clean view
+     tabs — replaces exposed chip/field clutter in narrow columns. */
+  .chat-filterbar { display: flex; align-items: center; gap: 8px; margin: 0 14px 10px; position: relative; }
+  .chat-filterbar.flush { margin: 0 0 14px; flex-wrap: wrap; }
+  .chat-view-row { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+  .chat-view-row::-webkit-scrollbar { display: none; }
+  .chat-view-row a { flex: 1 0 auto; text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); padding: 7px 10px; border-radius: 9px; white-space: nowrap; text-decoration: none; }
+  .chat-view-row a:hover { color: var(--text); text-decoration: none; }
+  .chat-view-row a[aria-current="page"] { background: var(--surface); color: var(--text-strong); box-shadow: 0 1px 4px rgba(0,0,0,.16); }
+  .chat-filter-details { position: relative; }
+  .chat-filter-details > summary, .chat-menu > summary { list-style: none; cursor: pointer; }
+  .chat-filter-details > summary::-webkit-details-marker, .chat-menu > summary::-webkit-details-marker { display: none; }
+  .chat-filter-btn { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 9px 14px; white-space: nowrap; }
+  .chat-filter-btn:hover { border-color: var(--accent); }
+  .chat-filter-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 800; display: inline-grid; place-items: center; }
+  .chat-filter-panel { margin: 0 14px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; box-shadow: var(--admin-elev); }
+  .chat-filter-panel.flush { margin: 0 0 14px; }
+  .chat-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+  .chat-filter-field { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--muted); min-width: 0; }
+  .chat-filter-field input, .chat-filter-field select { width: 100%; min-height: 38px; box-sizing: border-box; }
+  .chat-filter-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .chat-filter-summary { margin: -4px 14px 10px; font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chat-filter-summary .chat-active-chip { background: var(--accent-soft); color: var(--accent-2); font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+  .chat-filter-wrap { position: relative; margin: 0 0 14px; }
+  .chat-filter-wrap .chat-filterbar.flush { margin: 0; }
+  .chat-filter-pop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 35; margin: 0; background: var(--surface); }
+  .chat-menu { position: relative; flex: none; }
+  .chat-menu-btn { width: 38px; height: 38px; display: grid; place-items: center; font-size: 18px; font-weight: 800; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+  .chat-menu-btn:hover { color: var(--text); border-color: var(--accent); }
+  .chat-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev); padding: 6px; display: grid; }
+  .chat-menu-panel a { padding: 9px 12px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--text); text-decoration: none; white-space: nowrap; }
+  .chat-menu-panel a:hover { background: var(--surface-2); text-decoration: none; }
 </style>
+<script>
+  // Installable console PWA: register the network-only service
+  // worker and offer Install in the profile menu when the browser
+  // says the console can be installed. No push subscription here.
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () {});
+      });
+    }
+    var deferred = null;
+    window.addEventListener('beforeinstallprompt', function (event) {
+      event.preventDefault();
+      deferred = event;
+      var btn = document.getElementById('chat-pwa-install');
+      if (btn) btn.hidden = false;
+    });
+    document.addEventListener('click', function (event) {
+      if (!event.target || event.target.id !== 'chat-pwa-install' || !deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function () {
+        deferred = null;
+        var btn = document.getElementById('chat-pwa-install');
+        if (btn) btn.hidden = true;
+      }).catch(function () {});
+    });
+  })();
+</script>
 </head>
 <body class="<%= (typeof adminEmail !== 'undefined' && adminEmail) ? 'admin-body' : 'admin-login-body' %>">
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %>
@@ -1511,6 +1589,7 @@
               </span>
             </div>
             <a class="admin-profile-menu-link" href="/admin/profile">👤 My Profile</a>
+            <button type="button" class="admin-profile-menu-link" id="chat-pwa-install" hidden>📲 Install chat app</button>
             <form method="POST" action="/admin/presence">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button type="submit" class="admin-profile-menu-link" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? '🟢 Go online' : '🌙 Go away' %></button>

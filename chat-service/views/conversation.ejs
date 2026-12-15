@@ -1007,6 +1007,12 @@
           <button type="button" class="chat-btn chat-btn-sm" id="chat-attach-send">Send</button>
         </div>
       </div>
+      <% if (typeof smartRepliesEnabled === 'undefined' || smartRepliesEnabled) { %>
+      <div class="chat-smart-panel" id="chat-smart-panel" hidden>
+        <div class="chat-smart-head" id="chat-smart-head">Smart replies — tap to insert, then review before sending</div>
+        <div id="chat-smart-list" style="display:grid;gap:6px;"></div>
+      </div>
+      <% } %>
       <div class="chat-composer-tools">
         <div class="chat-emoji-wrap">
           <button type="button" class="chat-tool-btn" id="chat-emoji-btn"<%= _composerLocked ? ' disabled' : '' %> aria-expanded="false" aria-haspopup="true" title="Emoji">Emoji</button>
@@ -1027,6 +1033,7 @@
         <button type="button" class="chat-tool-btn" id="chat-attach-btn"<%= _composerLocked ? ' disabled' : '' %> title="Send a photo, video or PDF (photo max <%= typeof photoMaxMb !== 'undefined' ? photoMaxMb : 25 %> MB, PDF max <%= typeof fileMaxMb !== 'undefined' ? fileMaxMb : 100 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 200 %> MB<% } %>)">📎 Attach photo/video</button>
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>,video/mp4,video/webm<% } %>" hidden>
         <% } %>
+        <% if (typeof smartRepliesEnabled === 'undefined' || smartRepliesEnabled) { %><button type="button" class="chat-tool-btn" id="chat-smart-btn"<%= _composerLocked ? ' disabled' : '' %> aria-expanded="false" title="Suggested replies from auto reply, saved replies and help articles">✨ Smart replies</button><% } %>
         <button type="button" class="chat-tool-btn" id="chat-voice-btn"<%= _composerLocked ? ' disabled' : '' %> title="Record a voice note" aria-label="Record a voice note">🎙 Voice</button>
         <span class="chat-char-count" id="chat-char-count" hidden></span>
       </div>
@@ -1173,6 +1180,52 @@
     <p style="color:var(--muted);font-size:13px;margin:0;">No departments yet. The owner can create them in Settings &rarr; Departments.</p>
     <% } %>
 
+    <% if (typeof chatSummary !== 'undefined' && chatSummary) { %>
+    <h4>Chat summary</h4>
+    <div class="chat-summary-box" id="chat-summary">
+      <div class="chat-fact"><span>Topic</span><span><%= chatSummary.topics.join(', ') %></span></div>
+      <div class="chat-fact"><span>Outcome</span><span><%= chatSummary.outcome %></span></div>
+      <% if (chatSummary.durationMinutes !== null) { %><div class="chat-fact"><span>Duration</span><span><%= chatSummary.durationMinutes %> min</span></div><% } %>
+      <% if (chatSummary.firstResponseMinutes !== null) { %><div class="chat-fact"><span>First response</span><span><%= chatSummary.firstResponseMinutes %> min</span></div><% } %>
+      <div class="chat-fact"><span>Messages</span><span>Customer <%= chatSummary.customerMessages %> · Agent <%= chatSummary.agentMessages %> · Auto reply <%= chatSummary.botMessages %></span></div>
+      <% if (chatSummary.tags.length) { %><div class="chat-fact"><span>Tags</span><span><%= chatSummary.tags.join(', ') %></span></div><% } %>
+      <% if (chatSummary.csatReason) { %><div class="chat-fact"><span>Rating reason</span><span><%= chatSummary.csatReason %></span></div><% } %>
+    </div>
+    <% } %>
+
+    <% if (typeof scheduledMessagesEnabled === 'undefined' || scheduledMessagesEnabled) { %>
+    <h4>Scheduled follow-up</h4>
+    <% (typeof scheduledMessages !== 'undefined' ? scheduledMessages : []).forEach(function (sm) { %>
+    <div class="chat-scheduled-item">
+      <span><%= sm.body %></span>
+      <span class="chat-scheduled-meta"><%= sm.status %> · <%= sm.sendAt ? new Date(sm.sendAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %><%= sm.createdByName ? ' · by ' + sm.createdByName : '' %><%= sm.failReason ? ' · ' + sm.failReason : '' %></span>
+      <% if (sm.status === 'pending') { %>
+      <form method="POST" action="/admin/conversations/<%= conversation.id %>/scheduled/<%= sm.id %>/cancel" style="margin-top:6px;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Cancel scheduled message</button>
+      </form>
+      <% } %>
+    </div>
+    <% }) %>
+    <% if (!isClosed) { %>
+    <form method="POST" action="/admin/conversations/<%= conversation.id %>/schedule" class="chat-schedule-form" id="chat-schedule-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <textarea name="message" rows="2" maxlength="2000" required placeholder="Follow-up message to send later ({{customer_name}} works)" aria-label="Scheduled message"<%= _composerLocked ? ' disabled' : '' %>></textarea>
+      <select name="delay_minutes" aria-label="Send after"<%= _composerLocked ? ' disabled' : '' %>>
+        <option value="15">Send in 15 minutes</option>
+        <option value="60" selected>Send in 1 hour</option>
+        <option value="180">Send in 3 hours</option>
+        <option value="1440">Send tomorrow (24 hours)</option>
+        <option value="4320">Send in 3 days</option>
+        <option value="">Exact date &amp; time below</option>
+      </select>
+      <input type="datetime-local" name="send_at_local" aria-label="Exact date and time"<%= _composerLocked ? ' disabled' : '' %>>
+      <input type="hidden" name="send_at" id="chat-schedule-send-at" value="">
+      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"<%= _composerLocked ? ' disabled title="Join this chat first"' : '' %>>⏰ Schedule message</button>
+    </form>
+    <% } %>
+    <% } %>
+
     <h4>Ticket</h4>
     <% if (typeof conversationTicket !== 'undefined' && conversationTicket) { %>
     <p style="margin:0 0 8px;"><a href="/admin/tickets/<%= conversationTicket.id %>">🎫 Ticket #<%= conversationTicket.id %></a>
@@ -1227,6 +1280,7 @@
       <div class="chat-fact"><span>Language</span><span><%= conversation.visitor_language || 'Not available' %></span></div>
       <div class="chat-fact"><span>Timezone</span><span><%= conversation.visitor_timezone || 'Not available' %></span></div>
       <div class="chat-fact"><span>Rating</span><span><%= Number(conversation.csat_rating) === 1 ? '👍 Happy' : Number(conversation.csat_rating) === -1 ? '👎 Not happy' : 'Not rated yet' %></span></div>
+      <% if (typeof chatSummary !== 'undefined' && chatSummary && chatSummary.csatReason) { %><div class="chat-fact"><span>Rating reason</span><span><%= chatSummary.csatReason %></span></div><% } %>
       <% if (conversation.csat_comment) { %><div class="chat-fact"><span>Rating comment</span><span><%= conversation.csat_comment %></span></div><% } %>
     </div>
 
@@ -1709,6 +1763,67 @@
       var pos = start + text.length;
       if (input.setSelectionRange) input.setSelectionRange(pos, pos);
       input.focus(); autoGrow();
+    }
+    // Smart replies: fetch suggestions for the customer's latest
+    // message; tapping one INSERTS it into the composer (never
+    // sends) so the agent reviews/edits first.
+    var smartBtn = document.getElementById('chat-smart-btn');
+    var smartPanel = document.getElementById('chat-smart-panel');
+    var smartList = document.getElementById('chat-smart-list');
+    var smartHead = document.getElementById('chat-smart-head');
+    if (smartBtn && smartPanel && smartList) {
+      smartBtn.addEventListener('click', function () {
+        if (!smartPanel.hidden) {
+          smartPanel.hidden = true;
+          smartBtn.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        smartPanel.hidden = false;
+        smartBtn.setAttribute('aria-expanded', 'true');
+        smartList.innerHTML = '';
+        if (smartHead) smartHead.textContent = 'Loading suggestions...';
+        fetch('/admin/conversations/' + conversationId + '/smart-replies', {
+          headers: { 'Accept': 'application/json' },
+        }).then(function (r) { return r.json(); }).then(function (data) {
+          var suggestions = (data && data.suggestions) || [];
+          if (smartHead) {
+            smartHead.textContent = suggestions.length
+              ? 'Smart replies — tap to insert, then review before sending'
+              : 'No suggestion for the latest customer message yet. Saved replies (⚡) still work.';
+          }
+          suggestions.forEach(function (sug) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'chat-smart-item';
+            var title = document.createElement('b');
+            title.textContent = sug.title + ' · ' + sug.source;
+            var body = document.createElement('span');
+            body.textContent = sug.text;
+            b.appendChild(title); b.appendChild(body);
+            b.addEventListener('click', function () {
+              insertAtCursor((input.value && !/\s$/.test(input.value) ? ' ' : '') + sug.text);
+              smartPanel.hidden = true;
+              smartBtn.setAttribute('aria-expanded', 'false');
+            });
+            smartList.appendChild(b);
+          });
+        }).catch(function () {
+          if (smartHead) smartHead.textContent = 'Suggestions could not be loaded. Please try again.';
+        });
+      });
+    }
+    // Scheduled follow-up exact time: the datetime-local value is
+    // in the agent's browser timezone; send it as an ISO instant.
+    var scheduleForm = document.getElementById('chat-schedule-form');
+    if (scheduleForm) {
+      scheduleForm.addEventListener('submit', function () {
+        var local = scheduleForm.querySelector('input[name="send_at_local"]');
+        var hidden = document.getElementById('chat-schedule-send-at');
+        var delay = scheduleForm.querySelector('select[name="delay_minutes"]');
+        if (local && hidden && local.value && delay && !delay.value) {
+          hidden.value = new Date(local.value).toISOString();
+        }
+      });
     }
     // Emoji picker (small hand-rolled set, no library).
     var EMOJIS = ['😊','👍','🙏','❤️','😂','😍','🎉','✅','📦','🚚','💰','📞','👋','🤔','😢','🔥','⭐','🛒','✔️','⏰','📍','💬','😀','🥰'];

@@ -834,7 +834,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // (CREATE IF NOT EXISTS + guarded email/password columns) to the
     // same boot migration — 5 statements now, all guarded.
     check('schema: the migration adds exactly the status + last_page columns and the chat_admin_users table',
-      SCHEMA_STATEMENTS.length === 250 // parity1-3 +47 parity4 (deals/activities/feedback/automations/channels/integrations/booking)
+      SCHEMA_STATEMENTS.length === 260 // parity1-3 +47 parity4 +10 improvements (csat_reason + scheduled messages)
       && SCHEMA_STATEMENTS.every((st) => /IF NOT EXISTS/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_settings/.test(st))
       && SCHEMA_STATEMENTS.some((st) => /CREATE TABLE IF NOT EXISTS chat_quick_replies/.test(st))
@@ -852,20 +852,22 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS two_factor_secret/.test(s))
       && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS two_factor_locked_until/.test(s))
       && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS shop_customer_photo_url/.test(s))
-      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS transfer_pending_agent_key/.test(s)),
+      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS transfer_pending_agent_key/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /ADD COLUMN IF NOT EXISTS csat_reason/.test(s))
+      && SCHEMA_STATEMENTS.some((s) => /CREATE TABLE IF NOT EXISTS chat_scheduled_messages/.test(s)),
       SCHEMA_STATEMENTS.join(' | '));
     const appliedLog = [];
     const recordingDb = { query: async (sql) => { appliedLog.push(sql); return [{ affectedRows: 0 }]; } };
     const applied = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema applies every guarded statement on a fresh DB (one INFORMATION_SCHEMA probe + plain ADD COLUMN, MySQL 8-safe)',
-      applied.length === 250 && appliedLog.length === 252
+      applied.length === 260 && appliedLog.length === 262
       && appliedLog[0].includes('INFORMATION_SCHEMA.COLUMNS')
       && appliedLog.some((sql) => sql.includes('CHARACTER_SET_NAME'))
       && !appliedLog.some((sql) => /ADD COLUMN IF NOT EXISTS/i.test(sql)),
       JSON.stringify(appliedLog.slice(0, 3)));
     const appliedAgain = await ensureChatSchema(recordingDb);
     check('schema: ensureChatSchema is idempotent (runs the same guarded statements again, never throws)',
-      appliedAgain.length === 250, JSON.stringify(appliedAgain));
+      appliedAgain.length === 260, JSON.stringify(appliedAgain));
     const throwingDb = { query: async () => { throw new Error('no ALTER privilege'); } };
     const appliedNone = await ensureChatSchema(throwingDb);
     check('schema: ensureChatSchema never throws — a DB that cannot be altered yields [] and the service still starts',

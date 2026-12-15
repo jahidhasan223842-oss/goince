@@ -5,21 +5,40 @@
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
 <div class="chat-scroll"><div class="chat-settings">
-  <section>
-    <form method="get" action="/admin/reports" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
-      <label class="chat-field" style="margin:0;">Date range
-        <select name="preset">
-          <% [['today','Today'],['7d','Last 7 days'],['30d','Last 30 days'],['90d','Last 90 days'],['custom','Custom']].forEach(function (o) { %>
-          <option value="<%= o[0] %>"<%= preset === o[0] ? ' selected' : '' %>><%= o[1] %></option><% }) %>
-        </select></label>
-      <label class="chat-field" style="margin:0;">From <input type="date" name="from" value="<%= from %>"></label>
-      <label class="chat-field" style="margin:0;">To <input type="date" name="to" value="<%= to %>"></label>
-      <label class="chat-field" style="margin:0;">Agent <input type="text" name="agent" value="<%= agent %>" placeholder="Agent name"></label>
-      <label class="chat-field" style="margin:0;">Tag <input type="text" name="tag" value="<%= tag %>" placeholder="Tag"></label>
-      <button type="submit" class="chat-btn chat-btn-sm">Show report</button>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&format=csv">Download CSV</a>
+  <%
+    const _reportActive = (agent ? 1 : 0) + (tag ? 1 : 0) + (preset === 'custom' ? 1 : 0);
+  %>
+  <div class="chat-filter-wrap"><details class="chat-filter-details">
+    <summary class="chat-filterbar flush">
+      <span class="chat-filter-btn">⚙ Filters<% if (_reportActive) { %><span class="chat-filter-badge"><%= _reportActive %></span><% } %></span>
+    </summary>
+    <form method="get" action="/admin/reports" class="chat-filter-panel flush chat-filter-pop">
+      <div class="chat-filter-grid">
+        <label class="chat-filter-field">Date range
+          <select name="preset">
+            <% [['today','Today'],['7d','Last 7 days'],['30d','Last 30 days'],['90d','Last 90 days'],['custom','Custom']].forEach(function (o) { %>
+            <option value="<%= o[0] %>"<%= preset === o[0] ? ' selected' : '' %>><%= o[1] %></option><% }) %>
+          </select></label>
+        <label class="chat-filter-field">From <input type="date" name="from" value="<%= from %>"></label>
+        <label class="chat-filter-field">To <input type="date" name="to" value="<%= to %>"></label>
+        <label class="chat-filter-field">Agent <input type="text" name="agent" value="<%= agent %>" placeholder="Agent name"></label>
+        <label class="chat-filter-field">Tag <input type="text" name="tag" value="<%= tag %>" placeholder="Tag"></label>
+      </div>
+      <div class="chat-filter-actions">
+        <button type="submit" class="chat-btn chat-btn-sm">Show report</button>
+        <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports">Clear all</a>
+      </div>
     </form>
-  </section>
+  </details>
+    <div class="chat-filterbar flush" style="position:absolute;right:0;top:0;">      <span style="flex:1;"></span>
+      <details class="chat-menu">
+        <summary class="chat-menu-btn" aria-label="More actions" title="More actions">⋯</summary>
+        <span class="chat-menu-panel" role="menu">
+          <a role="menuitem" href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&format=csv">Download CSV</a>
+        </span>
+      </details>
+    </div>
+  </div>
   <section>
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📊</span><div><h2>Summary</h2>
     <p class="hint">Missed = customer wrote and nobody (agent or auto reply) answered. Satisfaction counts rated chats only.</p></div></div>
@@ -31,6 +50,12 @@
       <tr><td>Average first response</td><td><b><%= report.avgFirstResponseMinutes == null ? '—' : report.avgFirstResponseMinutes + ' minutes' %></b></td></tr>
       <tr><td>Tickets new / solved</td><td><b><%= report.ticketsNew %> / <%= report.ticketsSolved %></b></td></tr>
       <tr><td>Knowledge Base views / searches</td><td><b><%= report.kbViews %> / <%= report.kbSearches %></b></td></tr>
+      <% if (typeof csatReasons !== 'undefined' && csatReasons) { %>
+      <tr><td>Rating comments</td><td><b><%= csatReasons.withComment %></b></td></tr>
+      <% csatReasons.reasons.forEach(function (r) { %>
+      <tr><td><%= r.rating === 1 ? '👍' : '👎' %> Rating reason: <%= r.label %></td><td><b><%= r.count %></b></td></tr>
+      <% }) %>
+      <% } %>
     </tbody></table>
   </section>
   <section>

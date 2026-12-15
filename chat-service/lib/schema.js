@@ -516,6 +516,22 @@ const STATEMENTS = [
   "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_alias_name VARCHAR(120) NULL DEFAULT NULL",
   "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS job_title VARCHAR(120) NULL DEFAULT NULL",
   "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS merged_into VARCHAR(190) NULL DEFAULT NULL",
+  // feat/chat-improvements: CSAT reason chip key (fixed keys in
+  // lib/chat-improvements.js) + scheduled follow-up messages an
+  // agent parks for later (sent by the minute sweep in server.js;
+  // cancelled/failed rows keep their reason, never auto-reopen a
+  // closed chat). Callback requests reuse chat_tickets +
+  // chat_activities, so they need no table of their own.
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS csat_reason VARCHAR(40) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_scheduled_messages (id INT AUTO_INCREMENT PRIMARY KEY, conversation_id INT NOT NULL, body TEXT NULL, send_at DATETIME NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'pending', created_by_key VARCHAR(190) NULL DEFAULT NULL, created_by_name VARCHAR(120) NULL DEFAULT NULL, sent_message_id INT NULL DEFAULT NULL, fail_reason VARCHAR(255) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, KEY idx_status_send (status, send_at), KEY idx_conversation_id (conversation_id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS conversation_id INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS send_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending'",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS created_by_key VARCHAR(190) NULL DEFAULT NULL",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS sent_message_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS fail_reason VARCHAR(255) NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -595,7 +611,7 @@ const CHARSET_TABLES = [
   'chat_notification_prefs', 'chat_agent_groups',
   'chat_agent_group_members', 'chat_agent_group_messages',
   'chat_custom_tabs', 'chat_kb_feedback', 'chat_calls',
-  'chat_call_signals',
+  'chat_call_signals', 'chat_scheduled_messages',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];

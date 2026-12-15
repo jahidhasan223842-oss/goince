@@ -11,25 +11,36 @@
 
 <div class="chat-scroll">
 <div class="chat-settings">
-  <form method="get" action="/admin/tickets" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px;">
-    <label class="chat-field" style="margin:0;">Status
-      <select name="status">
-        <option value="all"<%= filter.status === 'all' ? ' selected' : '' %>>All statuses</option>
-        <% Object.keys(statusLabels).forEach(function (key) { %><option value="<%= key %>"<%= filter.status === key ? ' selected' : '' %>><%= statusLabels[key] %></option><% }) %>
-      </select>
-    </label>
-    <label class="chat-field" style="margin:0;">Priority
-      <select name="priority">
-        <option value="all"<%= filter.priority === 'all' ? ' selected' : '' %>>All priorities</option>
-        <% Object.keys(priorityLabels).forEach(function (key) { %><option value="<%= key %>"<%= filter.priority === key ? ' selected' : '' %>><%= priorityLabels[key] %></option><% }) %>
-      </select>
-    </label>
-    <label class="chat-check" style="margin:0;">
-      <input type="checkbox" name="mine" value="1" <%= filter.mine ? 'checked' : '' %>>
-      <span>Assigned to me</span>
-    </label>
-    <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Filter</button>
-  </form>
+  <%
+    const _ticketActive = (filter.status !== 'all' ? 1 : 0) + (filter.priority !== 'all' ? 1 : 0) + (filter.mine ? 1 : 0);
+  %>
+  <div class="chat-filter-wrap"><details class="chat-filter-details">
+    <summary class="chat-filterbar flush"><span class="chat-filter-btn">⚙ Filters<% if (_ticketActive) { %><span class="chat-filter-badge"><%= _ticketActive %></span><% } %></span></summary>
+    <form method="get" action="/admin/tickets" class="chat-filter-panel flush chat-filter-pop">
+      <div class="chat-filter-grid">
+        <label class="chat-filter-field">Status
+          <select name="status">
+            <option value="all"<%= filter.status === 'all' ? ' selected' : '' %>>All statuses</option>
+            <% Object.keys(statusLabels).forEach(function (key) { %><option value="<%= key %>"<%= filter.status === key ? ' selected' : '' %>><%= statusLabels[key] %></option><% }) %>
+          </select>
+        </label>
+        <label class="chat-filter-field">Priority
+          <select name="priority">
+            <option value="all"<%= filter.priority === 'all' ? ' selected' : '' %>>All priorities</option>
+            <% Object.keys(priorityLabels).forEach(function (key) { %><option value="<%= key %>"<%= filter.priority === key ? ' selected' : '' %>><%= priorityLabels[key] %></option><% }) %>
+          </select>
+        </label>
+        <label class="chat-check" style="align-self:end;margin:0;">
+          <input type="checkbox" name="mine" value="1" <%= filter.mine ? 'checked' : '' %>>
+          <span>Assigned to me</span>
+        </label>
+      </div>
+      <div class="chat-filter-actions">
+        <button type="submit" class="chat-btn chat-btn-sm">Apply filters</button>
+        <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/tickets">Clear all</a>
+      </div>
+    </form>
+  </details></div>
 
   <% if (!tickets.length) { %>
   <section>

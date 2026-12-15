@@ -31,6 +31,9 @@
       </form>
       <% }) %>
     </p>
+    <details class="chat-filter-details">
+      <summary><span class="chat-filter-btn">＋ New segment / organization</span></summary>
+      <div class="chat-filter-panel flush" style="margin-top:12px;">
     <form method="POST" action="/admin/segments" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label class="chat-field" style="margin:0;">Segment name <input type="text" name="name" required maxlength="120"></label>
@@ -45,6 +48,8 @@
       <label class="chat-field" style="margin:0;">Domain <input type="text" name="domain" maxlength="190"></label>
       <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Add organization</button>
     </form>
+      </div>
+    </details>
     <% if ((typeof organizations !== 'undefined' ? organizations : []).length) { %>
     <p class="hint">Organizations: <%= organizations.map(function (o) { return o.name; }).join(', ') %> — assign one on a contact page.</p>
     <% } %>

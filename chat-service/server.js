@@ -63,6 +63,7 @@ const chatBranding = require('./lib/chat-branding');
 const autoReply = require('./lib/chat-auto-reply');
 const chatTurn = require('./lib/chat-turn');
 const tawk = require('./lib/chat-tawk');
+const improvements = require('./lib/chat-improvements');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
 
@@ -1036,6 +1037,141 @@ function createApp(db, options) {
         && !isClosedConversation(c) && Number(c.bot_failures || 0) > 0,
     };
   }
+
+  // ---------- improvements (feat/chat-improvements) ----------
+  // Variable values for canned/shortcut/scheduled text on ONE
+  // conversation. Order id comes only from the shop context or a
+  // number already in the thread — never guessed.
+  function variableVarsFor(conversation, identity, messages, shopContext) {
+    const c = conversation || {};
+    return {
+      name: c.customer_name,
+      customerName: c.customer_name,
+      agentName: identity ? (identity.name || identity.email) : null,
+      orderId: improvements.latestOrderId(messages, shopContext),
+      customerPhone: c.customer_phone,
+      customerEmail: c.customer_email,
+    };
+  }
+  // Queue position for a customer waiting for a human. Waiting =
+  // open, unjoined, needs-human (the same signal that rings),
+  // oldest human-request / last message first. Departments stay
+  // optional: only when the owner enabled them AND this chat has
+  // one does the queue count that department's waiting chats.
+  async function queuePayloadFor(conversation, cfg) {
+    const off = { enabled: false, queued: false, position: null, ahead: 0, waitingCount: 0, estimatedWaitMinutes: null };
+    try {
+      if (!conversation || !cfg || cfg.queuePositionEnabled === false) return off;
+      if (isClosedConversation(conversation) || Number(conversation.blocked || 0)) return { ...off, enabled: true };
+      if (!isUnjoinedRow(conversation)) return { ...off, enabled: true };
+      const rows = await listConversations({ status: 'open' });
+      let waiting = rows.filter((c) => needsHumanRow(c));
+      if (cfg.departmentsEnabled === true && conversation.department_id) {
+        waiting = waiting.filter((c) => Number(c.department_id || 0) === Number(conversation.department_id));
+      }
+      waiting.sort((a, b) => {
+        const ta = new Date(a.human_requested_at || a.last_message_at || a.created_at || 0).getTime();
+        const tb = new Date(b.human_requested_at || b.last_message_at || b.created_at || 0).getTime();
+        return ta - tb || Number(a.id) - Number(b.id);
+      });
+      const agentsAvailable = [...agentPresence.values()]
+        .filter((a) => a.status !== 'away' && Date.now() - a.seenAt <= PRESENCE_WINDOW_MS).length;
+      return { enabled: true, ...improvements.queueState(waiting, conversation.id, agentsAvailable) };
+    } catch (e) {
+      return off; // queue display must never break the poll
+    }
+  }
+  // Scheduled follow-ups: rows in chat_scheduled_messages, sent by
+  // the minute sweep. Claim first (pending -> sending) so a second
+  // sweep/process can never send the same row twice. A closed or
+  // blocked chat, or the owner turning the feature off, fails the
+  // row with a plain reason — it never reopens anything.
+  function publicScheduled(row) {
+    if (!row) return null;
+    return {
+      id: Number(row.id),
+      conversationId: Number(row.conversation_id),
+      body: String(row.body || ''),
+      sendAt: row.send_at || null,
+      status: String(row.status || 'pending'),
+      createdByName: row.created_by_name || null,
+      failReason: row.fail_reason || null,
+      createdAt: row.created_at || null,
+    };
+  }
+  async function listScheduledForConversation(conversationId) {
+    try {
+      const [rows] = await db.query(
+        'SELECT * FROM chat_scheduled_messages WHERE conversation_id = ? ORDER BY send_at ASC, id ASC',
+        [conversationId]);
+      return (rows || []).map(publicScheduled).filter(Boolean).slice(-20);
+    } catch (e) { return []; }
+  }
+  let scheduledRunning = false;
+  async function runScheduledNow(now) {
+    if (scheduledRunning) return { sent: 0, failed: 0, skipped: 'already-running' };
+    scheduledRunning = true;
+    let sent = 0; let failed = 0;
+    try {
+      const cfg = await getConfig();
+      let rows = [];
+      try {
+        [rows] = await db.query(
+          "SELECT * FROM chat_scheduled_messages WHERE status = 'pending' AND send_at <= ? ORDER BY send_at ASC, id ASC LIMIT 20",
+          [now ? new Date(now) : new Date()]);
+      } catch (e) { return { sent: 0, failed: 0, skipped: 'no-table' }; }
+      for (const row of rows || []) {
+        let claimed = false;
+        try {
+          const [result] = await db.query(
+            "UPDATE chat_scheduled_messages SET status = 'sending' WHERE id = ? AND status = 'pending'",
+            [row.id]);
+          claimed = Number(result.affectedRows || 0) > 0;
+        } catch (e) { claimed = false; }
+        if (!claimed) continue;
+        const fail = async (reason) => {
+          failed += 1;
+          try {
+            await db.query(
+              "UPDATE chat_scheduled_messages SET status = 'failed', fail_reason = ? WHERE id = ?",
+              [String(reason).slice(0, 255), row.id]);
+          } catch (e) { /* row stays sending; never resent */ }
+        };
+        if (cfg.scheduledMessagesEnabled === false) { await fail('Scheduled messages were turned off in Settings.'); continue; }
+        const conversation = await getConversationById(row.conversation_id).catch(() => null);
+        if (!conversation) { await fail('Conversation no longer exists.'); continue; }
+        if (isClosedConversation(conversation)) { await fail('Chat was closed before the scheduled time.'); continue; }
+        if (Number(conversation.blocked || 0)) { await fail('Visitor is blocked.'); continue; }
+        const agentIdMatch = String(row.created_by_key || '').match(/^agent:(\d+)$/);
+        const identity = {
+          agentId: agentIdMatch ? Number(agentIdMatch[1]) : null,
+          name: row.created_by_name || 'Agent',
+          key: row.created_by_key || null,
+        };
+        const messages = await getMessages(conversation.id).catch(() => []);
+        const text = chatConfig.substituteVariables(row.body, cfg,
+          variableVarsFor(conversation, identity, messages, null));
+        const check = validMessage(text);
+        if (!check.ok) { await fail(check.error); continue; }
+        try {
+          const messageId = await insertChatMessage(conversation.id, 'admin', check.text, identity, null);
+          await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [conversation.id]);
+          await db.query(
+            "UPDATE chat_scheduled_messages SET status = 'sent', sent_message_id = ? WHERE id = ?",
+            [messageId || null, row.id]);
+          sent += 1;
+        } catch (e) {
+          await fail('The message could not be sent.');
+        }
+      }
+      return { sent, failed };
+    } catch (err) {
+      console.error('Chat service: scheduled messages failed:', err && err.message);
+      return { sent, failed, skipped: 'failed' };
+    } finally {
+      scheduledRunning = false;
+    }
+  }
   function secretsMatch(provided, expected) {
     if (!expected || typeof provided !== 'string') return false;
     const a = Buffer.from(provided);
@@ -1788,6 +1924,11 @@ function createApp(db, options) {
       },
       faqs: cfg.faqEnabled ? (await listFaqs(true)).map((f) => ({ id: f.id, question: f.question, answer: f.answer })) : [],
       csatEnabled: !!cfg.csatEnabled && cfg.chatRatingEnabled !== false,
+      // Improvements: queue position, callback form, CSAT reason
+      // chips (fixed keys; widget labels them in its language).
+      queuePositionEnabled: cfg.queuePositionEnabled !== false,
+      callback: { enabled: cfg.callbackEnabled !== false, online: !!presence.online },
+      csatReasonsEnabled: cfg.csatReasonsEnabled !== false,
       uploadsEnabled: !!cfg.uploadsEnabled && cfg.fileUploadEnabled !== false,
       uploadMaxMb: cfg.uploadMaxMb,
       photoMaxMb: cfg.uploadMaxMb,
@@ -2466,6 +2607,15 @@ function createApp(db, options) {
     }
   }
   app.chatRetentionRun = runRetentionNow;
+  app.chatScheduledRun = runScheduledNow;
+  if (!opts.disableScheduledTimer) {
+    const scheduledBoot = setTimeout(() => { runScheduledNow().catch(() => {}); },
+      opts.scheduledBootDelayMs === undefined ? 20000 : opts.scheduledBootDelayMs);
+    if (scheduledBoot.unref) scheduledBoot.unref();
+    const scheduledTimer = setInterval(
+      () => { runScheduledNow().catch(() => {}); }, opts.scheduledIntervalMs || 60 * 1000);
+    if (scheduledTimer.unref) scheduledTimer.unref();
+  }
   if (!opts.disableRetentionTimer) {
     const bootTimer = setTimeout(() => { runRetentionNow().catch(() => {}); },
       opts.retentionBootDelayMs === undefined ? 30000 : opts.retentionBootDelayMs);
@@ -3352,6 +3502,66 @@ function createApp(db, options) {
 
   // ---------- health ----------
   app.get('/health', (req, res) => res.json({ ok: true }));
+  // Installable console PWA (feat/chat-improvements): manifest +
+  // icons + a network-only service worker. Authenticated console
+  // pages/API are NEVER cached (private, live data); offline
+  // navigations get a plain retry page. No web-push/VAPID here —
+  // that needs push subscription storage + payload encryption;
+  // the existing ring/sound + browser notifications stay as-is.
+  app.get('/manifest.webmanifest', async (req, res) => {
+    const cfg = await getConfig().catch(() => configCache);
+    const brand = chatBranding.brandingPayload(cfg);
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.json({
+      name: brand.name,
+      short_name: 'Goince Chat',
+      description: 'Goince live chat console for agents',
+      start_url: '/admin',
+      scope: '/',
+      display: 'standalone',
+      theme_color: '#0f766e',
+      background_color: '#0a0e13',
+      icons: [
+        { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      ],
+    });
+  });
+  app.get('/pwa/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!['icon-192.png', 'icon-512.png'].includes(name)) return res.status(404).send('Not found');
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(path.join(__dirname, 'public', name));
+  });
+  app.get('/sw.js', (req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Service-Worker-Allowed', '/');
+    const offlineHtml = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<title>Offline — Goince Live Chat</title></head>'
+      + '<body style="font-family:sans-serif;margin:60px auto;max-width:420px;padding:0 16px;text-align:center">'
+      + '<h1>You are offline</h1><p>The chat console needs an internet connection. '
+      + 'Reconnect, then reload this page.</p></body></html>';
+    return res.send([
+      "'use strict';",
+      'var OFFLINE_HTML = ' + JSON.stringify(offlineHtml) + ';',
+      "self.addEventListener('install', function () { self.skipWaiting(); });",
+      "self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });",
+      "self.addEventListener('fetch', function (event) {",
+      "  if (event.request.method !== 'GET') return;",
+      "  event.respondWith(fetch(event.request).catch(function () {",
+      "    if (event.request.mode === 'navigate') {",
+      "      return new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });",
+      "    }",
+      "    return new Response('', { status: 503 });",
+      "  }));",
+      "});",
+      "",
+    ].join('\n'));
+  });
   app.get('/', (req, res) => res.redirect('/admin'));
 
   // ---------- Knowledge Base public help page (PR 2) ----------
@@ -3826,6 +4036,9 @@ function createApp(db, options) {
         closedBy: current.closed_by || null,
         conversationId: current.id,
         csatRating: current.csat_rating ? Number(current.csat_rating) : null,
+        csatReason: improvements.cleanCsatReason(current.csat_reason, current.csat_rating),
+        queue: await queuePayloadFor(current, await getConfig()),
+        callbackEnabled: (await getConfig()).callbackEnabled !== false,
         // Auto-open setting rides the poll too, so toggling it in
         // Settings reaches an already-open shop page without a
         // reload (the widget also gets it from /api/config).
@@ -4073,10 +4286,122 @@ function createApp(db, options) {
       res.json({
         ok: true, joined: false, humanRequested: true, message,
         autoReply: autoReplyPayload(conversation, cfg),
+        queue: await queuePayloadFor(
+          { ...conversation, human_requested: 1 }, cfg),
       });
     } catch (err) {
       console.error('Chat service: human support error:', err);
       res.status(500).json({ error: 'Human support could not be requested right now. Please try again.' });
+    }
+  });
+
+
+  // Callback request (feat/chat-improvements): when offline or
+  // busy, the customer leaves a mobile number + preferred time.
+  // Creates a Callback ticket + a due activity/task (both existing
+  // console surfaces), saves the phone to the profile, and leaves
+  // a system line in the thread. One open callback per chat —
+  // repeat taps return the existing request instead of duplicates.
+  // Rate limited per visitor + IP; a bad number eats no quota.
+  app.post('/api/conversations/:identifier/callback', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const cfg = await getConfig();
+      if (cfg.callbackEnabled === false) {
+        return res.status(403).json({ error: 'Callback requests are turned off right now. Please send us a message instead.' });
+      }
+      const clean = improvements.cleanCallback(req.body || {}, chatConfig.normalizeBdPhone);
+      if (!clean.ok) return res.status(400).json({ error: clean.error });
+      let conversation = await findCurrentConversation(identifier);
+      if (conversation && await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      if (!conversation || isClosedConversation(conversation)) {
+        conversation = await createConversationForVisitor(
+          identifier, clean.name || 'Guest', null, conversation);
+      }
+      if (Number(conversation.blocked || 0)) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      // Existing open callback on this chat: report it, do not
+      // create a second ticket/task for the same request.
+      try {
+        const [existing] = await db.query(
+          "SELECT id FROM chat_tickets WHERE conversation_id = ? AND source = 'callback' AND status IN ('open', 'pending') ORDER BY id DESC",
+          [conversation.id]);
+        if (existing && existing.length) {
+          return res.json({ ok: true, alreadyRequested: true, ticketId: Number(existing[0].id), conversationId: conversation.id });
+        }
+      } catch (e) { /* tickets table not migrated yet — insert below reports honestly */ }
+      const ipHash = chatConfig.hashIp(req.ip);
+      if (!actionAllowed('callback', identifier, 3)
+        || !actionAllowed('callback-ip', ipHash, 10)) {
+        return res.status(429).json({ error: 'Too many callback requests. Please wait a while and try again.' });
+      }
+      actionCommit('callback', identifier, 60 * 60 * 1000);
+      actionCommit('callback-ip', ipHash, 60 * 60 * 1000);
+      await saveProfile(conversation, { name: clean.name, phone: clean.phone });
+      const subject = chatConfig.cleanText(
+        'Callback request: ' + (clean.name || conversation.customer_name || 'Guest')
+        + ' (' + clean.phone + ') — ' + clean.preferredTimeLabel
+        + (clean.note ? ': ' + clean.note : ''), 255);
+      let ticketId = null;
+      try {
+        const [result] = await db.query(
+          'INSERT INTO chat_tickets (conversation_id, subject, customer_name, customer_phone, '
+          + 'customer_email, priority, status, department_id, department_name, source, created_by_name) '
+          + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [conversation.id, subject,
+            clean.name || conversation.customer_name || 'Guest', clean.phone,
+            chatConfig.cleanEmail(conversation.customer_email),
+            'high', 'open',
+            cfg.departmentsEnabled === true ? (conversation.department_id || null) : null,
+            cfg.departmentsEnabled === true ? (conversation.department_name || null) : null,
+            'callback', 'Callback request']);
+        ticketId = result.insertId;
+      } catch (e) {
+        console.error('Chat service: callback ticket error:', e && e.message);
+        return res.status(500).json({ error: 'The callback request could not be saved. Please try again.' });
+      }
+      // Due task on the Activities page. Preferred slot in Dhaka
+      // time (UTC+6, no DST): today if still ahead, else tomorrow.
+      try {
+        const slotHour = { asap: null, morning: 10, afternoon: 14, evening: 19 }[clean.preferredTime];
+        let dueAt;
+        if (slotHour === null) dueAt = new Date(Date.now() + 60 * 60 * 1000);
+        else {
+          const dhaka = new Date(Date.now() + 6 * 60 * 60 * 1000);
+          dhaka.setUTCHours(slotHour, 0, 0, 0);
+          dueAt = new Date(dhaka.getTime() - 6 * 60 * 60 * 1000);
+          if (dueAt.getTime() <= Date.now()) dueAt = new Date(dueAt.getTime() + 24 * 60 * 60 * 1000);
+        }
+        await db.query(
+          'INSERT INTO chat_activities (contact_key, conversation_id, type, title, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+          [tawk.contactKeyForConversation(conversation), conversation.id, 'call',
+            chatConfig.cleanText('Call back ' + (clean.name || conversation.customer_name || 'Guest')
+              + ' on ' + clean.phone + ' — ' + clean.preferredTimeLabel
+              + (clean.note ? ' (' + clean.note + ')' : ''), 255),
+            dueAt, 'Callback request']);
+      } catch (e) { /* ticket already saved; task is best-effort */ }
+      try {
+        await insertChatMessage(conversation.id, 'system',
+          'কলব্যাক অনুরোধ: ' + clean.phone + ' নম্বরে ফোন করতে বলা হয়েছে।',
+          null, null);
+        await db.query(
+          'UPDATE chat_conversations SET last_message_at = NOW(), unread_admin = unread_admin + 1 WHERE id = ?',
+          [conversation.id]);
+      } catch (e) { /* ticket + task already saved */ }
+      if (typeof mailNotify === 'function') {
+        mailNotify('ticket', { subject, ticketId }).catch(() => {});
+      }
+      return res.status(201).json({
+        ok: true, ticketId, conversationId: conversation.id,
+        preferredTime: clean.preferredTime,
+      });
+    } catch (err) {
+      console.error('Chat service: callback error:', err);
+      return res.status(500).json({ error: 'The callback request could not be saved. Please try again.' });
     }
   });
 
@@ -4106,30 +4431,50 @@ function createApp(db, options) {
         return res.status(409).json({ error: 'You can rate this chat after it is closed.' });
       }
       const comment = chatConfig.cleanText(req.body && req.body.comment, 500) || null;
+      // Reason chip (fixed keys only, must match the rating).
+      const reasonRaw = req.body && req.body.reason;
+      const reason = cfg.csatReasonsEnabled === false ? null
+        : improvements.cleanCsatReason(reasonRaw, rating);
+      if (reasonRaw && cfg.csatReasonsEnabled !== false && !reason) {
+        return res.status(400).json({ error: 'Please choose a valid reason for your rating.' });
+      }
       if (conversation.csat_rating) {
-        // Same rating + a comment that was not saved yet: accept
-        // the words (the widget sends rating first, comment after).
-        if (Number(conversation.csat_rating) === rating && comment
-          && !conversation.csat_comment) {
+        // Same rating + a comment/reason not saved yet: accept
+        // them (the widget sends rating first, details after).
+        if (Number(conversation.csat_rating) === rating
+          && ((comment && !conversation.csat_comment)
+            || (reason && !conversation.csat_reason))) {
           try {
             await db.query(
-              'UPDATE chat_conversations SET csat_comment = ? WHERE id = ? AND csat_comment IS NULL',
-              [comment, conversation.id]);
-          } catch (e) { /* column not migrated yet */ }
-          return res.json({ ok: true, csatRating: rating, csatComment: comment });
+              'UPDATE chat_conversations SET csat_comment = COALESCE(csat_comment, ?), csat_reason = COALESCE(csat_reason, ?) WHERE id = ?',
+              [comment, reason, conversation.id]);
+          } catch (e) {
+            try {
+              await db.query(
+                'UPDATE chat_conversations SET csat_comment = ? WHERE id = ? AND csat_comment IS NULL',
+                [comment, conversation.id]);
+            } catch (e2) { /* column not migrated yet */ }
+          }
+          return res.json({ ok: true, csatRating: rating, csatComment: comment, csatReason: reason });
         }
         return res.status(409).json({ error: 'Thanks — you have already rated this chat.', csatRating: Number(conversation.csat_rating) });
       }
       try {
         await db.query(
-          'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW(), csat_comment = ? WHERE id = ? AND csat_rating IS NULL',
-          [rating, comment, conversation.id]);
+          'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW(), csat_comment = ?, csat_reason = ? WHERE id = ? AND csat_rating IS NULL',
+          [rating, comment, reason, conversation.id]);
       } catch (e) {
-        await db.query(
-          'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW() WHERE id = ? AND csat_rating IS NULL',
-          [rating, conversation.id]);
+        try {
+          await db.query(
+            'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW(), csat_comment = ? WHERE id = ? AND csat_rating IS NULL',
+            [rating, comment, conversation.id]);
+        } catch (e2) {
+          await db.query(
+            'UPDATE chat_conversations SET csat_rating = ?, csat_at = NOW() WHERE id = ? AND csat_rating IS NULL',
+            [rating, conversation.id]);
+        }
       }
-      res.json({ ok: true, csatRating: rating, csatComment: comment });
+      res.json({ ok: true, csatRating: rating, csatComment: comment, csatReason: reason });
     } catch (err) {
       console.error('Chat service: csat error:', err);
       res.status(500).json({ error: 'The rating could not be saved. Please try again.' });
@@ -4786,7 +5131,10 @@ function createApp(db, options) {
       const cfg = await getConfig();
       const canned = (await listCanned()).map((c) => ({
         id: c.id, title: c.title, shortcut: c.shortcut || null,
-        body: chatConfig.substituteVariables(c.body, cfg, { name: conversation.customer_name }),
+        // {{customer_name}} / {{agent_name}} / {{order_id}} etc.
+        // expand for THIS chat + agent (feat/chat-improvements).
+        body: chatConfig.substituteVariables(c.body, cfg,
+          variableVarsFor(conversation, currentIdentity(req), messages, null)),
       }));
       const presence = await presenceState();
       // Shop context snapshot (signed token / secret push): recent
@@ -4854,6 +5202,12 @@ function createApp(db, options) {
         currentPage: currentPageOf(conversation),
         visitorFlag: consoleUi.flagEmoji(conversation.country_code, conversation.country),
         guideNotes: cfg.guideNotes || '',
+        chatSummary: cfg.chatSummaryEnabled === false ? null
+          : improvements.summarizeConversation(conversation, messages),
+        scheduledMessages: cfg.scheduledMessagesEnabled === false ? []
+          : await listScheduledForConversation(conversation.id),
+        smartRepliesEnabled: cfg.smartRepliesEnabled !== false,
+        scheduledMessagesEnabled: cfg.scheduledMessagesEnabled !== false,
         agentsPanel: agentsPanel(identity),
         agentAvatarByKey: Object.fromEntries(avatarByKey),
         uploadsEnabled: !!cfg.uploadsEnabled && cfg.fileUploadEnabled !== false, uploadMaxMb: cfg.uploadMaxMb,
@@ -5586,6 +5940,178 @@ function createApp(db, options) {
         + '?error=' + encodeURIComponent('The reply could not be sent. Please try again.'));
     }
   });
+
+
+  // Smart reply suggestions (feat/chat-improvements): for the
+  // customer's latest message, the auto-reply engine's own answer
+  // (live shop knowledge + FAQ, Bangla) plus scored saved replies
+  // and Knowledge Base articles. One-click INSERT into the
+  // composer only — the agent reviews and sends; nothing here
+  // sends anything. No external AI service.
+  app.get('/admin/conversations/:id/smart-replies', requireAdminUi, async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (cfg.smartRepliesEnabled === false) {
+        return res.json({ ok: true, enabled: false, suggestions: [] });
+      }
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+      const messages = await getMessages(conversation.id);
+      const customerMessages = messages.filter(
+        (m) => m.sender === 'customer' && String(m.message || '').trim());
+      const latest = customerMessages[customerMessages.length - 1];
+      if (!latest) return res.json({ ok: true, enabled: true, suggestions: [], basedOn: null });
+      const identity = currentIdentity(req);
+      const vars = variableVarsFor(conversation, identity, messages, null);
+      const [knowledge, faqs, canned, kb] = await Promise.all([
+        fetchShopKnowledge().catch(() => null),
+        listFaqs(true).catch(() => []),
+        listCanned().catch(() => []),
+        listKbArticles(false).catch(() => []),
+      ]);
+      const expandedFaqs = (faqs || []).map((f) => ({
+        question: f.question,
+        answer: chatConfig.substituteVariables(f.answer, cfg, vars),
+      }));
+      const botAnswer = autoReply.answerQuestion({
+        text: latest.message,
+        knowledge,
+        cfg,
+        faqs: expandedFaqs,
+        shopBaseUrl: String(opts.shopApiUrl || 'https://goince.com').replace(/\/+$/, ''),
+      });
+      const suggestions = improvements.buildSuggestions({
+        customerText: latest.message,
+        botAnswer,
+        canned: (canned || []).map((c) => ({
+          title: c.title, shortcut: c.shortcut, category: c.category,
+          body: chatConfig.substituteVariables(c.body, cfg, vars),
+        })),
+        // Published articles only (private ones included — this is
+        // the signed-in console, never the customer widget).
+        kbArticles: (kb || []).filter((a) => a.published).map((a) => ({
+          title: a.title, category: a.category,
+          body: chatConfig.substituteVariables(a.body, cfg, vars),
+        })),
+        faqs: expandedFaqs,
+        limit: 4,
+      });
+      return res.json({
+        ok: true, enabled: true, suggestions,
+        basedOn: String(latest.message).slice(0, 200),
+      });
+    } catch (err) {
+      console.error('Chat service: smart replies error:', err);
+      return res.status(500).json({ ok: false, error: 'Suggestions could not be loaded.' });
+    }
+  });
+
+  // Scheduled follow-up message (feat/chat-improvements): the
+  // joined agent parks a reply for later (delay choice or an exact
+  // time); the minute sweep sends it as that agent. Variables
+  // expand at send time. Cancel any time before it sends.
+  app.post('/admin/conversations/:id/schedule', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, error) => {
+      if (wantsJson) return res.status(status).json({ ok: false, error });
+      return res.redirect('/admin/conversations/' + req.params.id
+        + '?error=' + encodeURIComponent(error));
+    };
+    try {
+      const cfg = await getConfig();
+      if (cfg.scheduledMessagesEnabled === false) {
+        return fail(403, 'Scheduled messages are turned off in Settings.');
+      }
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return fail(404, 'Conversation not found');
+      if (isClosedConversation(conversation)) {
+        return fail(409, 'This chat is closed — reopen it before scheduling a message.');
+      }
+      const identity = currentIdentity(req);
+      const gate = requireJoined(conversation, identity);
+      if (!gate.ok) return fail(409, gateErrorBody(gate).error);
+      const check = validMessage(req.body && req.body.message);
+      if (!check.ok) return fail(400, check.error);
+      let sendAt;
+      const delay = parseInt(req.body && req.body.delay_minutes, 10);
+      if (improvements.SCHEDULE_DELAYS.includes(delay)) {
+        sendAt = new Date(Date.now() + delay * 60 * 1000);
+      } else {
+        const clean = improvements.cleanScheduleTime(req.body && req.body.send_at);
+        if (!clean.ok) return fail(400, clean.error);
+        sendAt = clean.sendAt;
+      }
+      try {
+        const [pending] = await db.query(
+          "SELECT id FROM chat_scheduled_messages WHERE conversation_id = ? AND status = 'pending'",
+          [conversation.id]);
+        if ((pending || []).length >= 10) {
+          return fail(409, 'This chat already has 10 scheduled messages waiting. Cancel one first.');
+        }
+      } catch (e) { /* table not migrated yet — insert below reports */ }
+      let insertId;
+      try {
+        const [result] = await db.query(
+          'INSERT INTO chat_scheduled_messages (conversation_id, body, send_at, status, created_by_key, created_by_name) VALUES (?, ?, ?, ?, ?, ?)',
+          [conversation.id, check.text, sendAt, 'pending',
+            identity.key || null, identity.name || identity.email || null]);
+        insertId = result.insertId;
+      } catch (e) {
+        return fail(500, 'The scheduled message could not be saved. Please try again.');
+      }
+      if (wantsJson) {
+        return res.status(201).json({
+          ok: true,
+          scheduled: publicScheduled({
+            id: insertId, conversation_id: conversation.id, body: check.text,
+            send_at: sendAt, status: 'pending', created_by_name: identity.name,
+          }),
+        });
+      }
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) {
+      console.error('Chat service: schedule error:', err);
+      return fail(500, 'The scheduled message could not be saved. Please try again.');
+    }
+  });
+  app.post('/admin/conversations/:id/scheduled/:scheduledId/cancel',
+    requireAdminUi, requireCsrf, async (req, res) => {
+      const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+      const fail = (status, error) => {
+        if (wantsJson) return res.status(status).json({ ok: false, error });
+        return res.redirect('/admin/conversations/' + req.params.id
+          + '?error=' + encodeURIComponent(error));
+      };
+      try {
+        const conversation = await getConversationById(req.params.id);
+        if (!conversation) return fail(404, 'Conversation not found');
+        let row = null;
+        try {
+          const [[found]] = await db.query(
+            'SELECT * FROM chat_scheduled_messages WHERE id = ? AND conversation_id = ?',
+            [parseInt(req.params.scheduledId, 10) || 0, conversation.id]);
+          row = found || null;
+        } catch (e) { row = null; }
+        if (!row) return fail(404, 'Scheduled message not found');
+        const identity = currentIdentity(req);
+        const mine = row.created_by_key && row.created_by_key === identity.key;
+        const gate = requireJoined(conversation, identity);
+        if (!mine && !identity.isOwner && !gate.ok) {
+          return fail(403, 'Only the agent who scheduled it, the joined agent, or the owner can cancel it.');
+        }
+        const [result] = await db.query(
+          "UPDATE chat_scheduled_messages SET status = 'cancelled' WHERE id = ? AND status = 'pending'",
+          [row.id]);
+        if (!Number(result.affectedRows || 0)) {
+          return fail(409, 'That scheduled message is no longer waiting — it may already have been sent.');
+        }
+        if (wantsJson) return res.json({ ok: true, cancelled: true, id: Number(row.id) });
+        return res.redirect('/admin/conversations/' + req.params.id);
+      } catch (err) {
+        console.error('Chat service: scheduled cancel error:', err);
+        return fail(500, 'The scheduled message could not be cancelled. Please try again.');
+      }
+    });
 
   // Admin sends a photo/video/PDF from the composer. Multipart body
   // cannot carry the CSRF token where requireCsrf reads it before
@@ -6527,6 +7053,7 @@ function createApp(db, options) {
       preset, from: new Date(from).toISOString().slice(0, 10),
       to: new Date(to).toISOString().slice(0, 10), agent, tag,
       report: tawk.buildReport({ conversations: convs, messages, tickets, kbEvents }),
+      csatReasons: improvements.csatReasonCounts(convs),
     };
   }
   app.get('/admin/reports', requireAdminUi, async (req, res) => {
@@ -6542,6 +7069,8 @@ function createApp(db, options) {
           ['avg_first_response_minutes', r.avgFirstResponseMinutes == null ? '' : r.avgFirstResponseMinutes],
           ['tickets_new', r.ticketsNew], ['tickets_solved', r.ticketsSolved],
           ['kb_views', r.kbViews], ['kb_searches', r.kbSearches],
+          ['csat_comments', data.csatReasons.withComment],
+          ...data.csatReasons.reasons.map((x) => ['csat_reason_' + x.key, x.count]),
           ...Object.entries(r.byDay).sort().map(([day, n]) => ['chats_' + day, n]),
         ]);
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -7962,28 +8491,29 @@ function createApp(db, options) {
     try {
       const identity = currentIdentity(req);
       const presence = await presenceState();
+      const days = req.query.days === '30' ? 30 : 7;
       const all = await listConversations({ status: 'all' }).catch(() => []);
-      const today = new Date(); today.setHours(0, 0, 0, 0);
-      const todays = all.filter((c) => new Date(c.created_at) >= today);
-      const waiting = all.filter((c) => needsHumanRow(c));
-      const agents = await chatAgents.listAgents(db).catch(() => []);
+      let messages = [];
+      try {
+        [messages] = await db.query(
+          `SELECT conversation_id, sender, created_at, sender_name FROM chat_messages
+            WHERE sender IN ('customer', 'admin')
+              AND created_at >= DATE_SUB(NOW(), INTERVAL 31 DAY)
+            ORDER BY conversation_id ASC, created_at ASC, id ASC`);
+      } catch (e) { messages = []; }
+      const agents = await transferAgentList(identity, null).catch(() => []);
+      const dash = improvements.buildDashboard({
+        conversations: all.map((c) => ({ ...c, needs_human: needsHumanRow(c) })),
+        messages, agents, days, now: new Date(),
+      });
       let ticketsOpen = 0;
       try {
         const [rows] = await db.query('SELECT status FROM chat_tickets');
         ticketsOpen = (rows || []).filter((t) => !['solved', 'closed'].includes(t.status)).length;
       } catch (e) { ticketsOpen = 0; }
       res.render('dashboard', {
-        stats: {
-          todayChats: todays.length,
-          openChats: all.filter((c) => !isClosedConversation(c)).length,
-          waitingChats: waiting.length,
-          unread: all.reduce((n, c) => n + Number(c.unread_admin || 0), 0),
-          ticketsOpen,
-          ratedPositive: todays.filter((c) => Number(c.csat_rating) > 0).length,
-          ratedNegative: todays.filter((c) => Number(c.csat_rating) < 0).length,
-        },
-        waiting: waiting.slice(0, 10),
-        agents: agents.map((a) => chatAgents.publicAgent(a)),
+        dash, days, ticketsOpen,
+        formatDuration: phase2.formatDuration,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
         adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
@@ -8791,6 +9321,14 @@ function createApp(db, options) {
         patch.propertyTimezone = body.property_timezone;
         patch.propertyLanguage = body.property_language;
         patch.ticketForwardingEmail = body.ticket_forwarding_email;
+      }
+      if (body.improvements_present === '1') {
+        patch.smartRepliesEnabled = body.smart_replies_enabled === '1';
+        patch.queuePositionEnabled = body.queue_position_enabled === '1';
+        patch.callbackEnabled = body.callback_enabled === '1';
+        patch.csatReasonsEnabled = body.csat_reasons_enabled === '1';
+        patch.chatSummaryEnabled = body.chat_summary_enabled === '1';
+        patch.scheduledMessagesEnabled = body.scheduled_messages_enabled === '1';
       }
       if (body.suggested_present === '1') {
         patch.suggestedMessages = body.suggested_messages;
@@ -9889,7 +10427,7 @@ function createApp(db, options) {
       let messages = [];
       try {
         [conversations] = await db.query(
-          `SELECT id, created_at, status, csat_rating, csat_comment, customer_name, resolved_at, closed_at
+          `SELECT id, created_at, status, csat_rating, csat_comment, csat_reason, customer_name, resolved_at, closed_at
              FROM chat_conversations
             WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
           [days + 1]);
@@ -9923,6 +10461,7 @@ function createApp(db, options) {
       const presence = await presenceState();
       res.render('stats', {
         stats, days, csatComments,
+        csatReasons: improvements.csatReasonCounts(conversations),
         formatDuration: phase2.formatDuration,
         maxPerDay: Math.max(1, ...stats.perDay.map((d) => d.count)),
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
