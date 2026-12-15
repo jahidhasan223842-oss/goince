@@ -266,3 +266,35 @@ CREATE TABLE IF NOT EXISTS chat_ticket_replies (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_ticket_id (ticket_id)
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- feat/chat-tawk-parity2 (tawk.to parity PR 2; also added by the
+-- guarded boot migration in lib/schema.js): Knowledge Base,
+-- Contacts notes/tags, agent-to-agent messages.
+CREATE TABLE IF NOT EXISTS chat_kb_articles (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(160) NOT NULL DEFAULT '',
+  category VARCHAR(80) NOT NULL DEFAULT 'General',
+  body TEXT NULL,
+  published TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_contacts (
+  contact_key VARCHAR(190) NOT NULL PRIMARY KEY,
+  notes TEXT NULL,
+  tags VARCHAR(500) NULL DEFAULT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  from_key VARCHAR(190) NOT NULL DEFAULT '',
+  from_name VARCHAR(120) NULL DEFAULT NULL,
+  to_key VARCHAR(190) NOT NULL DEFAULT '',
+  to_name VARCHAR(120) NULL DEFAULT NULL,
+  body TEXT NULL,
+  read_at DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_to_key (to_key),
+  KEY idx_from_key (from_key)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

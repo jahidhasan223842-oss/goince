@@ -365,6 +365,56 @@ const STATEMENTS = [
   "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS agent_name VARCHAR(120) NULL DEFAULT NULL",
   "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'chat'",
   "ALTER TABLE chat_ticket_replies ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  // feat/chat-tawk-parity2 (tawk.to parity PR 2): Knowledge Base
+  // articles, Contacts notes/tags, agent-to-agent messages.
+  // Visitors + widget settings need no table (in-memory presence +
+  // chat_settings config). New tables may already exist with
+  // unknown columns on a live DB, so create IF NOT EXISTS +
+  // guarded column adds, like chat_quick_replies.
+  'CREATE TABLE IF NOT EXISTS chat_kb_articles ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'title VARCHAR(160) NOT NULL DEFAULT \'\', '
+    + 'category VARCHAR(80) NOT NULL DEFAULT \'General\', '
+    + 'body TEXT NULL, '
+    + 'published TINYINT(1) NOT NULL DEFAULT 1, '
+    + 'sort_order INT NOT NULL DEFAULT 0, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS title VARCHAR(160) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS category VARCHAR(80) NOT NULL DEFAULT 'General'",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS published TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_kb_articles ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0",
+  // Contacts CRM: owner notes/tags per grouped customer. The
+  // contact_key is derived from conversations (user:/phone:/
+  // email:/visitor:/chat:) — see lib/chat-tawk.js.
+  'CREATE TABLE IF NOT EXISTS chat_contacts ('
+    + 'contact_key VARCHAR(190) NOT NULL PRIMARY KEY, '
+    + 'notes TEXT NULL, '
+    + 'tags VARCHAR(500) NULL DEFAULT NULL, '
+    + 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS notes TEXT NULL",
+  "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS tags VARCHAR(500) NULL DEFAULT NULL",
+  // Agent-to-agent internal chat: identity keys (agent:<id> /
+  // shop:<email>) + name snapshots, read stamp for unread badges.
+  // Completely separate from customer chats.
+  'CREATE TABLE IF NOT EXISTS chat_agent_messages ('
+    + 'id INT AUTO_INCREMENT PRIMARY KEY, '
+    + 'from_key VARCHAR(190) NOT NULL DEFAULT \'\', '
+    + 'from_name VARCHAR(120) NULL DEFAULT NULL, '
+    + 'to_key VARCHAR(190) NOT NULL DEFAULT \'\', '
+    + 'to_name VARCHAR(120) NULL DEFAULT NULL, '
+    + 'body TEXT NULL, '
+    + 'read_at DATETIME NULL DEFAULT NULL, '
+    + 'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, '
+    + 'KEY idx_to_key (to_key), '
+    + 'KEY idx_from_key (from_key)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS from_key VARCHAR(190) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS from_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS to_key VARCHAR(190) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS to_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  "ALTER TABLE chat_agent_messages ADD COLUMN IF NOT EXISTS read_at DATETIME NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -434,7 +484,8 @@ const CHARSET_TABLES = [
   'chat_faqs', 'chat_sounds', 'chat_visitor_profiles',
   'chat_blocked_visitors', 'chat_departments',
   'chat_department_agents', 'chat_triggers', 'chat_tickets',
-  'chat_ticket_replies',
+  'chat_ticket_replies', 'chat_kb_articles', 'chat_contacts',
+  'chat_agent_messages',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];

@@ -497,8 +497,9 @@ const shopApi = require('../lib/chat-shop-api');
     ticketEmail.subject.includes('ticket #5')
     && ticketEmail.html.includes('&lt;b&gt;order&lt;/b&gt;')
     && ticketEmail.text.includes('Your <b>order</b> is ready'));
-  check('config: picker off by default, auto-ticket on by default',
-    chatConfig.sanitizeConfig({}).departmentPickerEnabled === false
+  check('config: departments + picker off by default, auto-ticket on by default',
+    chatConfig.sanitizeConfig({}).departmentsEnabled === false
+    && chatConfig.sanitizeConfig({}).departmentPickerEnabled === false
     && chatConfig.sanitizeConfig({}).autoTicketOfflineEnabled === true);
 
   // ---------- boot with owner + two agents, away presence ----------
@@ -510,6 +511,7 @@ const shopApi = require('../lib/chat-shop-api');
     { id: 3, email: 'support@example.com', password: hash('support-pass'), name: 'Support Agent', is_active: 1, is_owner: 0, shop_managed: 0 });
   db.state.nextAgent = 4;
   db.state.settings.set('presenceOverride', JSON.stringify('away'));
+  db.state.settings.set('departmentsEnabled', JSON.stringify(true));
   db.state.settings.set('departmentPickerEnabled', JSON.stringify(true));
   const { server, makeClient } = await boot(db);
   try {
@@ -558,9 +560,9 @@ const shopApi = require('../lib/chat-shop-api');
     // settings page cards
     const settingsPage = await owner.get('/admin/settings');
     check('settings: Departments/Triggers/Tickets cards + sections',
-      settingsPage.text.includes('data-settings-card="departments"')
-      && settingsPage.text.includes('data-settings-card="triggers"')
-      && settingsPage.text.includes('data-settings-card="tickets"')
+      settingsPage.text.includes('data-settings-nav="departments"')
+      && settingsPage.text.includes('data-settings-nav="triggers"')
+      && settingsPage.text.includes('data-settings-nav="tickets"')
       && settingsPage.text.includes('Show department picker to customers')
       && settingsPage.text.includes('Create a ticket from offline / away messages')
       && settingsPage.text.includes('Agents in this department'));

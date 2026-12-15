@@ -30,7 +30,7 @@
       </span>
       <span class="chat-conv-meta">
         <% const _joinedName = String(c.joined_by_name || '').trim(); %><% if (_joinedName || String(c.joined_agent_key || '').trim()) { %><span class="chat-joined-chip" title="Joined by <%= _joinedName || 'an agent' %>"><span class="chat-avatar" aria-hidden="true"><% if (c.joinedAvatarUrl) { %><img src="<%= c.joinedAvatarUrl %>" alt=""><% } else { %><%= (Array.from((_joinedName || 'A').trim())[0] || 'A').toUpperCase() %><% } %></span><%= _joinedName || 'Agent' %></span><% } else if (_botAuto) { %><span class="chat-pill chat-pill-bot" title="Auto reply is answering this chat — join any time to take over">Auto reply</span><% } else if ((c.status || 'open') === 'open') { %><span class="chat-pill chat-pill-waiting"><%= Number(c.human_requested || 0) ? 'Waiting for human support' : 'Waiting — no agent yet' %></span><% } %>
-        <% if (c.department_name) { %><span class="chat-pill chat-pill-department" title="Department">🏢 <%= c.department_name %></span><% } %>
+        <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && c.department_name) { %><span class="chat-pill chat-pill-department" title="Department">🏢 <%= c.department_name %></span><% } %>
         <% if (c.customer_phone) { %><span class="chat-tag"><%= c.customer_phone %></span><% } %>
         <% _tags.forEach(function (t) { %><span class="chat-tag"><%= t %></span><% }) %>
       </span>

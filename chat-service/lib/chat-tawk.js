@@ -1,5 +1,7 @@
-// tawk.to-parity PR 1 helpers (feat/chat-tawk-parity1):
-// Departments, Triggers, Shortcuts, Ticketing — pure validation /
+// tawk.to-parity helpers (PR 1 feat/chat-tawk-parity1: Departments,
+// Triggers, Shortcuts, Ticketing; PR 2 feat/chat-tawk-parity2:
+// Knowledge Base, Contacts, agent chat, visitors, widget settings)
+// — pure validation /
 // decision logic shared by the server and the tests. The widget
 // (public/js/live-chat.js) mirrors the trigger rules in plain JS
 // because it cannot require() this file; keep the two in step.
@@ -148,6 +150,225 @@ function ticketPriorityRank(priority) {
   return TICKET_PRIORITIES.indexOf(cleanTicketPriority(priority));
 }
 
+// ---------- Knowledge Base (PR 2) ----------
+// Owner articles (Settings > Knowledge Base): title + category +
+// plain-text body + published flag. The body is PLAIN TEXT always —
+// rendered escaped everywhere (help page, widget, bot quote), so an
+// article can never inject HTML/script into a customer's browser.
+function cleanKbArticle(input) {
+  const src = input || {};
+  const title = String(src.title == null ? '' : src.title).trim().replace(/\s+/g, ' ').slice(0, 160);
+  const category = String(src.category == null ? '' : src.category).trim().replace(/\s+/g, ' ').slice(0, 80)
+    || 'General';
+  const body = String(src.body == null ? '' : src.body).trim().slice(0, 8000);
+  if (!title) return { ok: false, error: 'Give the article a title.' };
+  if (!body) return { ok: false, error: 'Write the article text.' };
+  return {
+    ok: true,
+    article: {
+      title, category, body,
+      published: !(src.published === false || src.published === 0
+        || src.published === '0' || src.published === 'off'),
+    },
+  };
+}
+// Search tokens: lowercase words (Bangla + English + numbers),
+// tiny stop-words dropped so "how do I pay" matches on "pay".
+const KB_STOP = new Set(['the', 'a', 'an', 'is', 'are', 'how', 'what', 'when', 'where',
+  'do', 'does', 'i', 'you', 'my', 'me', 'to', 'of', 'in', 'on', 'for', 'and', 'or',
+  'please', 'কী', 'কি', 'কেমন', 'কিভাবে', 'কীভাবে', 'আমি', 'আমার', 'হবে', 'আছে']);
+function kbTokens(text) {
+  return [...new Set(String(text || '').toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2 && !KB_STOP.has(w)))];
+}
+// Rank published articles for a query: title hits weigh most, then
+// category, then body. Only articles matching at least one real
+// token (or the whole phrase) come back — the bot must never quote
+// an unrelated article.
+function searchKbArticles(articles, query, limit) {
+  const q = String(query || '').trim().toLowerCase();
+  const tokens = kbTokens(q);
+  if (!q || !tokens.length) return [];
+  const scored = [];
+  for (const a of articles || []) {
+    if (!a || a.published === false || a.published === 0) continue;
+    const title = String(a.title || '').toLowerCase();
+    const category = String(a.category || '').toLowerCase();
+    const body = String(a.body || '').toLowerCase();
+    let score = 0;
+    if (q.length >= 4 && title.includes(q)) score += 10;
+    if (q.length >= 4 && body.includes(q)) score += 4;
+    for (const tok of tokens) {
+      if (title.includes(tok)) score += 5;
+      if (category.includes(tok)) score += 3;
+      if (body.includes(tok)) score += 1;
+    }
+    if (score > 0) scored.push({ article: a, score });
+  }
+  return scored.sort((x, y) => y.score - x.score
+    || Number(x.article.id || 0) - Number(y.article.id || 0))
+    .slice(0, Math.min(20, Math.max(1, limit || 5)))
+    .map((x) => ({ ...x.article, score: x.score }));
+}
+// Bot quote for a KB hit: Bangla intro (auto replies stay Bangla),
+// the article title + a capped plain-text excerpt. The article's
+// own words stay exactly as the owner wrote them.
+function kbBotText(article) {
+  if (!article) return null;
+  const body = String(article.body || '').trim().replace(/\s+/g, ' ');
+  const excerpt = body.length > 600 ? body.slice(0, 600).trim() + '…' : body;
+  return 'আমাদের হেল্প আর্টিকেল থেকে পেয়েছি:\n'
+    + String(article.title || '').trim() + '\n' + excerpt;
+}
+
+// ---------- Contacts CRM (PR 2) ----------
+// One contact per customer, grouped from their conversations:
+// signed-in account first, then mobile, then email, then the
+// visitor/browser key, then the single chat. The key is stable so
+// notes/tags saved against it survive new chats.
+function contactKeyForConversation(c) {
+  if (!c) return null;
+  const userId = Number(c.shop_user_id || c.user_id || 0);
+  if (userId > 0) return 'user:' + userId;
+  const phone = String(c.customer_phone || '').replace(/\D/g, '');
+  if (phone.length >= 7) return 'phone:' + phone;
+  const email = String(c.customer_email || '').trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'email:' + email;
+  const visitor = String(c.visitor_key || c.chat_identifier || '').trim().toLowerCase();
+  if (/^[a-f0-9]{32}$/.test(visitor)) return 'visitor:' + visitor;
+  return c.id ? 'chat:' + c.id : null;
+}
+function cleanContactKey(value) {
+  const v = String(value || '').trim();
+  return /^(user:\d+|phone:\d{7,15}|email:[^\s@]+@[^\s@]+\.[^\s@]+|visitor:[a-f0-9]{32}|chat:\d+)$/.test(v)
+    ? v : null;
+}
+// Group conversation rows into contacts (newest chat wins the
+// display name/phone/email; tags union across chats).
+function groupContacts(conversations, saved) {
+  const byKey = new Map();
+  const rows = [...(conversations || [])].sort((a, b) =>
+    new Date(b.last_message_at || b.created_at || 0) - new Date(a.last_message_at || a.created_at || 0));
+  for (const c of rows) {
+    const key = contactKeyForConversation(c);
+    if (!key) continue;
+    let contact = byKey.get(key);
+    if (!contact) {
+      contact = {
+        key, name: null, phone: null, email: null, chats: 0,
+        openChats: 0, lastChatAt: null, lastConversationId: null,
+        tags: [], notes: '', country: null, countryCode: null,
+        photoUrl: null, conversationIds: [],
+      };
+      byKey.set(key, contact);
+    }
+    contact.chats += 1;
+    contact.conversationIds.push(Number(c.id));
+    if (!['closed', 'resolved'].includes(c.status || 'open')) contact.openChats += 1;
+    const at = c.last_message_at || c.created_at || null;
+    if (at && (!contact.lastChatAt || new Date(at) > new Date(contact.lastChatAt))) {
+      contact.lastChatAt = at;
+      contact.lastConversationId = Number(c.id);
+    }
+    const name = String(c.shop_customer_name || c.customer_name || '').trim();
+    if (!contact.name && name && name !== 'Guest') contact.name = name;
+    if (!contact.phone && c.customer_phone) contact.phone = String(c.customer_phone);
+    if (!contact.email && c.customer_email) contact.email = String(c.customer_email);
+    if (!contact.country && c.country) contact.country = String(c.country);
+    if (!contact.countryCode && c.country_code) contact.countryCode = String(c.country_code);
+    if (!contact.photoUrl && c.customerPhotoUrl) contact.photoUrl = c.customerPhotoUrl;
+    for (const tag of String(c.tags || '').split(',').map((t) => t.trim()).filter(Boolean)) {
+      if (!contact.tags.includes(tag)) contact.tags.push(tag);
+    }
+  }
+  for (const [key, row] of Object.entries(saved || {})) {
+    const contact = byKey.get(key);
+    if (!contact || !row) continue;
+    contact.notes = String(row.notes || '');
+    const savedTags = String(row.tags || '').split(',').map((t) => t.trim()).filter(Boolean);
+    if (savedTags.length) contact.tags = savedTags;
+  }
+  return [...byKey.values()].map((c) => ({ ...c, name: c.name || 'Guest' }))
+    .sort((a, b) => new Date(b.lastChatAt || 0) - new Date(a.lastChatAt || 0));
+}
+function contactMatches(contact, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  return [contact.name, contact.phone, contact.email, contact.country,
+    (contact.tags || []).join(' '), contact.notes]
+    .some((v) => String(v || '').toLowerCase().includes(q));
+}
+
+// ---------- Agent-to-agent chat (PR 2) ----------
+// Identity keys are the console's existing keys (agent:<id> for
+// agent rows, shop:<email> for shop sign-ins). A thread is the
+// pair of keys; only the two sides may read it (server-enforced).
+function cleanAgentKey(value) {
+  const v = String(value || '').trim().slice(0, 190);
+  return /^(agent:\d+|shop:[^\s@]+@[^\s@]+\.[^\s@]+|agent-email:[^\s@]+@[^\s@]+\.[^\s@]+)$/.test(v)
+    ? v : null;
+}
+function agentThreadPair(a, b) {
+  const ka = cleanAgentKey(a); const kb = cleanAgentKey(b);
+  if (!ka || !kb || ka === kb) return null;
+  return [ka, kb].sort();
+}
+
+// ---------- Widget settings (PR 2) ----------
+const WIDGET_THEMES = {
+  neon: { label: 'Neon (current design)', color: null },
+  blue: { label: 'Blue', color: '#2563eb' },
+  teal: { label: 'Teal', color: '#0d9488' },
+  green: { label: 'Green', color: '#16a34a' },
+  purple: { label: 'Purple', color: '#7c3aed' },
+  orange: { label: 'Orange', color: '#ea580c' },
+  pink: { label: 'Pink', color: '#db2777' },
+  custom: { label: 'Custom colour', color: null },
+};
+function cleanWidgetTheme(value) {
+  const v = String(value || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(WIDGET_THEMES, v) ? v : 'neon';
+}
+function cleanHexColor(value, fallback) {
+  const v = String(value || '').trim().toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(v) ? v : (fallback || '#7c3aed');
+}
+// The colour the widget paints with: null = keep the neon design.
+function widgetThemeColor(theme, customColor) {
+  const t = cleanWidgetTheme(theme);
+  if (t === 'neon') return null;
+  if (t === 'custom') return cleanHexColor(customColor);
+  return WIDGET_THEMES[t].color;
+}
+function cleanWidgetPosition(value) {
+  return String(value || '').trim().toLowerCase() === 'left' ? 'left' : 'right';
+}
+// Show/hide by country: mode all | only | hide + ISO codes list.
+// Unknown country (GeoIP has no answer) always SHOWS the widget —
+// hiding chat from a real customer on a guess is worse.
+function cleanCountryCodes(value) {
+  const list = Array.isArray(value) ? value : String(value || '').split(/[\s,]+/);
+  const out = [];
+  for (const raw of list) {
+    const code = String(raw || '').trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(code) && !out.includes(code)) out.push(code);
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+function cleanCountryMode(value) {
+  const v = String(value || '').trim().toLowerCase();
+  return v === 'only' || v === 'hide' ? v : 'all';
+}
+function widgetVisibleForCountry(mode, codes, countryCode) {
+  const m = cleanCountryMode(mode);
+  const list = cleanCountryCodes(codes);
+  if (m === 'all' || !list.length) return true;
+  const code = String(countryCode || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return true; // unknown: show
+  return m === 'only' ? list.includes(code) : !list.includes(code);
+}
+
 module.exports = {
   cleanDepartmentName, cleanAgentIds, ringForAgent,
   TRIGGER_CONDITIONS, TRIGGER_CONDITION_LABELS, cleanTrigger, triggerMatches,
@@ -155,4 +376,10 @@ module.exports = {
   TICKET_PRIORITIES, TICKET_PRIORITY_LABELS,
   TICKET_STATUSES, TICKET_STATUS_LABELS,
   cleanTicketPriority, cleanTicketStatus, ticketPriorityRank,
+  cleanKbArticle, kbTokens, searchKbArticles, kbBotText,
+  contactKeyForConversation, cleanContactKey, groupContacts, contactMatches,
+  cleanAgentKey, agentThreadPair,
+  WIDGET_THEMES, cleanWidgetTheme, cleanHexColor, widgetThemeColor,
+  cleanWidgetPosition, cleanCountryCodes, cleanCountryMode,
+  widgetVisibleForCountry,
 };

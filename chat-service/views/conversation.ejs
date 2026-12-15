@@ -221,9 +221,9 @@
       <% } %>
     </div>
 
-    <h4>Department</h4>
-    <% if (conversation.department_name) { %><p style="margin:0 0 8px;"><span class="chat-pill chat-pill-department">🏢 <%= conversation.department_name %></span></p><% } %>
-    <% if (typeof departments !== 'undefined' && departments.length) { %>
+    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><h4>Department</h4><% } %>
+    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && conversation.department_name) { %><p style="margin:0 0 8px;"><span class="chat-pill chat-pill-department">🏢 <%= conversation.department_name %></span></p><% } %>
+    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
     <form method="POST" action="/admin/conversations/<%= conversation.id %>/department" class="chat-tags-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <select name="department_id" id="chat-department-select" aria-label="Department"<%= _housekeepingLocked ? ' disabled' : '' %>>
@@ -232,7 +232,7 @@
       </select>
       <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"<%= _housekeepingLocked ? ' disabled title="Join this chat first"' : '' %>>Save</button>
     </form>
-    <% } else { %>
+    <% } else if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %>
     <p style="color:var(--muted);font-size:13px;margin:0;">No departments yet. The owner can create them in Settings &rarr; Departments.</p>
     <% } %>
 
@@ -270,7 +270,7 @@
     <div class="chat-facts">
       <div class="chat-fact"><span>Status</span><span id="chat-context-status"><%= isClosed ? 'Closed' : 'Open' %></span></div>
       <% if (isClosed) { %><div class="chat-fact"><span>Closed by</span><span id="chat-context-closed-by"><%= closedByText || '—' %></span></div><% } %>
-      <div class="chat-fact"><span>Department</span><span><%= conversation.department_name || 'None' %></span></div>
+      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><div class="chat-fact"><span>Department</span><span><%= conversation.department_name || 'None' %></span></div><% } %>
       <div class="chat-fact"><span>Joined by</span><span id="chat-context-joined"><%= (typeof joined !== 'undefined' && joined) ? joined.name : 'Unjoined' %></span></div>
       <div class="chat-fact"><span>Conversation</span><span>#<%= conversation.id %></span></div>
       <div class="chat-fact"><span>Channel</span><span>Live chat</span></div>
@@ -359,7 +359,7 @@
     <form method="POST" action="/admin/conversations/<%= conversation.id %>/transfer" id="chat-transfer-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="agent_id" id="chat-transfer-agent-id" value="">
-      <% if (typeof departments !== 'undefined' && departments.length) { %>
+      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
       <label class="chat-field" style="margin-top:12px;">Department after transfer
         <select name="department_id" id="chat-transfer-department">
           <option value="keep">Keep current department<%= conversation.department_name ? ' (' + conversation.department_name + ')' : '' %></option>

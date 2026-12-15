@@ -686,7 +686,7 @@ function createApp(db, options) {
     if (f.unreadOnly) out = out.filter((c) => Number(c.unread_admin || 0) > 0);
     // Join/claim filter: Mine / Unjoined / All joined states. It
     // composes with status/unread/search instead of replacing them.
-    if (f.departmentId) {
+    if (f.departmentId && cfgForBot.departmentsEnabled === true) {
       out = out.filter((c) => Number(c.department_id || 0) === Number(f.departmentId));
     }
     if (f.assign === 'mine' && f.agentKey) {
@@ -993,8 +993,14 @@ function createApp(db, options) {
   // name change shows on the next page load after the save, which
   // refreshes the cache itself.
   app.use(async (req, res, next) => {
-    try { res.locals.brand = chatBranding.brandingPayload(await getConfig()); }
-    catch (e) { res.locals.brand = chatBranding.brandingPayload({}); }
+    try {
+      const cfg = await getConfig();
+      res.locals.brand = chatBranding.brandingPayload(cfg);
+      res.locals.departmentsEnabled = cfg.departmentsEnabled === true;
+    } catch (e) {
+      res.locals.brand = chatBranding.brandingPayload({});
+      res.locals.departmentsEnabled = false;
+    }
     next();
   });
   // Canned replies from chat_quick_replies, seeded with the old
@@ -1072,6 +1078,12 @@ function createApp(db, options) {
   // console ring (alerts-script) only sounds for their department.
   async function decorateDepartmentRing(rows, identity) {
     const list = rows || [];
+    // Master switch off: no routing, no ring restriction.
+    const cfg = await getConfig().catch(() => configCache);
+    if (cfg.departmentsEnabled !== true) {
+      list.forEach((c) => { if (c) c.ring_for_me = true; });
+      return list;
+    }
     if (!list.some((c) => c && c.department_id)) {
       list.forEach((c) => { if (c) c.ring_for_me = true; });
       return list;
@@ -1090,6 +1102,11 @@ function createApp(db, options) {
   // Validates the department exists; name snapshot keeps display
   // honest after a rename/delete. Returns the department or null.
   async function assignDepartment(conversation, departmentId) {
+    // Master switch off: departments do not exist for chats.
+    // Returning undefined makes callers refuse/keep as before;
+    // stored department data is untouched.
+    const cfg = await getConfig().catch(() => configCache);
+    if (cfg.departmentsEnabled !== true) return undefined;
     const id = parseInt(departmentId, 10);
     let dept = null;
     if (Number.isFinite(id) && id > 0) {
@@ -1113,7 +1130,7 @@ function createApp(db, options) {
       const wanted = body && (body.departmentId != null ? body.departmentId : body.department_id);
       if (wanted == null || wanted === '') return;
       const cfg = await getConfig();
-      if (!cfg.departmentPickerEnabled) return;
+      if (cfg.departmentsEnabled !== true || !cfg.departmentPickerEnabled) return;
       const dept = (await listDepartments(true))
         .find((d) => d.id === parseInt(wanted, 10));
       if (dept) await assignDepartment(conversation, dept.id);
@@ -1140,6 +1157,211 @@ function createApp(db, options) {
     } catch (e) {
       return [];
     }
+  }
+
+  // ---------- tawk.to parity PR 2: KB / Contacts / agent chat / visitors ----------
+  // Knowledge Base articles (owner-written in Settings). Plain text
+  // only; every render escapes it. Best-effort reads: a DB without
+  // the table yet simply has no articles.
+  async function listKbArticles(onlyPublished) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, title, category, body, published, sort_order, created_at, updated_at '
+        + 'FROM chat_kb_articles ORDER BY sort_order ASC, id ASC');
+      return (rows || []).map((r) => ({
+        id: Number(r.id),
+        title: String(r.title || '').slice(0, 160),
+        category: String(r.category || 'General').slice(0, 80) || 'General',
+        body: String(r.body || ''),
+        published: r.published === undefined ? true : !!Number(r.published),
+        sort_order: Number(r.sort_order) || 0,
+        createdAt: r.created_at || null,
+        updatedAt: r.updated_at || null,
+      })).filter((a) => a.title && a.body && (!onlyPublished || a.published));
+    } catch (e) {
+      return [];
+    }
+  }
+  // Contacts CRM: grouped from conversations + saved notes/tags.
+  async function listContacts() {
+    const conversations = await listConversations();
+    conversations.forEach((c) => decorateCustomerIdentity(c));
+    let saved = {};
+    try {
+      const [rows] = await db.query('SELECT contact_key, notes, tags FROM chat_contacts');
+      for (const r of rows || []) saved[r.contact_key] = r;
+    } catch (e) { saved = {}; }
+    return tawk.groupContacts(conversations, saved);
+  }
+  // Agent-to-agent messages. Only the two sides of a thread may
+  // read it; unread = messages TO me with no read stamp.
+  async function agentUnreadCount(identity) {
+    if (!identity || !identity.key) return 0;
+    try {
+      const [rows] = await db.query(
+        'SELECT id FROM chat_agent_messages WHERE to_key = ? AND read_at IS NULL',
+        [identity.key]);
+      return (rows || []).length;
+    } catch (e) { return 0; }
+  }
+  async function agentThreadMessages(myKey, otherKey) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, from_key, from_name, to_key, to_name, body, read_at, created_at '
+        + 'FROM chat_agent_messages WHERE (from_key = ? AND to_key = ?) '
+        + 'OR (from_key = ? AND to_key = ?) ORDER BY created_at ASC, id ASC',
+        [myKey, otherKey, otherKey, myKey]);
+      return (rows || []).map((r) => ({
+        id: Number(r.id), fromKey: r.from_key, fromName: r.from_name || 'Agent',
+        toKey: r.to_key, toName: r.to_name || 'Agent',
+        body: String(r.body || ''), readAt: r.read_at || null,
+        createdAt: r.created_at || null, mine: r.from_key === myKey,
+      }));
+    } catch (e) { return []; }
+  }
+  // Who an agent can message: every active agent account, plus any
+  // counterpart already in a thread with me (a shop sign-in with no
+  // agent row can still be replied to). Presence rides along.
+  async function agentChatPeers(identity) {
+    const agents = (await chatAgents.listAgents(db).catch(() => []))
+      .filter((a) => a.isActive);
+    const presenceByKey = new Map(agentStatusList().map((a) => [a.key, a]));
+    const peers = new Map();
+    for (const a of agents) {
+      if (a.key === identity.key) continue;
+      const presence = presenceByKey.get(a.key);
+      peers.set(a.key, {
+        key: a.key, name: a.name, avatarUrl: a.avatarUrl || null,
+        isOwner: !!a.isOwner, status: presence ? presence.status : 'offline',
+        unread: 0, lastAt: null, lastBody: '',
+      });
+    }
+    try {
+      const [rows] = await db.query(
+        'SELECT id, from_key, from_name, to_key, to_name, body, read_at, created_at '
+        + 'FROM chat_agent_messages WHERE from_key = ? OR to_key = ? '
+        + 'ORDER BY created_at DESC, id DESC',
+        [identity.key, identity.key]);
+      for (const r of rows || []) {
+        const otherKey = r.from_key === identity.key ? r.to_key : r.from_key;
+        if (!otherKey || otherKey === identity.key) continue;
+        if (!peers.has(otherKey)) {
+          const presence = presenceByKey.get(otherKey);
+          peers.set(otherKey, {
+            key: otherKey,
+            name: (r.from_key === identity.key ? r.to_name : r.from_name) || 'Agent',
+            avatarUrl: null, isOwner: false,
+            status: presence ? presence.status : 'offline',
+            unread: 0, lastAt: null, lastBody: '',
+          });
+        }
+        const peer = peers.get(otherKey);
+        if (!peer.lastAt) {
+          peer.lastAt = r.created_at || null;
+          peer.lastBody = String(r.body || '').slice(0, 120);
+        }
+        if (r.to_key === identity.key && !r.read_at) peer.unread += 1;
+      }
+    } catch (e) { /* table not migrated yet — peers still list */ }
+    return [...peers.values()].sort((a, b) =>
+      (b.unread - a.unread)
+      || (new Date(b.lastAt || 0) - new Date(a.lastAt || 0))
+      || a.name.localeCompare(b.name));
+  }
+  // All-visitors live list: in-memory presence from the widget
+  // heartbeat (page path/title, device/browser from the UA,
+  // language/timezone, visit count, and country ONLY from the
+  // shop-signed context token — the same data the widget already
+  // sends for a chat; nothing new is collected, no raw IP is kept,
+  // and entries expire after 2 minutes). The visitor identifier
+  // stays server-side; the console only gets an opaque row id.
+  const liveVisitors = new Map(); // identifier -> visitor row
+  const VISITOR_WINDOW_MS = 2 * 60 * 1000;
+  function pruneVisitors() {
+    const cutoff = Date.now() - VISITOR_WINDOW_MS;
+    for (const [key, v] of liveVisitors) {
+      if (v.seenAt < cutoff) liveVisitors.delete(key);
+    }
+    if (liveVisitors.size > 500) {
+      const oldest = [...liveVisitors.entries()]
+        .sort((a, b) => a[1].seenAt - b[1].seenAt);
+      for (const [key] of oldest.slice(0, liveVisitors.size - 500)) {
+        liveVisitors.delete(key);
+      }
+    }
+  }
+  function recordVisitor(identifier, req, body) {
+    if (!validIdentifier(identifier)) return null;
+    const b = body || {};
+    const page = cleanPage(b.currentPage || b.page);
+    if (!page) return null;
+    const prev = liveVisitors.get(identifier);
+    const parsed = phase2.parseUserAgent(String(req.headers['user-agent'] || '').slice(0, 500));
+    let country = prev ? prev.country : null;
+    let countryCode = prev ? prev.countryCode : null;
+    let customerName = prev ? prev.customerName : null;
+    const tokenPayload = phase2.verifyContextToken(b.contextToken, opts.serviceSecret);
+    if (tokenPayload) {
+      const shop = phase2.cleanShopContext(tokenPayload);
+      if (shop) {
+        country = shop.country || country;
+        countryCode = shop.countryCode || countryCode;
+        customerName = chatConfig.cleanName(shop.customerName) || customerName;
+      }
+    }
+    const now = Date.now();
+    const row = {
+      identifier,
+      rowId: crypto.createHash('sha256').update(identifier).digest('hex').slice(0, 16),
+      page,
+      pageTitle: chatConfig.cleanText(b.currentPageTitle || b.pageTitle, 255) || page,
+      device: parsed.device, browser: parsed.browser,
+      language: /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(String(b.language || ''))
+        ? String(b.language).slice(0, 35) : (prev ? prev.language : null),
+      timezone: /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(String(b.timezone || ''))
+        ? String(b.timezone).slice(0, 64) : (prev ? prev.timezone : null),
+      visitCount: Math.max(prev ? prev.visitCount : 0,
+        Math.min(100000, Math.max(0, parseInt(b.visitCount, 10) || 0))),
+      country, countryCode, customerName,
+      firstSeenAt: prev ? prev.firstSeenAt : now,
+      seenAt: now,
+    };
+    liveVisitors.set(identifier, row);
+    pruneVisitors();
+    return row;
+  }
+  async function liveVisitorList() {
+    pruneVisitors();
+    const rows = [...liveVisitors.values()]
+      .sort((a, b) => b.seenAt - a.seenAt);
+    // Link each visitor to their current conversation, if any, so
+    // the console can open the chat instead of starting a second.
+    const conversations = await listConversations().catch(() => []);
+    const byVisitor = new Map();
+    for (const c of conversations) {
+      const key = visitorKeyOf(c);
+      if (key && !byVisitor.has(key)) byVisitor.set(key, c);
+      if (c.chat_identifier && !byVisitor.has(c.chat_identifier)) {
+        byVisitor.set(c.chat_identifier, c);
+      }
+    }
+    return rows.map((v) => {
+      const conv = byVisitor.get(v.identifier) || null;
+      return {
+        rowId: v.rowId, page: v.page, pageTitle: v.pageTitle,
+        device: v.device, browser: v.browser, language: v.language,
+        timezone: v.timezone, visitCount: v.visitCount,
+        country: v.country, countryCode: v.countryCode,
+        flag: consoleUi.flagEmoji(v.countryCode, v.country),
+        customerName: v.customerName
+          || (conv ? (chatConfig.cleanName(conv.shop_customer_name || conv.customer_name)) : null),
+        firstSeenAt: new Date(v.firstSeenAt).toISOString(),
+        seenAt: new Date(v.seenAt).toISOString(),
+        conversationId: conv ? Number(conv.id) : null,
+        conversationOpen: conv ? !isClosedConversation(conv) : false,
+        blocked: conv ? !!Number(conv.blocked || 0) : false,
+      };
+    });
   }
   // ---------- Ticketing ----------
   function publicTicket(r) {
@@ -1214,7 +1436,10 @@ function createApp(db, options) {
         chatConfig.cleanEmail(conversation.customer_email),
         tawk.cleanTicketPriority(opts.priority), 'open',
         opts.assigneeAgentId || null, opts.assigneeName || null,
-        conversation.department_id || null, conversation.department_name || null,
+        (await getConfig().catch(() => configCache)).departmentsEnabled === true
+          ? (conversation.department_id || null) : null,
+        (await getConfig().catch(() => configCache)).departmentsEnabled === true
+          ? (conversation.department_name || null) : null,
         opts.source === 'offline' ? 'offline' : 'chat',
         opts.createdByName || null]);
     return { ticket: await getTicket(result.insertId), created: true };
@@ -1437,8 +1662,9 @@ function createApp(db, options) {
       // Departments (tawk parity): the picker shows only when the
       // owner turned it on AND departments exist.
       departments: {
-        pickerEnabled: !!cfg.departmentPickerEnabled,
-        list: cfg.departmentPickerEnabled
+        enabled: cfg.departmentsEnabled === true,
+        pickerEnabled: cfg.departmentsEnabled === true && !!cfg.departmentPickerEnabled,
+        list: cfg.departmentsEnabled === true && cfg.departmentPickerEnabled
           ? (await listDepartments(true)).map((d) => ({ id: d.id, name: d.name }))
           : [],
       },
@@ -1451,6 +1677,32 @@ function createApp(db, options) {
         message: chatConfig.substituteVariables(t.message, cfg, {}),
       })),
       typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
+      // Knowledge Base (PR 2): widget FAQ area links to the public
+      // help page on this service when articles are published.
+      help: await (async () => {
+        if (cfg.kbEnabled === false) return { enabled: false, url: null, articleCount: 0 };
+        const articles = await listKbArticles(true);
+        return {
+          enabled: articles.length > 0,
+          url: articles.length ? '/help' : null,
+          articleCount: articles.length,
+        };
+      })(),
+      // Widget appearance (PR 2): colour theme, position, country
+      // rule, attention grabber. Language rides widgetLanguage above.
+      widget: {
+        theme: tawk.cleanWidgetTheme(cfg.widgetTheme),
+        themeColor: tawk.widgetThemeColor(cfg.widgetTheme, cfg.widgetThemeColor),
+        position: tawk.cleanWidgetPosition(cfg.widgetPosition),
+        countryMode: tawk.cleanCountryMode(cfg.widgetCountryMode),
+        countries: tawk.cleanCountryCodes(cfg.widgetCountries),
+        attention: {
+          enabled: !!cfg.attentionEnabled,
+          text: chatConfig.substituteVariables(cfg.attentionText || '', cfg, {}),
+          animation: cfg.attentionAnimation !== false,
+          delaySeconds: cfg.attentionDelaySeconds == null ? 5 : cfg.attentionDelaySeconds,
+        },
+      },
       // Auto-open minimized widget on a new agent message (owner
       // toggle, default ON) + the per-event sounds the widget
       // plays. A built-in selection ships its note pattern; an
@@ -1703,6 +1955,19 @@ function createApp(db, options) {
         result.answered = false;
         result.text = 'দুঃখিত, ওই অর্ডার নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাইনি। অনুগ্রহ করে দুটোই পরীক্ষা করুন, অথবা মানব সাপোর্টে যোগাযোগ করুন।';
         result.showHumanButton = true;
+      }
+      // Knowledge Base (PR 2): the shop-data engine could not
+      // answer — search the owner's published help articles before
+      // giving up. A hit is quoted with a Bangla intro (auto
+      // replies stay Bangla); no hit keeps the fallback below.
+      if (!result.answered && cfg.kbEnabled !== false) {
+        const kbHits = tawk.searchKbArticles(await listKbArticles(true), text, 1);
+        if (kbHits.length) {
+          const message = await insertBot(tawk.kbBotText(kbHits[0]));
+          await updateBotState(conv, { bot_failures: 0, bot_handled: 1 });
+          Object.assign(conversation, conv);
+          return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
+        }
       }
       if (result.answered) {
         const message = await insertBot(result.text);
@@ -2864,6 +3129,84 @@ function createApp(db, options) {
   // ---------- health ----------
   app.get('/health', (req, res) => res.json({ ok: true }));
   app.get('/', (req, res) => res.redirect('/admin'));
+
+  // ---------- Knowledge Base public help page (PR 2) ----------
+  // Searchable, branded, no sign-in. Published articles only;
+  // article text is plain text rendered escaped (never raw HTML).
+  app.get('/help', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      const brand = chatBranding.brandingPayload(cfg);
+      const q = String(req.query.q || '').trim().slice(0, 200);
+      const category = String(req.query.category || '').trim().slice(0, 80);
+      const all = cfg.kbEnabled === false ? [] : await listKbArticles(true);
+      const categories = [...new Set(all.map((a) => a.category))].sort();
+      let articles = all;
+      if (category) articles = articles.filter((a) => a.category === category);
+      if (q) {
+        const hits = new Set(tawk.searchKbArticles(articles, q, 20).map((a) => a.id));
+        articles = articles.filter((a) => hits.has(a.id));
+      }
+      res.render('help', {
+        title: 'Help', brand, shopName: cfg.shopName,
+        articles, categories, q, category,
+        kbEnabled: cfg.kbEnabled !== false,
+      });
+    } catch (err) {
+      console.error('Chat service: help page error:', err);
+      res.status(500).send('Could not load the help page. Please try again.');
+    }
+  });
+  app.get('/help/:id', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      const brand = chatBranding.brandingPayload(cfg);
+      const all = cfg.kbEnabled === false ? [] : await listKbArticles(true);
+      const article = all.find((a) => a.id === parseInt(req.params.id, 10)) || null;
+      if (!article) return res.redirect('/help');
+      res.render('help-article', {
+        title: article.title, brand, shopName: cfg.shopName, article,
+        related: all.filter((a) => a.category === article.category && a.id !== article.id).slice(0, 5),
+      });
+    } catch (err) {
+      console.error('Chat service: help article error:', err);
+      res.status(500).send('Could not load this article. Please try again.');
+    }
+  });
+  // Public KB search JSON (widget / help page live search).
+  app.get('/api/help/articles', async (req, res) => {
+    try {
+      const cfg = await getConfig();
+      if (cfg.kbEnabled === false) return res.json({ articles: [] });
+      const q = String(req.query.q || '').trim().slice(0, 200);
+      const all = await listKbArticles(true);
+      const articles = q ? tawk.searchKbArticles(all, q, 10) : all.slice(0, 20);
+      res.json({
+        articles: articles.map((a) => ({
+          id: a.id, title: a.title, category: a.category,
+          excerpt: String(a.body || '').replace(/\s+/g, ' ').slice(0, 200),
+          url: '/help/' + a.id,
+        })),
+      });
+    } catch (err) {
+      res.json({ articles: [] });
+    }
+  });
+  // Visitor heartbeat (PR 2): the widget reports the page it is on
+  // every ~30s while visible, conversation or not, so the console
+  // Visitors view shows who is on the site now. Same fields the
+  // chat context already sends; stored in memory only, expires in
+  // 2 minutes, identifier never leaves the server.
+  app.post('/api/visitors/heartbeat', async (req, res) => {
+    try {
+      const identifier = String((req.body && req.body.identifier) || '').toLowerCase();
+      const row = recordVisitor(identifier, req, req.body || {});
+      res.json({ ok: true, tracked: !!row });
+    } catch (err) {
+      res.json({ ok: true, tracked: false });
+    }
+  });
+
 
   // ---------- customer JSON API ----------
   // Create (or fetch) a conversation. The widget sends the
@@ -4114,6 +4457,7 @@ function createApp(db, options) {
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
         unjoinedCount: all.filter((c) => needsHumanRow(c) && c.ring_for_me !== false).length,
         currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
+        agentUnreadCount: await agentUnreadCount(identity),
       });
     } catch (err) {
       console.error('Chat service: conversations.json error:', err);
@@ -4229,6 +4573,32 @@ function createApp(db, options) {
         // Live typing preview first paint (the fast poll below
         // keeps it current); gated exactly like the poll payload.
         typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
+      // Knowledge Base (PR 2): widget FAQ area links to the public
+      // help page on this service when articles are published.
+      help: await (async () => {
+        if (cfg.kbEnabled === false) return { enabled: false, url: null, articleCount: 0 };
+        const articles = await listKbArticles(true);
+        return {
+          enabled: articles.length > 0,
+          url: articles.length ? '/help' : null,
+          articleCount: articles.length,
+        };
+      })(),
+      // Widget appearance (PR 2): colour theme, position, country
+      // rule, attention grabber. Language rides widgetLanguage above.
+      widget: {
+        theme: tawk.cleanWidgetTheme(cfg.widgetTheme),
+        themeColor: tawk.widgetThemeColor(cfg.widgetTheme, cfg.widgetThemeColor),
+        position: tawk.cleanWidgetPosition(cfg.widgetPosition),
+        countryMode: tawk.cleanCountryMode(cfg.widgetCountryMode),
+        countries: tawk.cleanCountryCodes(cfg.widgetCountries),
+        attention: {
+          enabled: !!cfg.attentionEnabled,
+          text: chatConfig.substituteVariables(cfg.attentionText || '', cfg, {}),
+          animation: cfg.attentionAnimation !== false,
+          delaySeconds: cfg.attentionDelaySeconds == null ? 5 : cfg.attentionDelaySeconds,
+        },
+      },
         customerDraft: cfg.typingPreviewEnabled !== false
           && !isClosedConversation(conversation)
           && !Number(conversation.blocked || 0)
@@ -4277,6 +4647,32 @@ function createApp(db, options) {
         // NOT in the inbox list payload, widget payloads,
         // transcripts, exports or search.
         typingPreviewEnabled: cfg.typingPreviewEnabled !== false,
+      // Knowledge Base (PR 2): widget FAQ area links to the public
+      // help page on this service when articles are published.
+      help: await (async () => {
+        if (cfg.kbEnabled === false) return { enabled: false, url: null, articleCount: 0 };
+        const articles = await listKbArticles(true);
+        return {
+          enabled: articles.length > 0,
+          url: articles.length ? '/help' : null,
+          articleCount: articles.length,
+        };
+      })(),
+      // Widget appearance (PR 2): colour theme, position, country
+      // rule, attention grabber. Language rides widgetLanguage above.
+      widget: {
+        theme: tawk.cleanWidgetTheme(cfg.widgetTheme),
+        themeColor: tawk.widgetThemeColor(cfg.widgetTheme, cfg.widgetThemeColor),
+        position: tawk.cleanWidgetPosition(cfg.widgetPosition),
+        countryMode: tawk.cleanCountryMode(cfg.widgetCountryMode),
+        countries: tawk.cleanCountryCodes(cfg.widgetCountries),
+        attention: {
+          enabled: !!cfg.attentionEnabled,
+          text: chatConfig.substituteVariables(cfg.attentionText || '', cfg, {}),
+          animation: cfg.attentionAnimation !== false,
+          delaySeconds: cfg.attentionDelaySeconds == null ? 5 : cfg.attentionDelaySeconds,
+        },
+      },
         customerDraft: conversation && cfg.typingPreviewEnabled !== false
           && !isClosedConversation(conversation)
           && !Number(conversation.blocked || 0)
@@ -4702,7 +5098,9 @@ function createApp(db, options) {
       const deptField = req.body && (req.body.department_id != null
         ? req.body.department_id : req.body.departmentId);
       let transferDept; // undefined = keep, null = clear, object = set
-      if (deptField != null && String(deptField) !== 'keep') {
+      const deptCfg = await getConfig().catch(() => configCache);
+      if (deptCfg.departmentsEnabled === true
+        && deptField != null && String(deptField) !== 'keep') {
         if (String(deptField) === '' || String(deptField) === '0') {
           transferDept = null;
         } else {
@@ -5258,7 +5656,8 @@ function createApp(db, options) {
       }
       let departmentId = ticket.departmentId;
       let departmentName = ticket.departmentName;
-      if (body.department_id != null) {
+      const ticketDeptCfg = await getConfig().catch(() => configCache);
+      if (ticketDeptCfg.departmentsEnabled === true && body.department_id != null) {
         if (String(body.department_id) === '' || String(body.department_id) === '0') {
           departmentId = null; departmentName = null;
         } else {
@@ -5387,6 +5786,289 @@ function createApp(db, options) {
     }
   });
 
+
+  // ---------- Contacts CRM (PR 2) ----------
+  app.get('/admin/contacts', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const q = String(req.query.q || '').trim().slice(0, 200);
+      const all = await listContacts();
+      const contacts = all.filter((c) => tawk.contactMatches(c, q));
+      contacts.forEach((c) => { c.flag = consoleUi.flagEmoji(c.countryCode, c.country); });
+      const presence = await presenceState();
+      res.render('contacts', {
+        contacts, q, totalCount: all.length,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: contacts page error:', err);
+      res.status(500).send('Could not load contacts. Please try again.');
+    }
+  });
+  app.get('/admin/contacts/:key', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const key = tawk.cleanContactKey(decodeURIComponent(req.params.key || ''));
+      const contacts = await listContacts();
+      const contact = key ? contacts.find((c) => c.key === key) : null;
+      if (!contact) return res.redirect('/admin/contacts');
+      contact.flag = consoleUi.flagEmoji(contact.countryCode, contact.country);
+      const conversations = (await listConversations())
+        .filter((c) => contact.conversationIds.includes(Number(c.id)));
+      conversations.forEach((c) => decorateCustomerIdentity(c));
+      const presence = await presenceState();
+      res.render('contact', {
+        contact, conversations,
+        saved: req.query.saved === '1',
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: contact page error:', err);
+      res.status(500).send('Could not load this contact. Please try again.');
+    }
+  });
+  // Save contact notes/tags (any signed-in agent; the contact must
+  // be a real grouped customer — a forged key saves nothing).
+  app.post('/admin/contacts/:key', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    try {
+      const key = tawk.cleanContactKey(decodeURIComponent(req.params.key || ''));
+      if (!key) {
+        if (wantsJson) return res.status(400).json({ ok: false, error: 'Contact not found.' });
+        return res.redirect('/admin/contacts');
+      }
+      const contacts = await listContacts();
+      if (!contacts.some((c) => c.key === key)) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'Contact not found.' });
+        return res.redirect('/admin/contacts');
+      }
+      const notes = String((req.body && req.body.notes) || '').slice(0, 4000);
+      const tags = chatConfig.cleanTags(req.body && req.body.tags).join(', ');
+      await db.query(
+        'INSERT INTO chat_contacts (contact_key, notes, tags) VALUES (?, ?, ?) '
+        + 'ON DUPLICATE KEY UPDATE notes = ?, tags = ?',
+        [key, notes, tags, notes, tags]);
+      if (wantsJson) return res.json({ ok: true, key, notes, tags });
+      return res.redirect('/admin/contacts/' + encodeURIComponent(key) + '?saved=1');
+    } catch (err) {
+      console.error('Chat service: contact save error:', err);
+      if (wantsJson) return res.status(500).json({ ok: false, error: 'Could not save this contact. Please try again.' });
+      return res.redirect('/admin/contacts');
+    }
+  });
+
+  // ---------- Agent-to-agent chat (PR 2) ----------
+  // Internal messages between agents — completely separate from
+  // customer chats. List agents + unread, open a thread (marks it
+  // read), send. Only the two sides can read a thread.
+  app.get('/admin/agent-chat', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const peers = await agentChatPeers(identity);
+      const presence = await presenceState();
+      res.render('agent-chat', {
+        peers,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: agent chat page error:', err);
+      res.status(500).send('Could not load agent chat. Please try again.');
+    }
+  });
+  app.get('/admin/agent-chat.json', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      res.json({
+        ok: true,
+        peers: await agentChatPeers(identity),
+        agentUnreadCount: await agentUnreadCount(identity),
+        currentAgent: { key: identity.key, name: identity.name },
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'Could not load agent chat.' });
+    }
+  });
+  async function resolveAgentPeer(identity, rawKey) {
+    const key = tawk.cleanAgentKey(decodeURIComponent(String(rawKey || '')));
+    if (!key || key === identity.key) return null;
+    const peers = await agentChatPeers(identity);
+    return peers.find((peer) => peer.key === key) || null;
+  }
+  app.get('/admin/agent-chat/:key', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const peer = await resolveAgentPeer(identity, req.params.key);
+      if (!peer) return res.redirect('/admin/agent-chat');
+      const messages = await agentThreadMessages(identity.key, peer.key);
+      // Opening the thread marks their messages to me as read.
+      try {
+        await db.query(
+          'UPDATE chat_agent_messages SET read_at = NOW() WHERE to_key = ? AND from_key = ? AND read_at IS NULL',
+          [identity.key, peer.key]);
+      } catch (e) { /* table not migrated yet */ }
+      const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+      if (wantsJson) {
+        return res.json({
+          ok: true, peer, messages,
+          agentUnreadCount: await agentUnreadCount(identity),
+        });
+      }
+      const presence = await presenceState();
+      res.render('agent-thread', {
+        peer, messages,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: agent thread error:', err);
+      res.status(500).send('Could not load this agent chat. Please try again.');
+    }
+  });
+  app.post('/admin/agent-chat/:key', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    try {
+      const identity = currentIdentity(req);
+      const peer = await resolveAgentPeer(identity, req.params.key);
+      if (!peer) {
+        if (wantsJson) return res.status(404).json({ ok: false, error: 'That agent was not found.' });
+        return res.redirect('/admin/agent-chat');
+      }
+      const check = validMessage(req.body && req.body.message);
+      if (!check.ok) {
+        if (wantsJson) return res.status(400).json({ ok: false, error: check.error });
+        return res.redirect('/admin/agent-chat/' + encodeURIComponent(peer.key));
+      }
+      const [result] = await db.query(
+        'INSERT INTO chat_agent_messages (from_key, from_name, to_key, to_name, body) VALUES (?, ?, ?, ?, ?)',
+        [identity.key, identity.name || identity.email || 'Agent',
+          peer.key, peer.name, check.text]);
+      if (wantsJson) {
+        return res.json({
+          ok: true,
+          message: {
+            id: result.insertId, fromKey: identity.key,
+            fromName: identity.name || identity.email || 'Agent',
+            toKey: peer.key, toName: peer.name, body: check.text,
+            createdAt: new Date().toISOString(), mine: true,
+          },
+        });
+      }
+      return res.redirect('/admin/agent-chat/' + encodeURIComponent(peer.key));
+    } catch (err) {
+      console.error('Chat service: agent chat send error:', err);
+      if (wantsJson) return res.status(500).json({ ok: false, error: 'Could not send. Please try again.' });
+      return res.redirect('/admin/agent-chat');
+    }
+  });
+
+  // ---------- All-visitors live list (PR 2) ----------
+  app.get('/admin/visitors', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const visitors = await liveVisitorList();
+      const presence = await presenceState();
+      res.render('visitors', {
+        visitors,
+        inviteError: req.query.error ? String(req.query.error).slice(0, 300) : null,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: visitors page error:', err);
+      res.status(500).send('Could not load visitors. Please try again.');
+    }
+  });
+  app.get('/admin/visitors.json', requireAdminUi, async (req, res) => {
+    try {
+      res.json({ ok: true, visitors: await liveVisitorList() });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'Could not load visitors.' });
+    }
+  });
+  // Start/open a chat with a live visitor (proactive invite): the
+  // agent joins and sends the invite message, so the customer's
+  // widget badges/auto-opens with it. An existing open chat joined
+  // by someone else is never taken over silently — it just opens.
+  app.post('/admin/visitors/:rowId/invite', requireAdminUi, requireCsrf, async (req, res) => {
+    const wantsJson = req.headers.accept && String(req.headers.accept).includes('application/json');
+    const fail = (status, message) => {
+      if (wantsJson) return res.status(status).json({ ok: false, error: message });
+      return res.redirect('/admin/visitors?error=' + encodeURIComponent(message));
+    };
+    try {
+      const identity = currentIdentity(req);
+      pruneVisitors();
+      const visitor = [...liveVisitors.values()]
+        .find((v) => v.rowId === String(req.params.rowId || ''));
+      if (!visitor) {
+        return fail(404, 'That visitor is no longer on the site. Please refresh the Visitors list.');
+      }
+      const check = validMessage((req.body && req.body.message)
+        || 'Hello! How can I help you?');
+      if (!check.ok) return fail(400, check.error);
+      let conversation = await findCurrentConversation(visitor.identifier).catch(() => null);
+      if (conversation && Number(conversation.blocked || 0)) {
+        return fail(409, 'This visitor is blocked, so a chat cannot be started with them.');
+      }
+      if (!conversation) {
+        conversation = await getOrCreateConversation(
+          visitor.identifier, visitor.customerName || 'Guest');
+      } else if (isClosedConversation(conversation)) {
+        // Closed chats stay closed — the invite starts the
+        // visitor's next conversation, like the widget's
+        // Start new chat.
+        const profile = await loadVisitorProfile(visitor.identifier).catch(() => null);
+        conversation = await createConversationForVisitor(
+          visitor.identifier, visitor.customerName, profile, conversation);
+      }
+      const joined = joinedState(conversation);
+      if (joined && joined.key && joined.key !== identity.key) {
+        if (wantsJson) {
+          return res.json({
+            ok: true, conversationId: conversation.id, invited: false,
+            joinedBy: joined,
+          });
+        }
+        return res.redirect('/admin/conversations/' + conversation.id);
+      }
+      if (!joined) {
+        const claim = await claimJoin(conversation, identity, false);
+        if (!claim.ok) {
+          if (wantsJson) {
+            return res.json({
+              ok: true, conversationId: conversation.id, invited: false,
+              joinedBy: claim.joined || null,
+            });
+          }
+          return res.redirect('/admin/conversations/' + conversation.id);
+        }
+      }
+      await insertChatMessage(conversation.id, 'admin', check.text, identity, null);
+      await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?',
+        [conversation.id]).catch(() => {});
+      if (wantsJson) {
+        return res.json({ ok: true, conversationId: conversation.id, invited: true });
+      }
+      return res.redirect('/admin/conversations/' + conversation.id);
+    } catch (err) {
+      console.error('Chat service: visitor invite error:', err);
+      return fail(500, 'Could not start the chat. Please try again.');
+    }
+  });
+
   // Presence toggle in the top bar: Auto (hours/console) or Away.
   app.post('/admin/presence', requireAdminUi, requireCsrf, async (req, res) => {
     try {
@@ -5424,6 +6106,8 @@ function createApp(db, options) {
         cfg, canned, faqs, days: chatConfig.DAYS, dayLabels: chatConfig.DAY_LABELS,
         departments: await listDepartments(false),
         triggers: await listTriggers(false),
+        kbArticles: await listKbArticles(false),
+        widgetThemes: tawk.WIDGET_THEMES,
         triggerConditionLabels: tawk.TRIGGER_CONDITION_LABELS,
         agents, soundCfg, security,
         branding: chatBranding.brandingPayload(cfg),
@@ -5518,10 +6202,28 @@ function createApp(db, options) {
       // carries the section marker, so an older form can never
       // silently turn the picker or auto-ticket off.
       if (body.departments_present === '1') {
+        patch.departmentsEnabled = body.departments_enabled === '1';
         patch.departmentPickerEnabled = body.department_picker_enabled === '1';
       }
       if (body.tickets_present === '1') {
         patch.autoTicketOfflineEnabled = body.auto_ticket_offline_enabled === '1';
+      }
+      // Knowledge Base on/off + widget appearance (PR 2): marker-
+      // gated like the sections above, so an older form can never
+      // silently reset the theme/position/country rule.
+      if (body.kb_present === '1') {
+        patch.kbEnabled = body.kb_enabled === '1';
+      }
+      if (body.widget_appearance_present === '1') {
+        patch.widgetTheme = body.widget_theme;
+        patch.widgetThemeColor = body.widget_theme_color;
+        patch.widgetPosition = body.widget_position;
+        patch.widgetCountryMode = body.widget_country_mode;
+        patch.widgetCountries = body.widget_countries;
+        patch.attentionEnabled = body.attention_enabled === '1';
+        patch.attentionText = body.attention_text;
+        patch.attentionAnimation = body.attention_animation === '1';
+        patch.attentionDelaySeconds = body.attention_delay_seconds;
       }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
@@ -5800,6 +6502,67 @@ function createApp(db, options) {
       return triggerRedirect(res, null);
     } catch (err) {
       return triggerRedirect(res, new Error('Could not delete the trigger. Please try again.'));
+    }
+  });
+
+
+  // ---------- Knowledge Base articles (owner only) ----------
+  function kbRedirect(res, err) {
+    if (err) {
+      return res.redirect('/admin/settings?error='
+        + encodeURIComponent(err.message || 'That could not be saved.') + '#knowledge-base');
+    }
+    return res.redirect('/admin/settings?saved=1#knowledge-base');
+  }
+  app.post('/admin/settings/kb', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const checked = tawk.cleanKbArticle({
+        title: body.title, category: body.category, body: body.body,
+        published: body.published === '1',
+      });
+      if (!checked.ok) return kbRedirect(res, new Error(checked.error));
+      const article = checked.article;
+      const id = parseInt(body.id, 10);
+      if (Number.isFinite(id) && id > 0) {
+        const existing = (await listKbArticles(false)).find((a) => a.id === id);
+        if (!existing) return kbRedirect(res, new Error('That article was not found.'));
+        await db.query(
+          'UPDATE chat_kb_articles SET title = ?, category = ?, body = ?, published = ? WHERE id = ?',
+          [article.title, article.category, article.body, article.published ? 1 : 0, id]);
+      } else {
+        const [[row]] = await db.query(
+          'SELECT COALESCE(MAX(sort_order), -1) AS m FROM chat_kb_articles').catch(() => [[{ m: 0 }]]);
+        await db.query(
+          'INSERT INTO chat_kb_articles (title, category, body, published, sort_order) VALUES (?, ?, ?, ?, ?)',
+          [article.title, article.category, article.body,
+            article.published ? 1 : 0, Number(row.m) + 1]);
+      }
+      return kbRedirect(res, null);
+    } catch (err) {
+      console.error('Chat service: kb save error:', err);
+      return kbRedirect(res, new Error('Could not save the article. Please try again.'));
+    }
+  });
+  app.post('/admin/settings/kb/:id/toggle', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const article = (await listKbArticles(false)).find((a) => a.id === id);
+      if (article) {
+        await db.query('UPDATE chat_kb_articles SET published = ? WHERE id = ?',
+          [article.published ? 0 : 1, id]);
+      }
+      return kbRedirect(res, null);
+    } catch (err) {
+      return kbRedirect(res, new Error('Could not change the article. Please try again.'));
+    }
+  });
+  app.post('/admin/settings/kb/:id/delete', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    try {
+      await db.query('DELETE FROM chat_kb_articles WHERE id = ?', [parseInt(req.params.id, 10)]);
+      return kbRedirect(res, null);
+    } catch (err) {
+      return kbRedirect(res, new Error('Could not delete the article. Please try again.'));
     }
   });
 

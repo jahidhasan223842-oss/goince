@@ -686,7 +686,7 @@ const shopApi = require('../lib/chat-shop-api');
     // Settings: section card + toggle off + labels.
     r = await owner.get('/admin/settings');
     check('settings: Auto reply card + section with separate options',
-      r.text.includes('data-settings-card="auto-reply"')
+      r.text.includes('data-settings-nav="auto-reply"')
       && r.text.includes('data-settings-panel="auto-reply"')
       && r.text.includes('name="auto_reply_enabled"')
       && r.text.includes('name="auto_reply_name"')

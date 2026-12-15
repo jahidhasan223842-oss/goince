@@ -34,6 +34,7 @@
   var ringNodes = [];
   var ringing = false;
   var seen = null;
+  var agentUnreadSeen = null;
   var uploadAudio = {};
   var currentUpload = null;
 
@@ -279,6 +280,21 @@
       .then(function (data) {
         if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
         var first = seen === null;
+        // Agent-to-agent chat (PR 2): badge in the menu + the
+        // message sound when a new internal message lands.
+        if (typeof data.agentUnreadCount === 'number') {
+          var badges = document.querySelectorAll('[data-agent-chat-badge]');
+          badges.forEach(function (badge) {
+            badge.textContent = data.agentUnreadCount > 0 ? String(data.agentUnreadCount) : '';
+            badge.hidden = !(data.agentUnreadCount > 0);
+          });
+          if (agentUnreadSeen !== null
+              && data.agentUnreadCount > agentUnreadSeen && canPlay()) {
+            playSelection(cfg.messageSound);
+            notify('New agent message', 'An agent sent you an internal message.');
+          }
+          agentUnreadSeen = data.agentUnreadCount;
+        }
         var decision = decide(data.conversations || [],
           data.currentAgent && data.currentAgent.key);
         if (!first && decision.transferFor.length) {

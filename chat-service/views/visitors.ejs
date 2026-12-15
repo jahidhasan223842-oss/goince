@@ -1,0 +1,76 @@
+<%- include('partials/head', { title: 'Visitors' }) %>
+<%- include('partials/alerts-script') %>
+
+<div class="chat-page-head">
+  <div>
+    <h1>Visitors</h1>
+    <p>Who is on the website right now — <%= visitors.length %> visitor(s) in the last 2 minutes. Start a chat to send them a proactive invite.</p>
+  </div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+
+<div class="chat-scroll">
+<div class="chat-settings">
+  <% if (inviteError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= inviteError %></div><% } %>
+  <% if (!visitors.length) { %>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👀</span><div><h2>Nobody on the site right now</h2>
+    <p class="hint">Visitors appear here while they browse goince.com (the chat box reports the page they are on). This list refreshes by itself.</p></div></div>
+  </section>
+  <% } else { %>
+  <section style="overflow-x:auto;">
+    <table class="chat-ticket-table">
+      <thead><tr>
+        <th>Visitor</th><th>Now viewing</th><th>Country / Device</th>
+        <th>On site since</th><th>Chat</th>
+      </tr></thead>
+      <tbody>
+      <% visitors.forEach(function (v) { %>
+        <tr>
+          <td><b><%= v.flag ? v.flag + ' ' : '' %><%= v.customerName || 'Guest' %></b>
+            <% if (v.visitCount > 1) { %><br><span class="hint">Visit #<%= v.visitCount %></span><% } %>
+            <% if (v.blocked) { %> <span class="chat-pill chat-pill-blocked">Blocked</span><% } %></td>
+          <td><%= v.pageTitle %><br><span class="hint"><%= v.page %></span></td>
+          <td><%= v.country || 'Country unknown' %><% if (v.device || v.browser) { %><br><span class="hint"><%= [v.device, v.browser].filter(Boolean).join(' · ') %></span><% } %></td>
+          <td><span data-live-ago data-ts="<%= v.firstSeenAt %>"><%= new Date(v.firstSeenAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) %></span>
+            <br><span class="hint">last seen <span data-live-ago data-ts="<%= v.seenAt %>">now</span></span></td>
+          <td>
+            <% if (v.conversationId && v.conversationOpen) { %>
+            <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/conversations/<%= v.conversationId %>">Open chat</a>
+            <% } %>
+            <% if (!v.blocked) { %>
+            <form method="POST" action="/admin/visitors/<%= v.rowId %>/invite" style="margin-top:8px;display:grid;gap:6px;min-width:220px;">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="text" name="message" maxlength="500" value="Hello! How can I help you?" aria-label="Invite message">
+              <button type="submit" class="chat-btn chat-btn-sm"><%= v.conversationId && v.conversationOpen ? 'Send invite in chat' : 'Start chat (invite)' %></button>
+            </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </section>
+  <% } %>
+  <p class="hint">Only what the chat box already reports is shown: page, device/browser, language and country (from the shop). No raw IP address is kept, and visitors disappear from this list after 2 minutes away.</p>
+</div>
+</div>
+<script>
+  // Keep the live list fresh without disturbing an invite being typed.
+  (function () {
+    var known = <%= visitors.length %>;
+    setInterval(function () {
+      if (document.visibilityState === 'hidden') return;
+      var active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+      fetch('/admin/visitors.json', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && Array.isArray(data.visitors)
+              && data.visitors.length !== known) window.location.reload();
+        })
+        .catch(function () { /* next tick retries */ });
+    }, 15000);
+  })();
+</script>
+<%- include('partials/foot') %>

@@ -24,7 +24,7 @@
     <p>
       <span class="chat-pill chat-pill-priority-<%= ticket.priority %>"><%= priorityLabels[ticket.priority] %> priority</span>
       <span class="chat-pill <%= ticket.status === 'resolved' ? 'chat-pill-closed' : 'chat-pill-open' %>"><%= statusLabels[ticket.status] %></span>
-      <% if (ticket.departmentName) { %><span class="chat-pill chat-pill-department">🏢 <%= ticket.departmentName %></span><% } %>
+      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && ticket.departmentName) { %><span class="chat-pill chat-pill-department">🏢 <%= ticket.departmentName %></span><% } %>
       <span class="chat-pill chat-pill-department"><%= ticket.assigneeName ? 'Assigned to ' + ticket.assigneeName : 'Unassigned' %></span>
     </p>
     <form method="POST" action="/admin/tickets/<%= ticket.id %>/update">
@@ -45,12 +45,12 @@
           <% agents.forEach(function (a) { %><option value="<%= a.id %>"<%= ticket.assigneeAgentId === a.id ? ' selected' : '' %>><%= a.name %><%= a.isOwner ? ' (Owner)' : '' %></option><% }) %>
         </select>
       </label>
-      <label class="chat-field">Department
+      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><label class="chat-field">Department
         <select name="department_id">
           <option value="">No department</option>
           <% departments.forEach(function (d) { %><option value="<%= d.id %>"<%= ticket.departmentId === d.id ? ' selected' : '' %>><%= d.name %></option><% }) %>
         </select>
-      </label>
+      </label><% } %>
       <button type="submit" class="chat-btn chat-btn-sm">Save ticket</button>
     </form>
   </section>

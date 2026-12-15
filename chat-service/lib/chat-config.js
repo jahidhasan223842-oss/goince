@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const chatSounds = require('./chat-sounds');
 const chatBranding = require('./chat-branding');
+const tawk = require('./chat-tawk');
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_LABELS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
@@ -163,8 +164,31 @@ const DEFAULT_CONFIG = {
   // auto-ticket for offline/away messages (a customer message that
   // arrives while nobody is around and the bot did not answer
   // becomes an Open ticket so it is never lost).
+  // Departments master switch (owner addition, PR 2): OFF by
+  // default. While off there is no picker, filter, badge, routing
+  // or ring restriction anywhere — chat is exactly as before
+  // departments, and department data is kept for when the owner
+  // turns it on in Settings > Departments. The picker toggle below
+  // only matters while this is on.
+  departmentsEnabled: false,
   departmentPickerEnabled: false,
   autoTicketOfflineEnabled: true,
+  // tawk.to parity PR 2: Knowledge Base public help page + bot
+  // search, and widget appearance (Settings > Widget appearance).
+  // Theme 'neon' keeps the current dark-neon design untouched; a
+  // preset/custom colour recolours toggle/header/buttons. Country
+  // rule uses the shop GeoIP country (signed context); unknown
+  // country always shows the widget.
+  kbEnabled: true,
+  widgetTheme: 'neon',
+  widgetThemeColor: '#7c3aed',
+  widgetPosition: 'right', // 'right' | 'left'
+  widgetCountryMode: 'all', // 'all' | 'only' | 'hide'
+  widgetCountries: [],
+  attentionEnabled: false,
+  attentionText: 'Need help? Chat with us!',
+  attentionAnimation: true,
+  attentionDelaySeconds: 5,
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -265,8 +289,25 @@ function sanitizeConfig(input) {
     }
   }
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
+  if (src.departmentsEnabled !== undefined) cfg.departmentsEnabled = bool(src.departmentsEnabled);
   if (src.departmentPickerEnabled !== undefined) cfg.departmentPickerEnabled = bool(src.departmentPickerEnabled);
   if (src.autoTicketOfflineEnabled !== undefined) cfg.autoTicketOfflineEnabled = bool(src.autoTicketOfflineEnabled);
+  if (src.kbEnabled !== undefined) cfg.kbEnabled = bool(src.kbEnabled);
+  if (src.widgetTheme !== undefined) cfg.widgetTheme = tawk.cleanWidgetTheme(src.widgetTheme);
+  if (src.widgetThemeColor !== undefined) {
+    cfg.widgetThemeColor = tawk.cleanHexColor(src.widgetThemeColor, DEFAULT_CONFIG.widgetThemeColor);
+  }
+  if (src.widgetPosition !== undefined) cfg.widgetPosition = tawk.cleanWidgetPosition(src.widgetPosition);
+  if (src.widgetCountryMode !== undefined) cfg.widgetCountryMode = tawk.cleanCountryMode(src.widgetCountryMode);
+  if (src.widgetCountries !== undefined) cfg.widgetCountries = tawk.cleanCountryCodes(src.widgetCountries);
+  if (src.attentionEnabled !== undefined) cfg.attentionEnabled = bool(src.attentionEnabled);
+  if (src.attentionText !== undefined) {
+    cfg.attentionText = cleanText(src.attentionText, 200) || DEFAULT_CONFIG.attentionText;
+  }
+  if (src.attentionAnimation !== undefined) cfg.attentionAnimation = bool(src.attentionAnimation);
+  if (src.attentionDelaySeconds !== undefined) {
+    cfg.attentionDelaySeconds = Math.min(600, Math.max(0, parseInt(src.attentionDelaySeconds, 10) || 0));
+  }
   if (src.capsVersion !== undefined) cfg.capsVersion = 2;
   if (src.uploadMaxMb !== undefined) {
     cfg.uploadMaxMb = cleanCapMb(src.uploadMaxMb, 25, DEFAULT_CONFIG.uploadMaxMb);
