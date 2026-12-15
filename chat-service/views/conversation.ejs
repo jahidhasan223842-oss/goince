@@ -842,14 +842,14 @@
       <a class="chat-back" href="/admin">&larr; All</a>
       <% if (conversation.customerPhotoUrl) { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag" id="chat-customer-avatar-head" data-customer-avatar title="<%= conversation.country || '' %>" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
       <div class="chat-thread-who">
-        <h2><span id="chat-customer-name-head"><%= conversation.customer_name || 'Guest' %></span><span class="chat-in-badge<%= isClosed ? ' is-closed' : '' %>" id="chat-in-badge"><%= isClosed ? 'Closed' : 'In' %></span><% if (Number(conversation.csat_rating) === 1) { %> <span class="chat-csat-badge" title="Customer rated this chat helpful">👍 Happy</span><% } else if (Number(conversation.csat_rating) === -1) { %> <span class="chat-csat-badge" title="Customer rated this chat not helpful">👎 Not happy</span><% } %></h2>
-        <p><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
+        <h2 title="<%= conversation.customer_name || 'Guest' %>"><span id="chat-customer-name-head"><%= conversation.customer_name || 'Guest' %></span><span class="chat-in-badge<%= isClosed ? ' is-closed' : '' %>" id="chat-in-badge"><%= isClosed ? 'Closed' : 'In' %></span><% if (Number(conversation.csat_rating) === 1) { %> <span class="chat-csat-badge" title="Customer rated this chat helpful">👍 Happy</span><% } else if (Number(conversation.csat_rating) === -1) { %> <span class="chat-csat-badge" title="Customer rated this chat not helpful">👎 Not happy</span><% } %></h2>
+        <p title="<%= (conversation.customer_phone ? conversation.customer_phone + ' · ' : '') + (conversation.user_id ? 'Signed-in customer' : 'Guest') + ' · Live chat' + (isBlocked ? ' · Blocked' : '') %>"><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-voice" title="Voice call"<%= isClosed ? ' disabled' : '' %>>📞 Call</button>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="glc-call-video" title="Video call"<%= isClosed ? ' disabled' : '' %>>📹 Video</button>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn" id="chat-details-btn" aria-expanded="true" aria-controls="chat-context" title="Visitor info — show or hide the info panel">Details</button>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-transfer-btn" aria-haspopup="dialog"<%= isClosed ? ' hidden' : '' %><%= _canTransfer ? '' : ' disabled title="' + (_joined ? 'Only ' + _joined.name + ' or the owner can transfer this chat' : 'Join this chat first') + '"' %>>Transfer</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="glc-call-voice" title="Voice call" aria-label="Voice call"<%= isClosed ? ' disabled' : '' %>>📞<span class="chat-btn-label">Call</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="glc-call-video" title="Video call" aria-label="Video call"<%= isClosed ? ' disabled' : '' %>>📹<span class="chat-btn-label">Video</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn is-iconable" id="chat-details-btn" aria-expanded="true" aria-controls="chat-context" aria-label="Details" title="Visitor info — show or hide the info panel">ℹ️<span class="chat-btn-label">Details</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="chat-transfer-btn" aria-haspopup="dialog" aria-label="Transfer"<%= isClosed ? ' hidden' : '' %><%= _canTransfer ? ' title="Transfer this chat to another agent"' : ' disabled title="' + (_joined ? 'Only ' + _joined.name + ' or the owner can transfer this chat' : 'Join this chat first') + '"' %>>⇄<span class="chat-btn-label">Transfer</span></button>
         <span class="chat-pill <%= isClosed ? 'chat-pill-closed' : 'chat-pill-open' %>" id="chat-status-pill"><%= isClosed ? 'Closed' : 'Open' %></span>
         <form method="POST" action="/admin/conversations/<%= conversation.id %>/leave" id="chat-leave-form"<%= (_mine && !isClosed) ? '' : ' hidden' %>>
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -858,14 +858,14 @@
         <form method="POST" action="/admin/conversations/<%= conversation.id %>/status" id="chat-status-form" style="margin: 0;"<%= isClosed ? ' hidden' : '' %> onsubmit="return confirm('Close this chat? It will be closed for the customer too, and they will have to start a new chat.');">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <input type="hidden" name="status" id="chat-status-value" value="closed">
-          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-status-btn"<%= _canClose ? '' : ' disabled title="Join this chat first"' %>>Close chat</button>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-status-btn"<%= _canClose ? ' title="Close this chat for the customer too"' : ' disabled title="Join this chat first"' %>>Close chat</button>
         </form>
         <form method="POST" action="/admin/conversations/<%= conversation.id %>/reopen" id="chat-reopen-form" style="margin: 0;"<%= isClosed ? '' : ' hidden' %> onsubmit="return confirm('Reopen this chat? It becomes active again for the customer, and you will be joined to it.');">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="chat-btn chat-btn-sm" id="chat-reopen-btn">Reopen chat</button>
+          <button type="submit" class="chat-btn chat-btn-sm" id="chat-reopen-btn" title="Reopen this chat — it becomes active again">Reopen chat</button>
         </form>
         <details class="chat-options-menu" style="position:relative;">
-          <summary class="chat-btn chat-btn-secondary chat-btn-sm" aria-label="Chat options">Options</summary>
+          <summary class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" aria-label="Chat options" title="Chat options">⋯<span class="chat-btn-label">Options</span></summary>
           <div style="position:absolute;right:0;top:110%;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:210px;box-shadow:0 12px 30px rgba(0,0,0,.18);">
             <form method="POST" action="/admin/conversations/<%= conversation.id %>/ticket"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Create ticket</button></form>
             <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-copy-transcript">Copy transcript</button>

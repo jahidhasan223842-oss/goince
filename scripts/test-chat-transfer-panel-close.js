@@ -510,7 +510,7 @@ const chatSchema = require('../chat-service/lib/schema');
     r = await owner.get(`/admin/conversations/${conv.id}`);
     check('ui: Transfer button + close-panel X + info X + picker render',
       r.text.includes('id="chat-transfer-btn"')
-      && r.text.includes('>Transfer</button>')
+      && r.text.includes('<span class="chat-btn-label">Transfer</span></button>')
       && r.text.includes('id="chat-panel-close"')
       && r.text.includes('title="Close panel"')
       && r.text.includes('href="/admin?status=open"')
