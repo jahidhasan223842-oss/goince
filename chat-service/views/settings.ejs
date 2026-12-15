@@ -816,6 +816,14 @@
         <input type="text" name="booking_times" value="<%= (cfg.bookingTimes || []).join(',') %>"></label>
     </section>
 
+    <section data-settings-section="roundup" data-settings-panel="email">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📬</span><div><h2>Weekly roundup email</h2>
+      <p class="hint">A weekly summary email (chats, open, rated) — sent only when the shop mailer is configured.</p></div></div>
+      <input type="hidden" name="roundup_present" value="1">
+      <label class="chat-check"><input type="checkbox" name="weekly_roundup_enabled" value="1" <%= cfg.weeklyRoundupEnabled ? 'checked' : '' %>><span>Weekly roundup on</span></label>
+      <label class="chat-field">Roundup email <input type="email" name="roundup_email" value="<%= cfg.roundupEmail %>" placeholder="Leave blank to use alert email"></label>
+    </section>
+
     <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
   </form>
 

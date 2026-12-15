@@ -480,6 +480,17 @@ const STATEMENTS = [
   "ALTER TABLE chat_bookings ADD COLUMN IF NOT EXISTS booking_time VARCHAR(20) NOT NULL DEFAULT ''",
   "ALTER TABLE chat_bookings ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending'",
   "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS organization VARCHAR(160) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_agent_aliases (id INT AUTO_INCREMENT PRIMARY KEY, agent_key VARCHAR(190) NOT NULL DEFAULT '', name VARCHAR(120) NOT NULL DEFAULT '', photo_name VARCHAR(80) NULL DEFAULT NULL, job_title VARCHAR(120) NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_agent_aliases ADD COLUMN IF NOT EXISTS name VARCHAR(120) NOT NULL DEFAULT ''",
+  "ALTER TABLE chat_agent_aliases ADD COLUMN IF NOT EXISTS job_title VARCHAR(120) NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_notification_prefs (agent_key VARCHAR(190) NOT NULL, event VARCHAR(40) NOT NULL, sound TINYINT(1) NOT NULL DEFAULT 1, preview TINYINT(1) NOT NULL DEFAULT 1, volume INT NOT NULL DEFAULT 80, repeat_count INT NOT NULL DEFAULT 1, desktop TINYINT(1) NOT NULL DEFAULT 0, email TINYINT(1) NOT NULL DEFAULT 0, PRIMARY KEY (agent_key, event)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_notification_prefs ADD COLUMN IF NOT EXISTS sound TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_notification_prefs ADD COLUMN IF NOT EXISTS preview TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS spam TINYINT(1) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS joined_alias_name VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_admin_users ADD COLUMN IF NOT EXISTS job_title VARCHAR(120) NULL DEFAULT NULL",
+  "ALTER TABLE chat_contacts ADD COLUMN IF NOT EXISTS merged_into VARCHAR(190) NULL DEFAULT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -555,7 +566,8 @@ const CHARSET_TABLES = [
   'chat_feedback', 'chat_feedback_votes', 'chat_automations',
   'chat_automation_runs', 'chat_organizations', 'chat_segments',
   'chat_webhooks', 'chat_api_keys', 'chat_widget_profiles',
-  'chat_bookings',
+  'chat_bookings', 'chat_agent_aliases',
+  'chat_notification_prefs',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];

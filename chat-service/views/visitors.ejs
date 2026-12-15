@@ -11,6 +11,14 @@
 
 <div class="chat-scroll">
 <div class="chat-settings">
+  <% if (typeof visitorGroups !== 'undefined' && visitorGroups) { %>
+  <section><p style="margin:0;">
+    <span class="chat-pill chat-pill-unjoined">Unanswered: <%= visitorGroups.unanswered %></span>
+    <span class="chat-pill chat-pill-open">Served: <%= visitorGroups.served %></span>
+    <span class="chat-pill chat-pill-department">Active: <%= visitorGroups.active %></span>
+    <span class="chat-pill chat-pill-closed">Idle: <%= visitorGroups.idle %></span>
+  </p></section>
+  <% } %>
   <% if (inviteError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= inviteError %></div><% } %>
   <% if (!visitors.length) { %>
   <section>

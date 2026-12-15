@@ -40,12 +40,29 @@ function ringForAgent(departmentAgentIds, identity) {
 }
 
 // ---------- Triggers ----------
-const TRIGGER_CONDITIONS = ['time_on_page', 'url_contains', 'returning_visitor', 'widget_opened'];
+const TRIGGER_CONDITIONS = ['time_on_page', 'url_contains', 'returning_visitor', 'widget_opened',
+  'country', 'city', 'previous_visits', 'previous_chats', 'visitor_name',
+  'referrer_contains', 'search_engine', 'browser', 'os', 'platform', 'mobile',
+  'time_on_site', 'online_status', 'chat_rescuer'];
 const TRIGGER_CONDITION_LABELS = {
   time_on_page: 'Time on page (seconds)',
   url_contains: 'Page URL contains',
   returning_visitor: 'Returning visitor',
   widget_opened: 'Widget opened',
+  country: 'Country is (code, e.g. BD)',
+  city: 'City is',
+  previous_visits: 'Previous visits at least',
+  previous_chats: 'Previous chats at least',
+  visitor_name: 'Visitor name contains',
+  referrer_contains: 'Referrer contains',
+  search_engine: 'Came from search engine (google/bing/…)',
+  browser: 'Browser is',
+  os: 'Operating system is',
+  platform: 'Platform is',
+  mobile: 'Mobile device (yes/no)',
+  time_on_site: 'Time on site (seconds)',
+  online_status: 'Online status (online/offline)',
+  chat_rescuer: 'Chat Rescuer — no agent reply in X minutes, ask contact details',
 };
 // Validate one owner-written rule. Returns { ok, rule } or
 // { ok: false, error } with a plain English message for Settings.
@@ -60,10 +77,10 @@ function cleanTrigger(input) {
   }
   if (!message) return { ok: false, error: 'Write the message this trigger shows.' };
   let conditionValue = '';
-  if (conditionType === 'time_on_page') {
+  if (['time_on_page', 'time_on_site', 'previous_visits', 'previous_chats', 'chat_rescuer'].includes(conditionType)) {
     const seconds = parseInt(src.conditionValue != null ? src.conditionValue : src.condition_value, 10);
     if (!Number.isFinite(seconds) || seconds < 1 || seconds > 3600) {
-      return { ok: false, error: 'Time on page must be between 1 and 3600 seconds.' };
+      return { ok: false, error: 'That condition needs a number between 1 and 3600.' };
     }
     conditionValue = String(seconds);
   } else if (conditionType === 'url_contains') {
@@ -94,19 +111,49 @@ function cleanTrigger(input) {
 function triggerMatches(rule, context) {
   if (!rule || rule.enabled === false) return false;
   const ctx = context || {};
+  const value = String(rule.conditionValue != null ? rule.conditionValue
+    : (rule.condition_value || '')).trim();
+  const lower = value.toLowerCase();
+  const num = parseInt(value, 10);
   switch (rule.conditionType || rule.condition_type) {
-    case 'time_on_page': {
-      const need = parseInt(rule.conditionValue != null ? rule.conditionValue : rule.condition_value, 10);
-      return Number.isFinite(need) && Number(ctx.secondsOnPage || 0) >= need;
-    }
-    case 'url_contains': {
-      const needle = String(rule.conditionValue != null ? rule.conditionValue : (rule.condition_value || ''));
-      return !!needle && String(ctx.pagePath || '').includes(needle);
-    }
+    case 'time_on_page':
+      return Number.isFinite(num) && Number(ctx.secondsOnPage || 0) >= num;
+    case 'time_on_site':
+      return Number.isFinite(num) && Number(ctx.secondsOnSite || ctx.secondsOnPage || 0) >= num;
+    case 'url_contains':
+      return !!value && String(ctx.pagePath || '').includes(value);
     case 'returning_visitor':
       return Number(ctx.visitCount || 0) > 1;
     case 'widget_opened':
       return !!ctx.widgetOpened;
+    case 'country':
+      return !!value && String(ctx.countryCode || '').toUpperCase() === value.toUpperCase();
+    case 'city':
+      return !!value && String(ctx.city || '').toLowerCase() === lower;
+    case 'previous_visits':
+      return Number.isFinite(num) && Number(ctx.visitCount || 0) >= num;
+    case 'previous_chats':
+      return Number.isFinite(num) && Number(ctx.previousChats || 0) >= num;
+    case 'visitor_name':
+      return !!value && String(ctx.visitorName || '').toLowerCase().includes(lower);
+    case 'referrer_contains':
+      return !!value && String(ctx.referrer || '').toLowerCase().includes(lower);
+    case 'search_engine': {
+      const ref = String(ctx.referrer || '').toLowerCase();
+      return !!value && ref.includes(lower);
+    }
+    case 'browser':
+      return !!value && String(ctx.browser || '').toLowerCase().includes(lower);
+    case 'os':
+      return !!value && String(ctx.os || '').toLowerCase().includes(lower);
+    case 'platform':
+      return !!value && String(ctx.platform || '').toLowerCase().includes(lower);
+    case 'mobile':
+      return (lower === 'yes' || lower === 'true') === !!ctx.isMobile;
+    case 'online_status':
+      return lower === (ctx.online ? 'online' : 'offline');
+    case 'chat_rescuer':
+      return false; // server-side only (no agent reply timer)
     default:
       return false;
   }

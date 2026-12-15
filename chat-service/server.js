@@ -675,6 +675,34 @@ function createApp(db, options) {
     const cfgForBot = await getConfig().catch(() => configCache);
     for (const c of rows) decorateBotState(c, cfgForBot);
     let out = rows;
+    // Inbox views (PR 5): trash/spam are hidden from every normal
+    // view; Active still never shows closed chats.
+    if (f.view === 'trash') out = out.filter((c) => !!c.deleted_at);
+    else if (f.view === 'spam') out = out.filter((c) => Number(c.spam || 0) && !c.deleted_at);
+    else out = out.filter((c) => !c.deleted_at && !Number(c.spam || 0));
+    if (f.agentName) {
+      out = out.filter((c) => String(c.joined_by_name || '').toLowerCase()
+        .includes(String(f.agentName).toLowerCase()));
+    }
+    if (f.rating === 'positive') out = out.filter((c) => Number(c.csat_rating) > 0);
+    else if (f.rating === 'negative') out = out.filter((c) => Number(c.csat_rating) < 0);
+    else if (f.rating === 'rated') out = out.filter((c) => !!c.csat_rating);
+    if (f.tag) {
+      out = out.filter((c) => String(c.tags || '').toLowerCase()
+        .split(',').map((t) => t.trim()).includes(String(f.tag).toLowerCase()));
+    }
+    if (f.from) out = out.filter((c) => new Date(c.created_at) >= new Date(f.from));
+    if (f.to) out = out.filter((c) => new Date(c.created_at) <= new Date(f.to + 'T23:59:59'));
+    if (f.minMessages) {
+      try {
+        const [counts] = await db.query(
+          'SELECT conversation_id, COUNT(*) AS n FROM chat_messages GROUP BY conversation_id');
+        const byId = new Map((counts || []).map((r) => [Number(r.conversation_id), Number(r.n)]));
+        out = out.filter((c) => (byId.get(Number(c.id)) || 0) >= Number(f.minMessages));
+      } catch (e) { /* filter is best-effort on old DBs */ }
+    }
+    if (f.assign === 'assigned') out = out.filter((c) => !!c.joined_by_name);
+    else if (f.assign === 'unassigned') out = out.filter((c) => !c.joined_by_name);
     if (f.status === 'open') {
       // Active NEVER shows a closed chat (owner bug report).
       out = out.filter((c) => !isClosedConversation(c));
@@ -713,6 +741,13 @@ function createApp(db, options) {
           || String(c.tags || '').toLowerCase().includes(q)
           || String(c.last_message || '').toLowerCase().includes(q));
       }
+    }
+    if (f.sort === 'created') {
+      out = [...out].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    } else if (f.sort === 'priority') {
+      const rank = (c) => (Number(c.unread_admin || 0) > 0 ? 0 : isUnjoinedRow(c) ? 1 : 2);
+      out = [...out].sort((a, b) => rank(a) - rank(b)
+        || new Date(b.last_message_at || 0) - new Date(a.last_message_at || 0));
     }
     return out;
   }
@@ -1365,6 +1400,7 @@ function createApp(db, options) {
         conversationId: conv ? Number(conv.id) : null,
         conversationOpen: conv ? !isClosedConversation(conv) : false,
         blocked: conv ? !!Number(conv.blocked || 0) : false,
+        joinedBy: conv ? (conv.joined_by_name || null) : null,
       };
     });
   }
@@ -3349,6 +3385,7 @@ function createApp(db, options) {
   app.get('/api/presence', async (req, res) => {
     maybeAutoCloseInactive().catch(() => {});
     maybeNoReplyAutomations().catch(() => {});
+    maybeWeeklyRoundup().catch(() => {});
     const presence = await presenceState();
     res.json({ online: presence.online, withinHours: presence.withinHours, holiday: !!presence.holiday, expectedReply: presence.cfg.expectedReply, awayMessage: presence.holiday && presence.cfg.holidayMessage ? presence.cfg.holidayMessage : presence.cfg.awayMessage });
   });
@@ -4447,13 +4484,22 @@ function createApp(db, options) {
     try {
       const all = await listConversations();
       const identity = currentIdentity(req);
+      if (req.query.view === 'tickets') return res.redirect('/admin/tickets');
       const filter = {
         status: req.query.status === 'all' ? 'all' : (req.query.status === 'closed' || req.query.status === 'resolved') ? 'closed' : 'open',
         unreadOnly: req.query.unread === '1',
-        assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
+        assign: ['mine', 'unjoined', 'assigned', 'unassigned'].includes(req.query.assign) ? req.query.assign : 'all',
         agentKey: identity.key,
         departmentId: parseInt(req.query.department, 10) || null,
         q: String(req.query.q || ''),
+        view: ['all', 'chats', 'trash', 'spam'].includes(req.query.view) ? req.query.view : 'chats',
+        agentName: String(req.query.agent || '').slice(0, 120),
+        rating: ['positive', 'negative', 'rated'].includes(req.query.rating) ? req.query.rating : '',
+        tag: String(req.query.tag || '').slice(0, 60),
+        minMessages: parseInt(req.query.min_messages, 10) || null,
+        from: /\d{4}-\d{2}-\d{2}/.test(req.query.from || '') ? req.query.from : '',
+        to: /\d{4}-\d{2}-\d{2}/.test(req.query.to || '') ? req.query.to : '',
+        sort: ['created', 'updated', 'priority'].includes(req.query.sort) ? req.query.sort : 'updated',
       };
       // Default view is Open conversations (closed ones stay out of
       // the way until the admin asks for them; ?status=resolved is
@@ -4499,13 +4545,22 @@ function createApp(db, options) {
     try {
       maybeAutoCloseInactive().catch(() => {});
       const identity = currentIdentity(req);
+      if (req.query.view === 'tickets') return res.redirect('/admin/tickets');
       const filter = {
         status: req.query.status === 'all' ? 'all' : (req.query.status === 'closed' || req.query.status === 'resolved') ? 'closed' : 'open',
         unreadOnly: req.query.unread === '1',
-        assign: ['mine', 'unjoined'].includes(req.query.assign) ? req.query.assign : 'all',
+        assign: ['mine', 'unjoined', 'assigned', 'unassigned'].includes(req.query.assign) ? req.query.assign : 'all',
         agentKey: identity.key,
         departmentId: parseInt(req.query.department, 10) || null,
         q: String(req.query.q || ''),
+        view: ['all', 'chats', 'trash', 'spam'].includes(req.query.view) ? req.query.view : 'chats',
+        agentName: String(req.query.agent || '').slice(0, 120),
+        rating: ['positive', 'negative', 'rated'].includes(req.query.rating) ? req.query.rating : '',
+        tag: String(req.query.tag || '').slice(0, 60),
+        minMessages: parseInt(req.query.min_messages, 10) || null,
+        from: /\d{4}-\d{2}-\d{2}/.test(req.query.from || '') ? req.query.from : '',
+        to: /\d{4}-\d{2}-\d{2}/.test(req.query.to || '') ? req.query.to : '',
+        sort: ['created', 'updated', 'priority'].includes(req.query.sort) ? req.query.sort : 'updated',
       };
       const all = await listConversations();
       const filtered = await listConversations(filter);
@@ -4634,6 +4689,18 @@ function createApp(db, options) {
         transferAcked,
         transferAgents: await transferAgentList(identity, joinedState(conversation)),
         conversation, messages, conversations, openCount, canned, shopContext, previousChats,
+        aliases: await listAliases(identity.key),
+        contactAttributes: await (async () => {
+          const key = tawk.contactKeyForConversation(conversation);
+          if (!key) return {};
+          try {
+            const [rows] = await db.query(
+              'SELECT attr_key, value FROM chat_contact_attributes WHERE contact_key = ?', [key]);
+            const out = {};
+            for (const r of rows || []) out[r.attr_key] = r.value;
+            return out;
+          } catch (e) { return {}; }
+        })(),
         sideFilter,
         totalCount: allConversations.length,
         closedCount: allConversations.filter((c) => isClosedConversation(c)).length,
@@ -4832,13 +4899,28 @@ function createApp(db, options) {
       const ids = [...new Set((Array.isArray(req.body && req.body.ids)
         ? req.body.ids : []).map((v) => parseInt(v, 10))
         .filter((v) => Number.isFinite(v) && v > 0))].slice(0, 100);
-      if (!['close', 'tag'].includes(action) || !ids.length) {
+      if (!['close', 'tag', 'delete', 'restore', 'purge', 'spam', 'unspam', 'export'].includes(action) || !ids.length) {
         return res.status(400).json({ ok: false, error: 'Choose at least one conversation and an action.' });
       }
       const tagList = action === 'tag'
         ? chatConfig.cleanTags(req.body && req.body.tag) : [];
       if (action === 'tag' && !tagList.length) {
         return res.status(400).json({ ok: false, error: 'Type a tag first.' });
+      }
+      if (action === 'export') {
+        const out = [];
+        for (const id of ids) {
+          const conv = await getConversationById(id).catch(() => null);
+          if (!conv) continue;
+          out.push({
+            id: conv.id, name: conv.customer_name, phone: conv.customer_phone,
+            email: conv.customer_email, status: conv.status, tags: conv.tags,
+            messages: (await getMessages(id)).filter((m) => !isInternalMessage(m))
+              .map((m) => ({ sender: m.sender, name: m.sender_name, message: m.message, at: m.created_at })),
+          });
+        }
+        res.setHeader('Content-Disposition', 'attachment; filename="chats-export.json"');
+        return res.json({ ok: true, chats: out });
       }
       let done = 0;
       let skipped = 0;
@@ -4851,6 +4933,21 @@ function createApp(db, options) {
           if (!gate.ok) { skipped += 1; continue; }
           await closeConversation(conversation, 'agent',
             identity.name || identity.email || 'An agent', identity);
+          done += 1;
+        } else if (['delete', 'restore', 'purge', 'spam', 'unspam'].includes(action)) {
+          if (action === 'purge' && !identity.isOwner) { skipped += 1; continue; }
+          if (action === 'delete') {
+            await db.query('UPDATE chat_conversations SET deleted_at = NOW() WHERE id = ?', [id]).catch(() => {});
+          } else if (action === 'restore') {
+            await db.query('UPDATE chat_conversations SET deleted_at = NULL WHERE id = ?', [id]).catch(() => {});
+          } else if (action === 'purge') {
+            await db.query('DELETE FROM chat_messages WHERE conversation_id = ?', [id]).catch(() => {});
+            await db.query('DELETE FROM chat_conversations WHERE id = ?', [id]).catch(() => {});
+          } else if (action === 'spam') {
+            await db.query('UPDATE chat_conversations SET spam = 1 WHERE id = ?', [id]).catch(() => {});
+          } else {
+            await db.query('UPDATE chat_conversations SET spam = 0 WHERE id = ?', [id]).catch(() => {});
+          }
           done += 1;
         } else {
           const gate = requireJoinedOrClosedOwner(conversation, identity);
@@ -5813,7 +5910,8 @@ function createApp(db, options) {
           const claim = await claimJoin(conversation, identity, false);
           if (!claim.ok) return fail(claim.status || 409, gateErrorBody(claim));
         }
-        await insertChatMessage(conversation.id, 'admin', check.text, identity, null);
+        await insertChatMessage(conversation.id, 'admin', check.text,
+          conversation.joined_alias_name ? { ...identity, name: conversation.joined_alias_name } : identity, null);
         await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?',
           [conversation.id]).catch(() => {});
       } else {
@@ -6087,8 +6185,17 @@ function createApp(db, options) {
       const identity = currentIdentity(req);
       const visitors = await liveVisitorList();
       const presence = await presenceState();
+      const nowMs = Date.now();
+      visitors.forEach((v) => {
+        const seenMs = v.seenAt ? new Date(v.seenAt).getTime() : nowMs;
+        v.group = v.conversationId && !v.joinedBy ? 'unanswered'
+          : v.conversationId ? 'served'
+          : nowMs - seenMs <= 60000 ? 'active' : 'idle';
+      });
+      const visitorGroups = { unanswered: 0, served: 0, active: 0, idle: 0 };
+      visitors.forEach((v) => { visitorGroups[v.group] += 1; });
       res.render('visitors', {
-        visitors,
+        visitors, visitorGroups,
         inviteError: req.query.error ? String(req.query.error).slice(0, 300) : null,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
@@ -6165,7 +6272,8 @@ function createApp(db, options) {
           return res.redirect('/admin/conversations/' + conversation.id);
         }
       }
-      await insertChatMessage(conversation.id, 'admin', check.text, identity, null);
+      await insertChatMessage(conversation.id, 'admin', check.text,
+          conversation.joined_alias_name ? { ...identity, name: conversation.joined_alias_name } : identity, null);
       await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?',
         [conversation.id]).catch(() => {});
       if (wantsJson) {
@@ -6645,6 +6753,25 @@ function createApp(db, options) {
     lastNoReplyCheck = Date.now();
     try {
       const rules = (await listAutomations()).filter((r) => r.event === 'no_reply' && r.enabled);
+      const rescuerTriggers = (await listTriggers(true).catch(() => []))
+        .filter((t) => t.conditionType === 'chat_rescuer');
+      if (!rules.length && !rescuerTriggers.length) return;
+      if (rescuerTriggers.length) {
+        const openConvs = await listConversations({ status: 'open' }).catch(() => []);
+        for (const trigger of rescuerTriggers) {
+          const minutes = Math.max(1, parseInt(trigger.conditionValue, 10) || 5);
+          for (const c of openConvs) {
+            if (c.joined_by_name) continue;
+            const last = c.last_message_at ? new Date(c.last_message_at).getTime() : 0;
+            if (!last || Date.now() - last < minutes * 60000) continue;
+            const cfg = await getConfig();
+            const msgs = await getMessages(c.id).catch(() => []);
+            if (msgs.some((m) => m.sender === 'admin' && String(m.message || '').includes(trigger.message.slice(0, 40)))) continue;
+            await insertChatMessage(c.id, 'admin', trigger.message,
+              { name: cfg.shopName || 'Goince' }, null).catch(() => {});
+          }
+        }
+      }
       if (!rules.length) return;
       const convs = await listConversations({ status: 'open' }).catch(() => []);
       for (const rule of rules) {
@@ -7159,6 +7286,199 @@ function createApp(db, options) {
     } catch (err) { return res.status(500).send('Profile unavailable.'); }
   });
 
+  // ---------- tawk.to parity PR 5 ----------
+  // Bulk actions + trash/spam.
+    app.post('/admin/conversations/:id/trash', requireAdminUi, requireCsrf, async (req, res) => {
+    await db.query('UPDATE chat_conversations SET deleted_at = NOW() WHERE id = ?',
+      [parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect('/admin?view=trash');
+  });
+  app.post('/admin/conversations/:id/spam', requireAdminUi, requireCsrf, async (req, res) => {
+    await db.query('UPDATE chat_conversations SET spam = ? WHERE id = ?',
+      [req.body.spam === '0' ? 0 : 1, parseInt(req.params.id, 10) || 0]).catch(() => {});
+    return res.redirect(req.body.spam === '0' ? '/admin' : '/admin?view=spam');
+  });
+
+  // Exports: chats/tickets JSON, contacts CSV.
+  app.get('/admin/export/chats.json', requireAdminUi, async (req, res) => {
+    const convs = await listConversations({ status: 'all' }).catch(() => []);
+    const out = [];
+    for (const c of convs.slice(0, 200)) {
+      out.push({
+        id: c.id, name: c.customer_name, phone: c.customer_phone, email: c.customer_email,
+        status: c.status, tags: c.tags, createdAt: c.created_at,
+        messages: (await getMessages(c.id)).filter((m) => !isInternalMessage(m))
+          .map((m) => ({ sender: m.sender, name: m.sender_name, message: m.message, at: m.created_at })),
+      });
+    }
+    res.setHeader('Content-Disposition', 'attachment; filename="chats.json"');
+    return res.json({ chats: out });
+  });
+  app.get('/admin/export/tickets.json', requireAdminUi, async (req, res) => {
+    let tickets = [];
+    try {
+      const [rows] = await db.query('SELECT * FROM chat_tickets ORDER BY id DESC LIMIT 1000');
+      tickets = rows || [];
+    } catch (e) { tickets = []; }
+    res.setHeader('Content-Disposition', 'attachment; filename="tickets.json"');
+    return res.json({ tickets });
+  });
+  app.get('/admin/export/contacts.csv', requireAdminUi, async (req, res) => {
+    const contacts = await listContacts().catch(() => []);
+    const csv = tawk.toCsv(
+      ['name', 'phone', 'email', 'organization', 'chats', 'tags', 'notes', 'last_chat'],
+      contacts.map((c) => [c.name, c.phone || '', c.email || '', c.organization || '',
+        c.chats, (c.tags || []).join(' '), c.notes || '',
+        c.lastChatAt ? new Date(c.lastChatAt).toISOString() : '']));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="contacts.csv"');
+    return res.send(csv);
+  });
+
+  // Merge duplicate contacts: notes/tags/attributes/organization
+  // move to the target; source is marked merged.
+  app.post('/admin/contacts/:key/merge', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const source = tawk.cleanContactKey(decodeURIComponent(req.params.key));
+      const target = tawk.cleanContactKey(req.body.target_key || '');
+      if (!source || !target || source === target) return res.redirect('/admin/contacts');
+      const contacts = await listContacts();
+      const src = contacts.find((c) => c.key === source);
+      const dst = contacts.find((c) => c.key === target);
+      if (!src || !dst) return res.redirect('/admin/contacts');
+      const notes = [dst.notes, src.notes].filter(Boolean).join('\n');
+      const tags = [...new Set([...(dst.tags || []), ...(src.tags || [])])].slice(0, 10);
+      await db.query(
+        'INSERT INTO chat_contacts (contact_key, notes, tags, organization) VALUES (?, ?, ?, ?) '
+        + 'ON DUPLICATE KEY UPDATE notes = VALUES(notes), tags = VALUES(tags), '
+        + 'organization = COALESCE(VALUES(organization), organization)',
+        [target, notes || null, tags.join(', ') || null, dst.organization || src.organization || null])
+        .catch(async () => {
+          await db.query(
+            'INSERT INTO chat_contacts (contact_key, notes, tags) VALUES (?, ?, ?) '
+            + 'ON DUPLICATE KEY UPDATE notes = VALUES(notes), tags = VALUES(tags)',
+            [target, notes || null, tags.join(', ') || null]);
+        });
+      await db.query(
+        'UPDATE chat_contact_attributes SET contact_key = ? WHERE contact_key = ?',
+        [target, source]).catch(() => {});
+      await db.query(
+        'INSERT INTO chat_contacts (contact_key, merged_into) VALUES (?, ?) '
+        + 'ON DUPLICATE KEY UPDATE merged_into = VALUES(merged_into)',
+        [source, target]).catch(() => {});
+      return res.redirect('/admin/contacts/' + encodeURIComponent(target) + '?saved=1');
+    } catch (err) {
+      console.error('Chat service: merge error:', err);
+      return res.redirect('/admin/contacts');
+    }
+  });
+
+  // Agent aliases + job title.
+  async function listAliases(agentKey) {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, agent_key, name, photo_name, job_title FROM chat_agent_aliases WHERE agent_key = ? ORDER BY id ASC',
+        [agentKey || '']);
+      return rows || [];
+    } catch (e) { return []; }
+  }
+  app.post('/admin/profile/aliases', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const name = String(req.body.name || '').trim().slice(0, 120);
+      if (name) {
+        await db.query(
+          'INSERT INTO chat_agent_aliases (agent_key, name, job_title) VALUES (?, ?, ?)',
+          [identity.key, name, String(req.body.job_title || '').trim().slice(0, 120) || null]);
+      }
+      if (req.body.job_title !== undefined && identity.agentId) {
+        await db.query('UPDATE chat_admin_users SET job_title = ? WHERE id = ?',
+          [String(req.body.job_title || '').trim().slice(0, 120) || null, identity.agentId]).catch(() => {});
+      }
+      return res.redirect('/admin/profile?saved=1');
+    } catch (err) { return res.redirect('/admin/profile'); }
+  });
+  app.post('/admin/profile/aliases/:id/delete', requireAdminUi, requireCsrf, async (req, res) => {
+    await db.query('DELETE FROM chat_agent_aliases WHERE id = ? AND agent_key = ?',
+      [parseInt(req.params.id, 10) || 0, currentIdentity(req).key]).catch(() => {});
+    return res.redirect('/admin/profile?saved=1');
+  });
+  app.post('/admin/conversations/:id/alias', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const aliases = await listAliases(identity.key);
+      const alias = aliases.find((a) => a.id === parseInt(req.body.alias_id, 10));
+      await db.query('UPDATE chat_conversations SET joined_alias_name = ? WHERE id = ?',
+        [alias ? alias.name : null, parseInt(req.params.id, 10) || 0]).catch(() => {});
+      return res.redirect('/admin/conversations/' + req.params.id);
+    } catch (err) { return res.redirect('/admin/conversations/' + req.params.id); }
+  });
+
+  // Per-agent notification preferences.
+  const NOTIFICATION_EVENTS = ['new_chat', 'new_message', 'assigned', 'agent_message', 'new_visitor'];
+  async function notificationPrefs(agentKey) {
+    const out = {};
+    for (const event of NOTIFICATION_EVENTS) {
+      out[event] = { sound: true, preview: true, volume: 80, repeat: 1, desktop: false, email: false };
+    }
+    try {
+      const [rows] = await db.query(
+        'SELECT event, sound, preview, volume, repeat_count, desktop, email FROM chat_notification_prefs WHERE agent_key = ?',
+        [agentKey || '']);
+      for (const r of rows || []) {
+        if (out[r.event]) {
+          out[r.event] = {
+            sound: !!Number(r.sound), preview: !!Number(r.preview),
+            volume: Number(r.volume) || 80, repeat: Number(r.repeat_count) || 1,
+            desktop: !!Number(r.desktop), email: !!Number(r.email),
+          };
+        }
+      }
+    } catch (e) { /* defaults */ }
+    return out;
+  }
+  app.post('/admin/profile/notifications', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      for (const event of NOTIFICATION_EVENTS) {
+        await db.query(
+          'INSERT INTO chat_notification_prefs (agent_key, event, sound, preview, volume, repeat_count, desktop, email) '
+          + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE sound = VALUES(sound), '
+          + 'preview = VALUES(preview), volume = VALUES(volume), repeat_count = VALUES(repeat_count), '
+          + 'desktop = VALUES(desktop), email = VALUES(email)',
+          [identity.key, event,
+            req.body[event + '_sound'] === '1' ? 1 : 0,
+            req.body[event + '_preview'] === '1' ? 1 : 0,
+            Math.min(100, Math.max(0, parseInt(req.body[event + '_volume'], 10) || 80)),
+            Math.min(10, Math.max(1, parseInt(req.body[event + '_repeat'], 10) || 1)),
+            req.body[event + '_desktop'] === '1' ? 1 : 0,
+            req.body[event + '_email'] === '1' ? 1 : 0]).catch(() => {});
+      }
+      return res.redirect('/admin/profile?saved=1');
+    } catch (err) { return res.redirect('/admin/profile'); }
+  });
+
+  // Weekly roundup email (sent via shop mailer when configured).
+  async function maybeWeeklyRoundup() {
+    try {
+      const cfg = await getConfig();
+      if (!cfg.weeklyRoundupEnabled || !cfg.emailConfigured) return;
+      const to = cfg.roundupEmail || cfg.alertEmail;
+      if (!to) return;
+      if (Date.now() - (Number(cfg.lastRoundupAt) || 0) < 7 * 86400000) return;
+      const convs = await listConversations({ status: 'all' }).catch(() => []);
+      const weekAgo = Date.now() - 7 * 86400000;
+      const recent = convs.filter((c) => new Date(c.created_at).getTime() >= weekAgo);
+      postShopEmailWebhook({
+        type: 'weekly-roundup', to, shopName: cfg.shopName,
+        chats: recent.length,
+        open: recent.filter((c) => !isClosedConversation(c)).length,
+        rated: recent.filter((c) => c.csat_rating).length,
+      });
+      await updateConfig({ lastRoundupAt: Date.now() });
+    } catch (e) { /* best effort */ }
+  }
+
   app.get('/admin/settings', requireAdminUi, async (req, res) => {
     try {
       const cfg = await getConfig(true);
@@ -7365,6 +7685,10 @@ function createApp(db, options) {
         patch.bookingEnabled = body.booking_enabled === '1';
         patch.bookingDays = body.booking_days;
         patch.bookingTimes = body.booking_times;
+      }
+      if (body.roundup_present === '1') {
+        patch.weeklyRoundupEnabled = body.weekly_roundup_enabled === '1';
+        patch.roundupEmail = body.roundup_email;
       }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.
@@ -7873,6 +8197,10 @@ function createApp(db, options) {
       };
       res.render('profile', {
         profile,
+        aliases: await listAliases(identity.key),
+        notificationPrefs: await notificationPrefs(identity.key),
+        notificationEvents: NOTIFICATION_EVENTS,
+        jobTitle: ownRow ? (ownRow.job_title || '') : '',
         security: await securityStateFor(req, identity),
         saved: req.query.saved ? String(req.query.saved).slice(0, 300) : null,
         profileError: req.query.error ? String(req.query.error).slice(0, 300) : null,
