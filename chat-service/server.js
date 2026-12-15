@@ -1968,6 +1968,7 @@ function createApp(db, options) {
   // customer's own send rate limit still applies on top.
   const botReplyLog = new Map(); // conversationId -> [timestamps]
   const lastBotQuestion = new Map(); // conversationId -> {text, at}
+  const BOT_DUPLICATE_MS = (options && options.botDuplicateMs) || 20 * 1000;
   function botRateAllowed(conversationId, text) {
     const now = Date.now();
     const log = (botReplyLog.get(conversationId) || [])
@@ -1975,7 +1976,7 @@ function createApp(db, options) {
     botReplyLog.set(conversationId, log);
     if (log.length >= 30) return false;
     const last = lastBotQuestion.get(conversationId);
-    if (last && last.text === text && now - last.at < 20 * 1000) return false;
+    if (last && last.text === text && now - last.at < BOT_DUPLICATE_MS) return false;
     return true;
   }
   function botRateCommit(conversationId, text) {
@@ -2000,16 +2001,22 @@ function createApp(db, options) {
       const conv = fresh || conversation;
       if (isClosedConversation(conv) || Number(conv.blocked || 0)) return idle;
       if (!isUnjoinedRow(conv)) return idle; // agent joined — bot stops
-      if (Number(conv.human_requested || 0)) return idle;
+      // Human requested / escalated / agent left, but NOBODY has
+      // joined yet (an agent merely viewing/seen does not join):
+      // the bot still answers answerable questions so the customer
+      // is not left silent while the ring sounds. It never clears
+      // human_requested (ring + amber waiting stay until join) and
+      // never sends another fallback/escalation in that state.
+      const humanRequested = !!Number(conv.human_requested || 0);
       const text = String(customerText || '').trim();
       if (!text) return idle;
       if (!botRateAllowed(conv.id, autoReply.normalize(text))) {
         // Already answered this exact question a moment ago (or
         // the hourly cap): stay silent, but the chat counts as
         // bot-handled so the ring does not sound for a repeat.
-        await updateBotState(conv, { bot_handled: 1 });
+        await updateBotState(conv, { bot_handled: humanRequested ? 0 : 1 });
         Object.assign(conversation, {
-          bot_handled: 1, bot_failures: conv.bot_failures,
+          bot_handled: humanRequested ? 0 : 1, bot_failures: conv.bot_failures,
           human_requested: conv.human_requested,
         });
         return { ...idle, handled: true, answered: true };
@@ -2042,6 +2049,7 @@ function createApp(db, options) {
       // Typed "human / agent / মানুষ" — same escalation as the
       // Human Support button, with a bot acknowledgement.
       if (result.escalate) {
+        if (humanRequested) return { ...idle, handled: true, answered: true };
         const message = await insertBot(result.text);
         await updateBotState(conv, { bot_failures: 0, bot_handled: 0 });
         const escalated = await escalateToHuman(conv, 'customer-requested', text);
@@ -2057,10 +2065,11 @@ function createApp(db, options) {
         if (order) {
           const body = autoReply.orderStatusText(order);
           const message = await insertBot(body);
-          await updateBotState(conv, { bot_failures: 0, bot_handled: 1 });
+          await updateBotState(conv, { bot_failures: 0, bot_handled: humanRequested ? 0 : 1 });
           Object.assign(conversation, conv);
           return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
         }
+        if (humanRequested) return idle;
         result.answered = false;
         result.text = 'দুঃখিত, ওই অর্ডার নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাইনি। অনুগ্রহ করে দুটোই পরীক্ষা করুন, অথবা মানব সাপোর্টে যোগাযোগ করুন।';
         result.showHumanButton = true;
@@ -2073,17 +2082,18 @@ function createApp(db, options) {
         const kbHits = tawk.searchKbArticles(await listKbArticles(true), text, 1);
         if (kbHits.length) {
           const message = await insertBot(tawk.kbBotText(kbHits[0]));
-          await updateBotState(conv, { bot_failures: 0, bot_handled: 1 });
+          await updateBotState(conv, { bot_failures: 0, bot_handled: humanRequested ? 0 : 1 });
           Object.assign(conversation, conv);
           return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
         }
       }
       if (result.answered) {
         const message = await insertBot(result.text);
-        await updateBotState(conv, { bot_failures: 0, bot_handled: 1 });
+        await updateBotState(conv, { bot_failures: 0, bot_handled: humanRequested ? 0 : 1 });
         Object.assign(conversation, conv);
         return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
       }
+      if (humanRequested) return idle; // human already coming; no fallback spam
       // Could not answer: owner's fallback message + Human Support
       // button. The second consecutive failure auto-escalates —
       // same message/button for the customer, ring for the agent.

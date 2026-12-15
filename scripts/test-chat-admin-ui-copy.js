@@ -91,6 +91,21 @@ check('profile menu has no Settings/Security/Branding links (owner request)',
 check('menubar groups are Chats / Manage / Settings like admin groups',
   ['>Chats ', '>Manage ', '>Settings</a>'].every((g) => ownerHtml.includes(g))
   && adminHeader.includes('admin-topnav-btn'));
+const topnavHtml = ownerHtml.slice(ownerHtml.indexOf('<nav class="admin-topnav"'),
+  ownerHtml.indexOf('<div class="admin-topbar-right">'));
+check('menubar: only Inbox/Chats/Manage/Settings on the bar (no overlap row)',
+  (topnavHtml.match(/admin-topnav-link/g) || []).length === 2
+  && (topnavHtml.match(/data-topnav-btn/g) || []).length === 2
+  && topnavHtml.includes('>🏠 Inbox</a>') && topnavHtml.includes('>Settings</a>'));
+check('menubar: secondary pages inside Manage dropdown, still reachable',
+  ['/admin/tickets','/admin/contacts','/admin/visitors','/admin/pipeline',
+   '/admin/activities','/admin/bookings','/admin/feedback','/admin/reports',
+   '/admin/leads','/admin/agent-chat']
+    .every((href) => topnavHtml.includes('href="' + href + '" class="admin-topnav-menu-link')));
+check('menubar: no-overlap CSS (brand truncates, menu scrolls, narrow hides)',
+  headSrc.includes('.admin-brand-name { overflow: hidden; text-overflow: ellipsis;')
+  && headSrc.includes('.admin-topnav-menu { max-height: calc(100vh - 76px); overflow-y: auto; }')
+  && headSrc.includes('@media (max-width: 1400px)'));
 check('slim menubar links: Active/History/Waiting + Stats/Agents/Saved replies/FAQ + Chat Settings',
   ['Active chats', 'History', 'Waiting to join',
    'Stats', 'Agents', 'Saved replies', 'FAQ', 'Chat Settings']
