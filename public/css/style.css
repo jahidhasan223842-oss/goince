@@ -6377,3 +6377,9 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 @media (prefers-reduced-motion: reduce) {
   #goince-live-chat.glc-attention #glc-toggle { animation: none; }
 }
+
+/* Widget behaviour (tawk parity PR 3): slide-in panel, consent,
+   previous conversations card. */
+#goince-live-chat.glc-slide .glc-panel { transition: transform .35s ease, opacity .35s ease; }
+.glc-consent { display:flex; gap:8px; align-items:flex-start; font-size:13px; margin:8px 0; }
+.glc-previous { margin-top:12px; }

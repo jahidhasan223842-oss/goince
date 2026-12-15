@@ -298,3 +298,40 @@ CREATE TABLE IF NOT EXISTS chat_agent_messages (
   KEY idx_to_key (to_key),
   KEY idx_from_key (from_key)
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- tawk.to parity PR 3: bans, agent invites, KB events, contact attributes.
+CREATE TABLE IF NOT EXISTS chat_bans (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(20) NOT NULL DEFAULT 'visitor',
+  value VARCHAR(190) NOT NULL DEFAULT '',
+  label VARCHAR(190) NULL DEFAULT NULL,
+  created_by VARCHAR(120) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_ban (kind,
+  value)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_agent_invites (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(254) NOT NULL DEFAULT '',
+  code_hash VARCHAR(128) NOT NULL DEFAULT '',
+  role VARCHAR(20) NOT NULL DEFAULT 'agent',
+  expires_at DATETIME NULL DEFAULT NULL,
+  used_at DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_kb_events (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  article_id INT NULL DEFAULT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'view',
+  query VARCHAR(190) NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_kind (kind)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS chat_contact_attributes (
+  contact_key VARCHAR(190) NOT NULL,
+  attr_key VARCHAR(40) NOT NULL,
+  value VARCHAR(500) NULL DEFAULT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (contact_key,
+  attr_key)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

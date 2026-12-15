@@ -1,0 +1,48 @@
+<%- include('partials/head', { title: 'Reports' }) %>
+<%- include('partials/alerts-script') %>
+<div class="chat-page-head">
+  <div><h1>Reports</h1><p>Chat volume, missed chats, satisfaction and more — <%= from %> to <%= to %>.</p></div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+<div class="chat-scroll"><div class="chat-settings">
+  <section>
+    <form method="get" action="/admin/reports" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+      <label class="chat-field" style="margin:0;">Date range
+        <select name="preset">
+          <% [['today','Today'],['7d','Last 7 days'],['30d','Last 30 days'],['90d','Last 90 days'],['custom','Custom']].forEach(function (o) { %>
+          <option value="<%= o[0] %>"<%= preset === o[0] ? ' selected' : '' %>><%= o[1] %></option><% }) %>
+        </select></label>
+      <label class="chat-field" style="margin:0;">From <input type="date" name="from" value="<%= from %>"></label>
+      <label class="chat-field" style="margin:0;">To <input type="date" name="to" value="<%= to %>"></label>
+      <label class="chat-field" style="margin:0;">Agent <input type="text" name="agent" value="<%= agent %>" placeholder="Agent name"></label>
+      <label class="chat-field" style="margin:0;">Tag <input type="text" name="tag" value="<%= tag %>" placeholder="Tag"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Show report</button>
+      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&format=csv">Download CSV</a>
+    </form>
+  </section>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📊</span><div><h2>Summary</h2>
+    <p class="hint">Missed = customer wrote and nobody (agent or auto reply) answered. Satisfaction counts rated chats only.</p></div></div>
+    <table class="chat-ticket-table"><tbody>
+      <tr><td>Chats</td><td><b><%= report.chats %></b></td></tr>
+      <tr><td>Missed chats</td><td><b><%= report.missed %></b></td></tr>
+      <tr><td>Offline messages</td><td><b><%= report.offlineMessages %></b></td></tr>
+      <tr><td>Satisfaction</td><td><b><%= report.satisfaction == null ? 'No ratings yet' : report.satisfaction + '% (' + report.rated + ' rated)' %></b></td></tr>
+      <tr><td>Average first response</td><td><b><%= report.avgFirstResponseMinutes == null ? '—' : report.avgFirstResponseMinutes + ' minutes' %></b></td></tr>
+      <tr><td>Tickets new / solved</td><td><b><%= report.ticketsNew %> / <%= report.ticketsSolved %></b></td></tr>
+      <tr><td>Knowledge Base views / searches</td><td><b><%= report.kbViews %> / <%= report.kbSearches %></b></td></tr>
+    </tbody></table>
+  </section>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📈</span><div><h2>Chats per day</h2></div></div>
+    <% var days = Object.entries(report.byDay).sort(); var max = Math.max(1, ...days.map(function (d) { return d[1]; })); %>
+    <% if (!days.length) { %><p class="hint">No chats in this range.</p><% } %>
+    <% days.forEach(function (d) { %>
+    <div style="display:flex;gap:10px;align-items:center;margin:4px 0;font-size:13px;">
+      <span style="width:92px;flex:none;"><%= d[0] %></span>
+      <span style="height:14px;border-radius:4px;background:var(--accent);width:<%= Math.round(d[1] / max * 60) %>%;min-width:4px;"></span>
+      <b><%= d[1] %></b>
+    </div><% }) %>
+  </section>
+</div></div>
+<%- include('partials/foot') %>

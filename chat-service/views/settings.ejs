@@ -11,7 +11,7 @@
 
 <div class="chat-scroll">
 <div class="chat-settings">
-  <% if (saved) { %><div class="chat-saved">Chat settings saved.</div><% } %>
+  <% if (saved) { %><div class="chat-saved">Chat settings saved.<% if (typeof inviteCode !== 'undefined' && inviteCode) { %> Invite code for <%= inviteEmail %>: <b><%= inviteCode %></b> — share it with them; they accept at /admin/accept-invite.<% } %></div><% } %>
   <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own photo, name, email, password and two-factor authentication (2FA) are in My Profile (top-right profile menu), and your Online/Away status is the button at the top.</div><% } %>
   <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= settingsError %></div><% } %>
 
@@ -19,6 +19,9 @@
 <nav class="chat-settings-nav" id="settings-nav" aria-label="Settings sections">
   <a class="chat-settings-nav-item" href="/admin/settings#general" data-settings-nav="general" data-panels="messages,hours,inactivity,retention,email,delivery" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💬</span><span><b>General</b><span class="desc">Greeting, hours, auto-close, email, history and delivery.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#chat-widget" data-settings-nav="chat-widget" data-panels="widget,widget-appearance,features" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Chat Widget</b><span class="desc">Language, colour, side, country rule, features and attention grabber.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-settings-nav="widget-behavior" data-panels="widget-behavior" data-save="1"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><span><b>Widget behaviour</b><span class="desc">Wait time, previews, typing, hide rules, click action.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#widget-content" data-settings-nav="widget-content" data-panels="widget-content" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📝</span><span><b>Widget content</b><span class="desc">State texts, home cards, pre-chat/offline fields, consent.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#ban-list" data-settings-nav="ban-list" data-panels="ban-list"><span class="chat-settings-icon" aria-hidden="true">🚫</span><span><b>Ban List</b><span class="desc">Banned visitors and IPs; unban any time.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-settings-nav="auto-reply" data-panels="auto-reply" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Auto reply</b><span class="desc">Automatic answers from live website data and help articles.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#departments" data-settings-nav="departments" data-panels="departments" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Optional. Off by default — no picker, filter or ring routing.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#triggers" data-settings-nav="triggers" data-panels="triggers"><span class="chat-settings-icon" aria-hidden="true">🎯</span><span><b>Triggers</b><span class="desc">Automatic message when a visitor stays, returns or opens a page.</span></span></a>
@@ -36,6 +39,29 @@
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👤</span><div><h2>Contacts</h2>
     <p class="hint">Every customer who chatted, grouped by account, phone or email — with their chat history, tags and private notes. There is nothing to configure here; contacts build themselves from chats.</p></div></div>
     <p class="hint"><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts">Open Contacts &rarr;</a></p>
+  </section>
+  <section data-settings-section="ban-list" data-settings-panel="ban-list">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🚫</span><div><h2>Ban List</h2>
+    <p class="hint">Banned visitors/IPs cannot send messages. IP addresses are stored only as a hash. Unban any time with Remove.</p></div></div>
+    <% (typeof bans !== 'undefined' ? bans : []).forEach(function (b) { %>
+    <div class="chat-agent-row"><div class="chat-agent-head">
+      <strong><%= b.kind === 'ip' ? 'IP' : 'Visitor' %></strong>
+      <span class="chat-agent-email"><%= b.label || (b.kind === 'ip' ? 'hashed IP' : b.value) %></span>
+      <% if (b.createdBy) { %><span class="chat-pill chat-pill-closed">by <%= b.createdBy %></span><% } %>
+      <form method="POST" action="/admin/settings/bans/<%= b.id %>/delete" style="display:inline;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Unban</button>
+      </form>
+    </div></div>
+    <% }) %>
+    <form method="POST" action="/admin/settings/bans">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="chat-field">Ban type
+        <select name="kind"><option value="visitor">Visitor ID</option><option value="ip">IP address</option></select></label>
+      <label class="chat-field">Visitor ID or IP address <input type="text" name="value" required maxlength="190"></label>
+      <label class="chat-field">Label (optional, for you) <input type="text" name="label" maxlength="190"></label>
+      <button type="submit" class="chat-btn chat-btn-sm">Ban</button>
+    </form>
   </section>
   <form method="POST" action="/admin/settings" style="display:contents;" id="chat-settings-form">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -439,6 +465,194 @@
       </label>
     </section>
 
+    <section data-settings-section="widget-behavior" data-settings-panel="widget-behavior">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><div><h2>Widget behaviour</h2>
+      <p class="hint">How the chat box behaves on the website. Per-day online hours are in General &rarr; Hours; the scheduler switch below turns them on/off.</p></div></div>
+      <input type="hidden" name="widget_behavior_present" value="1">
+      <label class="chat-check">
+        <input type="checkbox" name="widget_status_enabled" value="1" <%= cfg.widgetStatusEnabled ? 'checked' : '' %>>
+        <span>Widget status on<small>Off shows the widget as offline.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="widget_offline_agents" value="1" <%= cfg.widgetOfflineWhenAgentsOffline ? 'checked' : '' %>>
+        <span>Widget offline when all agents are offline<small>Even inside operating hours.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="hide_widget_offline" value="1" <%= cfg.hideWidgetWhenOffline ? 'checked' : '' %>>
+        <span>Hide widget when offline</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="hide_on_load_desktop" value="1" <%= cfg.hideOnLoadDesktop ? 'checked' : '' %>>
+        <span>Hide on load — desktop<small>Button stays hidden until a message arrives.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="hide_on_load_mobile" value="1" <%= cfg.hideOnLoadMobile ? 'checked' : '' %>>
+        <span>Hide on load — mobile</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="estimated_wait_enabled" value="1" <%= cfg.estimatedWaitEnabled ? 'checked' : '' %>>
+        <span>Show estimated wait time<small>Uses the Expected reply text.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="visitor_sound_enabled" value="1" <%= cfg.visitorSoundEnabled ? 'checked' : '' %>>
+        <span>Visitor sound on<small>Sound in the customer's chat box.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="message_preview_desktop" value="1" <%= cfg.messagePreviewDesktop ? 'checked' : '' %>>
+        <span>Message preview — desktop</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="message_preview_mobile" value="1" <%= cfg.messagePreviewMobile ? 'checked' : '' %>>
+        <span>Message preview — mobile</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="agent_typing_shown" value="1" <%= cfg.agentTypingShown ? 'checked' : '' %>>
+        <span>Show agent typing to visitor</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="visitor_typing_shown" value="1" <%= cfg.visitorTypingShown ? 'checked' : '' %>>
+        <span>Show visitor typing to agents<small>Live draft preview in the console.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="tab_title_notification" value="1" <%= cfg.tabTitleNotification ? 'checked' : '' %>>
+        <span>Browser tab title notification<small>Tab title flashes on a new message.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="emoji_enabled" value="1" <%= cfg.emojiEnabled ? 'checked' : '' %>>
+        <span>Emoji on<small>Off hides the emoji button.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="file_upload_enabled" value="1" <%= cfg.fileUploadEnabled ? 'checked' : '' %>>
+        <span>File upload on<small>Off hides attach/voice buttons.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="chat_rating_enabled" value="1" <%= cfg.chatRatingEnabled ? 'checked' : '' %>>
+        <span>Chat rating on</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="email_transcript_enabled" value="1" <%= cfg.emailTranscriptEnabled ? 'checked' : '' %>>
+        <span>Email transcript on</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="scheduler_enabled" value="1" <%= cfg.schedulerEnabled ? 'checked' : '' %>>
+        <span>Scheduler (operating hours) on<small>Off ignores per-day hours; console presence decides.</small></span>
+      </label>
+      <label class="chat-field">On click, chat button
+        <select name="widget_click_action">
+          <option value="maximize" <%= cfg.widgetClickAction === 'maximize' ? 'selected' : '' %>>Maximize (open panel)</option>
+          <option value="popout" <%= cfg.widgetClickAction === 'popout' ? 'selected' : '' %>>Pop out (direct chat page, new tab)</option>
+          <option value="slide" <%= cfg.widgetClickAction === 'slide' ? 'selected' : '' %>>Slide in</option>
+        </select>
+      </label>
+    </section>
+
+    <section data-settings-section="widget-content" data-settings-panel="widget-content">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📝</span><div><h2>Widget content</h2>
+      <p class="hint">State texts, home cards, pre-chat and offline form fields, consent, and custom contact attributes. Shareable direct chat page: <a href="/chat" target="_blank" rel="noopener">open /chat</a>.</p></div></div>
+      <input type="hidden" name="widget_content_present" value="1">
+      <label class="chat-field">Online text <input type="text" name="online_text" value="<%= cfg.onlineText %>" maxlength="60"></label>
+      <label class="chat-field">Away text <input type="text" name="away_text" value="<%= cfg.awayText %>" maxlength="60"></label>
+      <label class="chat-field">Offline text <input type="text" name="offline_text" value="<%= cfg.offlineText %>" maxlength="60"></label>
+      <label class="chat-field">Home heading (optional) <input type="text" name="home_heading" value="<%= cfg.homeHeading %>" maxlength="120"></label>
+      <label class="chat-field">Home text (optional) <textarea name="home_text" rows="2" maxlength="500"><%= cfg.homeText %></textarea></label>
+      <h3 class="chat-settings-subhead">Home cards</h3>
+      <label class="chat-check">
+        <input type="checkbox" name="card_kb" value="1" <%= cfg.cardKbEnabled ? 'checked' : '' %>>
+        <span>Knowledge Base card</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="card_chat" value="1" <%= cfg.cardChatEnabled ? 'checked' : '' %>>
+        <span>Chat card</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="card_previous" value="1" <%= cfg.cardPreviousEnabled ? 'checked' : '' %>>
+        <span>Previous conversations card</span>
+      </label>
+      <h3 class="chat-settings-subhead">Pre-chat form fields</h3>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_name" value="1" <%= cfg.preChatName ? 'checked' : '' %>>
+        <span>Name field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_name_required" value="1" <%= cfg.preChatNameRequired ? 'checked' : '' %>>
+        <span>Name required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_phone" value="1" <%= cfg.preChatPhone ? 'checked' : '' %>>
+        <span>Phone field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_phone_required" value="1" <%= cfg.preChatPhoneRequired ? 'checked' : '' %>>
+        <span>Phone required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_email" value="1" <%= cfg.preChatEmail ? 'checked' : '' %>>
+        <span>Email field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_email_required" value="1" <%= cfg.preChatEmailRequired ? 'checked' : '' %>>
+        <span>Email required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_department" value="1" <%= cfg.preChatDepartment ? 'checked' : '' %>>
+        <span>Department field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_department_required" value="1" <%= cfg.preChatDepartmentRequired ? 'checked' : '' %>>
+        <span>Department required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_message" value="1" <%= cfg.preChatMessage ? 'checked' : '' %>>
+        <span>Message field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="pre_message_required" value="1" <%= cfg.preChatMessageRequired ? 'checked' : '' %>>
+        <span>Message required</span>
+      </label>
+      <h3 class="chat-settings-subhead">Offline form fields</h3>
+      <label class="chat-check">
+        <input type="checkbox" name="off_name" value="1" <%= cfg.offlineName ? 'checked' : '' %>>
+        <span>Name field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="off_name_required" value="1" <%= cfg.offlineNameRequired ? 'checked' : '' %>>
+        <span>Name required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="off_phone" value="1" <%= cfg.offlinePhone ? 'checked' : '' %>>
+        <span>Phone field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="off_phone_required" value="1" <%= cfg.offlinePhoneRequired ? 'checked' : '' %>>
+        <span>Phone required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="off_email" value="1" <%= cfg.offlineEmail ? 'checked' : '' %>>
+        <span>Email field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="off_email_required" value="1" <%= cfg.offlineEmailRequired ? 'checked' : '' %>>
+        <span>Email required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="off_message" value="1" <%= cfg.offlineMessage ? 'checked' : '' %>>
+        <span>Message field</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="off_message_required" value="1" <%= cfg.offlineMessageRequired ? 'checked' : '' %>>
+        <span>Message required</span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="consent_enabled" value="1" <%= cfg.consentEnabled ? 'checked' : '' %>>
+        <span>Consent form on</span>
+      </label>
+      <label class="chat-field">Consent text <input type="text" name="consent_text" value="<%= cfg.consentText %>" maxlength="500"></label>
+      <label class="chat-field">Custom contact attributes (one per line: key:Label, up to 10)
+        <textarea name="custom_attribute_fields" rows="3" placeholder="order_id:Order ID"><%= (cfg.customAttributeFields || []).map(function (f) { return f.key + ':' + f.label; }).join('\n') %></textarea>
+        <small>Shown in Visitor info / contact page; the widget can set them too.</small>
+      </label>
+    </section>
+
     <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
   </form>
 
@@ -453,6 +667,7 @@
         <strong><%= a.name %></strong>
         <span class="chat-agent-email"><%= a.email %></span>
         <% if (a.isOwner) { %><span class="chat-pill chat-pill-joined">Owner</span><% } %>
+        <span class="chat-pill chat-pill-department"><%= a.role === 'admin' ? 'Admin' : 'Agent' %></span>
         <% if (a.shopManaged) { %><span class="chat-pill chat-pill-resolved">Chat Login (shop panel)</span><% } %>
         <% if (!a.isActive) { %><span class="chat-pill chat-pill-blocked">Disabled</span><% } %>
         <span class="chat-pill <%= a.twoFactorEnabled ? 'chat-pill-open' : 'chat-pill-closed' %>"><%= a.twoFactorEnabled ? '2FA on' : '2FA off' %></span>
@@ -467,6 +682,17 @@
         <form method="POST" action="/admin/settings/agents/<%= a.id %>/avatar/remove">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Remove photo</button>
+        </form>
+        <% } %>
+        <% if (!a.isOwner && (typeof isRealOwner !== 'undefined' && isRealOwner)) { %>
+        <form method="POST" action="/admin/settings/agents/<%= a.id %>/role">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Role
+            <select name="role">
+              <option value="agent" <%= a.role !== 'admin' ? 'selected' : '' %>>Agent (cannot change settings)</option>
+              <option value="admin" <%= a.role === 'admin' ? 'selected' : '' %>>Admin (can change settings)</option>
+            </select></label>
+          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save role</button>
         </form>
         <% } %>
         <form method="POST" action="/admin/settings/agents/<%= a.id %>/rename">
@@ -514,6 +740,21 @@
         </label>
         <button type="submit" class="chat-btn chat-btn-sm">Add agent</button>
       </form>
+    </div>
+    <div class="chat-agent-row">
+      <h3 style="margin:0 0 10px;font-size:15px;">Invite an agent by email</h3>
+      <p class="hint">They get an invite code (emailed when the shop mailer is configured; otherwise shown here once for you to share). They set their own name and password at /admin/accept-invite. Codes expire in 7 days.</p>
+      <% var _inviteCode = (typeof inviteCode !== 'undefined' && inviteCode) || null; %>
+      <form method="POST" action="/admin/settings/agents/invite">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="chat-field">Email <input type="email" name="email" maxlength="254" required></label>
+        <label class="chat-field">Role
+          <select name="role"><option value="agent">Agent (cannot change settings)</option><option value="admin">Admin (can change settings)</option></select></label>
+        <button type="submit" class="chat-btn chat-btn-sm">Create invite</button>
+      </form>
+      <% (typeof invites !== 'undefined' ? invites : []).forEach(function (inv) { %>
+      <p class="hint">Invite: <%= inv.email %> (<%= inv.role %>) — <%= inv.usedAt ? 'used' : 'waiting' %></p>
+      <% }) %>
     </div>
   </section>
 

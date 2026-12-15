@@ -29,6 +29,22 @@
     </form>
   </section>
 
+  <% if ((typeof attributeFields !== 'undefined' ? attributeFields : []).length) { %>
+  <section>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏷️</span><div><h2>Custom attributes</h2>
+    <p class="hint">Owner-defined fields (Settings &rarr; Widget content). The widget can set these too.</p></div></div>
+    <form method="POST" action="/admin/contacts/<%= encodeURIComponent(contact.key) %>/attributes">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% attributeFields.forEach(function (f) { %>
+      <label class="chat-field"><%= f.label %>
+        <input type="text" name="<%= f.key %>" value="<%= attributeValues[f.key] || '' %>" maxlength="500">
+      </label>
+      <% }) %>
+      <button type="submit" class="chat-btn chat-btn-sm">Save attributes</button>
+    </form>
+  </section>
+  <% } %>
+
   <section style="overflow-x:auto;">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>Chat history</h2>
     <p class="hint">Every previous chat with this customer, newest first.</p></div></div>

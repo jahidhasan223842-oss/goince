@@ -64,6 +64,7 @@
       sendingVideo: 'Sending video...',
       faqTitle: 'Frequently asked questions',
       helpCentre: '📚 Help centre — search articles',
+      previousChats: 'Previous conversations',
       departmentLabel: 'Choose a department', departmentAny: 'General (any agent)',
       trackOrder: 'Track my order',
       orderFormIntro: 'Enter your order number and the mobile number you ordered with.',
@@ -133,6 +134,7 @@
       sendingVideo: 'ভিডিও পাঠানো হচ্ছে...',
       faqTitle: 'সাধারণ জিজ্ঞাসা',
       helpCentre: '📚 হেল্প সেন্টার — আর্টিকেল খুঁজুন',
+      previousChats: 'আগের কথোপকথন',
       departmentLabel: 'একটি বিভাগ বেছে নিন', departmentAny: 'সাধারণ (যেকোনো এজেন্ট)',
       trackOrder: 'আমার অর্ডার ট্র্যাক করুন',
       orderFormIntro: 'আপনার অর্ডার নম্বর ও যে মোবাইল নম্বর দিয়ে অর্ডার করেছেন তা দিন।',
@@ -235,6 +237,11 @@
   // Widget appearance + Knowledge Base + visitors (tawk parity PR 2)
   var helpCfg = null;
   var widgetCfg = null;
+  var behaviorCfg = null; // PR 3 widget behaviour
+  var contentCfg = null; // PR 3 widget content
+  var isOnlineNow = false;
+  var originalTitle = document.title;
+  var titleTimer = null;
   var visitorCountryCode = null;
   var attentionTimer = null;
   var triggerTimers = {};
@@ -289,6 +296,7 @@
     document.addEventListener('keydown', unlockAudio);
   }
   function playWidgetSound(kind) {
+    if (behaviorCfg && behaviorCfg.visitorSoundEnabled === false) return;
     try {
       if (!widgetSounds || widgetSounds.enabled === false) return;
       var sel = widgetSounds[kind];
@@ -732,17 +740,49 @@
     else if (autoReply.showHumanButton) showHumanButton();
     else if (m) hideHumanButton();
   }
-  function setTypingVisible(visible) { if (typing) typing.hidden = !visible; }
+  function setTypingVisible(visible) { if (typing) typing.hidden = !visible || (behaviorCfg && behaviorCfg.agentTypingShown === false); }
 
   function setPresence(online) {
+    isOnlineNow = !!online;
+    if (behaviorCfg && (behaviorCfg.statusEnabled === false
+        || (behaviorCfg.hideWhenOffline && !online))) {
+      root.style.display = 'none';
+      if (open) setOpen(false);
+    } else if (!widgetCfg || !widgetCfg.countryMode || widgetCfg.countryMode === 'all') {
+      root.style.display = '';
+    }
     if (!presenceEl) return;
     if (online) {
-      presenceEl.textContent = t('online') + expectedReply;
+      var wait = (!behaviorCfg || behaviorCfg.estimatedWaitEnabled !== false)
+        ? ' — ' + expectedReply : '';
+      presenceEl.textContent = ((contentCfg && contentCfg.onlineText) || t('online')) + wait;
       if (presenceDot) presenceDot.classList.remove('glc-dot-away');
     } else {
-      presenceEl.textContent = awayMessage || t('away');
+      presenceEl.textContent = awayMessage
+        || (contentCfg && (contentCfg.awayText || contentCfg.offlineText)) || t('away');
       if (presenceDot) presenceDot.classList.add('glc-dot-away');
     }
+  }
+  function flashTabTitle() {
+    if (!behaviorCfg || behaviorCfg.tabTitleNotification === false || !document.hidden) return;
+    if (titleTimer) return;
+    var flip = false;
+    titleTimer = setInterval(function () {
+      flip = !flip;
+      document.title = flip ? '(1) New message — ' + originalTitle : originalTitle;
+      if (!document.hidden) { clearInterval(titleTimer); titleTimer = null; document.title = originalTitle; }
+    }, 1000);
+  }
+  function showMessagePreview(text) {
+    if (!behaviorCfg || open) return;
+    var mobile = window.innerWidth <= 640;
+    if (mobile ? behaviorCfg.messagePreviewMobile === false
+               : behaviorCfg.messagePreviewDesktop === false) return;
+    var bubble = document.getElementById('glc-proactive');
+    var bubbleText = document.getElementById('glc-proactive-text');
+    if (!bubble || !bubbleText || !text) return;
+    bubbleText.textContent = String(text).slice(0, 120);
+    bubble.hidden = false;
   }
   // Built-in chrome labels (Phase 3): every static label in the
   // widget markup is (re)applied through t() once the owner
@@ -797,6 +837,58 @@
     setAttr('glc-lightbox-close', 'aria-label', 'closePhoto');
     var lightboxImgEl = document.getElementById('glc-lightbox-img');
     if (lightboxImgEl) lightboxImgEl.alt = t('chatPhoto');
+  }
+  function applyPreChatFields() {
+    if (!contentCfg) return;
+    var fields = isOnlineNow ? contentCfg.preChat : contentCfg.offlineForm;
+    if (!fields) fields = contentCfg.preChat;
+    var map = [['glc-profile-name', 'name'], ['glc-profile-phone', 'phone'],
+      ['glc-profile-email', 'email']];
+    map.forEach(function (pair) {
+      var el = document.getElementById(pair[0]);
+      if (!el) return;
+      el.hidden = fields[pair[1]] === false;
+      el.required = !!fields[pair[1] + 'Required'];
+      if (el.required && el.placeholder.indexOf('*') === -1) el.placeholder += ' *';
+    });
+    var deptWrap = document.getElementById('glc-department');
+    if (deptWrap && contentCfg.preChat && contentCfg.preChat.department === false) deptWrap.hidden = true;
+    if (contentCfg.consentEnabled && !document.getElementById('glc-consent')) {
+      var profile = document.getElementById('glc-profile');
+      if (profile) {
+        var label = document.createElement('label');
+        label.className = 'glc-consent';
+        var boxEl = document.createElement('input');
+        boxEl.type = 'checkbox'; boxEl.id = 'glc-consent';
+        label.appendChild(boxEl);
+        label.appendChild(document.createTextNode(' ' + (contentCfg.consentText || '')));
+        profile.appendChild(label);
+      }
+    }
+  }
+  function loadPreviousConversations() {
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/previous',
+      { headers: { 'Accept': 'application/json' } }, 8000)
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var list = (data && data.conversations) || [];
+        var home = document.getElementById('glc-home');
+        if (!home || !list.length || document.getElementById('glc-previous')) return;
+        var wrap = document.createElement('div');
+        wrap.id = 'glc-previous'; wrap.className = 'glc-previous';
+        var title = document.createElement('p');
+        title.className = 'glc-faq-title'; title.textContent = t('previousChats') || 'Previous conversations';
+        wrap.appendChild(title);
+        list.slice(0, 5).forEach(function (c) {
+          var item = document.createElement('button');
+          item.type = 'button'; item.className = 'glc-faq-item';
+          item.textContent = (c.status === 'closed' ? '✓ ' : '● ')
+            + (c.lastMessage || ('Chat #' + c.id));
+          item.addEventListener('click', function () { showThread(); });
+          wrap.appendChild(item);
+        });
+        home.appendChild(wrap);
+      }).catch(function () { /* previous chats are a bonus */ });
   }
   function applyConfig(cfg) {
     if (!cfg) return;
@@ -915,6 +1007,37 @@
     if (cfg.proactive) {
       proactiveCfg = cfg.proactive;
       scheduleProactive();
+    }
+    if (cfg.behavior) {
+      behaviorCfg = cfg.behavior;
+      var emojiBtnEl = document.getElementById('glc-emoji-btn');
+      if (emojiBtnEl) emojiBtnEl.hidden = behaviorCfg.emojiEnabled === false;
+      var dlEl = document.getElementById('glc-download-transcript');
+      if (dlEl && behaviorCfg.emailTranscriptEnabled === false) dlEl.hidden = true;
+      var mobileNow = window.innerWidth <= 640;
+      if (!hasOpened && ((mobileNow && behaviorCfg.hideOnLoadMobile)
+          || (!mobileNow && behaviorCfg.hideOnLoadDesktop))) {
+        root.style.display = 'none';
+      }
+      if (typeof cfg.online === 'boolean') setPresence(cfg.online);
+    }
+    if (cfg.content) {
+      contentCfg = cfg.content;
+      if (contentCfg.homeHeading) {
+        var hh = document.getElementById('glc-home-name');
+        if (hh) hh.textContent = contentCfg.homeHeading;
+      }
+      if (contentCfg.homeText) {
+        var ht = document.getElementById('glc-home-greeting');
+        if (ht) ht.textContent = contentCfg.homeText;
+      }
+      var faqWrap = document.getElementById('glc-faq');
+      if (faqWrap && contentCfg.cardKb === false) faqWrap.hidden = true;
+      var startEl = document.getElementById('glc-start');
+      if (startEl && contentCfg.cardChat === false) startEl.hidden = true;
+      applyPreChatFields();
+      if (contentCfg.cardPrevious !== false) loadPreviousConversations();
+      if (typeof cfg.online === 'boolean') setPresence(cfg.online);
     }
     renderDepartments(cfg.departments);
     if (Array.isArray(cfg.triggers)) {
@@ -1219,6 +1342,7 @@
         var messages = (data && data.messages) || [];
         var sawAdmin = false;
         var newAdminCount = 0;
+        var lastAdminPreviewText = '';
         // First poll after load (or after a conversation switch)
         // renders history — old agent messages must not auto-open
         // the widget or play a sound. Only later polls count.
@@ -1234,6 +1358,7 @@
           if (m.sender === 'admin' || m.sender === 'bot') {
             sawAdmin = true;
             newAdminCount += 1;
+            if (m.message) lastAdminPreviewText = m.message;
             if (!open) unseenAdmin += 1;
           }
         });
@@ -1287,6 +1412,8 @@
         if (!isBaselinePoll && !switchedConversation && newAdminCount > 0
           && !statusClosed) {
           playWidgetSound('widget');
+          flashTabTitle();
+          if (!open) showMessagePreview(lastAdminPreviewText);
           if (!open && autoOpenEnabled) {
             setOpen(true);
             showThread();
@@ -1741,7 +1868,15 @@
     }
   }
 
-  toggle.addEventListener('click', function () { setOpen(!open); });
+  toggle.addEventListener('click', function () {
+    if (!open && behaviorCfg && behaviorCfg.clickAction === 'popout') {
+      window.open(serviceUrl + (behaviorCfg.directChatUrl || '/chat'), '_blank', 'noopener');
+      return;
+    }
+    if (behaviorCfg && behaviorCfg.clickAction === 'slide') root.classList.add('glc-slide');
+    root.style.display = '';
+    setOpen(!open);
+  });
   var closeBtn = document.getElementById('glc-close');
   if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); });
   var startBtn = document.getElementById('glc-start');

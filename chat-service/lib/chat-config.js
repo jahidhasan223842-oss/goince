@@ -189,6 +189,47 @@ const DEFAULT_CONFIG = {
   attentionText: 'Need help? Chat with us!',
   attentionAnimation: true,
   attentionDelaySeconds: 5,
+  // tawk.to parity PR 3: widget behaviour + content, scheduler
+  // switch, consent, pre-chat/offline form fields, custom contact
+  // attributes. Defaults keep today's behaviour exactly.
+  widgetStatusEnabled: true,
+  widgetOfflineWhenAgentsOffline: false,
+  hideWidgetWhenOffline: false,
+  hideOnLoadDesktop: false,
+  hideOnLoadMobile: false,
+  estimatedWaitEnabled: true,
+  visitorSoundEnabled: true,
+  messagePreviewDesktop: true,
+  messagePreviewMobile: true,
+  agentTypingShown: true,
+  visitorTypingShown: true,
+  tabTitleNotification: true,
+  emojiEnabled: true,
+  fileUploadEnabled: true,
+  chatRatingEnabled: true,
+  emailTranscriptEnabled: true,
+  widgetClickAction: 'maximize', // maximize | popout | slide
+  onlineText: 'Online',
+  awayText: 'Away',
+  offlineText: 'Offline',
+  homeHeading: '',
+  homeText: '',
+  cardKbEnabled: true,
+  cardChatEnabled: true,
+  cardPreviousEnabled: true,
+  preChatName: true, preChatNameRequired: false,
+  preChatPhone: true, preChatPhoneRequired: false,
+  preChatEmail: true, preChatEmailRequired: false,
+  preChatDepartment: true, preChatDepartmentRequired: false,
+  preChatMessage: false, preChatMessageRequired: false,
+  offlineName: true, offlineNameRequired: true,
+  offlinePhone: true, offlinePhoneRequired: false,
+  offlineEmail: true, offlineEmailRequired: true,
+  offlineMessage: true, offlineMessageRequired: true,
+  consentEnabled: false,
+  consentText: 'I agree to be contacted about my enquiry.',
+  schedulerEnabled: true,
+  customAttributeFields: [], // [{key,label}] owner-defined, max 10
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -358,6 +399,33 @@ function sanitizeConfig(input) {
   if (src.emailConfigured !== undefined) cfg.emailConfigured = bool(src.emailConfigured);
   if (src.alertEmail !== undefined) cfg.alertEmail = cleanEmail(src.alertEmail) || '';
   if (src.lastAdminSeenAt !== undefined) cfg.lastAdminSeenAt = Number(src.lastAdminSeenAt) || 0;
+  for (const key of ['widgetStatusEnabled','widgetOfflineWhenAgentsOffline','hideWidgetWhenOffline',
+    'hideOnLoadDesktop','hideOnLoadMobile','estimatedWaitEnabled','visitorSoundEnabled',
+    'messagePreviewDesktop','messagePreviewMobile','agentTypingShown','visitorTypingShown',
+    'tabTitleNotification','emojiEnabled','fileUploadEnabled','chatRatingEnabled',
+    'emailTranscriptEnabled','cardKbEnabled','cardChatEnabled','cardPreviousEnabled',
+    'preChatName','preChatNameRequired','preChatPhone','preChatPhoneRequired',
+    'preChatEmail','preChatEmailRequired','preChatDepartment','preChatDepartmentRequired',
+    'preChatMessage','preChatMessageRequired','offlineName','offlineNameRequired',
+    'offlinePhone','offlinePhoneRequired','offlineEmail','offlineEmailRequired',
+    'offlineMessage','offlineMessageRequired','consentEnabled','schedulerEnabled']) {
+    if (src[key] !== undefined) cfg[key] = bool(src[key]);
+  }
+  if (src.widgetClickAction !== undefined) {
+    cfg.widgetClickAction = ['maximize','popout','slide'].includes(src.widgetClickAction)
+      ? src.widgetClickAction : 'maximize';
+  }
+  for (const key of ['onlineText','awayText','offlineText']) {
+    if (src[key] !== undefined) cfg[key] = cleanText(src[key], 60) || DEFAULT_CONFIG[key];
+  }
+  if (src.homeHeading !== undefined) cfg.homeHeading = cleanText(src.homeHeading, 120);
+  if (src.homeText !== undefined) cfg.homeText = cleanText(src.homeText, 500);
+  if (src.consentText !== undefined) {
+    cfg.consentText = cleanText(src.consentText, 500) || DEFAULT_CONFIG.consentText;
+  }
+  if (src.customAttributeFields !== undefined) {
+    cfg.customAttributeFields = tawk.cleanAttributeFields(src.customAttributeFields);
+  }
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);
   }
