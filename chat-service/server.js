@@ -1761,6 +1761,8 @@ function createApp(db, options) {
       // signed-in only). A deleted upload falls back to default.
       booking: { enabled: !!cfg.bookingEnabled, days: cfg.bookingDays || [], times: cfg.bookingTimes || [] },
       allowedDomains: cfg.allowedDomains || [],
+      suggestedMessages: (cfg.suggestedMessages || []).slice(0, 4),
+      propertyActive: cfg.propertyActive !== false,
       feedback: { enabled: cfg.feedbackEnabled !== false, url: '/feedback' },
       autoOpenEnabled: cfg.autoOpenEnabled !== false,
       sounds: await widgetSoundPayload(cfg),
@@ -7736,6 +7738,38 @@ function createApp(db, options) {
     } catch (e) { /* best effort */ }
   }
 
+  // Multi-chat window view: up to 4 conversations side by side.
+  app.get('/admin/multi', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const presence = await presenceState();
+      const ids = String(req.query.ids || '').split(',')
+        .map((x) => parseInt(x, 10)).filter(Boolean).slice(0, 4);
+      let conversations = [];
+      if (ids.length) {
+        for (const id of ids) {
+          const conv = await getConversationById(id).catch(() => null);
+          if (conv) conversations.push({ ...conv, messages: await getMessages(id) });
+        }
+      } else {
+        const open = await listConversations({ status: 'open' }).catch(() => []);
+        for (const conv of open.slice(0, 4)) {
+          conversations.push({ ...conv, messages: await getMessages(conv.id) });
+        }
+      }
+      res.render('multi-chat', {
+        conversations,
+        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
+        unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
+        adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
+        isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
+      });
+    } catch (err) {
+      console.error('Chat service: multi-chat error:', err);
+      res.status(500).send('Could not load multi-chat view.');
+    }
+  });
+
   app.get('/admin/settings', requireAdminUi, async (req, res) => {
     try {
       const cfg = await getConfig(true);
@@ -7959,6 +7993,17 @@ function createApp(db, options) {
         patch.recordVisitorIp = body.record_visitor_ip === '1';
         if (body.widget_api_secret) patch.widgetApiSecret = body.widget_api_secret;
         if (body.clear_widget_api_secret === '1') patch.widgetApiSecret = '';
+      }
+      if (body.overview_present === '1') {
+        patch.propertyName = body.property_name;
+        patch.propertyUrl = body.property_url;
+        patch.propertyActive = body.property_active === '1';
+        patch.propertyTimezone = body.property_timezone;
+        patch.propertyLanguage = body.property_language;
+        patch.ticketForwardingEmail = body.ticket_forwarding_email;
+      }
+      if (body.suggested_present === '1') {
+        patch.suggestedMessages = body.suggested_messages;
       }
       // Global sound selections are owner-only; a non-owner save
       // (whose form has no sound fields) leaves them untouched.

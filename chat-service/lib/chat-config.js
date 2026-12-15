@@ -257,6 +257,13 @@ const DEFAULT_CONFIG = {
   mailNotifyTicket: '',
   mailNotifyOffline: '',
   mailNotifyMissed: '',
+  propertyName: '',
+  propertyUrl: '',
+  propertyActive: true,
+  propertyTimezone: 'Asia/Dhaka',
+  propertyLanguage: 'en',
+  ticketForwardingEmail: '',
+  suggestedMessages: [],
   guideNotes: 'Delivery: ৳60 inside Dhaka, ৳120 outside Dhaka (or the charge shown at checkout).\nCash on Delivery is available all over Bangladesh.\nAsk for the order number + mobile number to check order status.\nType / in the reply box to insert a saved reply.',
 };
 
@@ -494,6 +501,24 @@ function sanitizeConfig(input) {
   }
   for (const key of ['mailNotifyTranscript', 'mailNotifyTicket', 'mailNotifyOffline', 'mailNotifyMissed']) {
     if (src[key] !== undefined) cfg[key] = cleanEmail(src[key]) || '';
+  }
+  if (src.propertyName !== undefined) cfg.propertyName = cleanText(src.propertyName, 120) || '';
+  if (src.propertyUrl !== undefined) cfg.propertyUrl = cleanText(src.propertyUrl, 255) || '';
+  if (src.propertyActive !== undefined) cfg.propertyActive = bool(src.propertyActive);
+  if (src.propertyTimezone !== undefined) {
+    cfg.propertyTimezone = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(String(src.propertyTimezone || ''))
+      ? String(src.propertyTimezone) : 'Asia/Dhaka';
+  }
+  if (src.propertyLanguage !== undefined) {
+    cfg.propertyLanguage = ['en', 'bn'].includes(src.propertyLanguage) ? src.propertyLanguage : 'en';
+  }
+  if (src.ticketForwardingEmail !== undefined) {
+    cfg.ticketForwardingEmail = cleanEmail(src.ticketForwardingEmail) || '';
+  }
+  if (src.suggestedMessages !== undefined) {
+    cfg.suggestedMessages = (Array.isArray(src.suggestedMessages) ? src.suggestedMessages
+      : String(src.suggestedMessages || '').split('\n'))
+      .map((m) => cleanText(m, 120)).filter(Boolean).slice(0, 4);
   }
   if (src.guideNotes !== undefined) {
     cfg.guideNotes = String(src.guideNotes == null ? '' : src.guideNotes).slice(0, 4000);

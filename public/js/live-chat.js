@@ -991,11 +991,14 @@
         homeAvatarEl.textContent = (brandName || 'G').charAt(0).toUpperCase();
       }
     }
-    if (Array.isArray(cfg.quickChips) && cfg.quickChips.length) {
+    var suggested = Array.isArray(cfg.suggestedMessages) ? cfg.suggestedMessages.slice(0, 4) : [];
+    var chipTexts = suggested.length ? suggested
+      : (Array.isArray(cfg.quickChips) ? cfg.quickChips : []);
+    if (chipTexts.length) {
       var chipsBox = document.getElementById('glc-chips');
       if (chipsBox) {
         chipsBox.innerHTML = '';
-        cfg.quickChips.forEach(function (chipText) {
+        chipTexts.forEach(function (chipText) {
           var b = document.createElement('button');
           b.type = 'button'; b.className = 'glc-chip'; b.textContent = chipText;
           b.addEventListener('click', function () { showThread(); send(chipText); });
@@ -1011,6 +1014,7 @@
     // Phase 2: FAQ on the home state
     if (cfg.help) helpCfg = cfg.help;
     if (Array.isArray(cfg.allowedDomains)) allowedDomainsCfg = cfg.allowedDomains;
+    if (cfg.propertyActive === false && typeof widgetApi !== 'undefined') widgetApi.hideWidget();
     if (Array.isArray(cfg.faqs)) renderFaqs(cfg.faqs);
     else renderHelpLink();
     // Widget appearance (PR 2): theme colour, position, country
