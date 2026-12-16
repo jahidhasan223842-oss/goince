@@ -35,8 +35,9 @@
 //   6. PR #152 widget behaviour: badge hidden rule (the "0" badge
 //      bug), real typing indicator (polled /typing, hides when the
 //      admin stops), honest presence (Online only when the service
-//      says so, Away + grey dot otherwise), refresh pauses while the
-//      tab is hidden, a failed send shows a system notice (never a
+//      says so, Away + grey dot otherwise), refresh keeps polling
+//      while the tab is hidden (fix/chat-sync-notify: agent replies
+//      must notify on any tab), a failed send shows a system notice (never a
 //      fake admin bubble), the send body carries the current page,
 //      and an unreachable service shows a plain notice on load.
 //
@@ -428,13 +429,14 @@ function csrfFrom(html) {
     check('widget: presence says Away (grey dot) when no admin is in the console',
       !!presenceEl && /Away/.test(presenceEl.textContent) && presenceDot.classList.contains('glc-dot-away'),
       presenceEl ? presenceEl.textContent : 'missing');
-    // Visibility guard: no polling while the tab is hidden.
+    // Background polling (fix/chat-sync-notify): a hidden tab
+    // still polls so an agent reply sounds/notifies there.
     const callsBeforeHidden = fetchCalls.length;
     Object.defineProperty(window.document, 'visibilityState', { value: 'hidden', configurable: true });
     if (window.GoinceLiveChat && window.GoinceLiveChat.refresh) await window.GoinceLiveChat.refresh();
     await sleep(20);
-    check('widget: refresh pauses while the tab is hidden (no network calls)',
-      fetchCalls.length === callsBeforeHidden,
+    check('widget: refresh keeps polling while the tab is hidden (site-wide alerts)',
+      fetchCalls.length > callsBeforeHidden,
       'calls=' + fetchCalls.length + ' before=' + callsBeforeHidden);
     Object.defineProperty(window.document, 'visibilityState', { value: 'visible', configurable: true });
     if (window.GoinceLiveChat && window.GoinceLiveChat.refresh) await window.GoinceLiveChat.refresh();
