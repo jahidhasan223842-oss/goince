@@ -6599,3 +6599,145 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
 .glc-csat-reasons:empty { display: none; }
 .glc-csat-reason { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(139,92,246,.55); background: rgba(15,23,48,.92); color: #f1f5ff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .glc-csat-reason.is-selected { background: var(--glc-neon-grad, linear-gradient(120deg, #06b6d4, #8b5cf6, #d946ef)); border-color: rgba(103,232,249,.8); color: #fff; }
+
+/* =========================================================
+   MOBILE LIVE CHAT AUDIT (fix/chat-mobile-audit)
+   Owner screenshot: the widget header crushed Goince /
+   Online / reply-time word-by-word into a huge tall column,
+   logo and buttons squeezed. Root cause: one flex row held
+   logo + name block + voice pill + video pill + bell +
+   End chat + minimize — ~430px of fixed content in a
+   360-430px phone (and in the 370px desktop panel), so the
+   only shrinkable item, the name block, collapsed to a few
+   px. Fix: identity row (logo + name/online + minimize)
+   and a full-width labelled actions row below it; name one
+   line with ellipsis, presence at most two lines, every
+   control >=42px and reachable. The rest of this layer is
+   the same audit for home / pre-chat / FAQ / order status /
+   messages / composer / attachments / CSAT / queue /
+   identity / proactive / lightbox / call pill at
+   360-430px: nothing overflows, clips or overlaps, the
+   composer survives the keyboard (visualViewport height
+   is set from live-chat.js) and safe areas are honoured.
+   Appended last so it wins the cascade; call-screen rules
+   above (flip/minimize big buttons) are untouched.
+   ========================================================= */
+#goince-live-chat button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#glc-panel { overscroll-behavior: contain; }
+.glc-header { flex-wrap: wrap; align-items: center; row-gap: 10px; column-gap: 10px; padding: 12px 14px; }
+.glc-brand-logo { width: 38px; height: 38px; }
+.glc-header-main { flex: 1 1 140px; min-width: 0; }
+.glc-shop-name { display: block; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glc-online { align-items: flex-start; min-width: 0; line-height: 1.35; }
+.glc-online .glc-dot { margin-top: 5px; }
+#glc-presence { min-width: 0; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.glc-header > .glc-close { order: 2; width: 42px; height: 42px; flex: none; font-size: 14px; }
+.glc-header-actions { order: 3; flex: 1 1 100%; min-width: 0; gap: 8px; flex-wrap: nowrap; justify-content: flex-start; }
+.glc-header-actions .glc-end-chat { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 8px 12px; font-size: 13px; flex: none; }
+.glc-header-actions .glc-end-chat[hidden] { display: none !important; }
+.glc-header-actions #glc-end-chat { margin-left: auto; }
+.glc-header-call svg { width: 17px; height: 17px; flex: none; }
+.glc-header-call span { white-space: nowrap; }
+.glc-header-actions .glc-notify-btn { width: 42px; padding: 0; font-size: 16px; }
+
+/* Home / pre-chat / FAQ / booking / previous chats */
+.glc-home { padding: 24px 18px calc(18px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+.glc-home > * { flex: none; max-width: 100%; }
+.glc-home-name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glc-home-greeting { max-width: 100%; overflow-wrap: anywhere; }
+.glc-home-account { max-width: 100%; min-width: 0; }
+.glc-home-account span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glc-chip { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.glc-faq, .glc-department, .glc-previous, .glc-booking { width: 100%; }
+.glc-faq-item { min-height: 48px; overflow-wrap: anywhere; }
+.glc-order-btn { min-height: 48px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.glc-department select { min-height: 48px; font-size: 16px; width: 100%; min-width: 0; }
+.glc-start { min-height: 52px; }
+.glc-previous { margin-top: 18px; text-align: left; }
+/* Booking form was completely unstyled (bare inputs). */
+.glc-booking { margin-top: 14px; text-align: left; }
+.glc-booking > div { display: grid; gap: 8px; margin-top: 10px; }
+.glc-booking > div[hidden] { display: none; }
+.glc-booking input, .glc-booking select { width: 100%; min-width: 0; min-height: 48px; padding: 11px 12px; border-radius: 12px; font-size: 16px; font-family: inherit; background: rgba(15,23,48,.92); border: 1px solid rgba(139,92,246,.50); color: #f1f5ff; }
+.glc-booking .glc-start { margin-top: 2px; }
+.glc-booking-status { margin: 0; font-size: 13px; color: var(--glc-muted); overflow-wrap: anywhere; }
+.glc-booking-status:empty { display: none; }
+
+/* Identity / profile / order / callback / queue */
+.glc-identity-who { flex: 1 1 auto; min-width: 0; }
+#glc-identity-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glc-identity-edit { min-height: 40px; }
+.glc-profile, .glc-order-form { max-height: min(52dvh, 460px); overscroll-behavior: contain; }
+.glc-profile input, .glc-order-form input, .glc-order-form select { width: 100%; min-width: 0; min-height: 48px; font-size: 16px; }
+.glc-profile-btns { flex-wrap: wrap; }
+.glc-profile-btns > button { flex: 1 1 120px; min-height: 48px; }
+.glc-consent { min-width: 0; overflow-wrap: anywhere; }
+.glc-consent input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin-top: 2px; }
+.glc-queue-text, #glc-queue-text { min-width: 0; overflow-wrap: anywhere; }
+.glc-queue-callback { flex: none; min-height: 42px; }
+
+/* Messages / bot / human support / seen / typing */
+.glc-messages { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.glc-bubble { max-width: 86%; }
+.glc-system { max-width: 94%; border-radius: 18px; overflow-wrap: anywhere; }
+.glc-notice { overflow-wrap: anywhere; }
+.glc-human-btn, .glc-talk-btn { max-width: calc(100% - 8px); min-height: 48px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.glc-attachment img, .glc-attachment video { max-width: 100%; height: auto; }
+.glc-attachment audio { width: 240px; max-width: 100%; }
+.glc-seen, .glc-typing { flex: none; }
+
+/* CSAT / closed */
+.glc-csat, .glc-closed-panel { flex: none; max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain; }
+.glc-csat-btns { flex-wrap: wrap; }
+.glc-csat-btns button { min-height: 44px; min-width: 56px; }
+.glc-csat-comment-wrap textarea { font-size: 16px; }
+.glc-csat-reason { min-height: 40px; }
+#glc-csat-send { min-height: 48px; width: 100%; }
+.glc-download-transcript { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
+
+/* Emoji / attachment preview / composer */
+.glc-emoji-menu { grid-template-columns: repeat(8, minmax(0, 1fr)); max-height: 38dvh; overflow-y: auto; overscroll-behavior: contain; flex: none; }
+.glc-emoji-menu button { min-height: 44px; padding: 4px 0; font-size: 21px; }
+.glc-attach-preview { max-height: 48dvh; overflow-y: auto; overscroll-behavior: contain; }
+.glc-attach-preview-media img, .glc-attach-preview-media video { max-width: 100%; height: auto; }
+.glc-attach-preview-media audio { max-width: 100%; }
+.glc-attach-preview-btns > button { flex: 1 1 120px; min-height: 48px; }
+.glc-form { gap: 2px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+.glc-form textarea { min-height: 44px; max-height: 96px; padding: 10px 14px; }
+.glc-attach-btn, .glc-emoji-btn { width: 42px; height: 42px; min-width: 42px; min-height: 42px; flex: none; }
+.glc-send { width: 44px; height: 44px; flex: none; }
+
+/* Proactive / lightbox */
+.glc-proactive { max-width: calc(100vw - 24px); }
+.glc-proactive-text { display: block; width: 100%; min-height: 44px; overflow-wrap: anywhere; }
+.glc-proactive-close { min-width: 40px; min-height: 40px; }
+.glc-lightbox { padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+.glc-lightbox img { object-fit: contain; }
+.glc-lightbox-close { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 44px; height: 44px; z-index: 1; }
+
+@media (max-width: 640px) {
+  #goince-live-chat { right: calc(12px + env(safe-area-inset-right)); bottom: calc(84px + env(safe-area-inset-bottom)); }
+  #goince-live-chat.glc-left { left: calc(12px + env(safe-area-inset-left)); right: auto; }
+  /* Full-screen sheet pinned to the VISUAL viewport: height
+     comes from --glc-vvh / inline top set by live-chat.js
+     while the keyboard is open, 100dvh otherwise. Width via
+     left+right (100vw can overflow with safe-area insets). */
+  #glc-panel { left: 0; right: 0; width: auto; max-width: none; height: var(--glc-vvh, 100dvh); max-height: var(--glc-vvh, 100dvh); padding-top: 0; padding-bottom: 0; }
+  #goince-live-chat.glc-left #glc-panel { left: 0; right: 0; }
+  .glc-header { padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 10px calc(12px + env(safe-area-inset-left)); }
+  .glc-messages { padding: 14px 12px; }
+  .glc-bubble { max-width: 88%; }
+  .glc-attachment img { width: min(240px, 100%); }
+  .glc-attachment video { width: min(260px, 100%); }
+  .glc-call-pill { gap: 6px; padding: 6px 6px 6px 12px; }
+  .glc-call-pill-main { flex: 1 1 auto; }
+  .glc-call-pill-btn { min-width: 48px; padding: 8px 10px; }
+}
+@media (max-width: 430px) {
+  /* Minimized-call pill: dot + phone + timer + Mute + End
+     fit 360px; the "back to call" words (aria-label keeps
+     them for screen readers) would squeeze the timer out. */
+  .glc-call-pill-restore { display: none; }
+  .glc-header-actions { gap: 6px; }
+  .glc-header-actions .glc-end-chat { padding: 8px 10px; }
+}

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <% const _brand = (typeof brand !== 'undefined' && brand) ? brand : { name: 'Goince Live Chat', logoUrl: null }; %>
 <title><%= title %> — <%= _brand.name %></title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -1658,7 +1658,122 @@
   .chat-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--admin-elev); padding: 6px; display: grid; }
   .chat-menu-panel a { padding: 9px 12px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--text); text-decoration: none; white-space: nowrap; }
   .chat-menu-panel a:hover { background: var(--surface-2); text-decoration: none; }
+  /* =========================================================
+     MOBILE LIVE CHAT AUDIT (fix/chat-mobile-audit)
+     Console pass at 360-430px, on top of the responsive
+     layer above: top bar controls (long Sound label) no
+     longer overflow/clip the profile button, the search
+     dropdown cannot slide off the left edge, canned/emoji
+     menus stay inside the composer, composer tools compact
+     to two clean rows, thread actions are 40px targets,
+     inputs are 16px (no iOS focus zoom), the shell follows
+     the visual viewport so the keyboard cannot cover the
+     composer, and safe areas are honoured (viewport-fit).
+     ========================================================= */
+  .chat-attach-preview-media img { max-width: 100%; height: auto; }
+  .chat-attachment audio { max-width: 100%; }
+  .chat-dropdown-menu, .admin-topnav-menu { max-height: calc(100dvh - 76px); overflow-y: auto; overscroll-behavior: contain; }
+  .chat-options-menu > div { max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; }
+  .chat-conv-name { flex: 1 1 auto; min-width: 0; }
+  .chat-conv-time { min-width: 0; }
+  .chat-tag, .chat-joined-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .chat-composer-inner { position: relative; }
+  @media (max-width: 860px) {
+    body:not(.admin-login-body) { height: var(--chat-vvh, 100dvh); }
+    body.admin-login-body { min-height: var(--chat-vvh, 100dvh); padding-top: calc(24px + env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    .admin-topbar { padding-top: env(safe-area-inset-top); padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); min-height: calc(52px + env(safe-area-inset-top)); }
+    .admin-sidebar { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+    .chat-context { padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: calc(18px + env(safe-area-inset-bottom)); padding-right: calc(18px + env(safe-area-inset-right)); }
+    .chat-composer { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+    .chat-scroll { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    .chat-lightbox { padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+    .chat-lightbox-close { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); min-height: 44px; }
+    /* 16px form text stops iOS Safari zooming on focus. */
+    .chat-reply textarea, .chat-field input, .chat-field textarea, .chat-field select,
+    .chat-search input, .chat-canned-search, .admin-topbar-search input[type="search"],
+    select, textarea, input[type="text"], input[type="search"], input[type="number"],
+    input[type="date"], input[type="datetime-local"], input[type="email"],
+    input[type="tel"], input[type="url"], input[type="password"], input[type="time"] { font-size: 16px; }
+    .chat-2fa-digit { font-size: 22px; }
+    /* Canned/emoji menus anchor to the composer card, not to
+       their button (the canned button sits ~100px in, so a
+       340px menu ran off the right edge at 360px). */
+    .chat-canned, .chat-emoji-wrap { position: static; }
+    .chat-canned-menu, .chat-emoji-menu { left: 8px; right: 8px; width: auto; max-width: none; bottom: calc(100% + 8px); max-height: min(46dvh, 360px); overflow-y: auto; overscroll-behavior: contain; }
+    .chat-emoji-menu { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .chat-emoji-menu button { min-height: 44px; padding: 4px 0; }
+    .chat-canned-item { min-height: 44px; overflow-wrap: anywhere; }
+    .chat-draft-preview-inner { margin-left: 0; }
+    .chat-box, .chat-inbox-list .chat-conv-list, .chat-context, .chat-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  }
+  @media (max-width: 640px) {
+    /* Search dropdown was anchored to its mid-bar button and
+       slid off the left edge; pin it to the screen instead. */
+    .admin-topbar-search { position: fixed; left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); top: calc(60px + env(safe-area-inset-top)); width: auto; max-width: none; }
+    .chat-thread-actions .chat-btn, .chat-thread-actions summary.chat-btn { height: 40px; min-height: 40px; padding: 0 10px; font-size: 12.5px; }
+    .chat-thread-actions .is-iconable { width: 40px; }
+    .chat-thread-actions .chat-panel-close { width: 40px; height: 40px; }
+    .chat-back { min-height: 40px; display: inline-flex; align-items: center; padding: 0 4px; }
+    .chat-composer { padding-left: 8px; padding-right: 8px; }
+    .chat-composer-inner { padding: 8px 10px 10px; }
+    .chat-composer-tools { gap: 6px; }
+    .chat-tool-btn { min-height: 42px; padding: 6px 10px; font-size: 12.5px; }
+    .chat-tool-extra { display: none; }
+    .chat-composer-tab { min-height: 42px; padding: 8px 12px; }
+    #chat-send-btn { min-height: 48px; padding: 11px 20px; }
+    .chat-reply { gap: 8px; }
+    .chat-reply textarea { padding: 10px 2px; max-height: 110px; }
+    .chat-join-banner .chat-btn { min-height: 48px; }
+    .chat-closed-banner form { margin-left: 0 !important; margin-top: 8px; }
+    .chat-voice-bar .chat-btn { min-height: 44px; flex: 1 1 130px; }
+    .chat-attach-preview-btns .chat-btn { min-height: 46px; flex: 1 1 120px; }
+    .chat-filterbar { margin-left: 10px; margin-right: 10px; }
+    .chat-filter-panel { margin-left: 10px; margin-right: 10px; }
+    .chat-menu-panel { min-width: min(210px, calc(100vw - 24px)); max-height: calc(100dvh - 120px); overflow-y: auto; }
+    .chat-conv-list a { padding: 11px 10px; gap: 10px; }
+    .chat-bulk-check { padding-left: 10px; min-width: 36px; justify-content: center; }
+    .chat-bulk-check input { width: 20px; height: 20px; }
+    .chat-page-head > span, .chat-page-head > .chat-btn { max-width: 100%; }
+    .chat-settings-savebar { bottom: env(safe-area-inset-bottom); }
+  }
+  @media (max-width: 430px) {
+    /* Menu + logo + Sound + search + bell + theme + profile:
+       the long Sound states ("Tap to enable", "Off in
+       Settings") pushed the profile button off a 360px
+       screen. Compact every control; Sound truncates with
+       its title/aria state intact. */
+    .admin-topbar { gap: 3px; }
+    .admin-menu-btn { width: 38px; height: 38px; }
+    .admin-topbar-brand { gap: 0; }
+    .admin-logo-img, .admin-logo-mark { width: 24px; height: 24px; }
+    .admin-topbar-right { gap: 3px; min-width: 0; }
+    .admin-topbar-search-btn, .admin-bell-btn, .admin-topbar .theme-toggle-btn { width: 38px; height: 38px; font-size: 16px; }
+    .chat-top-pill { min-height: 38px; padding: 5px 7px; font-size: 11.5px; }
+    .chat-alert-toggle { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    .admin-user-btn { min-height: 38px; padding: 4px; }
+    .admin-breadcrumb { padding-left: calc(12px + env(safe-area-inset-left)); padding-right: calc(12px + env(safe-area-inset-right)); }
+  }
+
 </style>
+<script>
+  // Mobile keyboard (fix/chat-mobile-audit): publish the
+  // visual-viewport height as --chat-vvh so the app shell
+  // (and with it the composer) stays above the on-screen
+  // keyboard instead of being covered by it.
+  (function () {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    function sync() {
+      if (vv.height) {
+        document.documentElement.style.setProperty(
+          '--chat-vvh', Math.round(vv.height) + 'px');
+      }
+    }
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    sync();
+  })();
+</script>
 <script>
   // Installable console PWA: register the network-only service
   // worker and offer Install in the profile menu when the browser

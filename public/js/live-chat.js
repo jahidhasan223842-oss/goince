@@ -232,6 +232,51 @@
 
   var open = false;
   var inThread = false;
+  // Mobile keyboard (fix/chat-mobile-audit): 100dvh does not
+  // shrink for the on-screen keyboard on iOS Safari, so the
+  // full-screen panel's composer sat hidden behind it. Pin
+  // the open panel to the visual viewport (height + offset)
+  // at phone widths; clear the pin on close / wider screens
+  // so the desktop card layout is untouched.
+  function isPhoneWidth() {
+    return !!(window.matchMedia
+      && window.matchMedia('(max-width: 640px)').matches);
+  }
+  function syncPanelViewport() {
+    if (!panel || !panel.style) return;
+    var vv = window.visualViewport;
+    if (!open || !isPhoneWidth() || !vv || !vv.height) {
+      panel.style.height = '';
+      panel.style.top = '';
+      panel.style.bottom = '';
+      if (panel.style.removeProperty) {
+        panel.style.removeProperty('--glc-vvh');
+      }
+      return;
+    }
+    var h = Math.round(vv.height) + 'px';
+    if (panel.style.setProperty) panel.style.setProperty('--glc-vvh', h);
+    panel.style.height = h;
+    panel.style.top = Math.round(vv.offsetTop || 0) + 'px';
+    panel.style.bottom = 'auto';
+    if (inThread && box) box.scrollTop = box.scrollHeight;
+  }
+  if (window.visualViewport && window.visualViewport.addEventListener) {
+    window.visualViewport.addEventListener('resize', syncPanelViewport);
+    window.visualViewport.addEventListener('scroll', syncPanelViewport);
+  }
+  if (window.addEventListener) {
+    window.addEventListener('resize', syncPanelViewport);
+    window.addEventListener('orientationchange', syncPanelViewport);
+  }
+  // Opening the widget / tapping Start must not throw the
+  // keyboard over the greeting, profile ask and messages on
+  // a phone; the customer taps the composer when ready.
+  // Desktop keeps autofocus.
+  function focusComposer() {
+    if (isPhoneWidth()) return;
+    if (input.focus) input.focus();
+  }
   var greeted = false;
   var greetingText = 'Hello! How can I help you?';
   var greetingBubble = null;
@@ -869,10 +914,12 @@
       var wait = (!behaviorCfg || behaviorCfg.estimatedWaitEnabled !== false)
         ? ' — ' + expectedReply : '';
       presenceEl.textContent = ((contentCfg && contentCfg.onlineText) || t('online')) + wait;
+      presenceEl.title = presenceEl.textContent;
       if (presenceDot) presenceDot.classList.remove('glc-dot-away');
     } else {
       presenceEl.textContent = awayMessage
         || (contentCfg && (contentCfg.awayText || contentCfg.offlineText)) || t('away');
+      presenceEl.title = presenceEl.textContent;
       if (presenceDot) presenceDot.classList.add('glc-dot-away');
     }
   }
@@ -1085,6 +1132,17 @@
       }
     }
   }
+  // Home blocks (previous chats, booking) belong ABOVE the
+  // Start chat button; appending them after it buried them
+  // below the fold on phones (fix/chat-mobile-audit).
+  function insertHomeBlock(homeEl, wrap) {
+    var start = document.getElementById('glc-start');
+    if (start && start.parentNode === homeEl && homeEl.insertBefore) {
+      homeEl.insertBefore(wrap, start);
+    } else {
+      homeEl.appendChild(wrap);
+    }
+  }
   function loadPreviousConversations() {
     fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/previous',
       { headers: { 'Accept': 'application/json' } }, 8000)
@@ -1106,7 +1164,7 @@
           item.addEventListener('click', function () { showThread(); });
           wrap.appendChild(item);
         });
-        home.appendChild(wrap);
+        insertHomeBlock(home, wrap);
       }).catch(function () { /* previous chats are a bonus */ });
   }
   function renderBooking(booking) {
@@ -1165,7 +1223,7 @@
     form.appendChild(name); form.appendChild(phone);
     form.appendChild(submit); form.appendChild(status);
     wrap.appendChild(btn); wrap.appendChild(form);
-    home.appendChild(wrap);
+    insertHomeBlock(home, wrap);
   }
   function applyConfig(cfg) {
     if (!cfg) return;
@@ -1361,7 +1419,7 @@
         talk.textContent = t('talkToUs');
         talk.addEventListener('click', function () {
           talk.remove();
-          if (input.focus) input.focus();
+          focusComposer();
         });
         box.appendChild(talk);
         box.scrollTop = box.scrollHeight;
@@ -2134,7 +2192,7 @@
         }
         setClosed(false);
         showThread();
-        if (input.focus) input.focus();
+        focusComposer();
         refresh();
       });
     }).catch(function () {
@@ -2184,8 +2242,9 @@
       checkPresence();
       refresh();
       markSeen();
-      if (inThread && input.focus) input.focus();
+      if (inThread) focusComposer();
     }
+    syncPanelViewport();
   }
 
   toggle.addEventListener('click', function () {
@@ -2202,7 +2261,7 @@
   var startBtn = document.getElementById('glc-start');
   if (startBtn) startBtn.addEventListener('click', function () {
     showThread();
-    if (input.focus) input.focus();
+    focusComposer();
   });
   var saveBtn = document.getElementById('glc-profile-save');
   if (saveBtn) saveBtn.addEventListener('click', function () { dismissProfile(true); });
@@ -2441,7 +2500,7 @@
     hideProactive(false);
     setOpen(true);
     showThread();
-    if (input.focus) input.focus();
+    focusComposer();
   });
   if (proactiveClose) proactiveClose.addEventListener('click', function () { hideProactive(true); });
 
