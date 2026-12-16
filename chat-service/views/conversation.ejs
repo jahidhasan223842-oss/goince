@@ -5064,7 +5064,7 @@
           <div class="chat-emoji-menu" id="chat-emoji-menu" hidden></div>
         </div>
         <div class="chat-canned">
-          <button type="button" class="chat-tool-btn" id="chat-canned-btn"<%= _composerLocked ? ' disabled' : '' %> aria-expanded="false" aria-haspopup="true" title="Saved replies (or type / in the reply box)">⚡ Saved replies</button>
+          <button type="button" class="chat-tool-btn" id="chat-canned-btn"<%= _composerLocked ? ' disabled' : '' %> aria-expanded="false" aria-haspopup="true" title="Saved replies (or type / in the reply box)">⚡ Saved<span class="chat-tool-extra"> replies</span></button>
           <div class="chat-canned-menu" id="chat-canned-menu" hidden>
             <input type="search" class="chat-canned-search" id="chat-canned-search" placeholder="Search saved replies..." aria-label="Search saved replies" autocomplete="off">
             <% (typeof canned !== 'undefined' ? canned : []).forEach(function (c) { %>
@@ -5075,10 +5075,10 @@
           </div>
         </div>
         <% if (typeof uploadsEnabled === 'undefined' || uploadsEnabled) { %>
-        <button type="button" class="chat-tool-btn" id="chat-attach-btn"<%= _composerLocked ? ' disabled' : '' %> title="Send a photo, video or PDF (photo max <%= typeof photoMaxMb !== 'undefined' ? photoMaxMb : 25 %> MB, PDF max <%= typeof fileMaxMb !== 'undefined' ? fileMaxMb : 100 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 200 %> MB<% } %>)">📎 Attach photo/video</button>
+        <button type="button" class="chat-tool-btn" id="chat-attach-btn"<%= _composerLocked ? ' disabled' : '' %> title="Send a photo, video or PDF (photo max <%= typeof photoMaxMb !== 'undefined' ? photoMaxMb : 25 %> MB, PDF max <%= typeof fileMaxMb !== 'undefined' ? fileMaxMb : 100 %> MB<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>, video max <%= typeof videoMaxMb !== 'undefined' ? videoMaxMb : 200 %> MB<% } %>)">📎 Attach<span class="chat-tool-extra"> photo/video</span></button>
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf<% if (typeof videoUploadEnabled === 'undefined' || videoUploadEnabled) { %>,video/mp4,video/webm<% } %>" hidden>
         <% } %>
-        <% if (typeof smartRepliesEnabled === 'undefined' || smartRepliesEnabled) { %><button type="button" class="chat-tool-btn" id="chat-smart-btn"<%= _composerLocked ? ' disabled' : '' %> aria-expanded="false" title="Suggested replies from auto reply, saved replies and help articles">✨ Smart replies</button><% } %>
+        <% if (typeof smartRepliesEnabled === 'undefined' || smartRepliesEnabled) { %><button type="button" class="chat-tool-btn" id="chat-smart-btn"<%= _composerLocked ? ' disabled' : '' %> aria-expanded="false" title="Suggested replies from auto reply, saved replies and help articles">✨ Smart<span class="chat-tool-extra"> replies</span></button><% } %>
         <button type="button" class="chat-tool-btn" id="chat-voice-btn"<%= _composerLocked ? ' disabled' : '' %> title="Record a voice note" aria-label="Record a voice note">🎙 Voice</button>
         <span class="chat-char-count" id="chat-char-count" hidden></span>
       </div>

@@ -26,8 +26,14 @@
         <button type="button" id="glc-call-video" class="glc-end-chat glc-header-call" title="Video call" aria-label="ভিডিও কল"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>ভিডিও</span></button>
         <button type="button" id="glc-notify-btn" class="glc-end-chat glc-notify-btn" title="নোটিফিকেশন চালু করুন" aria-label="নোটিফিকেশন চালু করুন" aria-pressed="false">🔕</button>
         <button type="button" id="glc-end-chat" class="glc-end-chat" hidden>End chat</button>
-        <button type="button" id="glc-close" class="glc-close" aria-label="Minimize chat">✕</button>
       </div>
+      <% /* Minimize sits on the identity row (logo + name +
+            online), the call/video/bell/end actions get their
+            own full-width row below — at 360-430px (and in the
+            370px desktop panel) one row crushed the name and
+            reply-time text word-by-word (owner screenshot,
+            fix/chat-mobile-audit). */ %>
+      <button type="button" id="glc-close" class="glc-close" aria-label="Minimize chat">✕</button>
     </div>
 
     <% /* Call screen (feat/chat-call-ux): one clear sheet for
