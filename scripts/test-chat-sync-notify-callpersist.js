@@ -71,9 +71,10 @@ check('call: backgrounded host cannot be stolen after 2.5s',
 check('call: resume deferred while hidden, dead peer resumes on return',
   callBlock.includes("document.visibilityState === 'hidden') {\n      callState.resumePending = true;")
   && callBlock.includes("pcState === 'closed' || pcState === 'failed'"));
-check('call: 9-minute grace, server expiry 600s, ping on hide, auto-PiP flag',
-  callBlock.includes('goneFor > 540000')
-  && serverSrc.includes('const CALL_ACCEPTED_IDLE_MS = 600 * 1000;')
+check('call: never-expire grace, ping on hide, auto-PiP flag',
+  !callBlock.includes('goneFor > 540000')
+  && !serverSrc.includes('CALL_ACCEPTED_IDLE_MS')
+  && serverSrc.includes('callReconnectGraceMinutes')
   && callBlock.includes("signal('ping');")
   && callBlock.includes('remote.autoPictureInPicture = true'));
 check('widget: background tabs poll (hidden early-return gone)',
@@ -272,14 +273,15 @@ check('agent: SW notification + title flash + cross-tab sound claim',
     check('call: other side gets resume (Reconnecting), call still accepted',
       res.json && (res.json.signals || []).some((x) => x.type === 'resume')
       && res.json.call && res.json.call.status === 'accepted');
-    // 11 minutes of total silence: honestly over.
+    // 11 minutes (and far longer) of silence: still accepted —
+    // never-expire grace; presence says Reconnecting instead.
     const elevenMinAgo = new Date(Date.now() - 11 * 60 * 1000);
     db.state.calls[0].answered_at = elevenMinAgo;
     db.state.signals.forEach((x) => { x.created_at = elevenMinAgo; });
     res = await customer.get('/api/conversations/' + ID_A + '/call/poll?since=0');
-    check('call: 11-minute silence ends the call (grace is finite)',
-      res.json && (!res.json.call || res.json.call.status === 'ended')
-      && res.json.lastCall && res.json.lastCall.status === 'ended',
+    check('call: 11-minute silence does NOT end the call (never expire)',
+      res.json && res.json.call && res.json.call.status === 'accepted'
+      && res.json.presence && res.json.presence.reconnecting === true,
       JSON.stringify(res.json && res.json.lastCall));
   } finally {
     server.close();

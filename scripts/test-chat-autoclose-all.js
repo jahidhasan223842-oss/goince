@@ -454,7 +454,9 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
       chat_identifier: '6'.repeat(32), visitor_key: '6'.repeat(32), ...old(60),
     });
     seedMsg(st, onCall.id, 'customer', 'calling you', minsAgo(60));
-    st.calls.push({ conversation_id: onCall.id, status: 'ringing' });
+    // Accepted + reconnecting (side silent for hours, never-expire
+    // grace): auto-close must still skip this chat.
+    st.calls.push({ conversation_id: onCall.id, status: 'accepted' });
     const scheduled = seedConv(st, {
       chat_identifier: '7'.repeat(32), visitor_key: '7'.repeat(32), ...joined, ...old(60),
     });
@@ -550,13 +552,13 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
 
     // 16 minutes later: typing chat has been idle 16m since the
     // typing ping, recent chat 18m since its message — both
-    // close. The ringing-call chat still does not.
+    // close. The reconnecting accepted-call chat still does not.
     const closed2 = await app.chatAutoCloseRun(Date.now() + 16 * 60 * 1000);
     check('all: typing chat closes 15m+ after typing stopped',
       typing.status === 'closed', typing.status);
     check('all: recent chat closes once idle past the limit',
       recent.status === 'closed', recent.status);
-    check('all: ringing-call chat still open', onCall.status === 'open', onCall.status);
+    check('all: reconnecting accepted-call chat still open', onCall.status === 'open', onCall.status);
     check('all: second sweep closed exactly 2', closed2 === 2, String(closed2));
 
     // Dedupe on a reopen + second auto-close of the same missed

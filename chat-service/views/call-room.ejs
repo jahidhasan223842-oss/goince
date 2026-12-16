@@ -212,8 +212,8 @@
   var IS_ADMIN = <%= isAdmin ? 'true' : 'false' %>;
   var CSRF = <%- JSON.stringify(csrfToken || '').replace(/</g, '\\u003c') %>;
   var STRINGS = {
-    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', scheduled: 'নির্ধারিত সময়', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।' },
-    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', scheduled: 'Scheduled for', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.' }
+    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', scheduled: 'নির্ধারিত সময়', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।', reconnecting: 'আবার সংযোগ হচ্ছে…', honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কলে নিজে থেকে ফিরে যাবেন।' },
+    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', scheduled: 'Scheduled for', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.', reconnecting: 'Reconnecting…', honestNote: 'If your phone closes the browser, sound pauses — reopen this page and you return to the same call automatically.' }
   };
   var lang = 'bn';
   function t(key) { return STRINGS[lang][key] || key; }
@@ -237,7 +237,59 @@
     pinned: '', view: 'grid', joinedAt: 0, timer: null,
     iceServers: null, effect: 'none', effectState: null,
     statsTimer: null, outputId: '', hand: false, ended: false,
+    wakeLock: null, heartbeatTimer: null,
   };
+  // Always-connected room seat: participant key/token persist
+  // in this browser, so refresh / browser-kill / returning
+  // hours later rejoins the SAME seat (server grace is Never
+  // expire by default) instead of a duplicate ghost.
+  var ROOM_SESSION_KEY = 'glc-room-session-' + ROOM.code;
+  function saveRoomSession() {
+    if (!state.me) return;
+    try {
+      localStorage.setItem(ROOM_SESSION_KEY, JSON.stringify({
+        key: state.me.key, token: state.me.token,
+        name: state.me.name, role: state.me.role,
+        status: state.me.status, muted: state.muted,
+        camOff: state.camOff, joinedAt: state.joinedAt || 0,
+      }));
+    } catch (e) { /* private mode: rejoin manually */ }
+  }
+  function clearRoomSession() {
+    try { localStorage.removeItem(ROOM_SESSION_KEY); } catch (e) {}
+  }
+  function readRoomSession() {
+    try {
+      var raw = localStorage.getItem(ROOM_SESSION_KEY);
+      var saved = raw ? JSON.parse(raw) : null;
+      return saved && saved.key && saved.token ? saved : null;
+    } catch (e) { return null; }
+  }
+  function acquireRoomWakeLock() {
+    try {
+      if (state.wakeLock || !navigator.wakeLock
+        || !navigator.wakeLock.request) return;
+      navigator.wakeLock.request('screen').then(function (lock) {
+        state.wakeLock = lock;
+        if (lock && lock.addEventListener) {
+          lock.addEventListener('release', function () {
+            if (state.wakeLock === lock) state.wakeLock = null;
+          });
+        }
+      }).catch(function () {});
+    } catch (e) { /* unsupported */ }
+  }
+  function startRoomHeartbeat() {
+    if (state.heartbeatTimer) return;
+    state.heartbeatTimer = setInterval(function () {
+      if (!state.me || state.ended) return;
+      sendState(); // updates last_seen_at server-side
+      if (document.visibilityState === 'visible') {
+        acquireRoomWakeLock();
+      }
+      saveRoomSession();
+    }, 10000);
+  }
   function el(id) { return document.getElementById(id); }
   function banner(text) {
     var b = el('room-banner');
@@ -328,7 +380,24 @@
   }
   function join(asHost) {
     var name = el('join-name').value.trim();
-    if (!asHost && !name) { banner(t('nameFirst')); return; }
+    if (!asHost && !name && !state.me) { banner(t('nameFirst')); return; }
+    if (state.me && !asHost) {
+      // Returning to a saved seat: media, then straight back in.
+      acquireMedia().then(function (stream) {
+        state.stream = stream;
+        state.video = stream.getVideoTracks().length > 0;
+        stream.getAudioTracks().forEach(function (track) { track.enabled = !state.muted; });
+        stream.getVideoTracks().forEach(function (track) { track.enabled = !state.camOff; });
+        el('join-card').hidden = true;
+        if (state.me.status === 'waiting') {
+          el('waiting-card').hidden = false;
+        } else {
+          enterCall();
+        }
+        poll();
+      }).catch(function () { banner(t('permDenied')); });
+      return;
+    }
     acquireMedia().then(function (stream) {
       state.stream = stream;
       state.video = stream.getVideoTracks().length > 0;
@@ -347,6 +416,7 @@
         return;
       }
       state.me = data.participant;
+      saveRoomSession();
       el('join-card').hidden = true;
       if (state.me.status === 'waiting') {
         el('waiting-card').hidden = false;
@@ -366,7 +436,10 @@
     el('call-area').hidden = false;
     el('controls').hidden = false;
     el('ctl-end').hidden = !(state.me && state.me.role === 'host');
-    state.joinedAt = Date.now();
+    if (!state.joinedAt) state.joinedAt = Date.now();
+    acquireRoomWakeLock();
+    startRoomHeartbeat();
+    saveRoomSession();
     renderTiles();
     renderPeople();
     sendState();
@@ -443,9 +516,34 @@
         startSpeakingMeter(peer, stream);
       };
       pc.onconnectionstatechange = function () {
-        if (pc.connectionState === 'failed') {
-          // One ICE restart attempt, offerer side only.
-          if (state.me.key < person.key) sendOffer(peer, { iceRestart: true });
+        if (pc.connectionState === 'connected'
+          || pc.connectionState === 'completed') {
+          peer.restartAttempts = 0;
+          if (peer.restartTimer) {
+            clearTimeout(peer.restartTimer);
+            peer.restartTimer = null;
+          }
+          return;
+        }
+        if (pc.connectionState === 'failed'
+          || pc.connectionState === 'disconnected') {
+          // ICE restart indefinitely with backoff (offerer
+          // side only); the seat itself never expires by
+          // default, so a peer returning hours later reconnects.
+          banner(t('reconnecting') + ' ' + t('honestNote'));
+          var scheduleRestart = function () {
+            if (!state.peers[person.key] || state.ended) return;
+            peer.restartAttempts = (peer.restartAttempts || 0) + 1;
+            if (state.me.key < person.key) {
+              sendOffer(peer, { iceRestart: true });
+            }
+            peer.restartTimer = setTimeout(scheduleRestart,
+              Math.min(30000,
+                2000 * Math.pow(2, Math.min(peer.restartAttempts, 4))));
+          };
+          if (!peer.restartTimer) {
+            peer.restartTimer = setTimeout(scheduleRestart, 3000);
+          }
         }
       };
       // Deterministic offerer (lower key offers) = no glare.
@@ -496,6 +594,7 @@
   function closePeer(key) {
     var peer = state.peers[key];
     if (!peer) return;
+    if (peer.restartTimer) clearTimeout(peer.restartTimer);
     if (peer.pc) { try { peer.pc.close(); } catch (e) {} }
     delete state.peers[key];
   }
@@ -579,7 +678,8 @@
     var handPos = state.handQueue.indexOf(key);
     tag.textContent = (handPos >= 0 ? t('hand') + ' ' + (handPos + 1) + ' · ' : '')
       + name + (isSelf ? ' (' + t('you') + ')' : '')
-      + ((person && person.muted) || (isSelf && state.muted) ? ' · ' + t('mute') : '');
+      + ((person && person.muted) || (isSelf && state.muted) ? ' · ' + t('mute') : '')
+      + (person && person.reconnecting ? ' · ' + t('reconnecting') : '');
     tile.appendChild(tag);
     var pin = document.createElement('button');
     pin.type = 'button';
@@ -636,7 +736,8 @@
         + (person.key === (state.me && state.me.key) ? ' (' + t('you') + ')' : '')
         + (person.role === 'host' ? ' 👑' : '')
         + (person.muted ? ' · ' + t('mute') : '')
-        + (person.status !== 'joined' ? ' · ' + t('waiting') : '');
+        + (person.status !== 'joined' ? ' · ' + t('waiting')
+          : person.reconnecting ? ' · ' + t('reconnecting') : '');
       row.appendChild(label);
       if (isHost && person.key !== state.me.key) {
         var actions = document.createElement('span');
@@ -788,6 +889,13 @@
   function showEnded(message) {
     if (state.ended) return;
     state.ended = true;
+    clearRoomSession();
+    if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
+    try {
+      if (state.wakeLock && state.wakeLock.release) {
+        state.wakeLock.release().catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
     if (state.pollTimer) clearTimeout(state.pollTimer);
     if (state.timer) clearInterval(state.timer);
     if (state.statsTimer) clearInterval(state.statsTimer);
@@ -808,6 +916,79 @@
     if (state.me) roomApi('leave', {});
     showEnded('');
   }
+  // Restore a saved seat on load: verify with the server,
+  // then media + straight back into the same call. If media
+  // needs a tap first, the join card stays with the name
+  // filled and Join reuses the seat (no duplicate).
+  (function restoreRoomSession() {
+    var saved = readRoomSession();
+    if (!saved) return;
+    state.me = {
+      key: saved.key, token: saved.token, name: saved.name,
+      role: saved.role, status: saved.status || 'joined',
+    };
+    state.muted = !!saved.muted;
+    state.camOff = !!saved.camOff;
+    state.joinedAt = saved.joinedAt || 0;
+    if (saved.name) el('join-name').value = saved.name;
+    roomApi('poll', { since: 0, sinceMsg: 0 }).then(function (data) {
+      if (!data || !data.ok || !data.me
+        || data.room.status === 'ended'
+        || ['removed', 'left', 'declined'].indexOf(data.me.status) >= 0) {
+        state.me = null;
+        clearRoomSession();
+        return;
+      }
+      state.me.status = data.me.status;
+      state.me.role = data.me.role;
+      (data.signals || []).forEach(function (sig) {
+        state.since = Math.max(state.since, sig.id || 0);
+      });
+      (data.messages || []).forEach(function (msg) {
+        state.sinceMsg = Math.max(state.sinceMsg, msg.id || 0);
+      });
+      banner(t('reconnecting'));
+      join(false);
+    }).catch(function () {
+      // Offline right now: keep the seat, Join retries it.
+      banner(t('reconnecting') + ' ' + t('honestNote'));
+    });
+  })();
+  document.addEventListener('visibilitychange', function () {
+    if (!state.me || state.ended) return;
+    if (document.visibilityState === 'hidden') {
+      // Float the first remote video where allowed.
+      var video = document.querySelector('.tile video');
+      try {
+        if (video && video.requestPictureInPicture
+          && !document.pictureInPictureElement) {
+          video.autoPictureInPicture = true;
+          var p = video.requestPictureInPicture();
+          if (p && p.catch) p.catch(function () {});
+        }
+      } catch (e) { /* PiP refused: seat stays, return resumes */ }
+      sendState();
+      saveRoomSession();
+    } else {
+      acquireRoomWakeLock();
+      pollNow();
+    }
+  });
+  window.addEventListener('online', function () {
+    if (state.me && !state.ended) pollNow();
+  });
+  window.addEventListener('pageshow', function () {
+    if (state.me && !state.ended) pollNow();
+  });
+  window.addEventListener('focus', function () {
+    if (state.me && !state.ended) pollNow();
+  });
+  window.addEventListener('pagehide', function () {
+    if (state.me && !state.ended) {
+      sendState();
+      saveRoomSession();
+    }
+  });
   // ---- controls ----
   function setCtl(id, on) { el(id).classList.toggle('is-on', !!on); }
   el('ctl-mute').addEventListener('click', function () {

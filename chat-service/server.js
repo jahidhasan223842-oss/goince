@@ -852,6 +852,11 @@ function createApp(db, options) {
         candidates.push(c);
       }
       if (!candidates.length) { lastAutoCloseError = ''; return 0; }
+      // A ringing/accepted call blocks auto-close — including a
+      // RECONNECTING accepted call whose side disappeared hours
+      // ago (never-expire grace): status stays 'accepted' until
+      // someone ends it, so this guard holds however long the
+      // silence lasts. No heartbeat condition here on purpose.
       const onCall = new Set();
       const candIds = candidates.map((c) => Number(c.id)).filter(Boolean);
       try {
@@ -1485,6 +1490,13 @@ function createApp(db, options) {
       patch.callRingtone = chatCalls.RINGTONES.includes(body.call_ringtone)
         ? body.call_ringtone : 'classic';
       patch.maxGroupParticipants = body.max_group_participants;
+      // Always-connected grace: only when the form carries the
+      // select, so an older cached Calls form can never reset
+      // the owner's choice (sanitize clamps to the choices).
+      if (body.call_reconnect_grace_minutes !== undefined) {
+        patch.callReconnectGraceMinutes =
+          body.call_reconnect_grace_minutes;
+      }
       }
     }
     let turnChanged = false;
@@ -3841,18 +3853,31 @@ function createApp(db, options) {
       "});",
       "self.addEventListener('notificationclick', function (event) {",
       "  var data = (event.notification && event.notification.data) || {};",
-      "  event.notification.close();",
       "  var target = data.url || '/admin';",
       "  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {",
-      "    for (var i = 0; i < list.length; i++) {",
-      "      if (data.glcChat) { list[i].postMessage({ type: 'glc-open-chat', url: target }); if ('focus' in list[i]) return list[i].focus(); }",
-      "      if (event.action === 'end' && data.glcCall) {",
-      "        list[i].postMessage({ type: 'glc-call-end' });",
-      "        if ('focus' in list[i]) return list[i].focus();",
-      "      }",
-      "      if (list[i].url.indexOf(target) >= 0 && 'focus' in list[i]) return list[i].focus();",
+      "    // Ongoing-call notification (feat/chat-call-always-connected):",
+      "    // End relays to every call page and closes the notification",
+      "    // without stealing focus; Return (or a plain tap) focuses",
+      "    // the call page — or reopens it, which auto-resumes the",
+      "    // same call — and keeps the notification while it lives.",
+      "    if (data.glcCall && event.action === 'end') {",
+      "      event.notification.close();",
+      "      for (var i = 0; i < list.length; i++) list[i].postMessage({ type: 'glc-call-end' });",
+      "      return null;",
       "    }",
-      "    if (event.action === 'end' && data.glcCall) return null;",
+      "    if (data.glcCall) {",
+      "      for (var j = 0; j < list.length; j++) {",
+      "        if (list[j].url.indexOf(target) >= 0 && 'focus' in list[j]) { list[j].postMessage({ type: 'glc-call-return' }); return list[j].focus(); }",
+      "      }",
+      "      if (list.length && 'focus' in list[0]) { list[0].postMessage({ type: 'glc-call-return', url: target }); return list[0].focus(); }",
+      "      if (self.clients.openWindow) return self.clients.openWindow(target);",
+      "      return null;",
+      "    }",
+      "    event.notification.close();",
+      "    for (var k = 0; k < list.length; k++) {",
+      "      if (data.glcChat) { list[k].postMessage({ type: 'glc-open-chat', url: target }); if ('focus' in list[k]) return list[k].focus(); }",
+      "      if (list[k].url.indexOf(target) >= 0 && 'focus' in list[k]) return list[k].focus();",
+      "    }",
       "    if (self.clients.openWindow) return self.clients.openWindow(target);",
       "    return null;",
       "  }));",
@@ -9058,10 +9083,15 @@ function createApp(db, options) {
   // chat service; media is peer-to-peer with public STUN. Some
   // strict networks may need a TURN server (not included — see the
   // Settings note). Audit fixes baked into this section:
-  //   - A ringing call expires to 'missed' after 45s and an accepted
-  //     call with no signal/heartbeat for 90s expires to 'ended', so
-  //     one abandoned call can never block every later call forever
-  //     (the old code had no expiry at all).
+  //   - A ringing call expires to 'missed' after 45s (nobody
+  //     answered). An ACCEPTED call never auto-expires by default
+  //     (owner: always connected, feat/chat-call-always-connected):
+  //     a side that disappears — browser killed, phone offline,
+  //     app switched away for hours — rejoins the same call on
+  //     return, the other side sees Reconnecting + elapsed time
+  //     meanwhile, and either side can end it manually. The owner
+  //     may cap the wait in Settings > Calls (1h/6h/24h); only
+  //     then does silence past the cap end the call.
   //   - Starting while the OTHER side already rings is 'busy' (409),
   //     never a silent hand-back of their call that made both sides
   //     offer at once (glare). Same-side re-start is idempotent.
@@ -9083,15 +9113,13 @@ function createApp(db, options) {
     rejected: [], ended: [], missed: [], cancelled: [],
   };
   const CALL_RING_TIMEOUT_MS = 45 * 1000;
-  // 600s: a side that leaves the page / backgrounds the browser
-  // (mobile browsers freeze page timers and may suspend the page
-  // entirely, so its 15s ping stops through no fault of the
-  // user) gets a 9-minute grace to return and auto-resume; only
-  // silence past that ends the call (the other side sees
-  // Reconnecting and can end it sooner). The old 150s killed
-  // calls backgrounded for a couple of minutes
-  // (fix/chat-sync-notify).
-  const CALL_ACCEPTED_IDLE_MS = 600 * 1000;
+  // No accepted-call idle expiry constant any more: the wait is
+  // the owner setting callReconnectGraceMinutes (0 = Never
+  // expire, the default — see lib/chat-calls.js). The old 600s
+  // expiry killed calls whose phone browser was killed or
+  // backgrounded past 9 minutes, exactly what the owner asked
+  // to remove. Presence (Reconnecting display) is separate and
+  // short: chatCalls.PEER_PRESENT_MS.
   // 'resume' MUST be here: without it the server refused every
   // auto-resume after navigation/refresh (400 Unknown call
   // signal) and the call died - the client sent it, the
@@ -9160,8 +9188,33 @@ function createApp(db, options) {
     }
     return { ok: true, status: nextStatus, durationSeconds: duration };
   }
+  // Last signal/heartbeat time per side (answered_at is the
+  // floor, so a just-accepted call reads as present both sides).
+  async function callLastSeenBySender(call) {
+    const answeredAt = call.answered_at
+      ? new Date(call.answered_at).getTime() : 0;
+    const lastBySender = { agent: answeredAt, customer: answeredAt };
+    try {
+      const [rows] = await db.query(
+        'SELECT sender, MAX(created_at) AS last_at FROM chat_call_signals WHERE call_id = ? GROUP BY sender',
+        [call.id]);
+      (rows || []).forEach((r) => {
+        if (r.last_at && lastBySender[r.sender] !== undefined) {
+          lastBySender[r.sender] = new Date(r.last_at).getTime();
+        }
+      });
+    } catch (e) { /* signals table shape unknown — answered_at stands */ }
+    return lastBySender;
+  }
   // Lazy expiry, checked wherever a call is read: no cron needed on
   // shared hosting, and the next poll/start always sees the truth.
+  // Ringing still expires to 'missed'. Accepted expires ONLY when
+  // the owner set a finite reconnect grace and a side has been
+  // silent past it; with Never expire (default) an accepted call
+  // stays accepted while either side is present — and even while
+  // both are away, so whoever returns first (minutes or hours
+  // later) resumes the same call and the other side's screen
+  // shows Reconnecting until they return or someone ends it.
   async function expireStaleCall(call, conversationId) {
     if (!call) return null;
     const now = Date.now();
@@ -9172,28 +9225,17 @@ function createApp(db, options) {
       return latestCallFor(conversationId);
     }
     if (call.status === 'accepted') {
-      // Per-side heartbeat: if EITHER side has sent nothing (not
-      // even a ping) past the grace, that browser is gone — the survivor
-      // pinging alone must not keep a dead call alive forever.
-      const answeredAt = call.answered_at
-        ? new Date(call.answered_at).getTime() : 0;
-      let lastBySender = { agent: answeredAt, customer: answeredAt };
-      try {
-        const [rows] = await db.query(
-          'SELECT sender, MAX(created_at) AS last_at FROM chat_call_signals WHERE call_id = ? GROUP BY sender',
-          [call.id]);
-        (rows || []).forEach((r) => {
-          if (r.last_at && lastBySender[r.sender] !== undefined) {
-            lastBySender[r.sender] = new Date(r.last_at).getTime();
-          }
-        });
-      } catch (e) { /* signals table shape unknown — answered_at stands */ }
-      const staleSide = ['agent', 'customer'].some(
-        (side) => lastBySender[side] && now - lastBySender[side] > CALL_ACCEPTED_IDLE_MS);
-      if (staleSide) {
-        const done = await transitionCall(call, 'ended', conversationId);
-        if (done.ok) return { ...call, status: 'ended', ended_at: new Date() };
-        return latestCallFor(conversationId);
+      const cfg = await getConfig();
+      if (chatCalls.reconnectGraceMs(cfg) > 0) {
+        const lastBySender = await callLastSeenBySender(call);
+        const staleSide = ['agent', 'customer'].some(
+          (side) => chatCalls.isReconnectExpired(
+            lastBySender[side], now, cfg));
+        if (staleSide) {
+          const done = await transitionCall(call, 'ended', conversationId);
+          if (done.ok) return { ...call, status: 'ended', ended_at: new Date() };
+          return latestCallFor(conversationId);
+        }
       }
     }
     return call;
@@ -9288,10 +9330,18 @@ function createApp(db, options) {
           }));
       } catch (e) { waitingCalls = []; }
     }
+    // Presence: is the other side's page still alive? Past the
+    // short presence window they read as Reconnecting (with how
+    // long), which the client shows instead of ending anything.
+    const presence = active && active.status === 'accepted'
+      ? chatCalls.callPresence(
+        await callLastSeenBySender(active), forSender, Date.now())
+      : null;
     return {
       ok: true,
       call: publicCall(active),
       lastCall: publicCall(latest),
+      presence,
       signals,
       callsEnabled: cfg.callsEnabled !== false,
       screenShareEnabled: cfg.screenShareEnabled !== false,
@@ -9524,15 +9574,22 @@ function createApp(db, options) {
       return rows || [];
     } catch (e) { return []; }
   }
-  // Lazy presence: a joined participant silent for 45s has left
-  // (closed tab / lost network); waiting guests get 10 minutes.
+  // Lazy presence: a JOINED participant follows the same
+  // always-connected grace as a 1:1 call — Never expire by
+  // default, so a killed/backgrounded browser rejoins the same
+  // seat on return (shown Reconnecting meanwhile, host can
+  // remove them); a finite owner grace caps the silence.
+  // Waiting guests (not yet admitted) get 10 minutes and
+  // ringing/invited 2 minutes, as before.
   async function expireRoomParticipants(room) {
     const now = Date.now();
+    const cfg = await getConfig();
+    const graceMs = chatCalls.reconnectGraceMs(cfg);
     const people = await roomParticipants(room.id);
     for (const person of people) {
       const seen = person.last_seen_at
         ? new Date(person.last_seen_at).getTime() : 0;
-      const limit = person.status === 'joined' ? 45000
+      const limit = person.status === 'joined' ? graceMs
         : person.status === 'waiting' ? 10 * 60 * 1000
         : person.status === 'ringing' || person.status === 'invited'
           ? 2 * 60 * 1000 : 0;
@@ -9910,7 +9967,7 @@ function createApp(db, options) {
         // Participant preview before joining (WhatsApp).
         participants: people
           .filter((p) => ['joined', 'waiting'].includes(p.status))
-          .map(chatCalls.publicParticipant),
+          .map((person) => chatCalls.publicParticipant(person)),
       });
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
@@ -10002,9 +10059,9 @@ function createApp(db, options) {
         me: chatCalls.publicParticipant(me),
         participants: people
           .filter((p) => ['joined', 'waiting', 'ringing', 'invited'].includes(p.status))
-          .map(chatCalls.publicParticipant),
+          .map((person) => chatCalls.publicParticipant(person)),
         handQueue: chatCalls.handQueue(
-          people.map(chatCalls.publicParticipant)),
+          people.map((person) => chatCalls.publicParticipant(person))),
         signals, messages,
         callSettings: chatCalls.publicCallSettings(cfg),
       });

@@ -489,10 +489,10 @@
     var fresh = session && !session.hostGoneAt
       && Date.now() - (session.ts || 0) < 3500;
     // Host page left (agent navigated away from the thread):
-    // within the 9-minute grace the pill stays as the way back -
-    // tapping it reopens the thread, which auto-resumes.
-    var resumable = session && session.hostGoneAt
-      && Date.now() - session.hostGoneAt < 540000;
+    // the pill stays as the way back with NO time limit
+    // (never-expire grace) — tapping it reopens the thread,
+    // which auto-resumes the same call however long it waited.
+    var resumable = session && session.hostGoneAt;
     var stateFresh = callPillState
       && Date.now() - (callPillState.ts || 0) < 6000;
     if (!fresh && !stateFresh && !resumable) {
@@ -567,12 +567,13 @@
       : (session && session.answeredAt
         ? (Date.now() - session.answeredAt) / 1000 : 0);
     elapsed = Math.max(0, Math.floor(elapsed));
-    var clock = Math.floor(elapsed / 60) + ':'
-      + ('0' + (elapsed % 60)).slice(-2);
+    var hrs = Math.floor(elapsed / 3600);
+    var clock = (hrs ? hrs + ':' + ('0' + Math.floor((elapsed % 3600) / 60)).slice(-2)
+      : Math.floor(elapsed / 60)) + ':' + ('0' + (elapsed % 60)).slice(-2);
     var text = callPillEl.querySelector('#glc-call-pill-text');
     if (text) {
       text.textContent = resumable && !fresh && !stateFresh
-        ? name + ' · Reconnecting'
+        ? name + ' · Reconnecting · ' + clock
         : name + ' · ' + clock;
     }
     var muteBtn = callPillEl.querySelector('#glc-call-pill-mute');

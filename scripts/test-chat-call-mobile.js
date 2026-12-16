@@ -40,9 +40,11 @@ check('shared call client identical widget + console', block === consoleBlock);
 const typesLine = (server.match(/const CALL_SIGNAL_TYPES = \[([^\]]+)\]/) || [])[1] || '';
 check("server whitelist includes 'resume' (the persistence root cause)",
   typesLine.includes("'resume'") && typesLine.includes("'offer'"));
-check('server idle expiry 600s > 9-minute resume grace',
-  server.includes('const CALL_ACCEPTED_IDLE_MS = 600 * 1000;')
-  && block.includes('goneFor > 540000'));
+check('accepted call never expires by default (never-expire grace)',
+  !server.includes('CALL_ACCEPTED_IDLE_MS')
+  && server.includes('callReconnectGraceMinutes')
+  && !block.includes('goneFor > 540000')
+  && block.includes('reconnectGraceMs() > 0'));
 check('console SW + shop SW handle ongoing-call notification End/Return',
   server.includes("data.glcCall") && server.includes('glc-call-end')
   && read('public/sw.js').includes('glc-call-end'));
@@ -57,20 +59,22 @@ check('auto PiP on hide (video) + tray notification with Return/End actions',
   && block.includes('showCallNotification()')
   && block.includes("tag: 'glc-ongoing-call'")
   && block.includes("{ action: 'return'") && block.includes("{ action: 'end'"));
-check('resume retries transient refusal, restores mute/camera/timer',
-  block.includes('resumeAttempts < 4')
+check('resume retries transient refusal indefinitely, restores mute/camera/timer',
+  block.includes('scheduleResumeRetry()')
+  && !block.includes('resumeAttempts < 4')
   && block.includes('callState.muted = !!session.muted')
-  && block.includes('callState.connectedAt = session.answeredAt'));
-check('bfcache restore renegotiates; visibility return retries resume',
+  && block.includes('session.answeredAt'));
+check('every return path renegotiates (pageshow/online/focus/visibility)',
   block.includes("window.addEventListener('pageshow'")
-  && block.includes('ev.persisted')
-  && block.includes('callState.resumePending && callState.phase'));
+  && block.includes("window.addEventListener('online'")
+  && block.includes("window.addEventListener('focus'")
+  && block.includes('handleCallReturn'));
 check('other side shows Reconnecting on resume, never ended',
   block.includes("sig.type === 'resume'")
-  && block.includes('showCallBar(CS.reconnecting'));
-check('console other-page pill stays as way back within grace',
+  && block.includes('markReconnecting'));
+check('console other-page pill stays as way back with no time limit',
   read('chat-service/views/partials/alerts-script.ejs')
-    .includes('Date.now() - session.hostGoneAt < 540000'));
+    .includes('var resumable = session && session.hostGoneAt;'));
 
 // ---- clean UI contract ----
 check('short Bangla labels (speaker/video/mute/end/accept/reject)',
@@ -81,7 +85,8 @@ check('short Bangla labels (speaker/video/mute/end/accept/reject)',
 check('no chips/pills clutter: tiny lock icon + quality bars only, no hint',
   block.includes("lock.innerHTML = callIcon('lock')")
   && !block.includes('background:rgba(11,20,26,.62);color:#d1d7db')
-  && block.includes("hint.textContent = ''; hint.hidden = true;")
+  && block.includes("hint.textContent = '';")
+  && block.includes('CS.honestNote')
   && css.includes('.glc-call-selflabel { display: none;')
   && css.includes('.has-remote-video .glc-call-remotelabel { display: none;'));
 check('sheet closed by default + forced closed on incoming/outgoing/ended',

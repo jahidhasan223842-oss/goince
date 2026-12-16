@@ -308,6 +308,12 @@ const DEFAULT_CONFIG = {
   callNoiseSuppression: true,
   callEchoCancellation: true,
   callAutoGain: true,
+  // Always-connected calls (feat/chat-call-always-connected):
+  // minutes an accepted call waits for a disappeared side to
+  // return. 0 = Never expire (owner default) — the call stays
+  // open until someone ends it; 60/360/1440 cap the wait.
+  // Edited in console Settings > Calls (owner/Admin only).
+  callReconnectGraceMinutes: 0,
   // Browser-mesh group ceiling (honest max ~8, not WhatsApp 32).
   maxGroupParticipants: 8,
   // Cloudflare TURN relay (feat/chat-cloudflare-turn): optional,
@@ -618,6 +624,10 @@ function sanitizeConfig(input) {
   if (src.callNoiseSuppression !== undefined) cfg.callNoiseSuppression = bool(src.callNoiseSuppression);
   if (src.callEchoCancellation !== undefined) cfg.callEchoCancellation = bool(src.callEchoCancellation);
   if (src.callAutoGain !== undefined) cfg.callAutoGain = bool(src.callAutoGain);
+  if (src.callReconnectGraceMinutes !== undefined) {
+    cfg.callReconnectGraceMinutes = chatCalls
+      .cleanReconnectGraceMinutes(src.callReconnectGraceMinutes);
+  }
   if (src.maxGroupParticipants !== undefined) {
     const n = parseInt(src.maxGroupParticipants, 10);
     cfg.maxGroupParticipants = Number.isFinite(n)
