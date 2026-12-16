@@ -5,7 +5,7 @@
 // whitelist (real-server regression lives in
 // test-chat-whatsapp-call.js); this suite pins the clean layout
 // contract at phone widths (360/390/430) and the persistence
-// wiring (wake lock, auto-PiP, tray notification, 120s grace).
+// wiring (wake lock, auto-PiP, tray notification, resume grace).
 //
 // Run:  NODE_PATH=~/workspace/.tmp-chat-agents/node_modules \
 //         node scripts/test-chat-call-mobile.js
@@ -40,9 +40,9 @@ check('shared call client identical widget + console', block === consoleBlock);
 const typesLine = (server.match(/const CALL_SIGNAL_TYPES = \[([^\]]+)\]/) || [])[1] || '';
 check("server whitelist includes 'resume' (the persistence root cause)",
   typesLine.includes("'resume'") && typesLine.includes("'offer'"));
-check('server idle expiry 150s > 120s resume grace',
-  server.includes('const CALL_ACCEPTED_IDLE_MS = 150 * 1000;')
-  && block.includes('goneFor > 120000'));
+check('server idle expiry 600s > 9-minute resume grace',
+  server.includes('const CALL_ACCEPTED_IDLE_MS = 600 * 1000;')
+  && block.includes('goneFor > 540000'));
 check('console SW + shop SW handle ongoing-call notification End/Return',
   server.includes("data.glcCall") && server.includes('glc-call-end')
   && read('public/sw.js').includes('glc-call-end'));
@@ -70,7 +70,7 @@ check('other side shows Reconnecting on resume, never ended',
   && block.includes('showCallBar(CS.reconnecting'));
 check('console other-page pill stays as way back within grace',
   read('chat-service/views/partials/alerts-script.ejs')
-    .includes('Date.now() - session.hostGoneAt < 120000'));
+    .includes('Date.now() - session.hostGoneAt < 540000'));
 
 // ---- clean UI contract ----
 check('short Bangla labels (speaker/video/mute/end/accept/reject)',

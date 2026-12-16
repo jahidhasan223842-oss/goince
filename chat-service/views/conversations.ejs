@@ -325,7 +325,9 @@
       }).join('');
     }
     function refresh() {
-      if (document.visibilityState === 'hidden') return;
+      // Background tabs sync too (fix/chat-sync-notify): an
+      // auto-closed chat must leave Active without a manual
+      // refresh when the agent comes back to this tab.
       fetch('/admin/conversations.json' + window.location.search, { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {

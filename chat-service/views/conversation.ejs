@@ -380,6 +380,8 @@
       answeredAt: callState.connectedAt || 0,
       ringStartedAt: callState.ringStartedAt || 0,
       phase: uiPhase(callState.lastMode),
+      hidden: typeof document !== 'undefined'
+        && document.visibilityState === 'hidden',
       ts: Date.now(),
     });
     callState.sessionSavedAt = Date.now();
@@ -494,9 +496,27 @@
     updatePill();
     return true;
   }
+  function detachPeer(pc) {
+    // A closed peer still queues connectionstatechange='closed'
+    // (fix/chat-sync-notify): without detaching, that stale event
+    // fired AFTER resume built the new peer and endWithMessage
+    // stopped the fresh media + cleared the session — the call
+    // died exactly when it was renegotiating after navigation /
+    // backgrounding. Handlers also re-check identity below.
+    if (!pc) return;
+    pc.onicecandidate = null;
+    pc.ontrack = null;
+    pc.onconnectionstatechange = null;
+    pc.oniceconnectionstatechange = null;
+  }
   function resetPeer() {
     if (callState.pc) {
+      detachPeer(callState.pc);
       try { callState.pc.close(); } catch (e) { /* already closed */ }
+    }
+    if (callState.disconnectTimer) {
+      clearTimeout(callState.disconnectTimer);
+      callState.disconnectTimer = null;
     }
     callState.pc = null;
     callState.remoteDescSet = false;
@@ -509,6 +529,15 @@
   // instead of the call ending. Brief audio gap is unavoidable
   // inline — the popup host is the zero-gap route on PC.
   function resumeCall() {
+    // A hidden page cannot take the mic/camera (the browser
+    // refuses or the prompt never shows): stay pending and let
+    // the visibility-return handler resume for real instead of
+    // burning retries into a failed screen in a background tab.
+    if (typeof document !== 'undefined'
+      && document.visibilityState === 'hidden') {
+      callState.resumePending = true;
+      return;
+    }
     var kind = callState.kind;
     callState.resumeAttempts += 1;
     acquireMedia(kind).then(function () {
@@ -941,7 +970,10 @@
   function stopCallMedia() {
     if (callState.stream) callState.stream.getTracks().forEach(function (t) { t.stop(); });
     if (callState.screenStream) callState.screenStream.getTracks().forEach(function (t) { t.stop(); });
-    if (callState.pc) { try { callState.pc.close(); } catch (e) { /* already closed */ } }
+    if (callState.pc) {
+      detachPeer(callState.pc);
+      try { callState.pc.close(); } catch (e) { /* already closed */ }
+    }
     ['glc-call-remote', 'glc-call-local'].forEach(function (id) {
       var el = callEl(id);
       if (el) { el.srcObject = null; el.hidden = true; }
@@ -1151,6 +1183,7 @@
       }
     }
     pc.onicecandidate = function (ev) {
+      if (callState.pc !== pc) return; // stale peer after resume
       if (ev.candidate) {
         signal('ice', {
           candidate: ev.candidate.candidate,
@@ -1161,6 +1194,7 @@
       }
     };
     pc.ontrack = function (ev) {
+      if (callState.pc !== pc) return; // stale peer after resume
       var remote = callEl('glc-call-remote');
       if (!remote) return;
       var stream = ev.streams && ev.streams[0];
@@ -1169,6 +1203,10 @@
         stream.addTrack(ev.track);
       }
       if (remote.srcObject !== stream) remote.srcObject = stream;
+      // Chrome auto-PiP on tab switch (video): the flag plus the
+      // visibility handler's requestPictureInPicture cover the
+      // browsers that allow each route.
+      try { remote.autoPictureInPicture = true; } catch (e) { /* unsupported */ }
       remote.muted = !callState.speakerOn;
       remote.volume = callState.volume == null ? 1 : callState.volume;
       var savedOutput = callState.outputId || localPref('output', '');
@@ -1207,8 +1245,12 @@
       startLevelMeter(stream);
       playEl(remote);
     };
-    pc.onconnectionstatechange = function () { onConnState(pc.connectionState); };
+    pc.onconnectionstatechange = function () {
+      if (callState.pc !== pc) return; // stale 'closed' must not end the resumed call
+      onConnState(pc.connectionState);
+    };
     pc.oniceconnectionstatechange = function () {
+      if (callState.pc !== pc) return;
       if (pc.iceConnectionState === 'failed') onConnState('failed');
       else if (pc.iceConnectionState === 'disconnected') onConnState('disconnected');
       else if (pc.iceConnectionState === 'connected'
@@ -1307,8 +1349,11 @@
       callState.weak = true;
       showCallBar(CS.weak, 'active');
       if (callState.disconnectTimer) clearTimeout(callState.disconnectTimer);
+      var disconnectedPc = callState.pc;
       callState.disconnectTimer = setTimeout(function () {
-        restartIce();
+        // Only restart the peer that actually disconnected —
+        // a resume may have replaced it meanwhile.
+        if (callState.pc === disconnectedPc) restartIce();
       }, 5000);
       return;
     }
@@ -1652,9 +1697,10 @@
             schedulePoll();
             return;
           }
-          // Grace: return within 120s and the same call resumes;
-          // after that it is honestly over (server expiry 150s).
-          if (session.hostGoneAt && goneFor > 120000) {
+          // Grace: return within 9 minutes and the same call
+          // resumes; after that it is honestly over (server
+          // expiry 600s — mobile backgrounding freezes timers).
+          if (session.hostGoneAt && goneFor > 540000) {
             clearSession(latest.id);
             callState.lastEndedId = latest.id;
             signal('end');
@@ -1662,9 +1708,17 @@
             schedulePoll();
             return;
           }
+          // Steal guard (fix/chat-sync-notify): a merely
+          // BACKGROUNDED host tab has throttled timers, so its
+          // session heartbeat goes stale while the call is alive
+          // there — another tab used to "resume" (steal) it after
+          // 2.5s and break the real host. Quick resume is only
+          // for a host that actually left (hostGoneAt, set on
+          // pagehide); a silent host is taken over only after a
+          // long silence (crash/kill), longer if it was hidden.
           var resumable = session.hostGoneAt
             ? !(session.mode === 'popup' && !isPopupPage())
-            : staleFor > (session.mode === 'popup' ? 15000 : 2500);
+            : staleFor > (session.hidden ? 90000 : 20000);
           if (resumable) {
             signals.forEach(function (s) {
               callState.since = Math.max(callState.since, s.id || 0);
@@ -2010,6 +2064,8 @@
         var session = readSession();
         if (session && session.hostId === myHostId()) {
           session.hostGoneAt = Date.now();
+          session.ts = Date.now();
+          session.hidden = false;
           storageSet(CALL_SESSION_KEY, session);
         }
         broadcastCall({ type: 'host-gone' });
@@ -2049,14 +2105,29 @@
         autoPipOnHide();
         showCallNotification();
         saveSession();
+        // Last heartbeat before the browser may freeze us: the
+        // server grace clock starts from the freshest ping.
+        callState.lastPingAt = Date.now();
+        signal('ping');
         return;
       }
       if (document.visibilityState === 'visible') {
         closeCallNotification();
         exitAutoPip();
         if (callState.phase !== 'idle') acquireWakeLock();
-        if (callState.resumePending && callState.phase !== 'idle') {
+        // Backgrounding can kill the peer while the page lives
+        // (mobile OS reclaim): a dead/disconnected peer on
+        // return renegotiates at once, not only a pending resume.
+        var pcState = callState.pc
+          && (callState.pc.connectionState
+            || callState.pc.iceConnectionState);
+        if (callState.phase !== 'idle' && callState.call
+          && (callState.resumePending
+            || pcState === 'closed' || pcState === 'failed'
+            || pcState === 'disconnected')) {
+          callState.resumePending = true;
           callState.resumeAttempts = 0;
+          showCallBar(CS.reconnecting, 'active');
           resumeCall();
         }
         pollCallNow();
@@ -4292,15 +4363,40 @@
       var banner = document.getElementById('chat-closed-banner');
       if (banner) {
         var who = closedByState === 'customer' ? 'the customer'
+          : closedByState === 'auto' ? null
           : (closedByNameState || (closedByState === 'agent' ? 'an agent' : null));
         var bannerText = document.getElementById('chat-closed-banner-text');
-        if (bannerText) bannerText.textContent = 'This chat has been closed' + (who ? ' by ' + who : '')
+        if (bannerText) bannerText.textContent = (closedByState === 'auto'
+          ? 'This chat was closed automatically due to inactivity'
+          : 'This chat has been closed' + (who ? ' by ' + who : ''))
           + '. It is in History — you can read and export it, or reopen it to continue the conversation.';
         banner.hidden = !closedState;
       }
       if (closedState && typeof updateDraftPreview === 'function') {
         updateDraftPreview(null, false);
       }
+      // Keep this thread's sidebar row honest the moment the
+      // status flips (fix/chat-sync-notify): the row used to keep
+      // data-status="open" + an Open pill forever, and the list
+      // refresh trusted that stale row and re-inserted the closed
+      // chat into Active on every poll.
+      var sideRow = document.querySelector(
+        '#chat-side-list [data-conversation-id="' + conversationId + '"]');
+      if (sideRow) {
+        sideRow.setAttribute('data-status', closedState ? 'closed' : 'open');
+        var rowPill = sideRow.querySelector('.chat-pill-open, .chat-pill-closed');
+        if (rowPill) {
+          rowPill.textContent = closedState ? 'Closed' : 'Open';
+          rowPill.className = 'chat-pill ' + (closedState ? 'chat-pill-closed' : 'chat-pill-open');
+        }
+        var rowLink = sideRow.querySelector('a');
+        if (rowLink) rowLink.href = '/admin/conversations/' + conversationId
+          + '?status=' + (closedState ? 'closed' : 'open');
+        sideRow.classList.remove('is-waiting');
+        sideRow.removeAttribute('data-waiting');
+      }
+      var panelClose = document.getElementById('chat-panel-close');
+      if (panelClose) panelClose.href = '/admin?status=' + (closedState ? 'closed' : 'open');
       updateJoinBanner();
     }
     // Join / lock-until-joined. Unjoined or joined by someone
@@ -5357,23 +5453,39 @@
       draftPollTimer = setTimeout(pollDraftPreview, delay);
     }
     function pollDraftPreview() {
-      if (closedState) { updateDraftPreview(null, false); return; }
-      if (document.visibilityState === 'hidden') { scheduleDraftPoll(3000); return; }
+      // Even a closed thread keeps a slow status watch so an
+      // agent reopening it from History unlocks this pane too;
+      // a hidden console tab still syncs (slower), so returning
+      // to it never shows a stale Open (fix/chat-sync-notify).
+      var hiddenTab = document.visibilityState === 'hidden';
       fetch('/admin/conversations/' + conversationId + '/typing-preview',
         { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           typingPreviewEnabled = !data || data.enabled !== false;
           if (data && 'currentPage' in data) updateNowViewing(data.currentPage);
+          var wasClosed = closedState;
+          if (data && data.status) setStatus(data.status, data.closedBy, data.closedByName);
           updateDraftPreview(data && data.customerDraft,
             !!(data && data.customerTyping));
-          scheduleDraftPoll(!typingPreviewEnabled ? 10000
+          if (data && data.status && wasClosed !== closedState) {
+            // Status flipped under us (auto-close / customer or
+            // agent close / reopen): pull messages (system line),
+            // the sidebar (Active<->History) and counts at once.
+            refresh();
+          }
+          scheduleDraftPoll(hiddenTab ? 5000
+            : closedState ? 5000
+            : !typingPreviewEnabled ? 10000
             : (data && data.customerDraft) ? 1000 : 1500);
         }).catch(function () { scheduleDraftPoll(3000); });
     }
     scheduleDraftPoll(800);
     function refresh() {
-      if (document.visibilityState === 'hidden') return;
+      // No hidden-tab early return (fix/chat-sync-notify): a
+      // backgrounded console must still move an auto-closed chat
+      // out of Active and lock the composer; timers throttle in
+      // the background, which is pacing enough.
       var stick = nearBottom();
       fetch('/admin/conversations/' + conversationId + '/messages'
         + (lastMessageId ? '?since_id=' + lastMessageId : ''),
@@ -5441,8 +5553,10 @@
               // belongs in this view (a closed thread under the
               // Active tab stays out of Active).
               var currentRow = sideList.querySelector('[data-conversation-id="' + conversationId + '"]');
-              var rowStatus = currentRow && currentRow.getAttribute('data-status');
-              var rowClosed = rowStatus === 'closed' || rowStatus === 'resolved';
+              // The LIVE thread status decides, never the row's
+              // possibly-stale data-status: trusting the row kept
+              // an auto-closed chat in Active forever (owner bug).
+              var rowClosed = closedState;
               var rowBelongs = wantStatus === 'all'
                 || (wantStatus === 'closed' ? rowClosed : !rowClosed);
               if (currentRow && rowBelongs) {

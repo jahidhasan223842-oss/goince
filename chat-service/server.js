@@ -3845,6 +3845,7 @@ function createApp(db, options) {
       "  var target = data.url || '/admin';",
       "  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {",
       "    for (var i = 0; i < list.length; i++) {",
+      "      if (data.glcChat) { list[i].postMessage({ type: 'glc-open-chat', url: target }); if ('focus' in list[i]) return list[i].focus(); }",
       "      if (event.action === 'end' && data.glcCall) {",
       "        list[i].postMessage({ type: 'glc-call-end' });",
       "        if ('focus' in list[i]) return list[i].focus();",
@@ -5623,6 +5624,11 @@ function createApp(db, options) {
   // poll when the customer closes the chat from the widget.
   app.get('/admin/conversations/:id/messages', requireAdminUi, async (req, res) => {
     try {
+      // Console thread poll also drives the auto-close sweep
+      // (fix/chat-sync-notify): the widget poll closing a chat
+      // while this endpoint never swept left the console showing
+      // Open until some other surface happened to sweep.
+      maybeAutoCloseInactive().catch(() => {});
       const [[conversation]] = await db.query('SELECT * FROM chat_conversations WHERE id = ?', [req.params.id]);
       let messages = await getMessages(req.params.id);
       // since_id (audit poll payload): the thread poll used to
@@ -5710,6 +5716,12 @@ function createApp(db, options) {
   app.get('/admin/conversations/:id/typing-preview', requireAdminUi, async (req, res) => {
     try {
       const cfg = await getConfig();
+      // Status rides the FAST poll too (fix/chat-sync-notify):
+      // an auto-close (or customer/agent close) must flip the
+      // console thread to Closed within ~1.5s, not wait for the
+      // 10s message/list refresh — owner screenshot showed the
+      // widget closed while the console still said Open/Active.
+      maybeAutoCloseInactive().catch(() => {});
       if (cfg.typingPreviewEnabled === false) {
         const convOff = await getConversationById(req.params.id).catch(() => null);
         return res.json({
@@ -5717,6 +5729,9 @@ function createApp(db, options) {
           customerTyping: isCustomerTyping(req.params.id),
           customerDraft: null,
           currentPage: currentPageOf(convOff),
+          status: convOff ? publicStatus(convOff) : 'open',
+          closedBy: (convOff && convOff.closed_by) || null,
+          closedByName: (convOff && convOff.closed_by_name) || null,
         });
       }
       const conversation = await getConversationById(req.params.id).catch(() => null);
@@ -5726,10 +5741,16 @@ function createApp(db, options) {
         return res.json({
           enabled: true, customerTyping: false, customerDraft: null,
           currentPage: currentPageOf(conversation),
+          status: conversation ? publicStatus(conversation) : 'open',
+          closedBy: (conversation && conversation.closed_by) || null,
+          closedByName: (conversation && conversation.closed_by_name) || null,
         });
       }
       res.json({
         enabled: true,
+        status: publicStatus(conversation),
+        closedBy: conversation.closed_by || null,
+        closedByName: conversation.closed_by_name || null,
         customerTyping: isCustomerTyping(conversation.id),
         customerDraft: customerDraft(conversation.id),
         // Live current page on the fast poll, so "Now viewing"
@@ -9062,10 +9083,15 @@ function createApp(db, options) {
     rejected: [], ended: [], missed: [], cancelled: [],
   };
   const CALL_RING_TIMEOUT_MS = 45 * 1000;
-  // 150s: a side that leaves the page / backgrounds the browser
-  // gets a 120s grace to return and auto-resume; only silence
-  // past that ends the call (the other side sees Reconnecting).
-  const CALL_ACCEPTED_IDLE_MS = 150 * 1000;
+  // 600s: a side that leaves the page / backgrounds the browser
+  // (mobile browsers freeze page timers and may suspend the page
+  // entirely, so its 15s ping stops through no fault of the
+  // user) gets a 9-minute grace to return and auto-resume; only
+  // silence past that ends the call (the other side sees
+  // Reconnecting and can end it sooner). The old 150s killed
+  // calls backgrounded for a couple of minutes
+  // (fix/chat-sync-notify).
+  const CALL_ACCEPTED_IDLE_MS = 600 * 1000;
   // 'resume' MUST be here: without it the server refused every
   // auto-resume after navigation/refresh (400 Unknown call
   // signal) and the call died - the client sent it, the
@@ -9147,7 +9173,7 @@ function createApp(db, options) {
     }
     if (call.status === 'accepted') {
       // Per-side heartbeat: if EITHER side has sent nothing (not
-      // even a ping) for 90s, that browser is gone — the survivor
+      // even a ping) past the grace, that browser is gone — the survivor
       // pinging alone must not keep a dead call alive forever.
       const answeredAt = call.answered_at
         ? new Date(call.answered_at).getTime() : 0;

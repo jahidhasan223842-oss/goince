@@ -121,6 +121,10 @@
       callbackAlready: 'আপনার কলব্যাক অনুরোধ আগেই পেয়েছি — আমরা ফোন করব।',
       callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01...) দিয়ে আবার চেষ্টা করুন।',
       callbackSending: 'পাঠানো হচ্ছে...',
+      newMessage: 'নতুন বার্তা',
+      notifyEnable: 'নোটিফিকেশন চালু করুন',
+      notifyOn: 'নোটিফিকেশন চালু আছে',
+      notifyBlocked: 'ব্রাউজারে নোটিফিকেশন বন্ধ আছে',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -203,6 +207,10 @@
       callbackAlready: 'আপনার কলব্যাক অনুরোধ আগেই পেয়েছি — আমরা ফোন করব।',
       callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01...) দিয়ে আবার চেষ্টা করুন।',
       callbackSending: 'পাঠানো হচ্ছে...',
+      newMessage: 'নতুন বার্তা',
+      notifyEnable: 'নোটিফিকেশন চালু করুন',
+      notifyOn: 'নোটিফিকেশন চালু আছে',
+      notifyBlocked: 'ব্রাউজারে নোটিফিকেশন বন্ধ আছে',
     },
   };
   var lang = 'en';
@@ -318,8 +326,16 @@
       if (audioCtx.state === 'suspended' && audioCtx.resume) {
         audioCtx.resume().catch(function () { /* still locked */ });
       }
+      // Remember the unlock (fix/chat-sync-notify): a later page
+      // may then resume the context on load where the browser's
+      // autoplay policy allows (engaged sites), and the first
+      // tap anywhere re-unlocks everywhere else.
+      try { localStorage.setItem('glc-audio-unlocked', '1'); } catch (e) { /* ignore */ }
     } catch (e) { /* audio unavailable — chat still works */ }
   }
+  try {
+    if (localStorage.getItem('glc-audio-unlocked') === '1') unlockAudio();
+  } catch (e) { /* ignore */ }
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('pointerdown', unlockAudio);
     document.addEventListener('keydown', unlockAudio);
@@ -860,14 +876,120 @@
       if (presenceDot) presenceDot.classList.add('glc-dot-away');
     }
   }
+  // ---- Site-wide new-message alerts (fix/chat-sync-notify) ----
+  // The widget is on every shop page (footer) and now polls in
+  // background tabs too, so an agent reply reaches the customer
+  // on ANY tab/page: sound (once across tabs), unread badge,
+  // tab-title flash, and a browser/service-worker notification
+  // when the chat is minimized or the tab is hidden. Clicking
+  // the notification focuses a shop tab and opens the chat.
+  var notifyTabId = 't' + Date.now().toString(36)
+    + Math.random().toString(36).slice(2, 9);
+  var notifyChannel = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      notifyChannel = new BroadcastChannel('glc-chat-notify');
+      notifyChannel.onmessage = function (ev) {
+        var msg = ev && ev.data;
+        if (!msg || msg.tabId === notifyTabId) return;
+        if (msg.type === 'seen') {
+          unseenAdmin = 0;
+          setBadge();
+          stopTitleFlash();
+        }
+      };
+    }
+  } catch (e) { notifyChannel = null; }
+  function broadcastNotify(msg) {
+    if (!notifyChannel) return;
+    try { msg.tabId = notifyTabId; notifyChannel.postMessage(msg); }
+    catch (e) { /* channel closed */ }
+  }
+  // Sound-once claim across tabs: every tab writes its claim for
+  // this message id, then re-reads after a beat — only the tab
+  // whose claim survived plays. (The OS notification needs no
+  // claim: the same tag replaces itself.)
+  function claimSoundOnce(messageId, play) {
+    var key = 'glc-notify-claim';
+    try {
+      var prev = JSON.parse(localStorage.getItem(key) || 'null');
+      if (prev && Number(prev.id) >= Number(messageId)
+        && Date.now() - (prev.ts || 0) < 60000) return;
+      localStorage.setItem(key, JSON.stringify(
+        { id: Number(messageId), tabId: notifyTabId, ts: Date.now() }));
+    } catch (e) { play(); return; }
+    setTimeout(function () {
+      try {
+        var winner = JSON.parse(localStorage.getItem(key) || 'null');
+        if (winner && winner.tabId === notifyTabId
+          && Number(winner.id) === Number(messageId)) play();
+      } catch (e) { play(); }
+    }, 180);
+  }
+  function showChatNotification(previewText) {
+    if (open && document.visibilityState !== 'hidden') return;
+    if (typeof Notification === 'undefined'
+      || Notification.permission !== 'granted') return;
+    var title = t('newMessage') + ' — Goince';
+    var body = String(previewText || '').slice(0, 140);
+    var data = { url: window.location.pathname + '#glc-chat', glcChat: true };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.showNotification) {
+            return reg.showNotification(title, {
+              body: body, tag: 'glc-chat-message', renotify: true,
+              icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+              data: data,
+            });
+          }
+          throw new Error('no sw registration');
+        }).catch(function () { plainNotification(title, body); });
+        return;
+      }
+    } catch (e) { /* fall through to plain */ }
+    plainNotification(title, body);
+  }
+  function plainNotification(title, body) {
+    try {
+      var n = new Notification(title,
+        { body: body, tag: 'glc-chat-message', icon: '/icons/icon-192.png' });
+      n.onclick = function () {
+        try { window.focus(); } catch (e) { /* ignore */ }
+        setOpen(true);
+        showThread();
+        n.close();
+      };
+    } catch (e) { /* blocked: badge + sound still cover it */ }
+  }
+  function renderNotifyButton() {
+    var btn = document.getElementById('glc-notify-btn');
+    if (!btn) return;
+    if (typeof Notification === 'undefined') { btn.hidden = true; return; }
+    btn.hidden = false;
+    var perm = Notification.permission;
+    btn.textContent = perm === 'granted' ? '🔔' : '🔕';
+    btn.title = perm === 'granted' ? t('notifyOn')
+      : perm === 'denied' ? t('notifyBlocked') : t('notifyEnable');
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', perm === 'granted' ? 'true' : 'false');
+  }
+  function stopTitleFlash() {
+    if (titleTimer) { clearInterval(titleTimer); titleTimer = null; }
+    if (document.title !== originalTitle) document.title = originalTitle;
+  }
   function flashTabTitle() {
-    if (!behaviorCfg || behaviorCfg.tabTitleNotification === false || !document.hidden) return;
+    if (behaviorCfg && behaviorCfg.tabTitleNotification === false) return;
+    if (!document.hidden && open) return;
     if (titleTimer) return;
     var flip = false;
     titleTimer = setInterval(function () {
       flip = !flip;
-      document.title = flip ? '(1) New message — ' + originalTitle : originalTitle;
-      if (!document.hidden) { clearInterval(titleTimer); titleTimer = null; document.title = originalTitle; }
+      var count = Math.max(1, unseenAdmin);
+      document.title = flip
+        ? '(' + count + ') ' + t('newMessage') + ' — ' + originalTitle
+        : originalTitle;
+      if (!document.hidden && open) stopTitleFlash();
     }, 1000);
   }
   function showMessagePreview(text) {
@@ -1499,7 +1621,12 @@
 
   function refresh() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return Promise.resolve();
+    // Background tabs poll too (fix/chat-sync-notify): this was
+    // the root cause of "no sound/notification on another tab" —
+    // a hidden tab returned early and never saw the agent reply
+    // until the customer came back to it. Browser timer
+    // throttling paces hidden polls; typing/presence below stay
+    // foreground-only.
     // since_id: poll only for NEW messages (fix/chat-www-cors) —
     // re-downloading the whole history every 5 seconds wastes a
     // mobile customer's data on a long conversation. Status /
@@ -1515,6 +1642,7 @@
         var sawAdmin = false;
         var newAdminCount = 0;
         var lastAdminPreviewText = '';
+        var lastAdminMessageId = 0;
         // First poll after load (or after a conversation switch)
         // renders history — old agent messages must not auto-open
         // the widget or play a sound. Only later polls count.
@@ -1530,6 +1658,7 @@
           if (m.sender === 'admin' || m.sender === 'bot') {
             sawAdmin = true;
             newAdminCount += 1;
+            if (Number(m.id) > lastAdminMessageId) lastAdminMessageId = Number(m.id);
             if (m.message) lastAdminPreviewText = m.message;
             if (!open) unseenAdmin += 1;
           }
@@ -1585,10 +1714,17 @@
         // or a closed chat.
         if (!isBaselinePoll && !switchedConversation && newAdminCount > 0
           && !statusClosed) {
-          playWidgetSound('widget');
+          claimSoundOnce(lastAdminMessageId || Date.now(), function () {
+            playWidgetSound('widget');
+          });
           flashTabTitle();
+          showChatNotification(lastAdminPreviewText);
           if (!open) showMessagePreview(lastAdminPreviewText);
-          if (!open && autoOpenEnabled) {
+          // Auto-open only a VISIBLE minimized widget: opening in
+          // a hidden tab would clear the unread badge before the
+          // customer ever saw it.
+          if (!open && autoOpenEnabled
+            && document.visibilityState !== 'hidden') {
             setOpen(true);
             showThread();
           }
@@ -1596,7 +1732,7 @@
         if (!switchedConversation) pollBaselineDone = true;
         reportCurrentPage(false);
         setBadge();
-        if (open) {
+        if (open && document.visibilityState !== 'hidden') {
           fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/typing', {
             headers: { 'Accept': 'application/json' },
           }, 8000)
@@ -2032,6 +2168,9 @@
     if (open) {
       unseenAdmin = 0;
       setBadge();
+      stopTitleFlash();
+      broadcastNotify({ type: 'seen' });
+      renderNotifyButton();
       if (!inThread && Object.keys(renderedIds).length > 0) showThread();
       if (!greeted && inThread) showThread();
       // Greeting bubble exists from first open even on the home
@@ -2822,8 +2961,43 @@
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') refresh();
+      if (document.visibilityState === 'visible') {
+        if (open) stopTitleFlash();
+        refresh();
+      }
     });
+    // Notification click (service worker relays): open the chat
+    // in this tab. A fresh tab opened by the click carries
+    // #glc-chat and opens below at boot.
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
+        navigator.serviceWorker.addEventListener('message', function (ev) {
+          var data = ev && ev.data;
+          if (data && data.type === 'glc-open-chat') {
+            setOpen(true);
+            showThread();
+          }
+        });
+      }
+    } catch (e) { /* SW messaging is best-effort */ }
+    var notifyBtn = document.getElementById('glc-notify-btn');
+    if (notifyBtn) {
+      notifyBtn.addEventListener('click', function () {
+        unlockAudio();
+        if (typeof Notification === 'undefined'
+          || !Notification.requestPermission) { renderNotifyButton(); return; }
+        if (Notification.permission === 'default') {
+          Notification.requestPermission().then(function (perm) {
+            try { localStorage.setItem('glc-notify-permission', perm); }
+            catch (e) { /* ignore */ }
+            renderNotifyButton();
+          }).catch(function () { renderNotifyButton(); });
+        } else {
+          renderNotifyButton();
+        }
+      });
+      renderNotifyButton();
+    }
   }
   // Live current page: report the shop page this customer is on
   // (path + title only, never the query string) so the console
@@ -3416,6 +3590,8 @@
       answeredAt: callState.connectedAt || 0,
       ringStartedAt: callState.ringStartedAt || 0,
       phase: uiPhase(callState.lastMode),
+      hidden: typeof document !== 'undefined'
+        && document.visibilityState === 'hidden',
       ts: Date.now(),
     });
     callState.sessionSavedAt = Date.now();
@@ -3530,9 +3706,27 @@
     updatePill();
     return true;
   }
+  function detachPeer(pc) {
+    // A closed peer still queues connectionstatechange='closed'
+    // (fix/chat-sync-notify): without detaching, that stale event
+    // fired AFTER resume built the new peer and endWithMessage
+    // stopped the fresh media + cleared the session — the call
+    // died exactly when it was renegotiating after navigation /
+    // backgrounding. Handlers also re-check identity below.
+    if (!pc) return;
+    pc.onicecandidate = null;
+    pc.ontrack = null;
+    pc.onconnectionstatechange = null;
+    pc.oniceconnectionstatechange = null;
+  }
   function resetPeer() {
     if (callState.pc) {
+      detachPeer(callState.pc);
       try { callState.pc.close(); } catch (e) { /* already closed */ }
+    }
+    if (callState.disconnectTimer) {
+      clearTimeout(callState.disconnectTimer);
+      callState.disconnectTimer = null;
     }
     callState.pc = null;
     callState.remoteDescSet = false;
@@ -3545,6 +3739,15 @@
   // instead of the call ending. Brief audio gap is unavoidable
   // inline — the popup host is the zero-gap route on PC.
   function resumeCall() {
+    // A hidden page cannot take the mic/camera (the browser
+    // refuses or the prompt never shows): stay pending and let
+    // the visibility-return handler resume for real instead of
+    // burning retries into a failed screen in a background tab.
+    if (typeof document !== 'undefined'
+      && document.visibilityState === 'hidden') {
+      callState.resumePending = true;
+      return;
+    }
     var kind = callState.kind;
     callState.resumeAttempts += 1;
     acquireMedia(kind).then(function () {
@@ -3977,7 +4180,10 @@
   function stopCallMedia() {
     if (callState.stream) callState.stream.getTracks().forEach(function (t) { t.stop(); });
     if (callState.screenStream) callState.screenStream.getTracks().forEach(function (t) { t.stop(); });
-    if (callState.pc) { try { callState.pc.close(); } catch (e) { /* already closed */ } }
+    if (callState.pc) {
+      detachPeer(callState.pc);
+      try { callState.pc.close(); } catch (e) { /* already closed */ }
+    }
     ['glc-call-remote', 'glc-call-local'].forEach(function (id) {
       var el = callEl(id);
       if (el) { el.srcObject = null; el.hidden = true; }
@@ -4187,6 +4393,7 @@
       }
     }
     pc.onicecandidate = function (ev) {
+      if (callState.pc !== pc) return; // stale peer after resume
       if (ev.candidate) {
         signal('ice', {
           candidate: ev.candidate.candidate,
@@ -4197,6 +4404,7 @@
       }
     };
     pc.ontrack = function (ev) {
+      if (callState.pc !== pc) return; // stale peer after resume
       var remote = callEl('glc-call-remote');
       if (!remote) return;
       var stream = ev.streams && ev.streams[0];
@@ -4205,6 +4413,10 @@
         stream.addTrack(ev.track);
       }
       if (remote.srcObject !== stream) remote.srcObject = stream;
+      // Chrome auto-PiP on tab switch (video): the flag plus the
+      // visibility handler's requestPictureInPicture cover the
+      // browsers that allow each route.
+      try { remote.autoPictureInPicture = true; } catch (e) { /* unsupported */ }
       remote.muted = !callState.speakerOn;
       remote.volume = callState.volume == null ? 1 : callState.volume;
       var savedOutput = callState.outputId || localPref('output', '');
@@ -4243,8 +4455,12 @@
       startLevelMeter(stream);
       playEl(remote);
     };
-    pc.onconnectionstatechange = function () { onConnState(pc.connectionState); };
+    pc.onconnectionstatechange = function () {
+      if (callState.pc !== pc) return; // stale 'closed' must not end the resumed call
+      onConnState(pc.connectionState);
+    };
     pc.oniceconnectionstatechange = function () {
+      if (callState.pc !== pc) return;
       if (pc.iceConnectionState === 'failed') onConnState('failed');
       else if (pc.iceConnectionState === 'disconnected') onConnState('disconnected');
       else if (pc.iceConnectionState === 'connected'
@@ -4343,8 +4559,11 @@
       callState.weak = true;
       showCallBar(CS.weak, 'active');
       if (callState.disconnectTimer) clearTimeout(callState.disconnectTimer);
+      var disconnectedPc = callState.pc;
       callState.disconnectTimer = setTimeout(function () {
-        restartIce();
+        // Only restart the peer that actually disconnected —
+        // a resume may have replaced it meanwhile.
+        if (callState.pc === disconnectedPc) restartIce();
       }, 5000);
       return;
     }
@@ -4688,9 +4907,10 @@
             schedulePoll();
             return;
           }
-          // Grace: return within 120s and the same call resumes;
-          // after that it is honestly over (server expiry 150s).
-          if (session.hostGoneAt && goneFor > 120000) {
+          // Grace: return within 9 minutes and the same call
+          // resumes; after that it is honestly over (server
+          // expiry 600s — mobile backgrounding freezes timers).
+          if (session.hostGoneAt && goneFor > 540000) {
             clearSession(latest.id);
             callState.lastEndedId = latest.id;
             signal('end');
@@ -4698,9 +4918,17 @@
             schedulePoll();
             return;
           }
+          // Steal guard (fix/chat-sync-notify): a merely
+          // BACKGROUNDED host tab has throttled timers, so its
+          // session heartbeat goes stale while the call is alive
+          // there — another tab used to "resume" (steal) it after
+          // 2.5s and break the real host. Quick resume is only
+          // for a host that actually left (hostGoneAt, set on
+          // pagehide); a silent host is taken over only after a
+          // long silence (crash/kill), longer if it was hidden.
           var resumable = session.hostGoneAt
             ? !(session.mode === 'popup' && !isPopupPage())
-            : staleFor > (session.mode === 'popup' ? 15000 : 2500);
+            : staleFor > (session.hidden ? 90000 : 20000);
           if (resumable) {
             signals.forEach(function (s) {
               callState.since = Math.max(callState.since, s.id || 0);
@@ -5046,6 +5274,8 @@
         var session = readSession();
         if (session && session.hostId === myHostId()) {
           session.hostGoneAt = Date.now();
+          session.ts = Date.now();
+          session.hidden = false;
           storageSet(CALL_SESSION_KEY, session);
         }
         broadcastCall({ type: 'host-gone' });
@@ -5085,14 +5315,29 @@
         autoPipOnHide();
         showCallNotification();
         saveSession();
+        // Last heartbeat before the browser may freeze us: the
+        // server grace clock starts from the freshest ping.
+        callState.lastPingAt = Date.now();
+        signal('ping');
         return;
       }
       if (document.visibilityState === 'visible') {
         closeCallNotification();
         exitAutoPip();
         if (callState.phase !== 'idle') acquireWakeLock();
-        if (callState.resumePending && callState.phase !== 'idle') {
+        // Backgrounding can kill the peer while the page lives
+        // (mobile OS reclaim): a dead/disconnected peer on
+        // return renegotiates at once, not only a pending resume.
+        var pcState = callState.pc
+          && (callState.pc.connectionState
+            || callState.pc.iceConnectionState);
+        if (callState.phase !== 'idle' && callState.call
+          && (callState.resumePending
+            || pcState === 'closed' || pcState === 'failed'
+            || pcState === 'disconnected')) {
+          callState.resumePending = true;
           callState.resumeAttempts = 0;
+          showCallBar(CS.reconnecting, 'active');
           resumeCall();
         }
         pollCallNow();
@@ -6544,6 +6789,10 @@
 
   loadConfig();
   refresh();
+  if (window.location.hash === '#glc-chat') {
+    setOpen(true);
+    showThread();
+  }
   reportVisitor();
   fireApiEvent('onLoad');
 

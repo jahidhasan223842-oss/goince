@@ -235,6 +235,12 @@ self.addEventListener('notificationclick', function (event) {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
       // Ongoing-call notification: End relays to the call page,
       // Return just focuses it (auto-resume does the rest).
+      // Chat message notification: focus a shop tab and tell it
+      // to open the chat (fix/chat-sync-notify).
+      if (data.glcChat) {
+        client.postMessage({ type: 'glc-open-chat', url: targetUrl });
+        if ('focus' in client) return client.focus();
+      }
       if (data.glcCall && event.action === 'end') {
         for (const client of clientList) {
           client.postMessage({ type: 'glc-call-end' });

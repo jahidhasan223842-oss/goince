@@ -163,10 +163,78 @@
   function canPlay() {
     return enabled && audioReady && cfg && cfg.soundsEnabled !== false;
   }
-  function notify(title, body) {
+  // Browser notification via the console service worker when
+  // available (survives the tab being backgrounded; click opens
+  // the chat), plain Notification as fallback. Same-tag
+  // notifications replace each other, so several console tabs
+  // never stack duplicates (fix/chat-sync-notify).
+  var originalTitle = document.title;
+  var titleTimer = null;
+  function flashTitle() {
+    if (!document.hidden || titleTimer) return;
+    var flip = false;
+    titleTimer = setInterval(function () {
+      flip = !flip;
+      document.title = flip ? '(•) New message — ' + originalTitle : originalTitle;
+      if (!document.hidden) {
+        clearInterval(titleTimer); titleTimer = null;
+        document.title = originalTitle;
+      }
+    }, 1000);
+  }
+  function notify(title, body, url) {
+    flashTitle();
     if (!enabled || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
-    try { new Notification(title, { body: body }); } catch (e) { /* blocked */ }
+    var target = url || '/admin';
+    var data = { url: target, glcChat: true };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.showNotification) {
+            return reg.showNotification(title, {
+              body: body, tag: 'glc-console-alert', renotify: true,
+              icon: '/pwa/icon-192.png', data: data,
+            });
+          }
+          throw new Error('no sw registration');
+        }).catch(function () { plainNotify(title, body, target); });
+        return;
+      }
+    } catch (e) { /* fall through */ }
+    plainNotify(title, body, target);
+  }
+  function plainNotify(title, body, target) {
+    try {
+      var n = new Notification(title, { body: body, tag: 'glc-console-alert' });
+      n.onclick = function () {
+        try { window.focus(); } catch (e) { /* ignore */ }
+        window.location.href = target;
+        n.close();
+      };
+    } catch (e) { /* blocked */ }
+  }
+  // Message-sound claim across console tabs (same pattern as the
+  // customer widget): only the tab whose claim survives plays,
+  // so three open console tabs do not triple the sound.
+  var alertTabId = 'a' + Date.now().toString(36)
+    + Math.random().toString(36).slice(2, 9);
+  function claimMessageSound(marker, play) {
+    var key = 'glc-admin-notify-claim';
+    try {
+      var prev = JSON.parse(localStorage.getItem(key) || 'null');
+      if (prev && String(prev.marker) === String(marker)
+        && Date.now() - (prev.ts || 0) < 60000) return;
+      localStorage.setItem(key, JSON.stringify(
+        { marker: String(marker), tabId: alertTabId, ts: Date.now() }));
+    } catch (e) { play(); return; }
+    setTimeout(function () {
+      try {
+        var winner = JSON.parse(localStorage.getItem(key) || 'null');
+        if (winner && winner.tabId === alertTabId
+          && String(winner.marker) === String(marker)) play();
+      } catch (e) { play(); }
+    }, 180);
   }
   function startRing() {
     if (ringing || !canPlay()) return;
@@ -421,10 +489,10 @@
     var fresh = session && !session.hostGoneAt
       && Date.now() - (session.ts || 0) < 3500;
     // Host page left (agent navigated away from the thread):
-    // within the 120s grace the pill stays as the way back -
+    // within the 9-minute grace the pill stays as the way back -
     // tapping it reopens the thread, which auto-resumes.
     var resumable = session && session.hostGoneAt
-      && Date.now() - session.hostGoneAt < 120000;
+      && Date.now() - session.hostGoneAt < 540000;
     var stateFresh = callPillState
       && Date.now() - (callPillState.ts || 0) < 6000;
     if (!fresh && !stateFresh && !resumable) {
@@ -578,20 +646,29 @@
         if (decision.ring && canPlay()) startRing();
         else if (!decision.ring && !callRinging) stopRing();
         else render();
-        if (!first && decision.messageFor.length && canPlay()) {
-          // Every new customer message sounds: stagger up to
-          // three plays when one poll batches several chats.
-          var plays = Math.min(3, decision.messageFor.length);
-          for (var pi = 0; pi < plays; pi++) {
-            (function (delay) {
-              if (!delay) playSelection(cfg.messageSound);
-              else setTimeout(function () {
-                if (canPlay()) playSelection(cfg.messageSound);
-              }, delay);
-            })(pi * 220);
-          }
+        if (!first && decision.messageFor.length) {
           var c = decision.messageFor[0];
-          notify('New chat message', (c.customer_name || 'Guest') + ': ' + (c.last_message || ''));
+          if (canPlay()) {
+            var marker = decision.messageFor.map(function (m) {
+              return m.id + ':' + (m.last_customer_message_id || m.last_message_id || m.unread_admin || 0);
+            }).join(',');
+            claimMessageSound(marker, function () {
+              // Every new customer message sounds: stagger up to
+              // three plays when one poll batches several chats.
+              var plays = Math.min(3, decision.messageFor.length);
+              for (var pi = 0; pi < plays; pi++) {
+                (function (delay) {
+                  if (!delay) playSelection(cfg.messageSound);
+                  else setTimeout(function () {
+                    if (canPlay()) playSelection(cfg.messageSound);
+                  }, delay);
+                })(pi * 220);
+              }
+            });
+          }
+          notify('New chat message',
+            (c.customer_name || 'Guest') + ': ' + (c.last_message || ''),
+            '/admin/conversations/' + c.id);
         }
       })
       .catch(function () { /* next poll retries */ })
@@ -607,6 +684,17 @@
     if (document.visibilityState === 'visible') poll();
   });
   window.addEventListener('pagehide', stopRing);
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
+      navigator.serviceWorker.addEventListener('message', function (ev) {
+        var data = ev && ev.data;
+        if (data && data.type === 'glc-open-chat' && data.url
+          && window.location.pathname !== data.url) {
+          window.location.href = data.url;
+        }
+      });
+    }
+  } catch (e) { /* SW messaging is best-effort */ }
 
   window.glcAdminAlerts = {
     enabled: function () { return enabled && canPlay(); },

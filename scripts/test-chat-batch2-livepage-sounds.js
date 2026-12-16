@@ -643,7 +643,9 @@ async function boot(db, webhooks, extraOptions) {
     // Agent message arrives while minimized -> auto-open + sound.
     pollMessages = [{ id: 2, sender: 'admin', message: 'Hello!', created_at: new Date().toISOString() }];
     await w.GoinceLiveChat.refresh();
-    await sleep(20);
+    // Sound plays after the cross-tab claim settles (~180ms,
+    // fix/chat-sync-notify) so several shop tabs sound once.
+    await sleep(300);
     check('widget jsdom: new agent message auto-opens minimized widget',
       panel.classList.contains('glc-open'));
     check('widget jsdom: widget sound played for agent message', tonesPlayed >= 1,
