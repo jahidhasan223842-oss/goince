@@ -284,7 +284,7 @@ async function main() {
   r = await owner.req('GET', '/admin/settings#agents');
   check('Agents card keeps 2FA on pill', r.text.includes('2FA on'));
   check('auto-close help states configured time + unjoined never closes',
-    r.text.includes('Right now this is set to: 1 hour')
+    r.text.includes('Right now this is set to: 15 minutes')
     && r.text.includes('waiting for an agent to join are <strong>never</strong> auto-closed')
     && r.text.includes("Counted from the agent's last reply"));
   check('Settings > Security still renders with settings routes',
