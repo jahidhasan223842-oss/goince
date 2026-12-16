@@ -3050,6 +3050,20 @@
       var input = document.getElementById('glc-input');
       if (input) input.focus();
     },
+    // Add participant mid-call: creates a group room, the link
+    // lands in this chat for the other side, we open as host.
+    roomBase: serviceUrl,
+    onAddParticipant: function () {
+      fetch(serviceUrl + '/api/conversations/'
+        + encodeURIComponent(identifier) + '/call/add-participant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }).then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && data.ok && data.url) window.open(data.url, '_blank');
+        }).catch(function () {});
+    },
     onRingStop: stopCallRing,
     onOutgoing: null,
     // Who the customer is calling: the shop (name + logo from
@@ -3163,6 +3177,7 @@
       effect_mono: 'Mono filter', effect_vivid: 'Vivid filter',
       effect_low_light: 'Low-light boost', effect_touch_up: 'Touch-up',
       pinSelf: 'Pin my video', pinPeer: 'Pin their video',
+      groupInvite: 'Group call invite', joinGroup: 'Join group call',
       otherSide: 'the other side',
     },
     bn: {
@@ -3247,6 +3262,7 @@
       effect_mono: 'মনো ফিল্টার', effect_vivid: 'উজ্জ্বল ফিল্টার',
       effect_low_light: 'কম আলো বাড়ানো', effect_touch_up: 'টাচ-আপ',
       pinSelf: 'আমার ভিডিও পিন করুন', pinPeer: 'তাঁর ভিডিও পিন করুন',
+      groupInvite: 'গ্রুপ কলের আমন্ত্রণ', joinGroup: 'গ্রুপ কলে যোগ দিন',
       otherSide: 'অপর পক্ষ',
     },
   };
@@ -4448,6 +4464,35 @@
         }
       }
       callState.incomingSilent = data.silentIncoming === true;
+      if (data.roomInvite && data.roomInvite.code
+        && callState.roomInviteId !== data.roomInvite.id) {
+        callState.roomInviteId = data.roomInvite.id;
+        try {
+          var inviteBanner = callEl('glc-call-x-waiting');
+          ensureCallExtraUi();
+          inviteBanner = callEl('glc-call-x-waiting');
+          if (inviteBanner) {
+            inviteBanner.hidden = false;
+            bannerButtons(inviteBanner,
+              '📞 ' + CS.groupInvite + ': '
+              + (data.roomInvite.title || ''),
+              [{ label: CS.joinGroup, onClick: function () {
+                window.open((callCfg.roomBase || '') + '/call/'
+                  + data.roomInvite.code, '_blank');
+              } }]);
+            var inviteBar = callEl('glc-call-bar');
+            if (inviteBar) {
+              inviteBar.hidden = false;
+              if (inviteBar.style) inviteBar.style.display = 'flex';
+            }
+            if (callCfg.onIncoming) callCfg.onIncoming(null);
+            if (typeof navigator !== 'undefined' && navigator.vibrate
+              && callSetting('vibrationEnabled', true)) {
+              try { navigator.vibrate([300, 150, 300]); } catch (e) {}
+            }
+          }
+        } catch (e) { /* banner is best-effort */ }
+      }
       var latest = data.call || data.lastCall || null;
       var signals = data.signals || [];
       // Persistence: an accepted call with a stored session and

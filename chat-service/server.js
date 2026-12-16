@@ -233,7 +233,8 @@ function createApp(db, options) {
   app.use((req, res, next) => {
     if (req.method === 'POST'
       && (/^\/api\/conversations\/[^/]+\/call\/(start|signal)$/.test(req.path)
-        || /^\/admin\/conversations\/\d+\/call\/(start|signal)$/.test(req.path))) {
+        || /^\/admin\/conversations\/\d+\/call\/(start|signal)$/.test(req.path)
+        || /^\/api\/call-rooms\/[A-Za-z0-9_-]+\/signal$/.test(req.path))) {
       return callSignalParser(req, res, (err) => {
         if (err) return res.status(400).json({ ok: false, error: 'Invalid call data.' });
         return next();
@@ -5115,6 +5116,34 @@ function createApp(db, options) {
         // Missed customer calls from the last 15 minutes: the
         // alert script banners them once (dismissed locally)
         // with a one-tap callback into the thread.
+        // Scheduled-call reminders (15 min window) + group-call
+        // invites ringing this agent (feat/chat-whatsapp-group).
+        callReminders: await (async () => {
+          try {
+            const [rows] = await db.query(
+              "SELECT id, code, title, scheduled_at FROM chat_call_rooms WHERE kind = 'scheduled' AND status IN ('scheduled', 'open') ORDER BY scheduled_at ASC LIMIT 10");
+            const now = Date.now();
+            return (rows || [])
+              .filter((r) => r.scheduled_at
+                && new Date(r.scheduled_at).getTime() - now < 15 * 60 * 1000
+                && new Date(r.scheduled_at).getTime() - now > -30 * 60 * 1000)
+              .map((r) => ({
+                id: Number(r.id), code: r.code, title: r.title || 'Scheduled call',
+                scheduledAt: r.scheduled_at,
+              }));
+          } catch (e) { return []; }
+        })(),
+        roomInvites: await (async () => {
+          try {
+            const [rows] = await db.query(
+              "SELECT chat_call_participants.id, chat_call_participants.name, chat_call_rooms.code, chat_call_rooms.title, chat_call_rooms.host_name FROM chat_call_participants JOIN chat_call_rooms ON chat_call_rooms.id = chat_call_participants.room_id WHERE chat_call_participants.agent_key = ? AND chat_call_participants.status = 'ringing' AND chat_call_rooms.status <> 'ended' ORDER BY chat_call_participants.id DESC LIMIT 5",
+              [identity.key]);
+            return (rows || []).map((r) => ({
+              id: Number(r.id), code: r.code,
+              title: r.title || 'Group call', hostName: r.host_name || '',
+            }));
+          } catch (e) { return []; }
+        })(),
         missedCalls: await (async () => {
           try {
             const [rows] = await db.query(
@@ -8957,6 +8986,18 @@ function createApp(db, options) {
       screenShareEnabled: cfg.screenShareEnabled !== false,
       callSettings: chatCalls.publicCallSettings(cfg),
       // Silence unknown callers, for the ringing side's own UI.
+      // Group-call invite ringing this conversation (customer
+      // side banner with one-tap join).
+      roomInvite: await (async () => {
+        if (forSender !== 'customer') return null;
+        try {
+          const [rows] = await db.query(
+            "SELECT chat_call_participants.id, chat_call_rooms.code, chat_call_rooms.title FROM chat_call_participants JOIN chat_call_rooms ON chat_call_rooms.id = chat_call_participants.room_id WHERE chat_call_participants.conversation_id = ? AND chat_call_participants.status = 'ringing' AND chat_call_rooms.status <> 'ended' ORDER BY chat_call_participants.id DESC LIMIT 1",
+            [conversation.id]);
+          const row = rows && rows[0];
+          return row ? { id: Number(row.id), code: row.code, title: row.title || 'Group call' } : null;
+        } catch (e) { return null; }
+      })(),
       silentIncoming: !!(active && active.status === 'ringing'
         && active.started_by === 'customer'
         && cfg.silenceUnknownCallers === true
@@ -9141,6 +9182,711 @@ function createApp(db, options) {
   app.get('/admin/calls/history.json', requireAdminUi, async (req, res) => {
     try {
       return res.json({ ok: true, history: await callHistoryRows(null, 50) });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  // ---------- Group calls / call links / scheduled / voice chat ----------
+  // (feat/chat-whatsapp-group) One room table for all four.
+  // Media is a browser MESH (each participant peer-connects to
+  // every other), so the honest ceiling is the owner-set limit
+  // (max 8) — not WhatsApp's 32, which needs media servers.
+  // Guests join with a name; the participant token (hashed at
+  // rest) is their credential. Waiting-room guests get no media
+  // signaling until the host admits them.
+  function roomUrl(req, code) {
+    const host = req && req.get ? req.get('host') : '';
+    const proto = req && req.protocol ? req.protocol : 'https';
+    return (host ? proto + '://' + host : '') + '/call/' + code;
+  }
+  async function roomByCode(code) {
+    if (!chatCalls.isRoomCode(code)) return null;
+    try {
+      const [rows] = await db.query(
+        'SELECT * FROM chat_call_rooms WHERE code = ? LIMIT 1', [code]);
+      return (rows && rows[0]) || null;
+    } catch (e) { return null; }
+  }
+  async function roomParticipants(roomId) {
+    try {
+      const [rows] = await db.query(
+        'SELECT * FROM chat_call_participants WHERE room_id = ? ORDER BY id ASC',
+        [roomId]);
+      return rows || [];
+    } catch (e) { return []; }
+  }
+  // Lazy presence: a joined participant silent for 45s has left
+  // (closed tab / lost network); waiting guests get 10 minutes.
+  async function expireRoomParticipants(room) {
+    const now = Date.now();
+    const people = await roomParticipants(room.id);
+    for (const person of people) {
+      const seen = person.last_seen_at
+        ? new Date(person.last_seen_at).getTime() : 0;
+      const limit = person.status === 'joined' ? 45000
+        : person.status === 'waiting' ? 10 * 60 * 1000
+        : person.status === 'ringing' || person.status === 'invited'
+          ? 2 * 60 * 1000 : 0;
+      if (limit && seen && now - seen > limit) {
+        person.status = person.status === 'joined' ? 'left' : 'declined';
+        await db.query(
+          'UPDATE chat_call_participants SET status = ? WHERE id = ?',
+          [person.status, person.id]).catch(() => {});
+      }
+    }
+    return people;
+  }
+  function tokenHash(token) {
+    return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+  }
+  async function participantByToken(room, key, token) {
+    if (!key || !token) return null;
+    const people = await roomParticipants(room.id);
+    const person = people.find((p) => p.participant_key === key);
+    if (!person || person.token_hash !== tokenHash(token)) return null;
+    return person;
+  }
+  async function createRoom({ kind, title, hostName, hostKey, conversationId, scheduledAt, waitingRoom, video }) {
+    const cfg = await getConfig();
+    if (cfg.callsEnabled === false) {
+      return { ok: false, status: 403, error: 'Calls are turned off.' };
+    }
+    const cleanKind = chatCalls.cleanRoomKind(kind);
+    if (cleanKind === 'group' && cfg.groupCallsEnabled === false) {
+      return { ok: false, status: 403, error: 'Group calls are turned off.' };
+    }
+    if (cleanKind === 'link' && cfg.callLinksEnabled === false) {
+      return { ok: false, status: 403, error: 'Call links are turned off.' };
+    }
+    if (cleanKind === 'scheduled' && cfg.scheduledCallsEnabled === false) {
+      return { ok: false, status: 403, error: 'Scheduled calls are turned off.' };
+    }
+    if (cleanKind === 'voice-chat' && cfg.voiceChatEnabled === false) {
+      return { ok: false, status: 403, error: 'Voice chat is turned off.' };
+    }
+    let when = null;
+    if (cleanKind === 'scheduled') {
+      when = chatCalls.cleanScheduledAt(scheduledAt);
+      if (!when) {
+        return { ok: false, status: 400, error: 'Pick a future date and time for the scheduled call.' };
+      }
+    }
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const code = chatCalls.makeRoomCode((n) => crypto.randomBytes(n));
+      try {
+        const [result] = await db.query(
+          'INSERT INTO chat_call_rooms (code, kind, title, host_name, host_key, conversation_id, scheduled_at, status, waiting_room, video) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [code, cleanKind, chatCalls.cleanText(title, 160) || null,
+            chatCalls.cleanText(hostName, 120) || null, hostKey || null,
+            conversationId || null, when,
+            cleanKind === 'scheduled' ? 'scheduled' : 'open',
+            waitingRoom === false ? 0 : 1, video === false ? 0 : 1]);
+        const room = await roomByCode(code);
+        return { ok: true, room: room || { id: result.insertId, code, kind: cleanKind } };
+      } catch (e) { /* code collision: retry with a fresh code */ }
+    }
+    return { ok: false, status: 500, error: 'Call room could not be created.' };
+  }
+  async function joinRoom(room, { name, role, agentKey, conversationId, direct }) {
+    const cfg = await getConfig();
+    const people = await expireRoomParticipants(room);
+    const active = people.filter((p) => ['joined', 'waiting'].includes(p.status));
+    const maxGroup = chatCalls.publicCallSettings(cfg).maxGroup;
+    const status = direct || room.kind === 'voice-chat'
+      || Number(room.waiting_room) === 0 ? 'joined' : 'waiting';
+    if (status === 'joined'
+      && active.filter((p) => p.status === 'joined').length >= maxGroup) {
+      return { ok: false, status: 409, error: 'This call is full (max ' + maxGroup + ' people).' };
+    }
+    const key = 'p' + crypto.randomBytes(8).toString('hex');
+    const token = crypto.randomBytes(24).toString('hex');
+    const [result] = await db.query(
+      'INSERT INTO chat_call_participants (room_id, participant_key, token_hash, name, role, status, agent_key, conversation_id, joined_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+      [room.id, key, tokenHash(token),
+        chatCalls.cleanText(name, 120) || 'Guest', role || 'guest',
+        status, agentKey || null, conversationId || null,
+        status === 'joined' ? new Date() : null]);
+    if (room.status === 'scheduled' && status === 'joined') {
+      await db.query(
+        "UPDATE chat_call_rooms SET status = 'open' WHERE id = ? AND status = 'scheduled'",
+        [room.id]).catch(() => {});
+      room.status = 'open';
+    }
+    return {
+      ok: true,
+      participant: {
+        id: result.insertId, key, token, status,
+        name: chatCalls.cleanText(name, 120) || 'Guest',
+        role: role || 'guest',
+      },
+    };
+  }
+  async function roomBroadcast(room, fromKey, event) {
+    await db.query(
+      'INSERT INTO chat_call_room_signals (room_id, from_key, to_key, signal_type, payload) VALUES (?, ?, NULL, ?, ?)',
+      [room.id, fromKey, 'event', JSON.stringify(event)]).catch(() => {});
+  }
+  function roomGate(cfg, room) {
+    if (cfg.callsEnabled === false) return 'Calls are turned off.';
+    if (room.kind === 'group' && cfg.groupCallsEnabled === false) return 'Group calls are turned off.';
+    if (room.kind === 'link' && cfg.callLinksEnabled === false) return 'Call links are turned off.';
+    if (room.kind === 'voice-chat' && cfg.voiceChatEnabled === false) return 'Voice chat is turned off.';
+    return null;
+  }
+
+  // Console Calls page: history + links + scheduled + voice chat.
+  app.get('/admin/calls', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const cfg = await getConfig();
+      let rooms = [];
+      try {
+        const [rows] = await db.query(
+          'SELECT * FROM chat_call_rooms ORDER BY id DESC LIMIT 50');
+        rooms = rows || [];
+      } catch (e) { rooms = []; }
+      const withCounts = [];
+      for (const room of rooms) {
+        const people = await expireRoomParticipants(room);
+        withCounts.push({
+          ...chatCalls.publicRoom(room),
+          url: roomUrl(req, room.code),
+          joinedCount: people.filter((p) => p.status === 'joined').length,
+          waitingCount: people.filter((p) => p.status === 'waiting').length,
+        });
+      }
+      res.render('calls', {
+        rooms: withCounts,
+        history: await callHistoryRows(null, 50),
+        callSettings: chatCalls.publicCallSettings(cfg),
+        agents: agentsPanel(identity).agents,
+        ...adminLocals(req, identity),
+      });
+    } catch (err) {
+      console.error('Chat service: calls page error:', err);
+      res.status(500).send('Could not load calls.');
+    }
+  });
+  app.post('/admin/calls/rooms', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      const body = req.body || {};
+      const result = await createRoom({
+        kind: body.kind, title: body.title,
+        hostName: identity.name, hostKey: identity.key,
+        conversationId: body.conversationId
+          ? Number(body.conversationId) : null,
+        scheduledAt: body.scheduledAt,
+        waitingRoom: body.waitingRoom !== false && body.waitingRoom !== '0',
+        video: body.video !== false && body.video !== '0',
+      });
+      if (!result.ok) return res.status(result.status).json(result);
+      return res.json({
+        ok: true, room: chatCalls.publicRoom(result.room),
+        url: roomUrl(req, result.room.code),
+      });
+    } catch (err) { return res.status(500).json({ ok: false, error: 'Call room could not be created.' }); }
+  });
+  app.get('/admin/calls/agents.json', requireAdminUi, async (req, res) => {
+    const identity = currentIdentity(req);
+    return res.json({ ok: true, agents: agentsPanel(identity).agents });
+  });
+  app.get('/admin/calls/rooms.json', requireAdminUi, async (req, res) => {
+    try {
+      const [rows] = await db.query(
+        'SELECT * FROM chat_call_rooms ORDER BY id DESC LIMIT 50');
+      return res.json({
+        ok: true,
+        rooms: (rows || []).map((room) => ({
+          ...chatCalls.publicRoom(room), url: roomUrl(req, room.code),
+        })),
+      });
+    } catch (err) { return res.json({ ok: true, rooms: [] }); }
+  });
+  // The pinned voice-chat room: one permanent room, join without
+  // ringing anyone (WhatsApp voice chat). Created on first use.
+  app.get('/admin/calls/voice-chat', requireAdminUi, async (req, res) => {
+    try {
+      const identity = currentIdentity(req);
+      let room = null;
+      try {
+        const [rows] = await db.query(
+          "SELECT * FROM chat_call_rooms WHERE kind = 'voice-chat' AND status = 'open' ORDER BY id ASC LIMIT 1");
+        room = rows && rows[0];
+      } catch (e) { room = null; }
+      if (!room) {
+        const created = await createRoom({
+          kind: 'voice-chat', title: 'Voice chat',
+          hostName: identity.name, hostKey: identity.key,
+          waitingRoom: false, video: false,
+        });
+        if (!created.ok) return res.status(created.status).send(created.error);
+        room = created.room;
+      }
+      return res.redirect('/call/' + room.code);
+    } catch (err) { return res.status(500).send('Voice chat could not open.'); }
+  });
+  // Host joins their own room (signed-in agent): direct join, no
+  // waiting room, host role for admit/mute/remove.
+  app.post('/admin/calls/rooms/:code/join-host', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const room = await roomByCode(req.params.code);
+      if (!room || room.status === 'ended') {
+        return res.status(404).json({ ok: false, error: 'Call not found or already ended.' });
+      }
+      const identity = currentIdentity(req);
+      const result = await joinRoom(room, {
+        name: identity.name, role: 'host', agentKey: identity.key,
+        direct: true,
+      });
+      if (!result.ok) return res.status(result.status).json(result);
+      return res.json({ ok: true, participant: result.participant, room: chatCalls.publicRoom(room) });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  // Invite an agent (rings their console) or a customer
+  // conversation (link lands in their thread + widget banner).
+  app.post('/admin/calls/rooms/:code/invite', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const room = await roomByCode(req.params.code);
+      if (!room || room.status === 'ended') {
+        return res.status(404).json({ ok: false, error: 'Call not found or already ended.' });
+      }
+      const identity = currentIdentity(req);
+      const body = req.body || {};
+      const url = roomUrl(req, room.code);
+      if (body.agentKey) {
+        const agent = agentsPanel(identity).agents
+          .find((a) => a.key === body.agentKey);
+        const key = 'p' + crypto.randomBytes(8).toString('hex');
+        await db.query(
+          'INSERT INTO chat_call_participants (room_id, participant_key, token_hash, name, role, status, agent_key, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
+          [room.id, key, tokenHash(crypto.randomBytes(24).toString('hex')),
+            (agent && agent.name) || 'Agent', 'agent', 'ringing',
+            body.agentKey]);
+        return res.json({ ok: true, invited: 'agent', url });
+      }
+      if (body.conversationId) {
+        const conversation = await getConversationById(body.conversationId);
+        if (!conversation) return res.status(404).json({ ok: false, error: 'Conversation not found' });
+        const key = 'p' + crypto.randomBytes(8).toString('hex');
+        await db.query(
+          'INSERT INTO chat_call_participants (room_id, participant_key, token_hash, name, role, status, conversation_id, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
+          [room.id, key, tokenHash(crypto.randomBytes(24).toString('hex')),
+            conversation.customer_name || 'Customer', 'customer',
+            'ringing', conversation.id]);
+        await insertChatMessage(conversation.id, 'admin',
+          '📞 Join the group call: ' + url, identity, null).catch(() => {});
+        return res.json({ ok: true, invited: 'customer', url });
+      }
+      return res.status(400).json({ ok: false, error: 'Pick an agent or a customer to invite.' });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/admin/calls/rooms/:code/end', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const room = await roomByCode(req.params.code);
+      if (!room) return res.status(404).json({ ok: false });
+      await endRoom(room);
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  async function endRoom(room) {
+    const people = await roomParticipants(room.id);
+    const firstJoin = people
+      .filter((p) => p.joined_at)
+      .map((p) => new Date(p.joined_at).getTime())
+      .sort((a, b) => a - b)[0];
+    const duration = firstJoin
+      ? Math.max(0, Math.round((Date.now() - firstJoin) / 1000)) : 0;
+    await db.query(
+      "UPDATE chat_call_rooms SET status = 'ended', ended_at = NOW(), duration_seconds = ? WHERE id = ? AND status <> 'ended'",
+      [duration, room.id]).catch(() => {});
+    await roomBroadcast(room, 'host', { name: 'room-ended' });
+    if (room.conversation_id) {
+      await insertChatMessage(room.conversation_id, 'note',
+        '📞 Group call ended' + (duration
+          ? ' · ' + Math.floor(duration / 60) + 'm ' + (duration % 60) + 's'
+          : ''), { name: 'Call' }, null).catch(() => {});
+    }
+  }
+  // Add a participant mid-1:1-call: creates a group room linked
+  // to the conversation, invites the other side with the link,
+  // and returns the room for the adder to open as host.
+  app.post('/admin/conversations/:id/call/add-participant', requireAdminUi, requireCsrf, async (req, res) => {
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return res.status(404).json({ ok: false });
+      const identity = currentIdentity(req);
+      const created = await createRoom({
+        kind: 'group', title: 'Group call with '
+          + (conversation.customer_name || 'Customer'),
+        hostName: identity.name, hostKey: identity.key,
+        conversationId: conversation.id, waitingRoom: true, video: true,
+      });
+      if (!created.ok) return res.status(created.status).json(created);
+      const url = roomUrl(req, created.room.code);
+      await insertChatMessage(conversation.id, 'admin',
+        '📞 Join the group call: ' + url, identity, null).catch(() => {});
+      if (req.body && req.body.agentKey) {
+        const agent = agentsPanel(identity).agents
+          .find((a) => a.key === req.body.agentKey);
+        await db.query(
+          'INSERT INTO chat_call_participants (room_id, participant_key, token_hash, name, role, status, agent_key, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
+          [created.room.id, 'p' + crypto.randomBytes(8).toString('hex'),
+            tokenHash(crypto.randomBytes(24).toString('hex')),
+            (agent && agent.name) || 'Agent', 'agent', 'ringing',
+            req.body.agentKey]).catch(() => {});
+      }
+      return res.json({ ok: true, room: chatCalls.publicRoom(created.room), url });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/conversations/:identifier/call/add-participant', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false });
+      if (await isBlockedVisitor(conversation, conversation.ip_hash || '')) {
+        return res.status(403).json({ ok: false, error: 'Blocked.' });
+      }
+      const created = await createRoom({
+        kind: 'group', title: 'Group call',
+        hostName: conversation.customer_name || 'Customer',
+        hostKey: null, conversationId: conversation.id,
+        waitingRoom: true, video: true,
+      });
+      if (!created.ok) return res.status(created.status).json(created);
+      const url = roomUrl(req, created.room.code);
+      await insertChatMessage(conversation.id, 'customer',
+        '📞 Join the group call: ' + url,
+        { name: conversation.customer_name || 'Customer' }, null).catch(() => {});
+      return res.json({ ok: true, room: chatCalls.publicRoom(created.room), url });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+
+  // Public call-link page + guest API.
+  app.get('/call/:code.ics', async (req, res) => {
+    try {
+      const room = await roomByCode(req.params.code);
+      if (!room || !room.scheduled_at) return res.status(404).send('Not a scheduled call.');
+      res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+      res.setHeader('Content-Disposition',
+        'attachment; filename="goince-call-' + room.code + '.ics"');
+      return res.send(chatCalls.buildIcs(room, roomUrl(req, room.code)));
+    } catch (err) { return res.status(500).send('Calendar file failed.'); }
+  });
+  app.get('/call/:code', async (req, res) => {
+    try {
+      const room = await roomByCode(req.params.code);
+      if (!room) return res.status(404).send('Call link not found.');
+      const cfg = await getConfig();
+      const gate = roomGate(cfg, room);
+      res.render('call-room', {
+        room: chatCalls.publicRoom(room),
+        gateError: gate || '',
+        callSettings: chatCalls.publicCallSettings(cfg),
+        brand: chatBranding.brandingPayload(cfg),
+        isAdmin: !!(req.session && req.session.chatAdmin),
+        csrfToken: (req.session && req.session.csrfToken) || '',
+      });
+    } catch (err) { return res.status(500).send('Call page could not load.'); }
+  });
+  app.get('/api/call-rooms/:code', async (req, res) => {
+    try {
+      const room = await roomByCode(req.params.code);
+      if (!room) return res.status(404).json({ ok: false, error: 'Call link not found.' });
+      const cfg = await getConfig();
+      const people = await expireRoomParticipants(room);
+      return res.json({
+        ok: true, room: chatCalls.publicRoom(room),
+        gateError: roomGate(cfg, room),
+        callSettings: chatCalls.publicCallSettings(cfg),
+        // Participant preview before joining (WhatsApp).
+        participants: people
+          .filter((p) => ['joined', 'waiting'].includes(p.status))
+          .map(chatCalls.publicParticipant),
+      });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/join', async (req, res) => {
+    try {
+      const room = await roomByCode(req.params.code);
+      if (!room || room.status === 'ended') {
+        return res.status(404).json({ ok: false, error: 'Call not found or already ended.' });
+      }
+      const cfg = await getConfig();
+      const gate = roomGate(cfg, room);
+      if (gate) return res.status(403).json({ ok: false, error: gate });
+      if (!actionAllowed('room-join', room.code, 30)) {
+        return res.status(429).json({ ok: false, error: 'Too many join attempts. Please wait.' });
+      }
+      actionCommit('room-join', room.code, 60 * 1000);
+      const result = await joinRoom(room, {
+        name: (req.body || {}).name, role: 'guest',
+      });
+      if (!result.ok) return res.status(result.status).json(result);
+      // Join notification for the host (sound + banner in room).
+      await roomBroadcast(room, result.participant.key, {
+        name: 'join-request', participantName: result.participant.name,
+        status: result.participant.status,
+      });
+      return res.json({
+        ok: true, participant: result.participant,
+        room: chatCalls.publicRoom(room),
+      });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  async function roomParticipantGate(req, res) {
+    const room = await roomByCode(req.params.code);
+    if (!room) {
+      res.status(404).json({ ok: false, error: 'Call not found.' });
+      return null;
+    }
+    const body = req.body || {};
+    const key = body.key || req.query.key;
+    const token = body.token || req.query.token;
+    const person = await participantByToken(room, key, token);
+    if (!person) {
+      res.status(403).json({ ok: false, error: 'Not a participant of this call.' });
+      return null;
+    }
+    return { room, person };
+  }
+  app.post('/api/call-rooms/:code/poll', async (req, res) => {
+    try {
+      const gate = await roomParticipantGate(req, res);
+      if (!gate) return;
+      const { room, person } = gate;
+      await db.query(
+        'UPDATE chat_call_participants SET last_seen_at = NOW() WHERE id = ?',
+        [person.id]).catch(() => {});
+      const freshRoom = await roomByCode(room.code) || room;
+      const people = await expireRoomParticipants(freshRoom);
+      const me = people.find((p) => p.id === person.id) || person;
+      const since = parseInt((req.body || {}).since, 10) || 0;
+      const sinceMsg = parseInt((req.body || {}).sinceMsg, 10) || 0;
+      let signals = [];
+      let messages = [];
+      if (me.status === 'joined') {
+        try {
+          const [rows] = await db.query(
+            'SELECT id, from_key, to_key, signal_type, payload FROM chat_call_room_signals WHERE room_id = ? AND id > ? ORDER BY id ASC LIMIT 100',
+            [room.id, since]);
+          signals = (rows || [])
+            .filter((r) => r.from_key !== me.participant_key
+              && (!r.to_key || r.to_key === me.participant_key))
+            .map((r) => {
+              let payload = null;
+              try { payload = r.payload ? JSON.parse(r.payload) : null; } catch (e) { payload = null; }
+              return { id: r.id, from: r.from_key, type: r.signal_type, payload };
+            });
+          const [msgRows] = await db.query(
+            'SELECT id, from_key, name, body, created_at FROM chat_call_room_messages WHERE room_id = ? AND id > ? ORDER BY id ASC LIMIT 100',
+            [room.id, sinceMsg]);
+          messages = (msgRows || []).map((m) => ({
+            id: m.id, from: m.from_key, name: m.name, body: m.body,
+            createdAt: m.created_at,
+          }));
+        } catch (e) { signals = []; messages = []; }
+      }
+      const cfg = await getConfig();
+      return res.json({
+        ok: true,
+        room: chatCalls.publicRoom(freshRoom),
+        me: chatCalls.publicParticipant(me),
+        participants: people
+          .filter((p) => ['joined', 'waiting', 'ringing', 'invited'].includes(p.status))
+          .map(chatCalls.publicParticipant),
+        handQueue: chatCalls.handQueue(
+          people.map(chatCalls.publicParticipant)),
+        signals, messages,
+        callSettings: chatCalls.publicCallSettings(cfg),
+      });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/signal', async (req, res) => {
+    try {
+      const gate = await roomParticipantGate(req, res);
+      if (!gate) return;
+      const { room, person } = gate;
+      if (person.status !== 'joined') {
+        return res.status(403).json({ ok: false, error: 'Waiting for the host to admit you.' });
+      }
+      const body = req.body || {};
+      const type = String(body.type || '');
+      if (!chatCalls.ROOM_SIGNAL_TYPES.includes(type)) {
+        return res.status(400).json({ ok: false, error: 'Unknown call signal.' });
+      }
+      let payloadJson = null;
+      if (type === 'offer' || type === 'answer') {
+        const p = body.payload || {};
+        if (p.type !== type || typeof p.sdp !== 'string' || !p.sdp
+          || p.sdp.length > 60000) {
+          return res.status(400).json({ ok: false, error: 'Invalid call description.' });
+        }
+        payloadJson = JSON.stringify({ type: p.type, sdp: p.sdp });
+      } else if (type === 'ice') {
+        const p = body.payload || {};
+        if (typeof p.candidate !== 'string' || p.candidate.length > 2000) {
+          return res.status(400).json({ ok: false, error: 'Invalid ICE candidate.' });
+        }
+        payloadJson = JSON.stringify({
+          candidate: p.candidate,
+          sdpMid: p.sdpMid != null ? String(p.sdpMid).slice(0, 64) : null,
+          sdpMLineIndex: Number.isFinite(p.sdpMLineIndex) ? p.sdpMLineIndex : null,
+          usernameFragment: p.usernameFragment
+            ? String(p.usernameFragment).slice(0, 128) : null,
+        });
+      } else if (type === 'event') {
+        const ev = body.payload || {};
+        // Host-only control events + the shared in-call events.
+        if (['host-mute', 'host-remove', 'room-ended'].includes(ev.name)) {
+          if (person.role !== 'host') {
+            return res.status(403).json({ ok: false, error: 'Only the host can do that.' });
+          }
+          payloadJson = JSON.stringify({
+            name: ev.name,
+            target: chatCalls.cleanText(ev.target, 64) || null,
+          });
+        } else {
+          const clean = chatCalls.cleanCallEvent(ev);
+          if (!clean) return res.status(400).json({ ok: false, error: 'Unknown call event.' });
+          payloadJson = JSON.stringify(clean);
+        }
+      }
+      const toKey = body.to ? chatCalls.cleanText(body.to, 64) : null;
+      await db.query(
+        'INSERT INTO chat_call_room_signals (room_id, from_key, to_key, signal_type, payload) VALUES (?, ?, ?, ?, ?)',
+        [room.id, person.participant_key, toKey, type, payloadJson]);
+      await db.query(
+        'UPDATE chat_call_participants SET last_seen_at = NOW() WHERE id = ?',
+        [person.id]).catch(() => {});
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/chat', async (req, res) => {
+    try {
+      const gate = await roomParticipantGate(req, res);
+      if (!gate) return;
+      const { room, person } = gate;
+      if (person.status !== 'joined') {
+        return res.status(403).json({ ok: false, error: 'Waiting for the host to admit you.' });
+      }
+      const text = chatCalls.cleanText((req.body || {}).text, 500);
+      if (!text) return res.status(400).json({ ok: false, error: 'Write a message first.' });
+      const [result] = await db.query(
+        'INSERT INTO chat_call_room_messages (room_id, from_key, name, body) VALUES (?, ?, ?, ?)',
+        [room.id, person.participant_key, person.name, text]);
+      return res.json({ ok: true, id: result.insertId });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/state', async (req, res) => {
+    try {
+      const gate = await roomParticipantGate(req, res);
+      if (!gate) return;
+      const { room, person } = gate;
+      const body = req.body || {};
+      const muted = body.muted === true ? 1 : 0;
+      const camOff = body.camOff === true ? 1 : 0;
+      if (body.hand === true && !person.hand_raised_at) {
+        await db.query(
+          'UPDATE chat_call_participants SET muted = ?, cam_off = ?, hand_raised_at = NOW(), last_seen_at = NOW() WHERE id = ?',
+          [muted, camOff, person.id]);
+      } else if (body.hand === false) {
+        await db.query(
+          'UPDATE chat_call_participants SET muted = ?, cam_off = ?, hand_raised_at = NULL, last_seen_at = NOW() WHERE id = ?',
+          [muted, camOff, person.id]);
+      } else {
+        await db.query(
+          'UPDATE chat_call_participants SET muted = ?, cam_off = ?, last_seen_at = NOW() WHERE id = ?',
+          [muted, camOff, person.id]);
+      }
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/leave', async (req, res) => {
+    try {
+      const gate = await roomParticipantGate(req, res);
+      if (!gate) return;
+      const { room, person } = gate;
+      await db.query(
+        "UPDATE chat_call_participants SET status = 'left' WHERE id = ?",
+        [person.id]).catch(() => {});
+      await roomBroadcast(room, person.participant_key, { name: 'left' });
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  // Host controls: admit from waiting room, mute, remove, end.
+  async function hostGate(req, res) {
+    const gate = await roomParticipantGate(req, res);
+    if (!gate) return null;
+    if (gate.person.role !== 'host') {
+      res.status(403).json({ ok: false, error: 'Only the host can do that.' });
+      return null;
+    }
+    return gate;
+  }
+  app.post('/api/call-rooms/:code/admit', async (req, res) => {
+    try {
+      const gate = await hostGate(req, res);
+      if (!gate) return;
+      const { room } = gate;
+      const cfg = await getConfig();
+      const people = await expireRoomParticipants(room);
+      const target = people.find(
+        (p) => p.participant_key === (req.body || {}).participantKey);
+      if (!target || target.status !== 'waiting') {
+        return res.status(404).json({ ok: false, error: 'That person is not waiting.' });
+      }
+      const maxGroup = chatCalls.publicCallSettings(cfg).maxGroup;
+      if (people.filter((p) => p.status === 'joined').length >= maxGroup) {
+        return res.status(409).json({ ok: false, error: 'This call is full (max ' + maxGroup + ' people).' });
+      }
+      await db.query(
+        "UPDATE chat_call_participants SET status = 'joined', joined_at = NOW(), last_seen_at = NOW() WHERE id = ?",
+        [target.id]);
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/remove', async (req, res) => {
+    try {
+      const gate = await hostGate(req, res);
+      if (!gate) return;
+      const { room, person } = gate;
+      const targetKey = chatCalls.cleanText((req.body || {}).participantKey, 64);
+      await db.query(
+        "UPDATE chat_call_participants SET status = 'removed' WHERE room_id = ? AND participant_key = ?",
+        [room.id, targetKey]).catch(() => {});
+      await roomBroadcast(room, person.participant_key,
+        { name: 'host-remove', target: targetKey });
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/mute', async (req, res) => {
+    try {
+      const gate = await hostGate(req, res);
+      if (!gate) return;
+      const { room, person } = gate;
+      const targetKey = chatCalls.cleanText((req.body || {}).participantKey, 64);
+      await db.query(
+        'UPDATE chat_call_participants SET muted = 1 WHERE room_id = ? AND participant_key = ?',
+        [room.id, targetKey]).catch(() => {});
+      await roomBroadcast(room, person.participant_key,
+        { name: 'host-mute', target: targetKey });
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.post('/api/call-rooms/:code/end', async (req, res) => {
+    try {
+      const gate = await hostGate(req, res);
+      if (!gate) return;
+      await endRoom(gate.room);
+      return res.json({ ok: true });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.get('/api/call-rooms/:code/ice-servers', async (req, res) => {
+    try {
+      const gate = await roomParticipantGate(req, res);
+      if (!gate) return;
+      if (gate.person.status !== 'joined') {
+        return res.status(403).json({ ok: false, error: 'Waiting for the host to admit you.' });
+      }
+      return await iceServersPayload(res);
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
   async function handleCallSignal(conversation, sender, body, identity) {
