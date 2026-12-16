@@ -65,6 +65,8 @@
       calling: 'Calling…', cancel: 'Cancel',
       speakerOn: 'Speaker', speakerOff: 'Speaker',
       minimize: 'Minimize', restore: 'Back to call',
+      minimizeHint: 'Minimize — browse while the call continues',
+      minimizedLabel: 'Minimized', expand: 'Expand',
       you: 'You', mutedLabel: 'Muted', duration: 'Duration',
       reconnecting: 'Reconnecting…', endShort: 'End',
       reconnectingFor: 'Reconnecting… {time}',
@@ -153,6 +155,8 @@
       calling: 'কল করা হচ্ছে…', cancel: 'বাতিল',
       speakerOn: 'স্পিকার', speakerOff: 'স্পিকার',
       minimize: 'ছোট করুন', restore: 'কলে ফিরুন',
+      minimizeHint: 'ছোট করুন — কল চলাকালীন ঘুরে দেখুন',
+      minimizedLabel: 'ছোট করা হয়েছে', expand: 'বড় করুন',
       you: 'আপনি', mutedLabel: 'মিউট করা', duration: 'সময়কাল',
       reconnecting: 'আবার সংযোগ হচ্ছে…', endShort: 'শেষ করুন',
       reconnectingFor: 'আবার সংযোগ হচ্ছে… {time}',
@@ -248,6 +252,8 @@
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
     video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
     mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+    chevron: '<polyline points="6 9 12 15 18 9"/>',
+    expand: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
     more: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
     flip: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
     effects: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
@@ -308,7 +314,7 @@
     lastIceRestartAt: 0, lastReturnAt: 0,
     keepAliveCtx: null, keepAliveOsc: null, keepAliveGain: null,
     docPipWindow: null, docPipVideo: null, docPipStatus: null,
-    docPipMuteBtn: null,
+    docPipMuteBtn: null, tileCorner: 'br',
   };
   function callEl(id) { return document.getElementById(id); }
   function callApi(path, body, keepalive) {
@@ -399,6 +405,8 @@
       answeredAt: callState.connectedAt || 0,
       ringStartedAt: callState.ringStartedAt || 0,
       phase: uiPhase(callState.lastMode),
+      minimized: !!callState.minimized,
+      tileCorner: callState.tileCorner || 'br',
       hidden: typeof document !== 'undefined'
         && document.visibilityState === 'hidden',
       ts: Date.now(),
@@ -438,6 +446,7 @@
       status: callState.lastStatusText, peerName: peerName(),
       kind: callState.kind, elapsed: callElapsedSecs(),
       reconnecting: !!callState.reconnectingSince,
+      minimized: !!callState.minimized,
       muted: callState.muted, ts: Date.now(),
     });
   }
@@ -965,7 +974,7 @@
         if (callState.remoteStream
           && video.srcObject !== callState.remoteStream) {
           video.srcObject = callState.remoteStream;
-          video.play().catch(function () {});
+          var vp = video.play(); if (vp && vp.catch) vp.catch(function () {});
         }
       }
     } catch (e) { /* pip window already gone */ }
@@ -979,6 +988,7 @@
     var remote = callEl('glc-call-remote');
     if (remote) remote.muted = !callState.speakerOn;
     if (win) { try { win.close(); } catch (e) { /* already closed */ } }
+    if (callState.minimized) updatePill();
   }
   function openDocumentPip() {
     if (callState.docPipWindow) { updateDocPip(); return Promise.resolve(true); }
@@ -1058,7 +1068,7 @@
       // Audio plays from the floating window, not twice.
       var remote = callEl('glc-call-remote');
       if (remote) remote.muted = true;
-      video.play().catch(function () {});
+      var vp = video.play(); if (vp && vp.catch) vp.catch(function () {});
       pipWindow.addEventListener('pagehide', function () {
         if (callState.docPipWindow === pipWindow) {
           callState.docPipWindow = null;
@@ -1074,6 +1084,10 @@
             && document.visibilityState === 'hidden') {
             showCallNotification(true);
           }
+          // Minimized into the floating window and it was
+          // closed by hand: the in-page tile/pill takes over,
+          // the call itself never ends.
+          updatePill();
         }
       });
       updateDocPip();
@@ -1269,16 +1283,192 @@
       callState.uiTimer = setInterval(tickCallUi, 500);
     }
   }
+  // ---- Minimize while browsing (feat/chat-call-minimize) ----
+  // Minimize never ends or pauses media: the full sheet hides
+  // and the call floats — a draggable video tile (remote video,
+  // name + timer, Restore / Mute / End) for video, the pill for
+  // audio — so the shop/console underneath stays fully usable
+  // (scroll, click, checkout). Document PiP (a real always-on-
+  // top window) is used where the browser supports it; the
+  // in-page tile is the fallback everywhere else. The
+  // minimized choice is saved in the call session, so browsing
+  // to another page restores the same tile/pill, not the sheet.
+  function snapTileCorner(cx, cy, vw, vh) {
+    // Nearest corner for a tile centre (cx, cy) in a vw x vh
+    // viewport: 'tl' | 'tr' | 'bl' | 'br'.
+    return (cy < vh / 2 ? 't' : 'b') + (cx < vw / 2 ? 'l' : 'r');
+  }
+  function tileCornerPos(corner, tileW, tileH, vw, vh) {
+    var m = 12;
+    var top = corner.charAt(0) === 't';
+    var left = corner.charAt(1) === 'l';
+    return {
+      x: left ? m : Math.max(m, vw - tileW - m),
+      y: top ? m + 56 : Math.max(m, vh - tileH - 96),
+    };
+  }
+  function placeTile(corner) {
+    var tile = callEl('glc-call-tile');
+    if (!tile || !tile.style) return;
+    callState.tileCorner = corner || callState.tileCorner || 'br';
+    var vw = typeof window !== 'undefined' && window.innerWidth
+      ? window.innerWidth : 360;
+    var vh = typeof window !== 'undefined' && window.innerHeight
+      ? window.innerHeight : 640;
+    var pos = tileCornerPos(callState.tileCorner,
+      tile.offsetWidth || 168, tile.offsetHeight || 210, vw, vh);
+    tile.style.left = pos.x + 'px';
+    tile.style.top = pos.y + 'px';
+    tile.setAttribute('data-corner', callState.tileCorner);
+  }
+  function ensureCallTile() {
+    var tile = callEl('glc-call-tile');
+    if (tile) return tile;
+    if (!document.body || !document.body.appendChild
+      || !document.createElement) return null;
+    tile = document.createElement('div');
+    tile.id = 'glc-call-tile';
+    tile.className = 'glc-call-tile';
+    tile.hidden = true;
+    tile.style.display = 'none';
+    tile.setAttribute('role', 'group');
+    tile.setAttribute('aria-label', CS.minimizedLabel);
+    var video = document.createElement('video');
+    video.id = 'glc-call-tile-video';
+    video.className = 'glc-call-tile-video';
+    video.autoplay = true;
+    video.playsInline = true;
+    // Sound keeps coming from the call sheet's remote element;
+    // the tile is picture-only so audio never doubles.
+    video.muted = true;
+    video.title = CS.restore;
+    tile.appendChild(video);
+    var meta = document.createElement('div');
+    meta.className = 'glc-call-tile-meta';
+    var dot = document.createElement('span');
+    dot.className = 'glc-call-pill-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    meta.appendChild(dot);
+    var text = document.createElement('span');
+    text.id = 'glc-call-tile-text';
+    meta.appendChild(text);
+    tile.appendChild(meta);
+    var row = document.createElement('div');
+    row.className = 'glc-call-tile-row';
+    [['glc-call-tile-restore', 'expand', CS.restore],
+      ['glc-call-tile-mute', 'mic', CS.mute],
+      ['glc-call-tile-end', 'phone', CS.endShort]].forEach(function (spec) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.id = spec[0];
+      b.className = 'glc-call-tile-btn'
+        + (spec[0] === 'glc-call-tile-end' ? ' glc-call-tile-end' : '');
+      b.innerHTML = callIcon(spec[1])
+        + '<span class="glc-call-btn-label"></span>';
+      b.children[1].textContent = spec[2];
+      b.setAttribute('aria-label', spec[2]);
+      b.title = spec[2];
+      row.appendChild(b);
+    });
+    tile.appendChild(row);
+    document.body.appendChild(tile);
+    callEl('glc-call-tile-restore').addEventListener('click',
+      function () { setMinimized(false); });
+    callEl('glc-call-tile-mute').addEventListener('click',
+      function () { toggleMute(); });
+    callEl('glc-call-tile-end').addEventListener('click',
+      function () { endCall('end'); });
+    makeTileDraggable(tile);
+    placeTile(callState.tileCorner);
+    return tile;
+  }
+  // Drag anywhere on the tile (buttons excluded); a plain tap
+  // on the video restores the full call. On release the tile
+  // snaps to the nearest corner and remembers it.
+  function makeTileDraggable(tile) {
+    if (!tile.addEventListener) return;
+    var drag = null;
+    tile.addEventListener('pointerdown', function (ev) {
+      if (ev.target && ev.target.closest
+        && ev.target.closest('button')) return;
+      drag = { x: ev.clientX, y: ev.clientY,
+        left: tile.offsetLeft || 0, top: tile.offsetTop || 0,
+        moved: false };
+      if (tile.setPointerCapture) {
+        try { tile.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+    });
+    tile.addEventListener('pointermove', function (ev) {
+      if (!drag) return;
+      var dx = ev.clientX - drag.x;
+      var dy = ev.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
+      if (!drag.moved) return;
+      var vw = window.innerWidth || 360;
+      var vh = window.innerHeight || 640;
+      tile.style.left = Math.max(0, Math.min(vw - 60,
+        drag.left + dx)) + 'px';
+      tile.style.top = Math.max(0, Math.min(vh - 60,
+        drag.top + dy)) + 'px';
+    });
+    ['pointerup', 'pointercancel'].forEach(function (name) {
+      tile.addEventListener(name, function (ev) {
+        if (!drag) return;
+        var wasDrag = drag.moved;
+        drag = null;
+        if (wasDrag) {
+          var corner = snapTileCorner(
+            (tile.offsetLeft || 0) + (tile.offsetWidth || 168) / 2,
+            (tile.offsetTop || 0) + (tile.offsetHeight || 210) / 2,
+            window.innerWidth || 360, window.innerHeight || 640);
+          placeTile(corner);
+          saveSession();
+          broadcastState();
+        } else if (ev.target
+          && ev.target.id === 'glc-call-tile-video') {
+          setMinimized(false);
+        }
+      });
+    });
+  }
+  function updateTile(show, label, muted) {
+    var tile = show ? ensureCallTile() : callEl('glc-call-tile');
+    if (!tile) return;
+    tile.hidden = !show;
+    if (tile.style) tile.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+    var text = callEl('glc-call-tile-text');
+    if (text) text.textContent = label;
+    var video = callEl('glc-call-tile-video');
+    if (video && callState.remoteStream
+      && video.srcObject !== callState.remoteStream) {
+      video.srcObject = callState.remoteStream;
+      if (video.play) var vp = video.play(); if (vp && vp.catch) vp.catch(function () {});
+    }
+    setBtn('glc-call-tile-mute', true,
+      muted ? CS.unmute : CS.mute, muted);
+    setBtn('glc-call-tile-restore', true, CS.restore);
+    setBtn('glc-call-tile-end', true, CS.endShort);
+    if (!tile.style.left) placeTile(callState.tileCorner);
+  }
   function updatePill() {
     var pill = callEl('glc-call-pill');
-    if (!pill) return;
     var local = callState.minimized && callState.phase !== 'idle';
     var remote = !local && callState.phase === 'idle'
       && (remoteHostFresh() || hostElsewhere());
-    var show = local || remote;
-    pill.hidden = !show;
-    if (pill.style) pill.style.display = show ? 'flex' : 'none';
-    if (!show) return;
+    // Video minimized floats as the tile (or the Document PiP
+    // window when open); audio and remote-host pages get the
+    // pill. Never both at once.
+    var tileShow = !!(local && callState.kind === 'video'
+      && callState.phase !== 'ringing-out'
+      && !callState.docPipWindow);
+    var show = (local && !tileShow && !callState.docPipWindow)
+      || remote;
+    if (pill) {
+      pill.hidden = !show;
+      if (pill.style) pill.style.display = show ? 'flex' : 'none';
+    }
+    if (!show && !tileShow) { updateTile(false); return; }
     var name; var elapsed; var muted;
     if (local) {
       name = peerName();
@@ -1301,6 +1491,8 @@
         || (!local && callState.remoteHost
           && callState.remoteHost.reconnecting)
         ? ' · ' + CS.reconnecting : '');
+    updateTile(tileShow, label, muted);
+    if (!show) return;
     var text = callEl('glc-call-pill-text');
     if (text) text.textContent = label;
     var main = callEl('glc-call-pill-main');
@@ -1313,13 +1505,34 @@
   }
   function setMinimized(minimized) {
     if (minimized && callState.phase === 'idle') return;
+    if (minimized && callState.phase === 'ringing-in') return;
     callState.minimized = !!minimized;
+    callState.moreOpen = false;
+    if (!minimized) closeDocPip();
     // Re-render the last state: minimized hides the sheet and
-    // shows the floating pill; restoring brings the sheet back.
+    // floats the tile/pill; restoring brings the sheet back.
+    // Media tracks are untouched either way.
     showCallBar(callState.lastStatusText || CS.connected,
       callState.lastMode || 'active');
-    var focusEl = callEl(minimized ? 'glc-call-pill' : 'glc-call-x-more')
-      || callEl('glc-call-minimize');
+    saveSession();
+    broadcastState();
+    if (!isPopupPage()) {
+      if (minimized && callCfg.onMinimize) callCfg.onMinimize();
+      if (!minimized && callCfg.onRestore) callCfg.onRestore();
+    }
+    if (minimized && callState.kind === 'video'
+      && callState.phase !== 'ringing-out') {
+      // Prefer the real floating window where supported; the
+      // in-page tile (already shown) stays if it is not.
+      openDocumentPip().then(function (opened) {
+        if (opened && callState.minimized) updatePill();
+      });
+    }
+    var focusEl = callEl(minimized
+      ? (callState.kind === 'video'
+        ? 'glc-call-tile-restore' : 'glc-call-pill-main')
+      : 'glc-call-minimize')
+      || callEl('glc-call-pill-main');
     if (focusEl && focusEl.focus) focusEl.focus();
   }
   function currentStatusText() {
@@ -1415,6 +1628,11 @@
       startCallHeartbeat();
     }
     setBtn('glc-call-minimize', live && !incoming, CS.minimize);
+    setBtn('glc-call-minimize-top', live && !incoming, CS.minimize);
+    ['glc-call-minimize', 'glc-call-minimize-top'].forEach(function (id) {
+      var mb = callEl(id);
+      if (mb) mb.title = CS.minimizeHint;
+    });
     renderExtraCallUi(ui);
     updatePill();
     startUiTimer();
@@ -2230,7 +2448,10 @@
             callState.call = latest;
             callState.kind = latest.kind;
             callState.phase = 'connecting';
-            callState.minimized = false;
+            // Browsing minimized stays minimized on the new
+            // page: tile/pill, not the full sheet.
+            callState.minimized = !!session.minimized;
+            callState.tileCorner = session.tileCorner || 'br';
             callState.muted = !!session.muted;
             callState.camOff = !!session.camOff;
             if (typeof session.speakerOn === 'boolean') {
@@ -2297,6 +2518,8 @@
           callState.call = latest;
           callState.kind = latest.kind;
           callState.phase = 'ringing-out';
+          callState.minimized = !!outSession.minimized;
+          callState.tileCorner = outSession.tileCorner || 'br';
           callState.ringStartedAt = latest.startedAt
             && !isNaN(new Date(latest.startedAt).getTime())
             ? new Date(latest.startedAt).getTime() : Date.now();
@@ -2887,6 +3110,21 @@
           '#glc-call-bar.glc-call-pin-self .glc-call-pip-flip{display:none!important}',
           '.glc-call-flip-busy .glc-call-ico svg,.glc-call-pip-flip.glc-call-flip-busy svg{animation:glcCallSpin .8s linear infinite}',
           '@media (max-width:430px){#glc-call-bar .glc-call-controls{gap:4px;padding-left:8px;padding-right:8px}#glc-call-bar .glc-call-controls .glc-call-btn{min-width:52px}#glc-call-x-prejoin{left:6px;right:6px;gap:2px}#glc-call-x-prejoin .glc-call-xbtn{min-width:52px}}',
+          '.glc-call-min-top{position:absolute;top:calc(8px + env(safe-area-inset-top));left:10px;min-width:48px;min-height:48px;padding:0;flex-direction:row;gap:2px}.glc-call-min-top .glc-call-ico{width:44px;height:44px;background:rgba(11,20,26,.45)}.glc-call-min-top .glc-call-btn-label{font-size:11px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.7)}',
+          '#glc-call-bar .glc-call-controls #glc-call-minimize{order:0}',
+          '.glc-call-tile{position:fixed;z-index:2147482002;width:168px;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:#111b21;border:1px solid rgba(255,255,255,.16);box-shadow:0 18px 44px rgba(0,0,0,.55);color:#e9edef;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif;touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}',
+          '.glc-call-tile[hidden]{display:none!important}',
+          '.glc-call-tile-video{width:100%;aspect-ratio:3/4;max-height:224px;object-fit:cover;background:#000;display:block;cursor:pointer}',
+          '.glc-call-tile-meta{display:flex;align-items:center;gap:7px;padding:7px 10px 2px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}',
+          '#glc-call-tile-text{overflow:hidden;text-overflow:ellipsis}',
+          '.glc-call-tile-row{display:flex;gap:6px;padding:6px 8px 8px}',
+          '.glc-call-tile-btn{flex:1;display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-height:48px;padding:6px 2px;border:none;border-radius:12px;background:rgba(255,255,255,.13);color:#e9edef;font:inherit;font-size:10.5px;font-weight:600;cursor:pointer}',
+          '.glc-call-tile-btn svg{width:19px;height:19px}',
+          '.glc-call-tile-btn[hidden]{display:none!important}',
+          '.glc-call-tile-btn.is-on{background:#fff;color:#111b21}',
+          '.glc-call-tile-btn:focus-visible{outline:2.5px solid #25d366;outline-offset:1px}',
+          '.glc-call-tile-end{background:#f02849;color:#fff}.glc-call-tile-end svg{transform:rotate(135deg)}',
+          '@media (max-width:430px){#glc-call-bar .glc-call-controls{gap:2px}#glc-call-bar .glc-call-controls .glc-call-btn{min-width:50px}.glc-call-tile{width:140px}.glc-call-tile-video{max-height:186px}}',
           '.glc-call-more-top{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;min-width:48px;min-height:48px;padding:0}.glc-call-more-top .glc-call-ico{width:44px;height:44px;background:rgba(11,20,26,.45)}.glc-call-more-top .glc-call-btn-label{display:none}',
           '#glc-call-x-reactrow{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(124px + env(safe-area-inset-bottom));flex-wrap:nowrap;background:rgba(31,44,52,.97);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:8px 12px;box-shadow:0 18px 44px rgba(0,0,0,.5);max-width:calc(100% - 24px);overflow-x:auto}',
           '#glc-call-x-reactrow[hidden]{display:none!important}',
@@ -2939,6 +3177,15 @@
         banner.hidden = true;
         wrap.appendChild(banner);
       });
+      var minTop = extraBtn('glc-call-minimize-top', 'chevron',
+        CS.minimize);
+      minTop.className = 'glc-call-xbtn glc-call-min-top';
+      minTop.title = CS.minimizeHint;
+      minTop.hidden = true;
+      minTop.addEventListener('click', function () {
+        setMinimized(true);
+      });
+      wrap.appendChild(minTop);
       var pre = document.createElement('div');
       pre.id = 'glc-call-x-prejoin';
       pre.className = 'glc-call-xrow';
@@ -3005,9 +3252,11 @@
       sheet.appendChild(row);
       sheet.appendChild(more);
       wrap.appendChild(sheet);
-      // Bottom bar = speaker / video / flip / mute / end. The
-      // ⋯ button sits top-right (WhatsApp-style) and opens the
-      // sheet; Share / PiP / Minimize live in the sheet grid.
+      // Bottom bar = minimize / speaker / video / flip / mute /
+      // end (minimize in front, never buried: owner request to
+      // browse while the call continues). The ⋯ button sits
+      // top-right (WhatsApp-style) and opens the sheet; Share /
+      // PiP live in the sheet grid.
       var controls = bar.querySelector
         ? bar.querySelector('.glc-call-controls') : null;
       var moreBtn = row.querySelector('#glc-call-x-more');
@@ -3020,7 +3269,7 @@
           var b = row.querySelector('#' + id);
           if (b) { b.className = 'glc-call-btn'; controls.appendChild(b); }
         });
-        ['glc-call-share', 'glc-call-pip', 'glc-call-minimize']
+        ['glc-call-share', 'glc-call-pip']
           .forEach(function (id) {
             var b = callEl(id);
             if (b && row.appendChild) {

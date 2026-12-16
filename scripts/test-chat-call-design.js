@@ -143,7 +143,7 @@ check('presentation hooks only: data-kind, draggable PiP, incoming message, shee
   && block.includes('makeSelfDraggable')
   && block.includes('glc-call-x-inmessage')
   && block.includes("endCall('reject');")
-  && block.includes("'glc-call-share', 'glc-call-pip', 'glc-call-minimize'")
+  && block.includes("'glc-call-share', 'glc-call-pip']")
   && block.includes("['glc-call-x-switch', 'glc-call-x-flip'].forEach")
   && block.includes('glc-call-more-top'));
 
@@ -188,16 +188,17 @@ async function domChecks() {
   const inSheet = (id) => !!(sheet && sheet.querySelector('#' + id));
   check('jsdom: extra UI built inside the card, sheet exists + hidden',
     !!d.querySelector('.glc-call-card #glc-call-extra') && !!sheet && sheet.hidden === true);
-  check('jsdom: bottom bar speaker/video/flip/mute/end (+accept/reject), more top-right',
+  check('jsdom: bottom bar minimize/speaker/video/flip/mute/end (+accept/reject), more top-right',
     ['glc-call-speaker', 'glc-call-x-switch', 'glc-call-cam', 'glc-call-mute',
-      'glc-call-x-flip', 'glc-call-end', 'glc-call-accept', 'glc-call-reject']
+      'glc-call-x-flip', 'glc-call-end', 'glc-call-accept', 'glc-call-reject',
+      'glc-call-minimize']
       .every(inControls)
     && !inControls('glc-call-x-more')
     && d.getElementById('glc-call-x-more').className.includes('glc-call-more-top'));
-  check('jsdom: secondary actions in the sheet (flip is front, not sheet)',
+  check('jsdom: secondary actions in the sheet (flip + minimize front, not sheet)',
     ['glc-call-x-effects', 'glc-call-x-react', 'glc-call-x-hand',
       'glc-call-x-chat', 'glc-call-x-hold', 'glc-call-x-people', 'glc-call-x-add',
-      'glc-call-share', 'glc-call-pip', 'glc-call-minimize', 'glc-call-x-morepanel']
+      'glc-call-share', 'glc-call-pip', 'glc-call-x-morepanel']
       .every(inSheet)
     && !inSheet('glc-call-x-flip')
     && !inControls('glc-call-share') && !inControls('glc-call-x-effects'));
