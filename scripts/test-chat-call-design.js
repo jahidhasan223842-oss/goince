@@ -73,8 +73,9 @@ check('bottom bar: round buttons, tiny labels, end/accept larger, order',
   && css.includes('width: 56px; height: 56px; border-radius: 50%;')
   && css.includes('.glc-call-accept .glc-call-ico,\n#glc-call-bar .glc-call-danger .glc-call-ico { width: 66px; height: 66px; }')
   && css.includes('#glc-call-speaker { order: 1; }')
-  && css.includes('#glc-call-mute { order: 3; }')
-  && css.includes('#glc-call-end { order: 4; }')
+  && css.includes('#glc-call-x-flip { order: 3; }')
+  && css.includes('#glc-call-mute { order: 4; }')
+  && css.includes('#glc-call-end { order: 5; }')
   && css.includes('font-size: 11.5px'));
 check('incoming full-screen answers + every phase styled',
   ['incoming', 'outgoing', 'connecting', 'connected', 'weak', 'failed', 'ended']

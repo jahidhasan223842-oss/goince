@@ -30,7 +30,12 @@
 //     kono cache noy — daam/stock sob somoy TAZA.
 //   - Shudhu 200 + basic response-i cache hoy.
 
-var GOINCE_CACHE_VERSION = 'goince-shop-v4';
+var GOINCE_CACHE_VERSION = 'goince-shop-v5';
+// v5 (fix/chat-show-flip-minimize): purge the v4 static cache —
+// the owner phone was serving pre-flip/minimize JS+CSS from it
+// (connected video call showed no Flip, no Minimize). Activate
+// deletes every older goince-* cache; asset ?v= is now a
+// content hash (lib/assets.js), so new files get new URLs too.
 // v4 (fix/village-picker-live-2): PR #105-er v3-o live-e kaj koreni —
 // deploy browser-e notun SW kokhono activate-i hoyni (purono SW-er
 // cache-e atke thaka pre-#104 checkout.js serve hotei thaklo), karon

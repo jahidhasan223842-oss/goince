@@ -1209,10 +1209,40 @@
     else btn.textContent = label;
     if (btn.setAttribute) btn.setAttribute('aria-label', label);
   }
+  // fix/chat-show-flip-minimize: visibility is FORCED inline,
+  // never left to the hidden attribute alone — a stale cached
+  // stylesheet / media query on the owner's phone hid Flip +
+  // Minimize completely (screenshot: only speaker/video/mute/
+  // end). Inline display/visibility/opacity beat any cached
+  // CSS rule that is not !important; the one deliberate
+  // !important left is bottom-Minimize on mobile (top pill
+  // instead), and the JS below agrees with it.
+  function isCallMobileWidth() {
+    try {
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        return window.matchMedia('(max-width: 640px)').matches;
+      }
+    } catch (e) { /* fall through to innerWidth */ }
+    return typeof window !== 'undefined' && !!window.innerWidth
+      && window.innerWidth <= 640;
+  }
+  function forceCallBtnVisible(btn, visible, display) {
+    if (!btn) return;
+    btn.hidden = !visible;
+    if (btn.style) {
+      if (visible) {
+        btn.style.display = display || 'inline-flex';
+        btn.style.visibility = 'visible';
+        btn.style.opacity = '1';
+      } else {
+        btn.style.display = 'none';
+      }
+    }
+  }
   function setBtn(id, visible, label, pressed) {
     var btn = callEl(id);
     if (!btn) return;
-    btn.hidden = !visible;
+    forceCallBtnVisible(btn, !!visible);
     if (label) setBtnLabel(btn, label);
     if (pressed !== undefined && btn.setAttribute) {
       btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
@@ -1629,11 +1659,28 @@
     }
     setBtn('glc-call-minimize', live && !incoming, CS.minimize);
     setBtn('glc-call-minimize-top', live && !incoming, CS.minimize);
+    // Mobile bottom row is exactly speaker/video/flip/mute/end:
+    // Minimize lives in the labelled top-left pill there, so the
+    // bottom Minimize is forced OFF on <=640px (inline + the
+    // !important media rule agree; inline must never force it
+    // back). Desktop keeps the bottom Minimize. The top pill is
+    // forced visible on every size while the call is live.
+    forceCallBtnVisible(callEl('glc-call-minimize'),
+      live && !incoming && !isCallMobileWidth());
+    forceCallBtnVisible(callEl('glc-call-minimize-top'),
+      live && !incoming);
     ['glc-call-minimize', 'glc-call-minimize-top'].forEach(function (id) {
       var mb = callEl(id);
       if (mb) mb.title = CS.minimizeHint;
     });
     renderExtraCallUi(ui);
+    // renderExtraCallUi repairs/recreates missing buttons; a
+    // recreated Minimize/top-pill starts hidden, so force the
+    // minimize visibility again now that they exist.
+    forceCallBtnVisible(callEl('glc-call-minimize'),
+      live && !incoming && !isCallMobileWidth());
+    forceCallBtnVisible(callEl('glc-call-minimize-top'),
+      live && !incoming);
     updatePill();
     startUiTimer();
     if (callState.phase !== 'idle' && callState.call) {
@@ -2773,9 +2820,12 @@
         callState.speakerOn);
     });
     var minimize = callEl('glc-call-minimize');
-    if (minimize) minimize.addEventListener('click', function () {
-      setMinimized(true);
-    });
+    if (minimize && !minimize._glcMinWired) {
+      minimize._glcMinWired = true;
+      minimize.addEventListener('click', function () {
+        setMinimized(true);
+      });
+    }
     var pillMain = callEl('glc-call-pill-main');
     if (pillMain) pillMain.addEventListener('click', function () {
       if (callState.phase !== 'idle') { setMinimized(false); return; }
@@ -3063,16 +3113,13 @@
     b.title = label;
     return b;
   }
-  function ensureCallExtraUi() {
-    try {
-      if (callEl('glc-call-extra')) return callEl('glc-call-extra');
-      var bar = callEl('glc-call-bar');
-      if (!bar || !bar.appendChild || !document.createElement) return null;
-      if (!callEl('glc-call-extra-style') && document.head
-        && document.head.appendChild) {
-        var style = document.createElement('style');
-        style.id = 'glc-call-extra-style';
-        style.textContent = [
+  // Injected extra-UI stylesheet, version-marked. A long-open
+  // page / stale cache can hold an OLD copy of this style; it
+  // is refreshed whenever the text differs (never kept just
+  // because the element already exists).
+  function callExtraStyleText() {
+    return [
+          '/* glc-call-extra-style:v2 show-flip-minimize */',
           '.glc-call-extra{position:absolute;inset:0;z-index:6;pointer-events:none;font-family:inherit}',
           '.glc-call-extra>*{pointer-events:auto}',
           '.glc-call-xmeta{position:absolute;top:calc(12px + env(safe-area-inset-top));left:14px;right:64px;display:flex;flex-wrap:nowrap;gap:8px;justify-content:flex-start;align-items:center;font-size:11px;font-weight:500;color:rgba(233,237,239,.75);pointer-events:none;text-align:left;text-shadow:0 1px 6px rgba(0,0,0,.7)}',
@@ -3162,9 +3209,154 @@
           // clear of the taller bottom bar (see shared call CSS).
           '@media (max-width:640px){.glc-call-min-top{top:calc(10px + env(safe-area-inset-top));left:10px;min-height:56px;padding:6px 16px 6px 8px;gap:8px;flex-direction:row;align-items:center;border-radius:999px;background:rgba(11,20,26,.85);border:1.5px solid rgba(255,255,255,.55);box-shadow:0 10px 28px rgba(0,0,0,.55)}.glc-call-min-top .glc-call-ico{width:42px;height:42px;background:rgba(255,255,255,.2)}.glc-call-min-top .glc-call-ico svg{width:24px;height:24px}.glc-call-min-top .glc-call-btn-label{font-size:13.5px;font-weight:700;color:#fff}.glc-call-more-top{min-width:52px;min-height:52px}.glc-call-more-top .glc-call-ico{width:48px;height:48px;background:rgba(11,20,26,.7);border:1px solid rgba(255,255,255,.4)}.glc-call-xmeta{top:calc(76px + env(safe-area-inset-top));left:14px;right:70px}.glc-call-pip-flip{top:8px;right:8px;width:56px;height:56px;border:1.5px solid rgba(255,255,255,.6);background:rgba(11,20,26,.85);box-shadow:0 8px 22px rgba(0,0,0,.55)}.glc-call-pip-flip svg{width:26px;height:26px}#glc-call-x-prejoin{bottom:calc(150px + env(safe-area-inset-bottom));left:6px;right:6px;gap:2px}#glc-call-x-prejoin .glc-call-xbtn{min-width:50px;padding:2px 0}#glc-call-x-prejoin #glc-call-x-preflip{min-width:72px;min-height:94px}#glc-call-x-prejoin #glc-call-x-preflip .glc-call-ico{width:62px;height:62px;background:rgba(255,255,255,.24);border:1.5px solid rgba(255,255,255,.6);box-shadow:0 10px 26px rgba(0,0,0,.5)}#glc-call-x-prejoin #glc-call-x-preflip .glc-call-ico svg{width:28px;height:28px}#glc-call-x-prejoin #glc-call-x-preflip .glc-call-btn-label{font-size:12.5px;font-weight:700;max-width:72px;color:#fff}#glc-call-x-prejoin #glc-call-x-preflip.is-on .glc-call-ico{background:#fff;color:#111b21}.glc-call-sheet,#glc-call-x-chatpanel{bottom:calc(136px + env(safe-area-inset-bottom))}#glc-call-x-reactrow{bottom:calc(138px + env(safe-area-inset-bottom))}#glc-call-bar .glc-call-controls .glc-call-btn{min-width:48px}#glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-btn-label,#glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-btn-label{font-size:12.5px;font-weight:700;max-width:62px}}',
           '@media (min-width:390px) and (max-width:640px){#glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-btn-label,#glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-btn-label{font-size:13px;max-width:66px}}',
-        ].join('\n');
+          // Mobile bottom row = speaker/video/flip/mute/end only;
+          // Minimize is the top-left pill. !important so no stale
+          // rule (or a stray inline style) brings the 6th button
+          // back into the 360-430px row.
+          '@media (max-width:640px){#glc-call-bar .glc-call-controls #glc-call-minimize{display:none!important}#glc-call-bar .glc-call-controls #glc-call-x-flip{display:inline-flex;visibility:visible;opacity:1}}',
+    ].join('\n');
+  }
+  function refreshCallExtraStyle() {
+    try {
+      var text = callExtraStyleText();
+      var style = callEl('glc-call-extra-style');
+      if (!style && document.head && document.head.appendChild
+        && document.createElement) {
+        style = document.createElement('style');
+        style.id = 'glc-call-extra-style';
         document.head.appendChild(style);
       }
+      if (style && style.textContent !== text) {
+        style.textContent = text;
+      }
+    } catch (e) { /* shared CSS still carries the layout */ }
+  }
+  // Repair pass (fix/chat-show-flip-minimize): Flip, bottom
+  // Minimize, the top Minimize pill and the PiP-corner Flip are
+  // re-homed / recreated EVERY time, even when #glc-call-extra
+  // already exists — the old early-return meant one missing or
+  // misplaced button stayed missing for the whole page life.
+  // The static markup flip is adopted, never duplicated.
+  function repairCallShowButtons(wrap) {
+    try {
+      var bar = callEl('glc-call-bar');
+      if (!bar || !document.createElement) return wrap;
+      var controls = bar.querySelector
+        ? bar.querySelector('.glc-call-controls') : null;
+      function dedupe(id, home) {
+        if (!document.querySelectorAll) return callEl(id);
+        var all = document.querySelectorAll('#' + id);
+        var keep = null;
+        for (var i = 0; i < all.length; i += 1) {
+          if (home && home.contains && home.contains(all[i])) {
+            keep = all[i]; break;
+          }
+        }
+        if (!keep && all.length) keep = all[0];
+        for (var j = 0; j < all.length; j += 1) {
+          if (all[j] !== keep && all[j].parentNode) {
+            all[j].parentNode.removeChild(all[j]);
+          }
+        }
+        return keep;
+      }
+      var flip = dedupe('glc-call-x-flip', controls);
+      if (!flip) {
+        flip = extraBtn('glc-call-x-flip', 'flip', CS.flipCamera);
+        flip.hidden = true;
+      }
+      if (flip.classList) flip.classList.add('glc-call-btn');
+      if (controls && flip.parentNode !== controls) {
+        controls.appendChild(flip);
+      }
+      if (!flip._glcFlipWired && flip.addEventListener) {
+        flip._glcFlipWired = true;
+        flip.addEventListener('click', function () { flipCamera(); });
+      }
+      var minimize = dedupe('glc-call-minimize', controls);
+      if (!minimize) {
+        minimize = extraBtn('glc-call-minimize', 'chevron',
+          CS.minimize);
+        minimize.hidden = true;
+      }
+      if (minimize.classList) minimize.classList.add('glc-call-btn');
+      if (controls && minimize.parentNode !== controls) {
+        controls.appendChild(minimize);
+      }
+      if (!minimize._glcMinWired && minimize.addEventListener) {
+        minimize._glcMinWired = true;
+        minimize.addEventListener('click', function () {
+          setMinimized(true);
+        });
+      }
+      if (wrap && wrap.appendChild) {
+        var minTop = dedupe('glc-call-minimize-top', wrap);
+        if (!minTop) {
+          minTop = extraBtn('glc-call-minimize-top', 'chevron',
+            CS.minimize);
+          minTop.className = 'glc-call-xbtn glc-call-min-top';
+          minTop.title = CS.minimizeHint;
+          minTop.hidden = true;
+          minTop.addEventListener('click', function () {
+            setMinimized(true);
+          });
+        }
+        if (minTop.classList) {
+          minTop.classList.add('glc-call-xbtn');
+          minTop.classList.add('glc-call-min-top');
+        }
+        if (minTop.parentNode !== wrap) wrap.appendChild(minTop);
+      }
+      var selfWrap = bar.querySelector
+        ? bar.querySelector('.glc-call-selfwrap') : null;
+      if (selfWrap && selfWrap.appendChild) {
+        var pipFlip = dedupe('glc-call-pip-flip', selfWrap);
+        if (!pipFlip) {
+          pipFlip = document.createElement('button');
+          pipFlip.type = 'button';
+          pipFlip.id = 'glc-call-pip-flip';
+          pipFlip.className = 'glc-call-pip-flip';
+          pipFlip.hidden = true;
+          pipFlip.innerHTML = callIcon('flip');
+          pipFlip.setAttribute('aria-label', CS.flipCamera);
+          pipFlip.title = CS.flipCamera;
+          pipFlip.addEventListener('pointerdown', function (ev) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+          });
+          pipFlip.addEventListener('click', function (ev) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            flipCamera();
+          });
+        }
+        if (pipFlip.parentNode !== selfWrap) {
+          selfWrap.appendChild(pipFlip);
+        }
+      }
+      // Crossing the 640px line mid-call (rotate / resize) must
+      // move Minimize between bottom bar and top pill at once.
+      if (typeof window !== 'undefined' && window.addEventListener
+        && !window._glcShowResizeWired) {
+        window._glcShowResizeWired = true;
+        window.addEventListener('resize', function () {
+          if (callState.phase !== 'idle') {
+            showCallBar(callState.lastStatusText || CS.connected,
+              callState.lastMode || 'active');
+          }
+        });
+      }
+    } catch (e) { /* buttons already in markup still show */ }
+    return wrap;
+  }
+  function ensureCallExtraUi() {
+    try {
+      var existing = callEl('glc-call-extra');
+      if (existing) {
+        refreshCallExtraStyle();
+        return repairCallShowButtons(existing);
+      }
+      var bar = callEl('glc-call-bar');
+      if (!bar || !bar.appendChild || !document.createElement) return null;
+      refreshCallExtraStyle();
       var wrap = document.createElement('div');
       wrap.id = 'glc-call-extra';
       wrap.className = 'glc-call-extra';
@@ -3212,7 +3404,12 @@
       row.className = 'glc-call-xrow';
       row.hidden = true;
       row.appendChild(extraBtn('glc-call-x-switch', 'video', CS.switchVideo));
-      row.appendChild(extraBtn('glc-call-x-flip', 'flip', CS.flipCamera));
+      // Adopt the static markup flip when present (it already
+      // sits in .glc-call-controls); only JS-create it for old
+      // markup that has none. Never a duplicate id.
+      if (!callEl('glc-call-x-flip')) {
+        row.appendChild(extraBtn('glc-call-x-flip', 'flip', CS.flipCamera));
+      }
       row.appendChild(extraBtn('glc-call-x-effects', 'effects', CS.effects));
       row.appendChild(extraBtn('glc-call-x-react', 'heart', CS.react));
       row.appendChild(extraBtn('glc-call-x-hand', 'hand', CS.raiseHand));
@@ -3260,9 +3457,9 @@
       sheet.appendChild(row);
       sheet.appendChild(more);
       wrap.appendChild(sheet);
-      // Bottom bar = minimize / speaker / video / flip / mute /
-      // end (minimize in front, never buried: owner request to
-      // browse while the call continues). The ⋯ button sits
+      // Bottom bar = speaker / video / flip / mute / end on
+      // mobile (Minimize = top-left pill), plus bottom Minimize
+      // on desktop. The ⋯ button sits
       // top-right (WhatsApp-style) and opens the sheet; Share /
       // PiP live in the sheet grid.
       var controls = bar.querySelector
@@ -3322,6 +3519,7 @@
       var card = bar.querySelector
         ? bar.querySelector('.glc-call-card') : null;
       (card || bar).appendChild(wrap);
+      repairCallShowButtons(wrap);
       wireExtraCallUi();
       makeSelfDraggable();
       return wrap;
@@ -3371,7 +3569,7 @@
   function setXBtn(id, visible, label, on) {
     var b = callEl(id);
     if (!b) return;
-    b.hidden = !visible;
+    forceCallBtnVisible(b, !!visible);
     if (label) { setBtnLabel(b, label); b.title = label; }
     if (b.classList) b.classList.toggle('is-on', !!on);
     if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -3450,10 +3648,11 @@
         CS.flipCamera, callState.facing === 'environment');
       var pipFlipBtn = callEl('glc-call-pip-flip');
       if (pipFlipBtn) {
-        pipFlipBtn.hidden = !(flipVisible
+        forceCallBtnVisible(pipFlipBtn, !!(flipVisible
           || (incoming && callState.previewStream
             && callState.previewStream.getVideoTracks
-            && callState.previewStream.getVideoTracks().length));
+            && callState.previewStream.getVideoTracks().length)),
+          'flex');
         pipFlipBtn.setAttribute('aria-label', CS.flipCamera);
         pipFlipBtn.title = CS.flipCamera;
         if (pipFlipBtn.classList) {
@@ -4477,7 +4676,11 @@
       if (callCfg.onMessage) callCfg.onMessage();
     });
     on('glc-call-x-switch', requestVideoSwitch);
-    on('glc-call-x-flip', function () { flipCamera(); });
+    var flipBtn = callEl('glc-call-x-flip');
+    if (flipBtn && !flipBtn._glcFlipWired) {
+      flipBtn._glcFlipWired = true;
+      on('glc-call-x-flip', function () { flipCamera(); });
+    }
     on('glc-call-x-preflip', function () { flipCamera(); });
     on('glc-call-x-effects', function () {
       callState.moreOpen = true;
@@ -4720,6 +4923,9 @@
         <button type="button" class="chat-btn glc-call-btn glc-call-danger" id="glc-call-reject" hidden><span class="glc-call-ico glc-call-ico-end" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span class="glc-call-btn-label">Reject</span></button>
         <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-mute" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span class="glc-call-btn-label">Mute</span></button>
         <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-cam" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><span class="glc-call-btn-label">Video</span></button>
+        <!-- Static flip (fix/chat-show-flip-minimize): markup carries
+             Flip camera in the bottom bar; JS adopts, never duplicates. -->
+        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-x-flip" aria-label="Flip camera" title="Flip camera" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span class="glc-call-btn-label">Flip camera</span></button>
         <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-share" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span class="glc-call-btn-label">Share</span></button>
         <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-speaker" aria-pressed="true" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span><span class="glc-call-btn-label">Speaker</span></button>
         <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-pip" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></span><span class="glc-call-btn-label">Mini player</span></button>

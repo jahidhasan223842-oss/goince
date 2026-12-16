@@ -40,7 +40,7 @@
 //   4 below now asserts the guard is GONE (source + rendered
 //   HTML) and that checkout.js defines no VillagePicker for a
 //   guard to detect. Sections 1–3 are UNCHANGED: the freshness
-//   chain they pin (sw.js no-cache, live-mtime assetUrl, SW v4)
+//   chain they pin (sw.js no-cache, content-hash assetUrl, SW v5)
 //   is still true and still protects every checkout.js change.
 //
 //   This suite FAILS on the pre-fix code:
@@ -48,7 +48,7 @@
 //       middleware are not no-cache/no-store (pre-fix: public,
 //       max-age=0); (2) the SAME assetUrl instance returns the same
 //       ?v= after the file changes underneath it (pre-fix: frozen);
-//   (3) the SW cache is not v4; (4) the EJS still carries the
+//   (3) the SW cache is not v5; (4) the EJS still carries the
 //       self-heal guard (pre-fix: present) or checkout.js still
 //       defines VillagePicker (pre-fix: present).
 //
@@ -152,14 +152,14 @@ function get(url) {
   {
     const assetUrl = createAssetUrl(publicDir);
     const expected = '/js/checkout.js?v=' + assetVersion(publicDir, 'js/checkout.js');
-    check('fresh (2): assetUrl(/js/checkout.js) is the live file mtime (the served checkout HTML points at the current file, not a frozen version)',
+    check('fresh (2): assetUrl(/js/checkout.js) is the live content hash (the served checkout HTML points at the current file, not a frozen version)',
       assetUrl('/js/checkout.js') === expected && !expected.endsWith('?v=1'),
       'got ' + assetUrl('/js/checkout.js'));
   }
 
   // ---------- 3. SW cache bumped to v4 — old caches are purged ----------
-  check('fresh (3): SW cache version is v4 (v3 bumped so activate() purges the stale v3/v2 caches)',
-    swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v4'") && !swJs.includes('goince-shop-v3'));
+  check('fresh (3): SW cache version is v5 (bumped by fix/chat-show-flip-minimize so activate() purges the stale v4 caches)',
+    swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v5'") && !swJs.includes('goince-shop-v4') && !swJs.includes('goince-shop-v3'));
   check('fresh (3): SW activate still deletes every non-current goince-* cache (so the purge actually happens)',
     swJs.includes("key.indexOf('goince-') === 0") && swJs.includes('key !== GOINCE_STATIC_CACHE') && swJs.includes('key !== GOINCE_IMAGE_CACHE'));
 
@@ -170,7 +170,7 @@ function get(url) {
   // this section pins its absence (source + rendered HTML) plus
   // the fact that checkout.js defines no VillagePicker left for
   // any guard to detect. Freshness now rests on sections 1–3
-  // (no-cache sw.js, live-mtime assetUrl, SW v4), which stay.
+  // (no-cache sw.js, content-hash assetUrl, SW v5), which stay.
   check('fresh (4): views/checkout.ejs carries NO stale-script self-heal guard any more (no marker, no retry flag, no reload)',
     !checkoutEjs.includes('STALE-SCRIPT SELF-HEAL')
     && !checkoutEjs.includes('goince-checkout-fresh-retry')

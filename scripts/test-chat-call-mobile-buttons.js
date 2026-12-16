@@ -79,17 +79,21 @@ const endIco = num(/\.glc-call-danger \.glc-call-ico \{ width: (\d+)px; height: 
 const gap = num(/\.glc-call-controls \{ gap: (\d+)px; padding-left: (\d+)px/);
 const pad = num(/\.glc-call-controls \{ gap: \d+px; padding-left: (\d+)px/);
 [360, 390, 430].forEach((w) => {
-  // Video outgoing/connected bar, 6 buttons:
-  // minimize / speaker / camera / flip / mute / end.
+  // Video outgoing/connected bar, exactly 5 buttons on mobile
+  // (fix/chat-show-flip-minimize): speaker / video / flip /
+  // mute / end. Minimize is the top-left pill, bottom
+  // Minimize display:none !important on <=640px.
   const big = w < 390 ? flipMinW : 66;
   const other = w < 390 ? otherW : 52;
   const end = w < 390 ? endIco : 64;
-  const bar = big + other + other + big + other + end + 5 * gap + 2 * pad;
-  check('video bar fits ' + w + 'px, no overlap (' + bar + 'px)',
-    bar <= w, 'big=' + big + ' other=' + other + ' end=' + end);
-  // Audio bar, 5 buttons: minimize/speaker/switch/mute/end.
-  const audio = big + other + other + other + end + 4 * gap + 2 * pad;
-  check('audio bar (minimize, no flip) fits ' + w + 'px (' + audio + 'px)',
+  const bar = other + other + big + other + end + 4 * gap + 2 * pad;
+  check('video bar (5 buttons) fits ' + w + 'px, no overlap (' + bar + 'px)',
+    bar <= w
+    && mob.includes('#glc-call-bar .glc-call-controls #glc-call-minimize { display: none !important; }'),
+    'big=' + big + ' other=' + other + ' end=' + end);
+  // Audio bar, 4 buttons: speaker/switch/mute/end (+ top pill).
+  const audio = other + other + other + end + 3 * gap + 2 * pad;
+  check('audio bar (top-pill minimize, no flip) fits ' + w + 'px (' + audio + 'px)',
     audio <= w);
   // Incoming: pre-join row (big flip 72 + 4 x 50) and the
   // two big answers (70px icons) never crowd each other.
