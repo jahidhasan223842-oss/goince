@@ -518,109 +518,157 @@
   .chat-in-badge.is-closed { background: var(--surface-2); color: var(--muted); }
   .chat-csat-badge { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; background: var(--accent-soft); color: var(--accent); }
 
-  /* Call screen (feat/chat-call-ux): one clear card per state —
-     outgoing / incoming / connecting / connected / weak /
-     failed / ended — admin light + dark themes via variables.
-     Hidden + display:none when idle, so no call UI shows. */
-  .glc-call-bar { display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 18px 16px 16px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text); flex: none; box-shadow: var(--shadow); z-index: 5; }
-  .glc-call-bar[hidden] { display: none !important; }
-  .glc-call-bar[data-phase="incoming"] { background: var(--waiting-bg); border-bottom: 2px solid var(--waiting-border); }
-  .glc-call-bar[data-phase="ended"] { padding: 12px 16px; }
-  .glc-call-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; width: 100%; max-width: 760px; }
-  .glc-call-bar[data-phase="ended"] .glc-call-stage { flex-direction: row; justify-content: flex-start; text-align: left; }
-  .glc-call-avatarwrap { position: relative; width: 112px; height: 112px; flex: none; }
-  .glc-call-bar[data-phase="ended"] .glc-call-avatarwrap { width: 44px; height: 44px; }
-  .glc-call-avatar { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; overflow: hidden; background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: 2px solid var(--border); box-shadow: 0 12px 32px rgba(13,60,70,.25); font-size: 44px; font-weight: 800; color: #fff; }
-  .glc-call-bar[data-phase="ended"] .glc-call-avatar { font-size: 19px; }
+  /* ===== Call screen (feat/chat-call-design) =====
+     WhatsApp-quality original design, dark always (both themes,
+     widget + console identical): full-screen on phone, centred
+     card with shadow on desktop, large avatar + name + status,
+     round bottom control bar with tiny labels, secondary actions
+     in a bottom sheet (injected extra UI), remote video
+     full-bleed with a draggable self PiP. Presentation only —
+     every id / phase / label the call client drives is unchanged. */
+  #glc-call-bar { position: fixed; inset: 0; z-index: 2147482000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(4, 10, 13, .62); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif; }
+  #glc-call-bar[hidden] { display: none !important; }
+  .glc-call-card { position: relative; display: flex; flex-direction: column; width: min(480px, calc(100vw - 48px)); height: min(780px, calc(100dvh - 48px)); border-radius: 30px; overflow: hidden; color: #e9edef; background: radial-gradient(560px 380px at 50% -8%, rgba(0, 168, 132, .38), transparent 62%), radial-gradient(420px 320px at 110% 110%, rgba(7, 94, 84, .5), transparent 60%), linear-gradient(180deg, #16242d 0%, #0b141a 58%, #08131a 100%); box-shadow: 0 32px 90px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 255, 255, .07); animation: glcCallIn .28s ease; }
+  @keyframes glcCallIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+  .glc-call-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 64px 28px 12px; }
+  .glc-call-avatarwrap { position: relative; width: 152px; height: 152px; flex: none; }
+  .glc-call-avatar { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; overflow: hidden; background: linear-gradient(145deg, #00a884, #075e54); box-shadow: 0 18px 44px rgba(0, 0, 0, .5), 0 0 0 6px rgba(255, 255, 255, .06); font-size: 58px; font-weight: 700; color: #fff; letter-spacing: .01em; }
   .glc-call-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .glc-call-avatar img[hidden], .glc-call-avatar span[hidden] { display: none; }
-  .glc-call-ring { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid var(--accent); opacity: 0; pointer-events: none; }
-  .glc-call-bar[data-phase="incoming"] .glc-call-ring,
-  .glc-call-bar[data-phase="outgoing"] .glc-call-ring { animation: glcCallRing 1.8s ease-out infinite; }
-  .glc-call-bar[data-phase="incoming"] .glc-call-ring-2,
-  .glc-call-bar[data-phase="outgoing"] .glc-call-ring-2 { animation-delay: .9s; }
-  @keyframes glcCallRing { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(1.55); opacity: 0; } }
-  .glc-call-bar[data-phase="connected"]:not(.has-remote-video) .glc-call-avatar { animation: glcCallPulse 2.6s ease-in-out infinite; }
-  .glc-call-bar.is-speaking:not(.has-remote-video) .glc-call-avatar { animation: none; transform: scale(calc(1 + var(--glc-level, 0) * .09)); box-shadow: 0 0 0 calc(4px + var(--glc-level, 0) * 14px) var(--accent-soft), 0 12px 32px rgba(13,60,70,.25); }
-  @keyframes glcCallPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
-  .glc-call-head { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
-  .glc-call-bar[data-phase="ended"] .glc-call-head { align-items: flex-start; }
-  .glc-call-name { font-size: 26px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
-  .glc-call-bar[data-phase="ended"] .glc-call-name { font-size: 16px; }
-  .glc-call-statusline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; font-size: 15.5px; font-weight: 700; color: var(--muted); }
-  .glc-call-bar[data-phase="ended"] .glc-call-statusline { justify-content: flex-start; font-size: 14px; }
-  .glc-call-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--faint); flex: none; }
-  .glc-call-bar[data-phase="connected"] .glc-call-dot { background: var(--online); box-shadow: 0 0 0 3px rgba(34,197,94,.22); }
-  .glc-call-bar[data-phase="incoming"] .glc-call-dot { background: var(--online); animation: glcCallPulse 1s ease-in-out infinite; }
-  .glc-call-bar[data-phase="outgoing"] .glc-call-dot,
-  .glc-call-bar[data-phase="weak"] .glc-call-dot { background: #f59e0b; animation: glcCallPulse 1.2s ease-in-out infinite; }
-  .glc-call-bar[data-phase="failed"] .glc-call-dot { background: #ef4444; }
-  .glc-call-bar[data-phase="connecting"] .glc-call-dot { background: transparent; border: 2.5px solid var(--border); border-top-color: var(--accent); width: 15px; height: 15px; animation: glcCallSpin .8s linear infinite; }
+  .glc-call-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(37, 211, 102, .55); opacity: 0; pointer-events: none; }
+  #glc-call-bar[data-phase="incoming"] .glc-call-ring,
+  #glc-call-bar[data-phase="outgoing"] .glc-call-ring { animation: glcCallRing 2s ease-out infinite; }
+  #glc-call-bar[data-phase="incoming"] .glc-call-ring-2,
+  #glc-call-bar[data-phase="outgoing"] .glc-call-ring-2 { animation-delay: 1s; }
+  @keyframes glcCallRing { 0% { transform: scale(1); opacity: .75; } 100% { transform: scale(1.5); opacity: 0; } }
+  #glc-call-bar[data-phase="connected"]:not(.has-remote-video) .glc-call-avatar,
+  #glc-call-bar[data-phase="weak"]:not(.has-remote-video) .glc-call-avatar { animation: glcCallPulse 2.8s ease-in-out infinite; }
+  #glc-call-bar.is-speaking:not(.has-remote-video) .glc-call-avatar { animation: none; transform: scale(calc(1 + var(--glc-level, 0) * .07)); box-shadow: 0 0 0 calc(5px + var(--glc-level, 0) * 16px) rgba(37, 211, 102, .28), 0 18px 44px rgba(0, 0, 0, .5); }
+  @keyframes glcCallPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+  .glc-call-head { display: flex; flex-direction: column; align-items: center; gap: 7px; max-width: 100%; }
+  .glc-call-name { font-size: 30px; font-weight: 700; line-height: 1.18; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+  .glc-call-statusline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; font-size: 15px; font-weight: 500; color: #aebac1; line-height: 1.4; }
+  .glc-call-dot { width: 9px; height: 9px; border-radius: 50%; background: #8696a0; flex: none; }
+  #glc-call-bar[data-phase="connected"] .glc-call-dot { background: #25d366; box-shadow: 0 0 0 3px rgba(37, 211, 102, .22); }
+  #glc-call-bar[data-phase="incoming"] .glc-call-dot { background: #25d366; animation: glcCallPulse 1s ease-in-out infinite; }
+  #glc-call-bar[data-phase="outgoing"] .glc-call-dot,
+  #glc-call-bar[data-phase="weak"] .glc-call-dot { background: #f5b544; animation: glcCallPulse 1.2s ease-in-out infinite; }
+  #glc-call-bar[data-phase="failed"] .glc-call-dot { background: #f02849; }
+  #glc-call-bar[data-phase="connecting"] .glc-call-dot { background: transparent; border: 2.5px solid rgba(255, 255, 255, .25); border-top-color: #25d366; width: 14px; height: 14px; animation: glcCallSpin .8s linear infinite; }
   @keyframes glcCallSpin { to { transform: rotate(360deg); } }
-  .glc-call-timer { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 800; color: var(--text); }
+  #glc-call-bar[data-phase="weak"] .glc-call-status,
+  #glc-call-bar[data-phase="failed"] .glc-call-status { border-radius: 999px; padding: 4px 13px; font-weight: 600; }
+  #glc-call-bar[data-phase="weak"] .glc-call-status { background: rgba(245, 181, 68, .16); color: #fcd34d; }
+  #glc-call-bar[data-phase="failed"] .glc-call-status { background: rgba(240, 40, 73, .16); color: #fda4af; }
+  #glc-call-bar.is-missed .glc-call-status { color: #fda4af; font-weight: 600; }
+  .glc-call-timer { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; color: #e9edef; }
   .glc-call-timer:empty { display: none; }
-  .glc-call-bar[data-phase="ended"] .glc-call-timer { display: none; }
-  .glc-call-remote { display: none; }
-  .glc-call-bar.has-remote-video .glc-call-remote { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 48dvh; object-fit: cover; border-radius: 16px; border: 1px solid var(--border); background: #000; }
-  .glc-call-bar.has-remote-video .glc-call-avatarwrap { display: none; }
-  .glc-call-bar.has-remote-video .glc-call-head { position: absolute; top: 10px; left: 10px; right: 10px; align-items: flex-start; text-align: left; pointer-events: none; }
-  .glc-call-bar.has-remote-video .glc-call-name { display: none; }
-  .glc-call-bar.has-remote-video .glc-call-statusline { background: rgba(3,10,14,.72); color: #e8eff5; border-radius: 999px; padding: 5px 12px; justify-content: flex-start; }
-  .glc-call-bar.has-remote-video .glc-call-timer { color: #fff; }
-  .glc-call-remotelabel { display: none; }
-  .glc-call-bar.has-remote-video .glc-call-remotelabel { display: block; position: absolute; left: 10px; bottom: 10px; background: rgba(3,10,14,.72); color: #fff; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 4px 11px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .glc-call-selfwrap { display: none; }
-  .glc-call-bar.has-local-video .glc-call-selfwrap { display: block; position: absolute; right: 10px; bottom: 10px; width: 110px; }
-  .glc-call-local { width: 110px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1.5px solid var(--accent); background: #000; display: block; }
-  .glc-call-local[hidden] { display: none; }
-  .glc-call-selflabel { position: absolute; left: 6px; bottom: 6px; background: rgba(3,10,14,.72); color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
-  .glc-call-controls { display: flex; gap: 9px; flex-wrap: wrap; align-items: stretch; justify-content: center; }
-  .glc-call-bar[data-phase="ended"] .glc-call-controls { display: none; }
-  .glc-call-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 48px; padding: 10px 17px; border-radius: 999px; font-size: 14.5px; font-weight: 700; cursor: pointer; }
-  .glc-call-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .glc-call-btn[hidden] { display: none !important; }
-  .glc-call-btn.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-  .glc-call-ico { font-size: 17px; line-height: 1; }
-  .glc-call-ico-end { display: inline-block; transform: rotate(135deg); }
-  .glc-call-accept { background: linear-gradient(120deg, #16a34a, #22c55e); border: 1px solid #15803d; color: #fff; min-height: 58px; min-width: 160px; justify-content: center; font-size: 17px; box-shadow: 0 10px 28px rgba(22,163,74,.4); animation: glcCallPulse 1.2s ease-in-out infinite; }
-  .glc-call-danger { background: linear-gradient(120deg, #b91c1c, #dc2626); border: 1px solid #991b1b; color: #fff; }
-  .glc-call-bar[data-phase="incoming"] .glc-call-danger,
-  .glc-call-bar[data-phase="outgoing"] .glc-call-danger { min-height: 58px; min-width: 160px; justify-content: center; font-size: 17px; box-shadow: 0 10px 28px rgba(220,38,38,.35); }
-  .glc-call-retry { background: linear-gradient(120deg, #d97706, #f59e0b); border: 1px solid #b45309; color: #fff; min-height: 54px; min-width: 160px; justify-content: center; font-size: 16px; }
-  /* Minimized live call: floating pill pinned over the thread. */
-  .glc-call-pill { position: sticky; top: 10px; z-index: 6; align-self: center; display: flex; align-items: center; gap: 8px; min-height: 50px; margin: 10px auto 0; padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--surface); color: var(--text); font-family: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; box-shadow: var(--shadow); max-width: calc(100% - 24px); }
-  .glc-call-pill[hidden] { display: none !important; }
-  .glc-call-pill-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--online); box-shadow: 0 0 0 3px rgba(34,197,94,.25); animation: glcCallPulse 1.4s ease-in-out infinite; flex: none; }
-  .glc-call-pill-restore { color: var(--accent); font-size: 13px; }
-  #glc-call-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Incoming-call banner on every other console page. */
-  #glc-incoming-call-banner { animation: glcCallBannerPulse 1.2s ease-in-out infinite; }
-  @keyframes glcCallBannerPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
-  @media (prefers-reduced-motion: reduce) {
-    .glc-call-ring, .glc-call-avatar, .glc-call-dot, .glc-call-accept, .glc-call-pill-dot, #glc-incoming-call-banner { animation: none !important; }
-  }
-  /* Pill controls + mobile hint + popup host page. */
-  .glc-call-pill-main { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 0; min-width: 0; }
-  .glc-call-pill-btn { min-height: 42px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; flex: none; }
-  .glc-call-pill-btn[hidden] { display: none !important; }
-  .glc-call-pill-btn.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-  .glc-call-pill-end { background: linear-gradient(120deg, #b91c1c, #dc2626); border-color: #991b1b; color: #fff; }
-  .glc-call-hint { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); max-width: 340px; }
+  #glc-call-bar[data-phase="ended"] .glc-call-timer { display: none; }
+  .glc-call-hint { margin: 0; font-size: 13px; line-height: 1.5; color: #8696a0; max-width: 320px; }
   .glc-call-hint[hidden] { display: none; }
-  /* Popup call window: only the thread + call card. */
-  body.glc-call-popup-page .chat-inbox-list,
-  body.glc-call-popup-page .chat-context,
-  body.glc-call-popup-page .chat-topbar { display: none !important; }
-  body.glc-call-popup-page .chat-inbox { grid-template-columns: minmax(0, 1fr); }
+  /* --- video: remote full-bleed, top gradient, self PiP --- */
+  .glc-call-remote { display: none; }
+  #glc-call-bar.has-remote-video .glc-call-stage { position: absolute; inset: 0; padding: 0; }
+  #glc-call-bar.has-remote-video .glc-call-remote { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  #glc-call-bar.has-remote-video.is-speaking .glc-call-remote { box-shadow: inset 0 0 0 3px rgba(37, 211, 102, .75); }
+  #glc-call-bar.has-remote-video .glc-call-avatarwrap { display: none; }
+  #glc-call-bar.has-remote-video .glc-call-head { position: absolute; top: 0; left: 0; right: 0; align-items: flex-start; text-align: left; gap: 2px; padding: calc(16px + env(safe-area-inset-top)) 20px 34px; background: linear-gradient(180deg, rgba(0, 0, 0, .62), transparent); pointer-events: none; z-index: 3; }
+  #glc-call-bar.has-remote-video .glc-call-name { font-size: 20px; max-width: 62%; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+  #glc-call-bar.has-remote-video .glc-call-statusline { justify-content: flex-start; font-size: 13.5px; color: #d1d7db; }
+  #glc-call-bar.has-remote-video .glc-call-hint { display: none; }
+  .glc-call-remotelabel { display: none; }
+  #glc-call-bar.has-remote-video .glc-call-remotelabel { display: block; position: absolute; left: 14px; bottom: 128px; z-index: 3; background: rgba(11, 20, 26, .66); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 4px 11px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .glc-call-selfwrap { display: none; }
+  #glc-call-bar.has-local-video .glc-call-selfwrap { display: block; position: absolute; right: 14px; bottom: 128px; width: 104px; z-index: 4; cursor: grab; touch-action: none; }
+  #glc-call-bar.has-local-video .glc-call-selfwrap:active { cursor: grabbing; }
+  .glc-call-local { width: 104px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .28); background: #000; display: block; box-shadow: 0 14px 34px rgba(0, 0, 0, .55); transform: scaleX(-1); }
+  .glc-call-local[hidden] { display: none; }
+  .glc-call-selflabel { position: absolute; left: 7px; bottom: 7px; background: rgba(11, 20, 26, .66); color: #fff; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; pointer-events: none; }
+  /* Pin my video: self fills the card, peer becomes the PiP. */
+  #glc-call-bar.glc-call-pin-self.has-local-video .glc-call-selfwrap { inset: 0; width: auto; bottom: 0; cursor: default; z-index: 1; }
+  #glc-call-bar.glc-call-pin-self.has-local-video .glc-call-local { width: 100%; height: 100%; aspect-ratio: auto; border: none; border-radius: 0; box-shadow: none; }
+  #glc-call-bar.glc-call-pin-self.has-remote-video .glc-call-remote { inset: auto 14px 128px auto; width: 104px; height: 139px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .28); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); z-index: 4; }
+  #glc-call-bar.glc-call-pin-self .glc-call-remotelabel { left: auto; right: 21px; bottom: 135px; z-index: 5; }
+  /* --- bottom control bar: round buttons, tiny labels --- */
+  .glc-call-controls { position: relative; z-index: 5; flex: none; display: flex; align-items: flex-start; justify-content: center; gap: 6px; padding: 14px 18px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(0deg, rgba(0, 0, 0, .34), transparent); }
+  #glc-call-bar.has-remote-video .glc-call-controls { margin-top: auto; padding-top: 44px; background: linear-gradient(0deg, rgba(0, 0, 0, .66) 30%, transparent); }
+  #glc-call-bar[data-phase="ended"] .glc-call-controls { display: none; }
+  #glc-call-bar[data-phase="incoming"] .glc-call-controls { justify-content: space-evenly; padding-bottom: calc(34px + env(safe-area-inset-bottom)); }
+  #glc-call-bar .glc-call-btn { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; min-width: 66px; min-height: 80px; padding: 2px 4px; border: none; border-radius: 18px; background: transparent; box-shadow: none; color: #e9edef; font-family: inherit; font-size: 11.5px; font-weight: 500; line-height: 1.25; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #glc-call-bar .glc-call-btn[hidden] { display: none !important; }
+  #glc-call-bar .glc-call-btn .glc-call-ico { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: rgba(255, 255, 255, .14); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; transition: background .15s ease, transform .12s ease; }
+  #glc-call-bar .glc-call-btn .glc-call-ico svg { width: 25px; height: 25px; }
+  #glc-call-bar .glc-call-btn:hover .glc-call-ico { background: rgba(255, 255, 255, .24); }
+  #glc-call-bar .glc-call-btn:active .glc-call-ico { transform: scale(.93); }
+  #glc-call-bar .glc-call-btn:focus-visible { outline: 2.5px solid #25d366; outline-offset: 2px; }
+  #glc-call-bar .glc-call-btn.is-on .glc-call-ico { background: #fff; color: #111b21; }
+  #glc-call-bar .glc-call-btn-label { max-width: 76px; text-align: center; overflow-wrap: anywhere; }
+  #glc-call-speaker { order: 1; } #glc-call-cam { order: 2; }
+  #glc-call-x-switch { order: 2; } #glc-call-mute { order: 3; }
+  #glc-call-x-more { order: 4; } #glc-call-end { order: 5; }
+  #glc-call-retry { order: 0; } #glc-call-reject { order: 1; }
+  #glc-call-accept { order: 2; }
+  /* In a video call the camera button is the video control; the
+     voice/video switch lives in the sheet instead. */
+  #glc-call-bar[data-kind="video"] .glc-call-controls #glc-call-x-switch { display: none !important; }
+  #glc-call-bar .glc-call-accept .glc-call-ico,
+  #glc-call-bar .glc-call-danger .glc-call-ico { width: 66px; height: 66px; }
+  #glc-call-bar .glc-call-accept .glc-call-ico { background: linear-gradient(145deg, #25d366, #16a34a); box-shadow: 0 12px 30px rgba(22, 163, 74, .45); animation: glcCallAcceptPulse 1.6s ease-out infinite; }
+  @keyframes glcCallAcceptPulse { 0% { box-shadow: 0 12px 30px rgba(22, 163, 74, .45), 0 0 0 0 rgba(37, 211, 102, .5); } 100% { box-shadow: 0 12px 30px rgba(22, 163, 74, .45), 0 0 0 18px rgba(37, 211, 102, 0); } }
+  #glc-call-bar .glc-call-accept:hover .glc-call-ico { background: linear-gradient(145deg, #2ee06f, #16a34a); }
+  #glc-call-bar .glc-call-danger .glc-call-ico { background: linear-gradient(145deg, #f02849, #d90429); box-shadow: 0 12px 30px rgba(240, 40, 73, .4); }
+  #glc-call-bar .glc-call-danger:hover .glc-call-ico { background: linear-gradient(145deg, #ff3355, #d90429); }
+  #glc-call-bar .glc-call-ico-end svg { transform: rotate(135deg); }
+  #glc-call-bar .glc-call-retry .glc-call-ico { background: linear-gradient(145deg, #00a884, #075e54); box-shadow: 0 12px 28px rgba(0, 168, 132, .4); }
+  /* --- minimized live call: floating pill --- */
+  .glc-call-pill { position: fixed; right: 20px; bottom: 168px; z-index: 2147482001; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 7px 8px 7px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(31, 44, 52, .96); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #e9edef; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif; font-size: 14px; font-weight: 600; box-shadow: 0 18px 44px rgba(0, 0, 0, .5); max-width: calc(100vw - 32px); }
+  .glc-call-pill[hidden] { display: none !important; }
+  .glc-call-pill-dot { width: 10px; height: 10px; border-radius: 50%; background: #25d366; box-shadow: 0 0 0 3px rgba(37, 211, 102, .25); animation: glcCallPulse 1.4s ease-in-out infinite; flex: none; }
+  .glc-call-pill-main { display: inline-flex; align-items: center; gap: 9px; background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 6px 2px; min-width: 0; min-height: 44px; }
+  .glc-call-pill-main svg { width: 19px; height: 19px; color: #25d366; flex: none; }
+  .glc-call-pill-restore { color: #25d366; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  #glc-call-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .glc-call-pill-btn { min-height: 42px; min-width: 52px; padding: 8px 14px; border-radius: 999px; border: none; background: rgba(255, 255, 255, .13); color: #e9edef; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex: none; }
+  .glc-call-pill-btn[hidden] { display: none !important; }
+  .glc-call-pill-btn.is-on { background: #fff; color: #111b21; }
+  .glc-call-pill-end { background: #f02849; color: #fff; }
+  /* Popup call window: the card fills the little window. */
+  body.glc-call-popup-page #glc-panel { inset: 0; width: 100vw; max-width: 100vw; height: 100dvh; border-radius: 0; }
+  body.glc-call-popup-page #glc-toggle, body.glc-call-popup-page #glc-proactive { display: none !important; }
+  body.glc-call-popup-page #glc-call-bar { padding: 0; background: #0b141a; }
+  body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-radius: 0; }
+  /* Phone: true full-screen call, safe areas, big touch targets. */
   @media (max-width: 640px) {
-    /* Mobile console: full-screen call sheet, big touch targets. */
-    .glc-call-bar:not([data-phase="ended"]) { position: fixed; inset: 0; z-index: 1200; overflow-y: auto; justify-content: center; padding: 22px 16px calc(18px + env(safe-area-inset-bottom)); }
-    .glc-call-btn { min-height: 56px; padding: 12px 18px; font-size: 15.5px; }
-    .glc-call-bar[data-phase="incoming"] .glc-call-btn,
-    .glc-call-bar[data-phase="outgoing"] .glc-call-btn { min-height: 64px; font-size: 17px; }
-    .glc-call-pill { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); top: auto; margin: 0; justify-content: space-between; z-index: 1100; }
-    .glc-call-pill-btn { min-height: 48px; }
+    #glc-call-bar { padding: 0; background: #0b141a; }
+    .glc-call-bar:not([data-phase="ended"]) { position: fixed; inset: 0; }
+    .glc-call-card { width: 100vw; height: 100dvh; border-radius: 0; box-shadow: none; }
+    .glc-call-stage { padding: calc(70px + env(safe-area-inset-top)) 24px 12px; gap: 20px; }
+    .glc-call-avatarwrap { width: 168px; height: 168px; }
+    .glc-call-avatar { font-size: 64px; }
+    .glc-call-name { font-size: 32px; }
+    #glc-call-bar .glc-call-btn { min-width: 56px; min-height: 84px; }
+    #glc-call-bar .glc-call-btn .glc-call-ico { width: 58px; height: 58px; }
+    #glc-call-bar .glc-call-accept .glc-call-ico,
+    #glc-call-bar .glc-call-danger .glc-call-ico { width: 70px; height: 70px; }
+    .glc-call-controls { gap: 2px; padding-left: 10px; padding-right: 10px; }
+    #glc-call-bar.has-local-video .glc-call-selfwrap { bottom: 140px; width: 96px; }
+    .glc-call-local { width: 96px; }
+    #glc-call-bar.has-remote-video .glc-call-remotelabel { bottom: 140px; }
+    #glc-call-bar.glc-call-pin-self.has-remote-video .glc-call-remote { bottom: 140px; width: 96px; height: 128px; }
+    .glc-call-pill { left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); justify-content: space-between; }
+    .glc-call-pill-btn { min-height: 46px; }
   }
+  /* Tablet / small desktop: card a little wider for video. */
+  @media (min-width: 768px) and (max-width: 1100px) {
+    .glc-call-card { width: min(540px, calc(100vw - 64px)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glc-call-ring, .glc-call-avatar, .glc-call-dot, .glc-call-pill-dot,
+    #glc-call-bar .glc-call-accept .glc-call-ico, .glc-call-card { animation: none !important; }
+  }
+  /* Console pill sits bottom-centre, clear of the composer. */
+  .glc-call-pill { left: 50%; right: auto; bottom: 22px; transform: translateX(-50%); }
+  @media (max-width: 640px) { .glc-call-pill { left: 12px; right: 12px; transform: none; bottom: calc(14px + env(safe-area-inset-bottom)); } }
   .chat-box { padding: 20px 18px; }
   .chat-box-inner { max-width: 820px; gap: 2px; }
   .chat-msg-row { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
@@ -1450,13 +1498,6 @@
   .chat-attach-preview-btns { flex-wrap: wrap; }
   .chat-join-banner #chat-join-text { min-width: min(200px, 100%); }
   .chat-closed-banner form { flex-wrap: wrap; }
-  #glc-call-bar .glc-call-btn { min-height: 44px; }
-  @media (max-width: 640px) {
-    .glc-call-avatarwrap { width: 104px; height: 104px; }
-    .glc-call-name { font-size: 24px; }
-    .glc-call-bar[data-phase="incoming"] .glc-call-btn,
-    .glc-call-bar[data-phase="outgoing"] .glc-call-btn { flex: 1 1 42%; }
-  }
   .chat-visited li { min-width: 0; }
   .chat-visited a, .chat-visited .chat-visited-path { min-width: 0; }
 

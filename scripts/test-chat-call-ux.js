@@ -54,12 +54,13 @@ check('no call UI visible when idle (hidden + display:none both sides)',
   && consoleMarkup.includes('id="glc-call-bar" hidden style="display:none;"')
   && (widgetMarkup.match(/id="glc-call-pill"[^>]*hidden style="display:none;"/) || []).length === 1
   && (consoleMarkup.match(/id="glc-call-pill"[^>]*hidden style="display:none;"/) || []).length === 1
-  && widgetCss.includes('.glc-call-bar[hidden] { display: none !important; }')
-  && consoleCss.includes('.glc-call-bar[hidden] { display: none !important; }'));
+  && widgetCss.includes('#glc-call-bar[hidden] { display: none !important; }')
+  && consoleCss.includes('#glc-call-bar[hidden] { display: none !important; }'));
 check('controls are icon + label, never icon-only',
   (widgetMarkup.match(/glc-call-btn-label/g) || []).length >= 9
   && (consoleMarkup.match(/glc-call-btn-label/g) || []).length >= 9
-  && widgetMarkup.includes('📞<span>কল</span>')
+  && widgetMarkup.includes('<span>কল</span>')
+  && widgetMarkup.includes('glc-call-ico')
   && consoleMarkup.includes('<span class="chat-btn-label">Call</span>'));
 check('Bangla widget call labels + English console labels in strings',
   ['কল করা হচ্ছে…', 'কল বাতিল করুন', 'গ্রহণ করুন', 'স্পিকার বন্ধ করুন',
@@ -405,7 +406,7 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
     && labelOf(agent, 'glc-call-end') === 'Cancel'
     && agent.els['glc-call-accept'].hidden
     && agent.els['glc-call-mute'].hidden === false
-    && agent.els['glc-call-speaker'].hidden
+    && agent.els['glc-call-speaker'].hidden === false
     && agent.els['glc-call-minimize'].hidden === false
     && labelOf(agent, 'glc-call-minimize') === 'Minimize');
   check('incoming: Bangla, caller name, big Accept/Reject, focused',

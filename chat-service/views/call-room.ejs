@@ -5,53 +5,92 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= room.title || 'Call' %> · <%= brand.name %></title>
 <style>
+  /* Call room (feat/chat-call-design): same WhatsApp-quality
+     original dark design as the 1:1 call screen — slim top bar
+     with the encryption line, rounded group tiles with gaps,
+     round bottom control bar, secondary actions in a sheet. */
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b141a; color: #e7ffef; min-height: 100vh; }
-  .room-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 16px; background: #075e54; }
-  .room-head h1 { font-size: 19px; margin: 0; }
-  .room-meta { font-size: 13px; opacity: .92; }
-  .room-main { padding: 14px; max-width: 1180px; margin: 0 auto; }
-  .card { background: #111b21; border: 1px solid rgba(37,211,102,.35); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif; color: #e9edef; min-height: 100dvh; background: radial-gradient(720px 420px at 50% -10%, rgba(0,168,132,.32), transparent 62%), linear-gradient(180deg, #16242d 0%, #0b141a 55%, #08131a 100%); }
+  .room-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 20px 10px; max-width: 1180px; margin: 0 auto; }
+  .room-head h1 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; margin: 0; display: flex; align-items: center; gap: 10px; }
+  .room-head h1 svg { width: 23px; height: 23px; color: #25d366; flex: none; }
+  .room-meta { font-size: 12.5px; color: #aebac1; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .room-main { padding: 10px 16px 150px; max-width: 1180px; margin: 0 auto; }
+  .card { background: rgba(31,44,52,.88); border: 1px solid rgba(255,255,255,.08); border-radius: 24px; padding: 22px; margin: 0 auto 14px; max-width: 560px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
   .card[hidden] { display: none !important; }
-  label.field { display: block; font-weight: 700; margin: 10px 0; }
-  label.field input, label.field select { width: 100%; margin-top: 5px; padding: 11px; border-radius: 10px; border: 1px solid rgba(37,211,102,.45); background: #0b141a; color: #fff; font: inherit; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; border: 1px solid #25d366; background: #25d366; color: #06281a; font: inherit; font-weight: 800; padding: 11px 20px; cursor: pointer; text-decoration: none; }
-  .btn.ghost { background: transparent; color: #a7f3c9; }
-  .btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .card h2 { margin: 0 0 8px; font-size: 22px; letter-spacing: -.01em; }
+  .card h3 { margin: 14px 0 8px; font-size: 16px; }
+  #people-card, #chat-card, #more-card { max-width: 760px; }
+  label.field { display: block; font-weight: 600; margin: 12px 0; color: #d1d7db; }
+  label.field input, label.field select, .room-input { width: 100%; margin-top: 6px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: #111b21; color: #e9edef; font: inherit; min-height: 48px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; border: none; background: #00a884; color: #fff; font: inherit; font-weight: 700; padding: 12px 24px; min-height: 50px; cursor: pointer; text-decoration: none; box-shadow: 0 10px 26px rgba(0,168,132,.35); }
+  .btn svg { width: 18px; height: 18px; }
+  .btn:hover { background: #06b894; }
+  .btn.ghost { background: rgba(255,255,255,.12); color: #e9edef; box-shadow: none; }
+  .btn.danger { background: #f02849; box-shadow: 0 10px 26px rgba(240,40,73,.35); }
   .btn[hidden] { display: none !important; }
-  .row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
   .grid.speaker { grid-template-columns: 1fr; }
-  .tile { position: relative; background: #000; border-radius: 14px; overflow: hidden; min-height: 180px; border: 2px solid transparent; }
-  .tile.speaking { border-color: #25d366; box-shadow: 0 0 0 3px rgba(37,211,102,.35); }
-  .tile.pinned { border-color: #f59e0b; }
-  .tile video { width: 100%; height: 100%; min-height: 180px; object-fit: cover; display: block; background: #000; }
-  .tile .avatar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 54px; font-weight: 800; background: radial-gradient(300px 200px at 50% 0%, rgba(37,211,102,.35), transparent), #111b21; }
-  .tile .tag { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff; border-radius: 999px; padding: 3px 11px; font-size: 13px; font-weight: 700; }
-  .tile .pinbtn { position: absolute; right: 8px; top: 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.5); background: rgba(0,0,0,.55); color: #fff; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 10px; cursor: pointer; }
-  .controls { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 12px; background: rgba(11,20,26,.96); border-top: 1px solid rgba(37,211,102,.3); }
-  .cbtn { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 66px; padding: 9px 10px; border-radius: 14px; border: 1px solid rgba(37,211,102,.45); background: #111b21; color: #e7ffef; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
-  .cbtn.is-on { background: #075e54; border-color: #25d366; color: #fff; }
-  .cbtn.end { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .grid.speaker .tile { aspect-ratio: 16 / 9; max-height: calc(100dvh - 260px); }
+  .tile { position: relative; background: #111b21; border-radius: 20px; overflow: hidden; aspect-ratio: 4 / 3; border: 2px solid transparent; box-shadow: 0 16px 40px rgba(0,0,0,.4); }
+  .tile.speaking { border-color: #25d366; box-shadow: 0 0 0 3px rgba(37,211,102,.35), 0 16px 40px rgba(0,0,0,.4); }
+  .tile.pinned { border-color: #f5b544; }
+  .tile video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+  .tile .avatar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 54px; font-weight: 700; color: #fff; background: radial-gradient(320px 220px at 50% 0%, rgba(0,168,132,.4), transparent), linear-gradient(160deg, #1f2c34, #111b21); }
+  .tile .tag { position: absolute; left: 10px; bottom: 10px; background: rgba(11,20,26,.68); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 600; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .pinbtn { position: absolute; right: 10px; top: 10px; border-radius: 999px; border: none; background: rgba(11,20,26,.68); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; font: inherit; font-size: 12px; font-weight: 600; padding: 7px 13px; min-height: 34px; cursor: pointer; }
+  .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; gap: 6px; padding: 40px 16px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(0deg, rgba(4,10,13,.82) 34%, transparent); pointer-events: none; }
+  .controls > * { pointer-events: auto; }
+  .controls[hidden] { display: none !important; }
+  .sheet { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(126px + env(safe-area-inset-bottom)); z-index: 41; width: min(480px, calc(100vw - 24px)); max-height: 54dvh; overflow-y: auto; background: rgba(31,44,52,.97); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.09); border-radius: 26px; padding: 18px 14px 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); animation: roomSheetIn .24s ease; }
+  .sheet[hidden] { display: none !important; }
+  .sheet::before { content: ''; display: block; width: 38px; height: 4px; border-radius: 99px; background: rgba(255,255,255,.28); margin: -8px auto 14px; }
+  .sheet-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 4px; }
+  @keyframes roomSheetIn { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  .cbtn { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; min-width: 66px; min-height: 80px; padding: 2px 4px; border: none; border-radius: 18px; background: transparent; color: #e9edef; font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1.25; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .cbtn .ico { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.14); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; font-size: 25px; transition: background .15s ease, transform .12s ease; }
+  .cbtn .ico svg { width: 25px; height: 25px; }
+  .cbtn:hover .ico { background: rgba(255,255,255,.24); }
+  .cbtn:active .ico { transform: scale(.93); }
+  .cbtn:focus-visible { outline: 2.5px solid #25d366; outline-offset: 2px; }
+  .cbtn.is-on .ico { background: #fff; color: #111b21; }
+  .cbtn.end .ico { width: 66px; height: 66px; background: linear-gradient(145deg, #f02849, #d90429); box-shadow: 0 12px 30px rgba(240,40,73,.4); }
+  .cbtn.end .ico svg { transform: rotate(135deg); }
+  .cbtn.end.stop .ico svg { transform: none; }
   .cbtn[hidden] { display: none !important; }
-  .banner { background: #075e54; border: 1px solid #25d366; border-radius: 12px; padding: 11px 14px; font-weight: 700; margin-bottom: 10px; }
+  .banner { background: rgba(31,44,52,.97); border: 1px solid rgba(255,255,255,.1); color: #e9edef; border-radius: 18px; padding: 14px 16px; font-weight: 600; margin: 0 auto 12px; max-width: 760px; text-align: center; box-shadow: 0 18px 44px rgba(0,0,0,.45); }
   .banner[hidden] { display: none !important; }
-  .people div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(37,211,102,.18); }
-  .people button { border-radius: 999px; border: 1px solid #25d366; background: transparent; color: #a7f3c9; font: inherit; font-weight: 700; padding: 5px 12px; cursor: pointer; }
-  .chatlog { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; margin-bottom: 9px; }
-  .chatlog div { background: rgba(7,94,84,.55); border-radius: 10px; padding: 7px 10px; word-break: break-word; }
-  .chatlog div.me { background: rgba(37,211,102,.28); align-self: flex-end; }
+  .people div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.09); }
+  .people button { border-radius: 999px; border: none; background: rgba(0,168,132,.22); color: #25d366; font: inherit; font-weight: 700; padding: 7px 14px; min-height: 38px; cursor: pointer; }
+  .chatlog { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; margin-bottom: 10px; }
+  .chatlog div { background: #202c33; border-radius: 14px; border-bottom-left-radius: 4px; padding: 8px 12px; word-break: break-word; max-width: 86%; align-self: flex-start; }
+  .chatlog div.me { background: #005c4b; border-bottom-left-radius: 14px; border-bottom-right-radius: 4px; align-self: flex-end; }
+  #react-row { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(132px + env(safe-area-inset-bottom)); z-index: 42; flex-wrap: nowrap; background: rgba(31,44,52,.97); border: 1px solid rgba(255,255,255,.09); border-radius: 999px; padding: 8px 12px; box-shadow: 0 18px 44px rgba(0,0,0,.5); max-width: calc(100vw - 24px); overflow-x: auto; }
+  #react-row[hidden] { display: none !important; }
+  #react-row .cbtn { min-width: 52px; min-height: 52px; }
+  #react-row .cbtn .ico { background: transparent; width: 48px; height: 48px; font-size: 30px; }
   .reaction-float { position: fixed; inset: auto 0 22% 0; text-align: center; font-size: 58px; pointer-events: none; animation: roomReaction 2.2s ease-out forwards; z-index: 50; }
   @keyframes roomReaction { 0% { opacity: 0; transform: translateY(24px) scale(.6); } 18% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-90px) scale(1.15); } }
-  .hint { font-size: 13px; opacity: .85; }
-  #preview-video { width: 100%; max-height: 320px; object-fit: cover; border-radius: 14px; background: #000; }
-  @media (prefers-reduced-motion: reduce) { .reaction-float { animation: none !important; } }
+  .hint { font-size: 13px; color: #aebac1; line-height: 1.55; }
+  #preview-video { width: 100%; aspect-ratio: 4 / 3; max-height: 340px; object-fit: cover; border-radius: 18px; background: #000; transform: scaleX(-1); }
+  @media (max-width: 640px) {
+    .room-main { padding: 8px 12px 150px; }
+    .grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .tile { border-radius: 16px; }
+    .cbtn { min-width: 62px; min-height: 84px; }
+    .cbtn .ico { width: 58px; height: 58px; }
+    .cbtn.end .ico { width: 70px; height: 70px; }
+    .controls { gap: 2px; padding-left: 8px; padding-right: 8px; }
+    .card { padding: 18px; border-radius: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .reaction-float, .sheet { animation: none !important; } }
 </style>
 </head>
 <body>
 <header class="room-head">
   <div>
-    <h1><%= room.kind === 'voice-chat' ? '🎙️' : room.video ? '📹' : '📞' %> <%= room.title || 'Call' %></h1>
+    <h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg> <%= room.title || 'Call' %></h1>
     <div class="room-meta">
       <%= brand.name %> · <span data-i18n="encrypted">এনক্রিপ্টেড সংযোগ (DTLS-SRTP)</span>
       <% if (room.hostName) { %> · Host: <%= room.hostName %><% } %>
@@ -60,11 +99,11 @@
   </div>
   <div class="row">
     <button type="button" class="btn ghost" id="lang-toggle">English</button>
-    <button type="button" class="btn ghost" id="copy-link">🔗 <span data-i18n="copyLink">লিংক কপি করুন</span></button>
+    <button type="button" class="btn ghost" id="copy-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <span data-i18n="copyLink">লিংক কপি করুন</span></button>
   </div>
 </header>
 <main class="room-main">
-  <% if (gateError) { %><div class="banner">⚠️ <%= gateError %></div><% } %>
+  <% if (gateError) { %><div class="banner"><%= gateError %></div><% } %>
   <div class="banner" id="room-banner" hidden></div>
 
   <section class="card" id="join-card">
@@ -75,11 +114,11 @@
     <label class="field"><span data-i18n="yourName">আপনার নাম</span>
       <input type="text" id="join-name" maxlength="120" autocomplete="name"></label>
     <div class="row">
-      <button type="button" class="cbtn" id="pre-mute">🎤<span data-i18n="mute">মিউট</span></button>
-      <button type="button" class="cbtn" id="pre-cam">📹<span data-i18n="camera">ক্যামেরা</span></button>
+      <button type="button" class="cbtn" id="pre-mute"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span data-i18n="mute">মিউট</span></button>
+      <button type="button" class="cbtn" id="pre-cam"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><span data-i18n="camera">ক্যামেরা</span></button>
       <button type="button" class="btn" id="join-btn"><span data-i18n="join">যোগ দিন</span></button>
       <% if (isAdmin) { %><button type="button" class="btn" id="join-host-btn">Host হিসেবে যোগ দিন / Join as host</button><% } %>
-      <% if (room.scheduledAt) { %><a class="btn ghost" href="/call/<%= room.code %>.ics">📅 .ics</a><% } %>
+      <% if (room.scheduledAt) { %><a class="btn ghost" href="/call/<%= room.code %>.ics">.ics</a><% } %>
     </div>
     <p class="hint" data-i18n="waitingNote">হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।</p>
   </section>
@@ -146,20 +185,24 @@
     </div>
   </section>
 </main>
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-grid">
+  <button type="button" class="cbtn" id="ctl-flip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span data-i18n="flip">ক্যামেরা ঘোরান</span></button>
+  <button type="button" class="cbtn" id="ctl-share"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span data-i18n="share">স্ক্রিন শেয়ার</span></button>
+  <button type="button" class="cbtn" id="ctl-react"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span><span data-i18n="react">রিঅ্যাকশন</span></button>
+  <button type="button" class="cbtn" id="ctl-hand"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11m0-5.5v-2a1.5 1.5 0 0 0-3 0V11m0-7.5a1.5 1.5 0 0 0-3 0V12m6-1a1.5 1.5 0 0 1 3 0v3c0 4-2.5 7-6.5 7S6 18.5 4.6 15l-1.7-4.2c-.3-.8.8-1.5 1.5-.9L6 11.5V6a1.5 1.5 0 0 1 3 0"/></svg></span><span data-i18n="hand">হাত তুলুন</span></button>
+  <button type="button" class="cbtn" id="ctl-chat"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span><span data-i18n="inCallChat">কলের চ্যাট</span></button>
+  <button type="button" class="cbtn" id="ctl-people"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span data-i18n="participants">অংশগ্রহণকারী</span></button>
+  <button type="button" class="cbtn" id="ctl-pip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></span><span>PiP</span></button>
+  <button type="button" class="cbtn end stop" id="ctl-end" hidden><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none"/></svg></span><span data-i18n="endForAll">সবার জন্য শেষ</span></button>
+  </div>
+</div>
 <div class="controls" id="controls" hidden>
-  <button type="button" class="cbtn" id="ctl-mute">🎤<span data-i18n="mute">মিউট</span></button>
-  <button type="button" class="cbtn" id="ctl-cam">📹<span data-i18n="camera">ক্যামেরা</span></button>
-  <button type="button" class="cbtn" id="ctl-switch">🔁<span data-i18n="switchVideo">ভিডিও/ভয়েস</span></button>
-  <button type="button" class="cbtn" id="ctl-flip">🔄<span data-i18n="flip">ক্যামেরা ঘোরান</span></button>
-  <button type="button" class="cbtn" id="ctl-share">🖥️<span data-i18n="share">স্ক্রিন শেয়ার</span></button>
-  <button type="button" class="cbtn" id="ctl-react">❤️<span data-i18n="react">রিঅ্যাকশন</span></button>
-  <button type="button" class="cbtn" id="ctl-hand">✋<span data-i18n="hand">হাত তুলুন</span></button>
-  <button type="button" class="cbtn" id="ctl-chat">💬<span data-i18n="inCallChat">কলের চ্যাট</span></button>
-  <button type="button" class="cbtn" id="ctl-people">👥<span data-i18n="participants">অংশগ্রহণকারী</span></button>
-  <button type="button" class="cbtn" id="ctl-pip">🗔<span>PiP</span></button>
-  <button type="button" class="cbtn" id="ctl-more">⋯<span data-i18n="more">আরো</span></button>
-  <button type="button" class="cbtn end" id="ctl-leave">📞<span data-i18n="leave">ছেড়ে যান</span></button>
-  <button type="button" class="cbtn end" id="ctl-end" hidden>⛔<span data-i18n="endForAll">সবার জন্য শেষ</span></button>
+  <button type="button" class="cbtn" id="ctl-mute"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span data-i18n="mute">মিউট</span></button>
+  <button type="button" class="cbtn" id="ctl-cam"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><span data-i18n="camera">ক্যামেরা</span></button>
+  <button type="button" class="cbtn" id="ctl-switch"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span data-i18n="switchVideo">ভিডিও/ভয়েস</span></button>
+  <button type="button" class="cbtn" id="ctl-more"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></span><span data-i18n="more">আরো</span></button>
+  <button type="button" class="cbtn end" id="ctl-leave"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span data-i18n="leave">ছেড়ে যান</span></button>
 </div>
 <script>
 (function () {
@@ -534,9 +577,9 @@
     var tag = document.createElement('span');
     tag.className = 'tag';
     var handPos = state.handQueue.indexOf(key);
-    tag.textContent = (handPos >= 0 ? '✋' + (handPos + 1) + ' ' : '')
+    tag.textContent = (handPos >= 0 ? t('hand') + ' ' + (handPos + 1) + ' · ' : '')
       + name + (isSelf ? ' (' + t('you') + ')' : '')
-      + ((person && person.muted) || (isSelf && state.muted) ? ' 🔇' : '');
+      + ((person && person.muted) || (isSelf && state.muted) ? ' · ' + t('mute') : '');
     tile.appendChild(tag);
     var pin = document.createElement('button');
     pin.type = 'button';
@@ -592,7 +635,7 @@
         + person.name
         + (person.key === (state.me && state.me.key) ? ' (' + t('you') + ')' : '')
         + (person.role === 'host' ? ' 👑' : '')
-        + (person.muted ? ' 🔇' : '')
+        + (person.muted ? ' · ' + t('mute') : '')
         + (person.status !== 'joined' ? ' · ' + t('waiting') : '');
       row.appendChild(label);
       if (isHost && person.key !== state.me.key) {
@@ -721,7 +764,7 @@
     var ev = sig.payload || {};
     if (ev.name === 'reaction') showReaction(ev.emoji);
     else if (ev.name === 'join-request') {
-      banner('📞 ' + (ev.participantName || '') + ' ' + t('hostAdmit'));
+      banner((ev.participantName || '') + ' ' + t('hostAdmit'));
       if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
       el('people-card').hidden = false;
     } else if (ev.name === 'host-mute' && ev.target === state.me.key) {
@@ -755,6 +798,7 @@
     el('waiting-card').hidden = true;
     el('call-area').hidden = true;
     el('controls').hidden = true;
+    el('sheet').hidden = true;
     el('ended-card').hidden = false;
     var secs = state.joinedAt ? Math.floor((Date.now() - state.joinedAt) / 1000) : 0;
     el('ended-summary').textContent = (message ? message + ' ' : '')
@@ -917,7 +961,8 @@
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'cbtn';
-    b.textContent = emoji;
+    b.innerHTML = '<span class="ico"></span>';
+    b.children[0].textContent = emoji;
     b.addEventListener('click', function () {
       showReaction(emoji);
       sendEvent('reaction', { emoji: emoji });
@@ -954,8 +999,17 @@
     renderPeople();
   });
   el('ctl-more').addEventListener('click', function () {
-    el('more-card').hidden = !el('more-card').hidden;
-    fillOutputs();
+    var open = el('sheet').hidden;
+    el('sheet').hidden = !open;
+    el('more-card').hidden = !open;
+    if (open) fillOutputs();
+  });
+  ['ctl-flip', 'ctl-share', 'ctl-react', 'ctl-hand', 'ctl-chat',
+   'ctl-people', 'ctl-pip'].forEach(function (id) {
+    el(id).addEventListener('click', function () {
+      el('sheet').hidden = true;
+      el('more-card').hidden = true;
+    });
   });
   el('ctl-pip').addEventListener('click', function () {
     var video = document.querySelector('.tile video');
@@ -1149,7 +1203,7 @@
       if (!key) return;
       api('/admin/calls/rooms/' + ROOM.code + '/invite',
         { _csrf: CSRF, agentKey: key }).then(function (data) {
-          banner(data && data.ok ? '📞 ✓' : ((data && data.error) || '✕'));
+          banner(data && data.ok ? '✓' : ((data && data.error) || '✕'));
         });
     });
   }

@@ -71,7 +71,7 @@ check('options menu cannot overflow the viewport',
 // --- header markup: features + labels + a11y ---
 for (const [id, label] of [['glc-call-voice', 'Call'], ['glc-call-video', 'Video'],
   ['chat-details-btn', 'Details'], ['chat-transfer-btn', 'Transfer']]) {
-  const m = thread.match(new RegExp('id="' + id + '"[\\s\\S]{0,400}?<span class="chat-btn-label">' + label + '</span>'));
+  const m = thread.match(new RegExp('id="' + id + '"[\\s\\S]{0,900}?<span class="chat-btn-label">' + label + '</span>'));
   check('header action keeps icon + label span: ' + label, !!m);
   check('header action is iconable with aria-label: ' + label,
     new RegExp('class="[^"]*is-iconable[^"]*" id="' + id + '"[^>]*aria-label="[^"]+"').test(thread)

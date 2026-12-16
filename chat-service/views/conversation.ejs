@@ -230,6 +230,34 @@
     },
   };
   var CS = CALL_STRINGS[callCfg.lang] || CALL_STRINGS.en;
+  var CALL_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+  var CALL_RINGTONES = ['classic', 'soft', 'chime', 'none'];
+  var CALL_EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset',
+    'bg-night', 'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
+  // Original line icons (feat/chat-call-design): the call screen
+  // never shows emoji glyphs as controls — reactions stay emoji,
+  // every button is a clean SVG like WhatsApp's.
+  var CALL_ICON_PATHS = {
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+    mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+    more: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+    flip: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    effects: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+    hand: '<path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11m0-5.5v-2a1.5 1.5 0 0 0-3 0V11m0-7.5a1.5 1.5 0 0 0-3 0V12m6-1a1.5 1.5 0 0 1 3 0v3c0 4-2.5 7-6.5 7S6 18.5 4.6 15l-1.7-4.2c-.3-.8.8-1.5 1.5-.9L6 11.5V6a1.5 1.5 0 0 1 3 0"/>',
+    chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+    hold: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+    users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    add: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    history: '<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><polyline points="12 7 12 12 15 15"/>',
+  };
+  function callIcon(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+      + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+      + ' aria-hidden="true">' + (CALL_ICON_PATHS[name] || '') + '</svg>';
+  }
   var callState = {
     phase: 'idle', // idle|ringing-out|ringing-in|connecting|connected
     call: null, pc: null, stream: null, screenStream: null,
@@ -447,7 +475,7 @@
     var win = null;
     try {
       win = window.open(url, 'glc-call-popup',
-        'popup=yes,width=440,height=700,menubar=no,toolbar=no,location=no,status=no');
+        'popup=yes,width=420,height=720,menubar=no,toolbar=no,location=no,status=no');
     } catch (e) { win = null; }
     if (!win || win.closed) {
       storageRemove(CALL_INTENT_KEY);
@@ -668,7 +696,8 @@
     // shows the floating pill; restoring brings the sheet back.
     showCallBar(callState.lastStatusText || CS.connected,
       callState.lastMode || 'active');
-    var focusEl = callEl(minimized ? 'glc-call-pill' : 'glc-call-minimize');
+    var focusEl = callEl(minimized ? 'glc-call-pill' : 'glc-call-x-more')
+      || callEl('glc-call-minimize');
     if (focusEl && focusEl.focus) focusEl.focus();
   }
   function currentStatusText() {
@@ -698,6 +727,7 @@
     if (bar.style && !minimized) bar.style.display = 'flex';
     if (bar.setAttribute) {
       bar.setAttribute('data-phase', ui);
+      bar.setAttribute('data-kind', callState.kind || 'voice');
       bar.setAttribute('aria-label', text);
     }
     var status = callEl('glc-call-status');
@@ -725,7 +755,7 @@
       callState.camOff ? CS.camOn : CS.camOff, callState.camOff);
     setBtn('glc-call-share', inCall && callState.screenShareEnabled,
       callState.sharing ? CS.stopShare : CS.share, callState.sharing);
-    setBtn('glc-call-speaker', inCall,
+    setBtn('glc-call-speaker', inCall || outgoing,
       callState.speakerOn ? CS.speakerOff : CS.speakerOn,
       callState.speakerOn);
     setBtn('glc-call-retry', ui === 'failed', CS.retry);
@@ -1437,7 +1467,7 @@
           if (inviteBanner) {
             inviteBanner.hidden = false;
             bannerButtons(inviteBanner,
-              '📞 ' + CS.groupInvite + ': '
+              CS.groupInvite + ': '
               + (data.roomInvite.title || ''),
               [{ label: CS.joinGroup, onClick: function () {
                 window.open((callCfg.roomBase || '') + '/call/'
@@ -1874,10 +1904,6 @@
   // copies stay identical by construction. Everything is
   // guarded: a partial DOM (tests, old browser) must never break
   // the core call.
-  var CALL_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
-  var CALL_RINGTONES = ['classic', 'soft', 'chime', 'none'];
-  var CALL_EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset',
-    'bg-night', 'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
   function callSetting(key, fallback) {
     var s = callState.settings || {};
     return s[key] === undefined ? fallback : s[key];
@@ -1970,8 +1996,9 @@
     b.type = 'button';
     b.id = id;
     b.className = 'glc-call-xbtn';
-    b.innerHTML = '<span aria-hidden="true"></span><span class="glc-call-btn-label"></span>';
-    b.children[0].textContent = icon;
+    b.innerHTML = '<span class="glc-call-ico" aria-hidden="true"></span><span class="glc-call-btn-label"></span>';
+    if (CALL_ICON_PATHS[icon]) b.children[0].innerHTML = callIcon(icon);
+    else b.children[0].textContent = icon;
     b.children[1].textContent = label;
     b.setAttribute('aria-label', label);
     return b;
@@ -1986,33 +2013,64 @@
         var style = document.createElement('style');
         style.id = 'glc-call-extra-style';
         style.textContent = [
-          '.glc-call-extra{display:flex;flex-direction:column;gap:8px;width:100%}',
-          '.glc-call-xrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}',
-          '.glc-call-xbtn{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:8px 10px;border-radius:14px;border:1px solid rgba(134,239,172,.45);background:rgba(11,20,26,.85);color:#e7ffef;font:inherit;font-size:12px;font-weight:700;cursor:pointer}',
-          '.glc-call-xbtn[hidden]{display:none!important}',
-          '.glc-call-xbtn.is-on{background:#075e54;border-color:#25d366;color:#fff}',
-          '.glc-call-xbtn .glc-call-btn-label{font-size:11px;line-height:1.2;text-align:center}',
-          '.glc-call-xbanner{background:rgba(7,94,84,.92);color:#fff;border:1px solid #25d366;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;text-align:center}',
-          '.glc-call-xbanner[hidden]{display:none!important}',
-          '.glc-call-xbanner button{margin:6px 4px 0;border-radius:999px;border:1px solid #25d366;background:#25d366;color:#06281a;font:inherit;font-weight:800;padding:7px 14px;cursor:pointer}',
-          '.glc-call-xbanner button.ghost{background:transparent;color:#fff}',
-          '.glc-call-xpanel{background:rgba(5,10,14,.92);border:1px solid rgba(134,239,172,.35);border-radius:14px;padding:12px;color:#e7ffef;font-size:13.5px;text-align:left;max-height:46vh;overflow-y:auto}',
-          '.glc-call-xpanel[hidden]{display:none!important}',
-          '.glc-call-xpanel label{display:block;margin:8px 0;font-weight:600}',
-          '.glc-call-xpanel select,.glc-call-xpanel input[type=text]{width:100%;margin-top:4px;padding:9px;border-radius:10px;border:1px solid rgba(134,239,172,.4);background:#0b141a;color:#fff;font:inherit}',
-          '.glc-call-xmeta{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;font-size:12px;font-weight:700;color:#a7f3c9}',
-          '.glc-call-xmeta span{background:rgba(7,94,84,.55);border-radius:999px;padding:3px 10px}',
+          '.glc-call-extra{position:absolute;inset:0;z-index:6;pointer-events:none;font-family:inherit}',
+          '.glc-call-extra>*{pointer-events:auto}',
+          '.glc-call-xmeta{position:absolute;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;font-size:12px;font-weight:500;color:#aebac1;pointer-events:none;text-align:center}',
+          '.glc-call-xmeta span{border-radius:999px;padding:3px 10px}',
           '.glc-call-xmeta span[hidden]{display:none!important}',
-          '.glc-call-reaction-float{position:absolute;inset:auto 0 18% 0;text-align:center;font-size:56px;pointer-events:none;animation:glcReactionFloat 2.2s ease-out forwards;z-index:5}',
+          '#glc-call-x-lock{letter-spacing:.02em}',
+          '#glc-call-x-quality,#glc-call-x-peerstate,#glc-call-x-hand{background:rgba(11,20,26,.62);color:#d1d7db;font-weight:600}',
+          '.glc-call-xbanner{position:absolute;top:calc(52px + env(safe-area-inset-top));left:14px;right:14px;background:rgba(31,44,52,.97);color:#e9edef;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:14px 16px;font-size:14.5px;font-weight:600;line-height:1.45;text-align:center;box-shadow:0 18px 44px rgba(0,0,0,.5)}',
+          '.glc-call-xbanner[hidden]{display:none!important}',
+          '.glc-call-xbanner button{margin:10px 4px 0;border-radius:999px;border:none;background:#00a884;color:#fff;font:inherit;font-size:13.5px;font-weight:700;padding:9px 16px;min-height:42px;cursor:pointer}',
+          '.glc-call-xbanner button.ghost{background:rgba(255,255,255,.13);color:#e9edef}',
+          '.glc-call-sheet{position:absolute;left:12px;right:12px;bottom:calc(122px + env(safe-area-inset-bottom));max-height:54dvh;overflow-y:auto;background:rgba(31,44,52,.97);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.09);border-radius:26px;padding:18px 14px 14px;box-shadow:0 24px 60px rgba(0,0,0,.55);animation:glcSheetIn .24s ease}',
+          '.glc-call-sheet[hidden]{display:none!important}',
+          '.glc-call-sheet::before{content:\'\';display:block;width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.28);margin:-8px auto 14px}',
+          '@keyframes glcSheetIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}',
+          '.glc-call-xrow{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}',
+          '#glc-call-x-controls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 4px}',
+          '#glc-call-x-controls[hidden]{display:none!important}',
+          '.glc-call-xbtn{display:inline-flex;flex-direction:column;align-items:center;gap:6px;min-width:62px;min-height:80px;padding:2px 4px;border:none;border-radius:18px;background:transparent;color:#e9edef;font:inherit;font-size:11.5px;font-weight:500;line-height:1.25;cursor:pointer;-webkit-tap-highlight-color:transparent}',
+          '.glc-call-xbtn[hidden]{display:none!important}',
+          '.glc-call-xbtn .glc-call-ico{display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.13);color:#fff;font-size:25px;transition:background .15s ease,transform .12s ease}',
+          '.glc-call-xbtn .glc-call-ico svg{width:24px;height:24px}',
+          '.glc-call-xbtn:hover .glc-call-ico{background:rgba(255,255,255,.22)}',
+          '.glc-call-xbtn:active .glc-call-ico{transform:scale(.93)}',
+          '.glc-call-xbtn:focus-visible{outline:2.5px solid #25d366;outline-offset:2px}',
+          '.glc-call-xbtn.is-on .glc-call-ico{background:#fff;color:#111b21}',
+          '.glc-call-xbtn .glc-call-btn-label{max-width:80px;text-align:center;overflow-wrap:anywhere}',
+          '#glc-call-x-prejoin{position:absolute;left:12px;right:12px;bottom:calc(138px + env(safe-area-inset-bottom));gap:2px}',
+          '#glc-call-x-prejoin[hidden]{display:none!important}',
+          '#glc-call-x-prejoin .glc-call-xbtn{min-height:76px}',
+          '#glc-call-x-reactrow{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(130px + env(safe-area-inset-bottom));flex-wrap:nowrap;background:rgba(31,44,52,.97);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:8px 12px;box-shadow:0 18px 44px rgba(0,0,0,.5);max-width:calc(100% - 24px);overflow-x:auto}',
+          '#glc-call-x-reactrow[hidden]{display:none!important}',
+          '#glc-call-x-reactrow .glc-call-xbtn{min-width:52px;min-height:52px}',
+          '#glc-call-x-reactrow .glc-call-ico{background:transparent;width:48px;height:48px;font-size:30px}',
+          '#glc-call-x-reactrow .glc-call-btn-label{display:none}',
+          '.glc-call-xpanel{background:transparent;border:none;padding:4px 6px 6px;color:#e9edef;font-size:14px;text-align:left}',
+          '.glc-call-xpanel[hidden]{display:none!important}',
+          '.glc-call-xpanel label{display:block;margin:12px 0;font-weight:600;color:#d1d7db}',
+          '.glc-call-xpanel select,.glc-call-xpanel input[type=text]{width:100%;margin-top:6px;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:#111b21;color:#e9edef;font:inherit;min-height:46px}',
+          '.glc-call-xpanel .hint{font-size:12.5px;color:#8696a0;line-height:1.5;margin-top:6px}',
+          '.glc-call-xpanel input[type=range]{width:100%;accent-color:#00a884;min-height:36px}',
+          '.glc-call-xpanel input[type=checkbox]{width:19px;height:19px;accent-color:#00a884;vertical-align:-4px}',
+          '#glc-call-x-chatpanel{position:absolute;left:12px;right:12px;bottom:calc(122px + env(safe-area-inset-bottom));max-height:48dvh;overflow-y:auto;background:rgba(31,44,52,.97);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.09);border-radius:26px;padding:18px 16px 16px;box-shadow:0 24px 60px rgba(0,0,0,.55);animation:glcSheetIn .24s ease}',
+          '.glc-call-xchatlog{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}',
+          '.glc-call-xchatlog div{background:#202c33;border-radius:14px;border-bottom-left-radius:4px;padding:8px 12px;word-break:break-word;max-width:86%;align-self:flex-start}',
+          '.glc-call-xchatlog div.me{background:#005c4b;border-bottom-left-radius:14px;border-bottom-right-radius:4px;align-self:flex-end}',
+          '#glc-call-x-chatsend{flex-direction:row;min-height:48px;border-radius:999px;background:#00a884;color:#fff;font-size:14px;font-weight:700;padding:10px 22px;margin-top:8px}',
+          '.glc-call-xhist div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.09)}',
+          '.glc-call-xhist button{border-radius:999px;border:none;background:rgba(0,168,132,.22);color:#25d366;font:inherit;font-weight:700;padding:7px 14px;min-height:38px;cursor:pointer;flex:none}',
+          '#glc-call-x-peoplelist div{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.09)}',
+          '#glc-call-x-ended{position:absolute;left:12px;right:12px;bottom:calc(30px + env(safe-area-inset-bottom));gap:2px}',
+          '#glc-call-x-ended[hidden]{display:none!important}',
+          '.glc-call-reaction-float{position:absolute;inset:auto 0 20% 0;text-align:center;font-size:58px;pointer-events:none;animation:glcReactionFloat 2.2s ease-out forwards;z-index:7}',
           '@keyframes glcReactionFloat{0%{opacity:0;transform:translateY(24px) scale(.6)}18%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-90px) scale(1.15)}}',
-          '.glc-call-bar.glc-call-flash{animation:glcCallFlash 1s ease-in-out infinite}',
-          '@keyframes glcCallFlash{0%,100%{box-shadow:inset 0 0 0 0 rgba(37,211,102,0)}50%{box-shadow:inset 0 0 0 4px rgba(37,211,102,.85)}}',
-          '.glc-call-xchatlog{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}',
-          '.glc-call-xchatlog div{background:rgba(7,94,84,.5);border-radius:10px;padding:7px 10px;word-break:break-word}',
-          '.glc-call-xchatlog div.me{background:rgba(37,211,102,.28);align-self:flex-end}',
-          '.glc-call-xhist div{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(134,239,172,.18)}',
-          '.glc-call-xhist button{border-radius:999px;border:1px solid #25d366;background:transparent;color:#a7f3c9;font:inherit;font-weight:800;padding:5px 12px;cursor:pointer}',
-          '@media (prefers-reduced-motion:reduce){.glc-call-bar.glc-call-flash,.glc-call-reaction-float{animation:none!important}}',
+          '.glc-call-bar.glc-call-flash .glc-call-card{animation:glcCallFlash 1s ease-in-out infinite}',
+          '@keyframes glcCallFlash{0%,100%{box-shadow:0 32px 90px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.07)}50%{box-shadow:0 32px 90px rgba(0,0,0,.62),0 0 0 4px rgba(37,211,102,.8)}}',
+          '@media (max-width:640px){.glc-call-sheet,#glc-call-x-chatpanel{bottom:calc(128px + env(safe-area-inset-bottom))}#glc-call-x-prejoin{bottom:calc(146px + env(safe-area-inset-bottom))}#glc-call-x-reactrow{bottom:calc(136px + env(safe-area-inset-bottom))}.glc-call-xbtn{min-height:84px}.glc-call-xbtn .glc-call-ico{width:56px;height:56px}}',
+          '@media (prefers-reduced-motion:reduce){.glc-call-bar.glc-call-flash .glc-call-card,.glc-call-reaction-float,.glc-call-sheet,#glc-call-x-chatpanel{animation:none!important}}',
         ].join('\n');
         document.head.appendChild(style);
       }
@@ -2040,27 +2098,27 @@
       pre.id = 'glc-call-x-prejoin';
       pre.className = 'glc-call-xrow';
       pre.hidden = true;
-      pre.appendChild(extraBtn('glc-call-x-premute', '🎤', CS.muteBeforeAccept));
-      pre.appendChild(extraBtn('glc-call-x-precam', '📹', CS.camOffBeforeAccept));
-      pre.appendChild(extraBtn('glc-call-x-preview', '👁️', CS.preview));
+      pre.appendChild(extraBtn('glc-call-x-premute', 'mic', CS.muteBeforeAccept));
+      pre.appendChild(extraBtn('glc-call-x-precam', 'video', CS.camOffBeforeAccept));
+      pre.appendChild(extraBtn('glc-call-x-preview', 'eye', CS.preview));
+      pre.appendChild(extraBtn('glc-call-x-inmessage', 'chat', CS.message));
       wrap.appendChild(pre);
       var row = document.createElement('div');
       row.id = 'glc-call-x-controls';
       row.className = 'glc-call-xrow';
       row.hidden = true;
-      row.appendChild(extraBtn('glc-call-x-switch', '📹', CS.switchVideo));
-      row.appendChild(extraBtn('glc-call-x-flip', '🔄', CS.flipCamera));
-      row.appendChild(extraBtn('glc-call-x-effects', '✨', CS.effects));
-      row.appendChild(extraBtn('glc-call-x-react', '❤️', CS.react));
-      row.appendChild(extraBtn('glc-call-x-hand', '✋', CS.raiseHand));
-      row.appendChild(extraBtn('glc-call-x-chat', '💬', CS.inCallChat));
-      row.appendChild(extraBtn('glc-call-x-hold', '⏸️', CS.hold));
-      row.appendChild(extraBtn('glc-call-x-people', '👥', CS.participants));
+      row.appendChild(extraBtn('glc-call-x-switch', 'video', CS.switchVideo));
+      row.appendChild(extraBtn('glc-call-x-flip', 'flip', CS.flipCamera));
+      row.appendChild(extraBtn('glc-call-x-effects', 'effects', CS.effects));
+      row.appendChild(extraBtn('glc-call-x-react', 'heart', CS.react));
+      row.appendChild(extraBtn('glc-call-x-hand', 'hand', CS.raiseHand));
+      row.appendChild(extraBtn('glc-call-x-chat', 'chat', CS.inCallChat));
+      row.appendChild(extraBtn('glc-call-x-hold', 'hold', CS.hold));
+      row.appendChild(extraBtn('glc-call-x-people', 'users', CS.participants));
       if (callCfg.onAddParticipant) {
-        row.appendChild(extraBtn('glc-call-x-add', '➕', CS.addParticipant));
+        row.appendChild(extraBtn('glc-call-x-add', 'add', CS.addParticipant));
       }
-      row.appendChild(extraBtn('glc-call-x-more', '⋯', CS.more));
-      wrap.appendChild(row);
+      row.appendChild(extraBtn('glc-call-x-more', 'more', CS.more));
       var react = document.createElement('div');
       react.id = 'glc-call-x-reactrow';
       react.className = 'glc-call-xrow';
@@ -2087,20 +2145,91 @@
       more.id = 'glc-call-x-morepanel';
       more.className = 'glc-call-xpanel';
       more.hidden = true;
-      wrap.appendChild(more);
+      // Bottom sheet (feat/chat-call-design): every secondary
+      // action lives here behind the round More button — the
+      // bottom bar stays speaker / video / mute / more / end.
+      var sheet = document.createElement('div');
+      sheet.id = 'glc-call-sheet';
+      sheet.className = 'glc-call-sheet';
+      sheet.hidden = true;
+      sheet.appendChild(row);
+      sheet.appendChild(more);
+      wrap.appendChild(sheet);
+      // Primary bar gains Video-switch + More; Share / PiP /
+      // Minimize move into the sheet grid with the rest.
+      var controls = bar.querySelector
+        ? bar.querySelector('.glc-call-controls') : null;
+      if (controls && controls.appendChild) {
+        ['glc-call-x-switch', 'glc-call-x-more'].forEach(function (id) {
+          var b = row.querySelector('#' + id);
+          if (b) { b.className = 'glc-call-btn'; controls.appendChild(b); }
+        });
+        ['glc-call-share', 'glc-call-pip', 'glc-call-minimize']
+          .forEach(function (id) {
+            var b = callEl(id);
+            if (b && row.appendChild) {
+              b.className = 'glc-call-xbtn';
+              row.appendChild(b);
+            }
+          });
+      }
       var ended = document.createElement('div');
       ended.id = 'glc-call-x-ended';
       ended.className = 'glc-call-xrow';
       ended.hidden = true;
-      ended.appendChild(extraBtn('glc-call-x-callback', '📞', CS.callBack));
-      ended.appendChild(extraBtn('glc-call-x-voicenote', '🎙️', CS.voiceMessage));
-      ended.appendChild(extraBtn('glc-call-x-message', '💬', CS.message));
-      ended.appendChild(extraBtn('glc-call-x-history', '🕘', CS.callHistory));
+      ended.appendChild(extraBtn('glc-call-x-callback', 'phone', CS.callBack));
+      ended.appendChild(extraBtn('glc-call-x-voicenote', 'mic', CS.voiceMessage));
+      ended.appendChild(extraBtn('glc-call-x-message', 'chat', CS.message));
+      ended.appendChild(extraBtn('glc-call-x-history', 'history', CS.callHistory));
       wrap.appendChild(ended);
-      bar.appendChild(wrap);
+      var card = bar.querySelector
+        ? bar.querySelector('.glc-call-card') : null;
+      (card || bar).appendChild(wrap);
       wireExtraCallUi();
+      makeSelfDraggable();
       return wrap;
     } catch (e) { return null; }
+  }
+  // Draggable self-view PiP (presentation only): pointer drag
+  // inside the card, clamped; double-tap returns it home.
+  function makeSelfDraggable() {
+    try {
+      var wrapEl = document.querySelector
+        ? document.querySelector('.glc-call-selfwrap') : null;
+      if (!wrapEl || !wrapEl.addEventListener) return;
+      var drag = null;
+      wrapEl.addEventListener('pointerdown', function (ev) {
+        var bar = callEl('glc-call-bar');
+        if (bar && bar.classList
+          && bar.classList.contains('glc-call-pin-self')) return;
+        drag = { x: ev.clientX, y: ev.clientY,
+          dx: wrapEl._dragX || 0, dy: wrapEl._dragY || 0 };
+        if (wrapEl.setPointerCapture) {
+          try { wrapEl.setPointerCapture(ev.pointerId); } catch (e) {}
+        }
+      });
+      wrapEl.addEventListener('pointermove', function (ev) {
+        if (!drag) return;
+        var card = document.querySelector('.glc-call-card');
+        var maxX = card && card.clientWidth
+          ? card.clientWidth - wrapEl.clientWidth - 28 : 9999;
+        var maxY = card && card.clientHeight
+          ? card.clientHeight - wrapEl.clientHeight - 160 : 9999;
+        wrapEl._dragX = Math.max(-Math.max(0, maxX),
+          Math.min(0, drag.dx + ev.clientX - drag.x));
+        wrapEl._dragY = Math.max(-Math.max(0, maxY),
+          Math.min(60, drag.dy + ev.clientY - drag.y));
+        wrapEl.style.transform = 'translate(' + wrapEl._dragX
+          + 'px,' + wrapEl._dragY + 'px)';
+      });
+      ['pointerup', 'pointercancel'].forEach(function (name) {
+        wrapEl.addEventListener(name, function () { drag = null; });
+      });
+      wrapEl.addEventListener('dblclick', function () {
+        wrapEl._dragX = 0; wrapEl._dragY = 0;
+        wrapEl.style.transform = '';
+      });
+    } catch (e) { /* PiP stays in its corner */ }
   }
   function setXBtn(id, visible, label, on) {
     var b = callEl(id);
@@ -2120,7 +2249,7 @@
       var lock = callEl('glc-call-x-lock');
       if (lock) {
         lock.hidden = !(live || incoming || phase === 'ringing-out');
-        lock.textContent = '🔒 ' + CS.encrypted;
+        lock.textContent = CS.encrypted;
       }
       var quality = callEl('glc-call-x-quality');
       if (quality) {
@@ -2132,16 +2261,16 @@
       var peerState = callEl('glc-call-x-peerstate');
       if (peerState) {
         var bits = [];
-        if (callState.peerMuted) bits.push('🔇 ' + peerName());
-        if (callState.peerCamOff) bits.push('📹✕ ' + peerName());
-        if (callState.peerSharing) bits.push('🖥️ ' + CS.sharingScreen);
+        if (callState.peerMuted) bits.push(peerName() + ' · ' + CS.mutedLabel);
+        if (callState.peerCamOff) bits.push(peerName() + ' · ' + CS.camOff);
+        if (callState.peerSharing) bits.push(CS.sharingScreen);
         peerState.hidden = !bits.length;
         peerState.textContent = bits.join(' · ');
       }
       var hand = callEl('glc-call-x-hand');
       if (hand) {
         hand.hidden = !(callState.myHand || callState.peerHand);
-        hand.textContent = '✋ '
+        hand.textContent = CS.raiseHand + ': '
           + [callState.myHand ? CS.you : '',
             callState.peerHand ? peerName() : '']
             .filter(Boolean).join(', ');
@@ -2159,8 +2288,14 @@
         !!callState.previewStream);
       var row = callEl('glc-call-x-controls');
       if (row) row.hidden = !live;
+      var sheet = callEl('glc-call-sheet');
+      if (sheet) {
+        sheet.hidden = !(callState.moreOpen
+          && (live || callState.peopleOpen || callState.historyOpen));
+      }
+      setXBtn('glc-call-x-inmessage', incoming, CS.message, false);
       var reactionsOn = callSetting('reactionsEnabled', true);
-      setXBtn('glc-call-x-switch', live,
+      setXBtn('glc-call-x-switch', live || phase === 'ringing-out',
         callState.kind === 'video' ? CS.switchVoice : CS.switchVideo,
         callState.kind === 'video');
       setXBtn('glc-call-x-flip', live && callState.kind === 'video',
@@ -2200,7 +2335,7 @@
       if (holdBanner) {
         holdBanner.hidden = !(live && (callState.onHold || callState.peerHold));
         holdBanner.textContent = callState.onHold
-          ? '⏸️ ' + CS.youOnHold : '⏸️ ' + CS.peerOnHold;
+          ? CS.youOnHold : CS.peerOnHold;
       }
       renderWaitingBanner(live);
       renderVideoRequestBanner(live);
@@ -2233,6 +2368,12 @@
         if (!showPoor) poor.innerHTML = '';
       }
       var ended = callEl('glc-call-x-ended');
+      var barEl2 = callEl('glc-call-bar');
+      if (barEl2 && barEl2.classList) {
+        barEl2.classList.toggle('is-missed',
+          !!(phase === 'idle' && callState.endedInfo
+            && callState.endedInfo.missed));
+      }
       if (ended) {
         ended.hidden = !(phase === 'idle' && callState.endedInfo);
         if (!ended.hidden) {
@@ -2274,7 +2415,7 @@
       try { navigator.vibrate([300, 150, 300]); } catch (e) {}
     }
     bannerButtons(banner,
-      '📞 ' + CS.callWaiting.replace('{name}', waiting.customerName || ''),
+      CS.callWaiting.replace('{name}', waiting.customerName || ''),
       [
         { label: CS.holdAndAnswer, onClick: function () {
           if (!callState.onHold) toggleHold();
@@ -2322,7 +2463,7 @@
     banner.hidden = !(live && callState.videoRequested);
     if (banner.hidden) { banner.innerHTML = ''; return; }
     if (banner.children.length) return;
-    bannerButtons(banner, '📹 ' + CS.videoRequestFrom, [
+    bannerButtons(banner, CS.videoRequestFrom, [
       { label: CS.accept, onClick: function () {
         callState.videoRequested = false;
         sendEvent('video-accept');
@@ -2760,8 +2901,9 @@
         { name: peerName(), muted: callState.peerMuted, hand: callState.peerHand },
       ].forEach(function (person) {
         var rowEl = document.createElement('div');
-        rowEl.textContent = (person.hand ? '✋ ' : '')
-          + person.name + (person.muted ? ' · 🔇 ' + CS.mutedLabel : '');
+        rowEl.textContent = person.name
+          + (person.hand ? ' · ' + CS.raiseHand : '')
+          + (person.muted ? ' · ' + CS.mutedLabel : '');
         list.appendChild(rowEl);
       });
       var pinBtn = document.createElement('button');
@@ -2923,7 +3065,7 @@
       var label = document.createElement('span');
       var when = row.startedAt
         ? new Date(row.startedAt).toLocaleString() : '';
-      label.textContent = (row.kind === 'video' ? '📹 ' : '📞 ')
+      label.textContent = kindLabel(row.kind) + ' ' + CS.call + ' · '
         + (row.missed ? CS.missedShort + ' · ' : '')
         + (row.customerName || row.startedByName || peerName())
         + ' · ' + when
@@ -2955,6 +3097,10 @@
       callState.previewStream = null;
       var localOff = callEl('glc-call-local');
       if (localOff) { localOff.srcObject = null; localOff.hidden = true; }
+      var barOff = callEl('glc-call-bar');
+      if (barOff && barOff.classList && callState.phase === 'ringing-in') {
+        barOff.classList.remove('has-local-video');
+      }
       renderExtraCallUi('incoming');
       return;
     }
@@ -2972,6 +3118,10 @@
         local.srcObject = stream;
         local.muted = true;
         local.hidden = false;
+        var barOn = callEl('glc-call-bar');
+        if (barOn && barOn.classList) {
+          barOn.classList.add('has-local-video');
+        }
         playEl(local);
       }
       renderExtraCallUi('incoming');
@@ -2980,6 +3130,7 @@
     });
   }
   function wireExtraCallUi() {
+    function closeSheet() { callState.moreOpen = false; }
     function on(id, fn) {
       var el = callEl(id);
       if (el && el.addEventListener) el.addEventListener('click', fn);
@@ -2993,23 +3144,34 @@
       renderExtraCallUi('incoming');
     });
     on('glc-call-x-preview', togglePreview);
+    // WhatsApp-style incoming Message: decline, open the thread.
+    on('glc-call-x-inmessage', function () {
+      endCall('reject');
+      if (callCfg.onMessage) callCfg.onMessage();
+    });
     on('glc-call-x-switch', requestVideoSwitch);
-    on('glc-call-x-flip', flipCamera);
+    on('glc-call-x-flip', function () {
+      closeSheet(); flipCamera();
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
     on('glc-call-x-effects', function () {
       callState.moreOpen = true;
       callState.peopleOpen = false;
       renderExtraCallUi(uiPhase(callState.lastMode));
     });
     on('glc-call-x-react', function () {
+      closeSheet();
       callState.reactOpen = !callState.reactOpen;
       renderExtraCallUi(uiPhase(callState.lastMode));
     });
     on('glc-call-x-hand', function () {
+      closeSheet();
       callState.myHand = !callState.myHand;
       sendEvent('hand', { raised: callState.myHand });
       renderExtraCallUi(uiPhase(callState.lastMode));
     });
     on('glc-call-x-chat', function () {
+      closeSheet();
       callState.chatOpen = !callState.chatOpen;
       if (callState.chatOpen) callState.unreadChat = 0;
       renderExtraCallUi(uiPhase(callState.lastMode));
@@ -3021,13 +3183,16 @@
         if (ev && ev.key === 'Enter') sendCallChat();
       });
     }
-    on('glc-call-x-hold', toggleHold);
+    on('glc-call-x-hold', function () {
+      closeSheet(); toggleHold();
+    });
     on('glc-call-x-people', function () {
       callState.peopleOpen = !callState.peopleOpen;
       callState.moreOpen = callState.peopleOpen;
       renderExtraCallUi(uiPhase(callState.lastMode));
     });
     on('glc-call-x-add', function () {
+      closeSheet();
       if (callCfg.onAddParticipant) {
         callCfg.onAddParticipant(callState.call);
       }
@@ -3064,12 +3229,12 @@
       showReaction(ev.emoji, false);
     } else if (ev.name === 'hand') {
       callState.peerHand = !!ev.raised;
-      if (ev.raised) showCallBar('✋ ' + CS.peerRaisedHand, 'active');
+      if (ev.raised) showCallBar(CS.peerRaisedHand, 'active');
     } else if (ev.name === 'chat') {
       appendCallChat(ev.text || '', false);
       if (!callState.chatOpen) callState.unreadChat += 1;
     } else if (ev.name === 'message') {
-      showCallBar('💬 ' + (ev.text || ''), 'active');
+      showCallBar(ev.text || '', 'active');
     } else if (ev.name === 'mute-state') {
       callState.peerMuted = !!ev.muted;
     } else if (ev.name === 'cam-state') {
@@ -3165,8 +3330,8 @@
         <p title="<%= (conversation.customer_phone ? conversation.customer_phone + ' · ' : '') + (conversation.user_id ? 'Signed-in customer' : 'Guest') + ' · Live chat' + (isBlocked ? ' · Blocked' : '') %>"><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="glc-call-voice" title="Voice call" aria-label="Voice call"<%= isClosed ? ' disabled' : '' %>>📞<span class="chat-btn-label">Call</span></button>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="glc-call-video" title="Video call" aria-label="Video call"<%= isClosed ? ' disabled' : '' %>>📹<span class="chat-btn-label">Video</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="glc-call-voice" title="Voice call" aria-label="Voice call"<%= isClosed ? ' disabled' : '' %>><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span class="chat-btn-label">Call</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="glc-call-video" title="Video call" aria-label="Video call"<%= isClosed ? ' disabled' : '' %>><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span class="chat-btn-label">Video</span></button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm chat-details-btn is-iconable" id="chat-details-btn" aria-expanded="true" aria-controls="chat-context" aria-label="Details" title="Visitor info — show or hide the info panel">ℹ️<span class="chat-btn-label">Details</span></button>
         <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm is-iconable" id="chat-transfer-btn" aria-haspopup="dialog" aria-label="Transfer"<%= isClosed ? ' hidden' : '' %><%= _canTransfer ? ' title="Transfer this chat to another agent"' : ' disabled title="' + (_joined ? 'Only ' + _joined.name + ' or the owner can transfer this chat' : 'Join this chat first') + '"' %>>⇄<span class="chat-btn-label">Transfer</span></button>
         <span class="chat-pill <%= isClosed ? 'chat-pill-closed' : 'chat-pill-open' %>" id="chat-status-pill"><%= isClosed ? 'Closed' : 'Open' %></span>
@@ -3207,6 +3372,7 @@
           failed / ended. Hidden + display:none when idle; the
           shared call client fills name, status, timer, labels. */ %>
     <div id="glc-call-bar" hidden style="display:none;" class="glc-call-bar" role="dialog" aria-labelledby="glc-call-name" data-phase="idle">
+      <div class="glc-call-card">
       <div class="glc-call-stage">
         <video id="glc-call-remote" class="glc-call-remote" autoplay playsinline hidden></video>
         <div class="glc-call-avatarwrap" aria-hidden="true">
@@ -3225,20 +3391,21 @@
         </div>
       </div>
       <div class="glc-call-controls">
-        <button type="button" class="chat-btn glc-call-btn glc-call-accept" id="glc-call-accept" hidden><span class="glc-call-ico" aria-hidden="true">📞</span><span class="glc-call-btn-label">Accept</span></button>
-        <button type="button" class="chat-btn glc-call-btn glc-call-danger" id="glc-call-reject" hidden><span class="glc-call-ico glc-call-ico-end" aria-hidden="true">📞</span><span class="glc-call-btn-label">Reject</span></button>
-        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-mute" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true">🎤</span><span class="glc-call-btn-label">Mute</span></button>
-        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-cam" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true">📹</span><span class="glc-call-btn-label">Camera off</span></button>
-        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-share" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true">🖥️</span><span class="glc-call-btn-label">Share screen</span></button>
-        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-speaker" aria-pressed="true" hidden><span class="glc-call-ico" aria-hidden="true">🔊</span><span class="glc-call-btn-label">Speaker off</span></button>
-        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-pip" hidden><span class="glc-call-ico" aria-hidden="true">🗔</span><span class="glc-call-btn-label">Mini player</span></button>
-        <button type="button" class="chat-btn glc-call-btn glc-call-retry" id="glc-call-retry" hidden><span class="glc-call-ico" aria-hidden="true">↻</span><span class="glc-call-btn-label">Retry</span></button>
-        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-minimize" hidden><span class="glc-call-ico" aria-hidden="true">▾</span><span class="glc-call-btn-label">Minimize</span></button>
-        <button type="button" class="chat-btn glc-call-btn glc-call-danger" id="glc-call-end" hidden><span class="glc-call-ico glc-call-ico-end" aria-hidden="true">📞</span><span class="glc-call-btn-label">End call</span></button>
+        <button type="button" class="chat-btn glc-call-btn glc-call-accept" id="glc-call-accept" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span class="glc-call-btn-label">Accept</span></button>
+        <button type="button" class="chat-btn glc-call-btn glc-call-danger" id="glc-call-reject" hidden><span class="glc-call-ico glc-call-ico-end" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span class="glc-call-btn-label">Reject</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-mute" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span class="glc-call-btn-label">Mute</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-cam" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><span class="glc-call-btn-label">Camera off</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-share" aria-pressed="false" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span class="glc-call-btn-label">Share screen</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-speaker" aria-pressed="true" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span><span class="glc-call-btn-label">Speaker off</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-pip" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></span><span class="glc-call-btn-label">Mini player</span></button>
+        <button type="button" class="chat-btn glc-call-btn glc-call-retry" id="glc-call-retry" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></span><span class="glc-call-btn-label">Retry</span></button>
+        <button type="button" class="chat-btn chat-btn-secondary glc-call-btn" id="glc-call-minimize" hidden><span class="glc-call-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span><span class="glc-call-btn-label">Minimize</span></button>
+        <button type="button" class="chat-btn glc-call-btn glc-call-danger" id="glc-call-end" hidden><span class="glc-call-ico glc-call-ico-end" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span class="glc-call-btn-label">End call</span></button>
+      </div>
       </div>
     </div>
     <div id="glc-call-pill" class="glc-call-pill" hidden style="display:none;" role="group" aria-label="Call in progress">
-      <button type="button" id="glc-call-pill-main" class="glc-call-pill-main" aria-label="Back to call"><span class="glc-call-pill-dot" aria-hidden="true"></span><span aria-hidden="true">📞</span><span id="glc-call-pill-text">Call</span><span class="glc-call-pill-restore">Back to call</span></button>
+      <button type="button" id="glc-call-pill-main" class="glc-call-pill-main" aria-label="Back to call"><span class="glc-call-pill-dot" aria-hidden="true"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span id="glc-call-pill-text">Call</span><span class="glc-call-pill-restore">Back to call</span></button>
       <button type="button" id="glc-call-pill-mute" class="glc-call-pill-btn" aria-pressed="false" hidden><span class="glc-call-btn-label">Mute</span></button>
       <button type="button" id="glc-call-pill-end" class="glc-call-pill-btn glc-call-pill-end" hidden><span class="glc-call-btn-label">End</span></button>
     </div>

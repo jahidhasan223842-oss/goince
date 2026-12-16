@@ -1,16 +1,16 @@
 <%- include('partials/head', { title: 'Calls' }) %>
 <%- include('partials/alerts-script') %>
 <div class="chat-page-head">
-  <div><h1>📞 Calls</h1><p>Group calls, call links, scheduled calls, voice chat and call history. Group calls connect every browser directly (mesh), so the honest maximum is <%= callSettings.maxGroup %> people — change it in Settings &rarr; Calls.</p></div>
+  <div><h1>Calls</h1><p>Group calls, call links, scheduled calls, voice chat and call history. Group calls connect every browser directly (mesh), so the honest maximum is <%= callSettings.maxGroup %> people — change it in Settings &rarr; Calls.</p></div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
 <div class="chat-scroll"><div class="chat-settings">
   <section>
     <h2>Start a call</h2>
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin:10px 0;">
-      <button type="button" class="chat-btn" id="calls-new-link">🔗 Create call link</button>
-      <button type="button" class="chat-btn" id="calls-new-group">👥 Start group call</button>
-      <a class="chat-btn" href="/admin/calls/voice-chat">🎙️ Voice chat (join, no ringing)</a>
+      <button type="button" class="chat-btn" id="calls-new-link">Create call link</button>
+      <button type="button" class="chat-btn" id="calls-new-group">Start group call</button>
+      <a class="chat-btn" href="/admin/calls/voice-chat">Voice chat (join, no ringing)</a>
     </div>
     <p class="hint" id="calls-created" hidden></p>
     <h3>Schedule a call</h3>
@@ -21,7 +21,7 @@
         <input type="datetime-local" id="calls-sched-when" required></label>
       <label class="chat-check"><input type="checkbox" id="calls-sched-video" checked><span>Video</span></label>
       <label class="chat-check"><input type="checkbox" id="calls-sched-waiting" checked><span>Waiting room</span></label>
-      <button type="submit" class="chat-btn">📅 Schedule call</button>
+      <button type="submit" class="chat-btn">Schedule call</button>
     </form>
     <p class="hint">Scheduled calls remind you here 15 minutes before, and each one has a calendar (.ics) download with the join link.</p>
   </section>
@@ -54,8 +54,8 @@
       <tbody><% history.forEach(function (h) { %><tr>
         <td><%= h.startedAt ? new Date(h.startedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—' %></td>
         <td><%= h.customerName || h.startedByName || '—' %></td>
-        <td><%= h.kind === 'video' ? '📹 Video' : '📞 Voice' %></td>
-        <td><%= h.missed ? '📞 Missed' : h.status %></td>
+        <td><%= h.kind === 'video' ? 'Video' : 'Voice' %></td>
+        <td><%= h.missed ? 'Missed' : h.status %></td>
         <td><%= h.durationSeconds ? Math.floor(h.durationSeconds / 60) + 'm ' + (h.durationSeconds % 60) + 's' : '—' %></td>
         <td><% if (h.conversationId) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/conversations/<%= h.conversationId %>">Call back</a><% } %></td>
       </tr><% }) %></tbody>
