@@ -1,0 +1,141 @@
+<%- include('partials/head', { title: 'Calls' }) %>
+<%- include('partials/alerts-script') %>
+<div class="chat-page-head">
+  <div><h1>📞 Calls</h1><p>Group calls, call links, scheduled calls, voice chat and call history. Group calls connect every browser directly (mesh), so the honest maximum is <%= callSettings.maxGroup %> people — change it in Settings &rarr; Calls.</p></div>
+  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
+</div>
+<div class="chat-scroll"><div class="chat-settings">
+  <section>
+    <h2>Start a call</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin:10px 0;">
+      <button type="button" class="chat-btn" id="calls-new-link">🔗 Create call link</button>
+      <button type="button" class="chat-btn" id="calls-new-group">👥 Start group call</button>
+      <a class="chat-btn" href="/admin/calls/voice-chat">🎙️ Voice chat (join, no ringing)</a>
+    </div>
+    <p class="hint" id="calls-created" hidden></p>
+    <h3>Schedule a call</h3>
+    <form id="calls-schedule-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;">
+      <label class="chat-field">Title
+        <input type="text" id="calls-sched-title" maxlength="160" placeholder="e.g. Order discussion"></label>
+      <label class="chat-field">Date &amp; time
+        <input type="datetime-local" id="calls-sched-when" required></label>
+      <label class="chat-check"><input type="checkbox" id="calls-sched-video" checked><span>Video</span></label>
+      <label class="chat-check"><input type="checkbox" id="calls-sched-waiting" checked><span>Waiting room</span></label>
+      <button type="submit" class="chat-btn">📅 Schedule call</button>
+    </form>
+    <p class="hint">Scheduled calls remind you here 15 minutes before, and each one has a calendar (.ics) download with the join link.</p>
+  </section>
+  <section style="overflow-x:auto;">
+    <h2>Call links, group &amp; scheduled calls</h2>
+    <% if (!rooms.length) { %><p class="hint">No call rooms yet. Create a link above and share it — anyone with the link can ask to join (waiting room on by default).</p><% } else { %>
+    <table class="chat-ticket-table">
+      <thead><tr><th>Call</th><th>Type</th><th>When</th><th>Status</th><th>People</th><th>Link</th><th></th></tr></thead>
+      <tbody><% rooms.forEach(function (r) { %><tr>
+        <td><%= r.title || 'Call' %><% if (r.hostName) { %><br><small>Host: <%= r.hostName %></small><% } %></td>
+        <td><%= r.kind %></td>
+        <td><%= r.scheduledAt ? new Date(r.scheduledAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—' %></td>
+        <td><span class="chat-pill"><%= r.status %></span></td>
+        <td><%= r.joinedCount %> in<% if (r.waitingCount) { %> · <%= r.waitingCount %> waiting<% } %></td>
+        <td><input type="text" readonly value="<%= r.url %>" size="28" onclick="this.select()"></td>
+        <td style="white-space:nowrap;">
+          <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/call/<%= r.code %>">Join</a>
+          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-copy-link="<%= r.url %>">Copy link</button>
+          <% if (r.scheduledAt) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/call/<%= r.code %>.ics">.ics</a><% } %>
+          <% if (r.status !== 'ended') { %><button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-end-room="<%= r.code %>">End</button><% } %>
+        </td>
+      </tr><% }) %></tbody>
+    </table><% } %>
+  </section>
+  <section style="overflow-x:auto;">
+    <h2>Call history</h2>
+    <% if (!history.length) { %><p class="hint">No calls yet.</p><% } else { %>
+    <table class="chat-ticket-table">
+      <thead><tr><th>When</th><th>Who</th><th>Type</th><th>Status</th><th>Duration</th><th></th></tr></thead>
+      <tbody><% history.forEach(function (h) { %><tr>
+        <td><%= h.startedAt ? new Date(h.startedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—' %></td>
+        <td><%= h.customerName || h.startedByName || '—' %></td>
+        <td><%= h.kind === 'video' ? '📹 Video' : '📞 Voice' %></td>
+        <td><%= h.missed ? '📞 Missed' : h.status %></td>
+        <td><%= h.durationSeconds ? Math.floor(h.durationSeconds / 60) + 'm ' + (h.durationSeconds % 60) + 's' : '—' %></td>
+        <td><% if (h.conversationId) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/conversations/<%= h.conversationId %>">Call back</a><% } %></td>
+      </tr><% }) %></tbody>
+    </table><% } %>
+  </section>
+</div></div>
+<script>
+(function () {
+  var csrf = <%- JSON.stringify(csrfToken || '').replace(/</g, '\\u003c') %>;
+  function post(path, body) {
+    body = body || {};
+    body._csrf = csrf;
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.json().catch(function () { return null; }); });
+  }
+  function showCreated(data, openIt) {
+    var el = document.getElementById('calls-created');
+    if (!data || !data.ok) {
+      el.hidden = false;
+      el.textContent = (data && data.error) || 'Could not create the call.';
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = '';
+    var span = document.createElement('span');
+    span.textContent = 'Call link: ' + data.url + ' ';
+    var copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'chat-btn chat-btn-secondary chat-btn-sm';
+    copy.textContent = 'Copy link';
+    copy.addEventListener('click', function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(data.url);
+      copy.textContent = 'Copied';
+    });
+    var join = document.createElement('a');
+    join.className = 'chat-btn chat-btn-sm';
+    join.href = '/call/' + data.room.code;
+    join.textContent = 'Join call';
+    el.appendChild(span);
+    el.appendChild(copy);
+    el.appendChild(join);
+    if (openIt) window.open('/call/' + data.room.code, '_blank');
+  }
+  document.getElementById('calls-new-link').addEventListener('click', function () {
+    post('/admin/calls/rooms', { kind: 'link', title: 'Call link', video: true, waitingRoom: true })
+      .then(function (data) { showCreated(data, false); });
+  });
+  document.getElementById('calls-new-group').addEventListener('click', function () {
+    post('/admin/calls/rooms', { kind: 'group', title: 'Group call', video: true, waitingRoom: true })
+      .then(function (data) { showCreated(data, true); });
+  });
+  document.getElementById('calls-schedule-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var when = document.getElementById('calls-sched-when').value;
+    post('/admin/calls/rooms', {
+      kind: 'scheduled',
+      title: document.getElementById('calls-sched-title').value || 'Scheduled call',
+      scheduledAt: when ? new Date(when).toISOString() : '',
+      video: document.getElementById('calls-sched-video').checked,
+      waitingRoom: document.getElementById('calls-sched-waiting').checked,
+    }).then(function (data) {
+      showCreated(data, false);
+      if (data && data.ok) setTimeout(function () { location.reload(); }, 1200);
+    });
+  });
+  document.querySelectorAll('[data-copy-link]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(btn.getAttribute('data-copy-link'));
+      btn.textContent = 'Copied';
+    });
+  });
+  document.querySelectorAll('[data-end-room]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      post('/admin/calls/rooms/' + btn.getAttribute('data-end-room') + '/end', {})
+        .then(function () { location.reload(); });
+    });
+  });
+})();
+</script>
+<%- include('partials/foot') %>

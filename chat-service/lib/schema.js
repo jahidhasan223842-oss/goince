@@ -532,6 +532,25 @@ const STATEMENTS = [
   "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(120) NULL DEFAULT NULL",
   "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS sent_message_id INT NULL DEFAULT NULL",
   "ALTER TABLE chat_scheduled_messages ADD COLUMN IF NOT EXISTS fail_reason VARCHAR(255) NULL DEFAULT NULL",
+  // feat/chat-whatsapp-group: group calls, call links, scheduled
+  // calls and the voice-chat room. One room table for all four;
+  // participants carry a public key + hashed token (the token is
+  // the guest credential, never stored in plain text); mesh
+  // signaling is addressed per participant (to_key NULL =
+  // broadcast event). Column adds go through the
+  // INFORMATION_SCHEMA probe + plain ADD COLUMN above.
+  "CREATE TABLE IF NOT EXISTS chat_call_rooms (id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(24) NOT NULL DEFAULT '', kind VARCHAR(20) NOT NULL DEFAULT 'link', title VARCHAR(160) NULL DEFAULT NULL, host_name VARCHAR(120) NULL DEFAULT NULL, host_key VARCHAR(190) NULL DEFAULT NULL, conversation_id INT NULL DEFAULT NULL, scheduled_at DATETIME NULL DEFAULT NULL, reminder_sent TINYINT(1) NOT NULL DEFAULT 0, status VARCHAR(20) NOT NULL DEFAULT 'open', waiting_room TINYINT(1) NOT NULL DEFAULT 1, video TINYINT(1) NOT NULL DEFAULT 1, duration_seconds INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ended_at DATETIME NULL DEFAULT NULL, UNIQUE KEY uniq_code (code), KEY idx_status_sched (status, scheduled_at), KEY idx_conversation_id (conversation_id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_call_rooms ADD COLUMN IF NOT EXISTS title VARCHAR(160) NULL DEFAULT NULL",
+  "ALTER TABLE chat_call_rooms ADD COLUMN IF NOT EXISTS scheduled_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_call_rooms ADD COLUMN IF NOT EXISTS waiting_room TINYINT(1) NOT NULL DEFAULT 1",
+  "ALTER TABLE chat_call_rooms ADD COLUMN IF NOT EXISTS duration_seconds INT NOT NULL DEFAULT 0",
+  "CREATE TABLE IF NOT EXISTS chat_call_participants (id INT AUTO_INCREMENT PRIMARY KEY, room_id INT NOT NULL, participant_key VARCHAR(64) NOT NULL DEFAULT '', token_hash VARCHAR(64) NOT NULL DEFAULT '', name VARCHAR(120) NOT NULL DEFAULT '', role VARCHAR(20) NOT NULL DEFAULT 'guest', status VARCHAR(20) NOT NULL DEFAULT 'waiting', muted TINYINT(1) NOT NULL DEFAULT 0, cam_off TINYINT(1) NOT NULL DEFAULT 0, hand_raised_at DATETIME NULL DEFAULT NULL, agent_key VARCHAR(190) NULL DEFAULT NULL, conversation_id INT NULL DEFAULT NULL, joined_at DATETIME NULL DEFAULT NULL, last_seen_at DATETIME NULL DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uniq_room_key (room_id, participant_key), KEY idx_room_status (room_id, status), KEY idx_agent_key (agent_key)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_call_participants ADD COLUMN IF NOT EXISTS hand_raised_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_call_participants ADD COLUMN IF NOT EXISTS last_seen_at DATETIME NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_call_room_signals (id INT AUTO_INCREMENT PRIMARY KEY, room_id INT NOT NULL, from_key VARCHAR(64) NOT NULL DEFAULT '', to_key VARCHAR(64) NULL DEFAULT NULL, signal_type VARCHAR(20) NOT NULL DEFAULT 'ice', payload TEXT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY idx_room_id (room_id, id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_call_room_signals ADD COLUMN IF NOT EXISTS payload TEXT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_call_room_messages (id INT AUTO_INCREMENT PRIMARY KEY, room_id INT NOT NULL, from_key VARCHAR(64) NOT NULL DEFAULT '', name VARCHAR(120) NULL DEFAULT NULL, body TEXT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY idx_room_id (room_id, id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_call_room_messages ADD COLUMN IF NOT EXISTS body TEXT NULL",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -612,6 +631,8 @@ const CHARSET_TABLES = [
   'chat_agent_group_members', 'chat_agent_group_messages',
   'chat_custom_tabs', 'chat_kb_feedback', 'chat_calls',
   'chat_call_signals', 'chat_scheduled_messages',
+  'chat_call_rooms', 'chat_call_participants',
+  'chat_call_room_signals', 'chat_call_room_messages',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];
