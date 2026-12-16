@@ -572,9 +572,11 @@
       : Math.floor(elapsed / 60)) + ':' + ('0' + (elapsed % 60)).slice(-2);
     var text = callPillEl.querySelector('#glc-call-pill-text');
     if (text) {
+      var minimized = stateFresh ? !!callPillState.minimized
+        : !!(session && session.minimized);
       text.textContent = resumable && !fresh && !stateFresh
         ? name + ' · Reconnecting · ' + clock
-        : name + ' · ' + clock;
+        : name + ' · ' + clock + (minimized ? ' · Minimized' : '');
     }
     var muteBtn = callPillEl.querySelector('#glc-call-pill-mute');
     if (muteBtn) {

@@ -185,9 +185,9 @@ async function domChecks() {
   const controls = d.querySelector('.glc-call-controls');
   const visibleBar = [...controls.querySelectorAll('button')]
     .map((b) => b.id);
-  check('jsdom: bottom bar children = accept/reject/mute/cam/speaker/end/switch/flip only',
+  check('jsdom: bottom bar children = accept/reject/mute/cam/speaker/minimize/end/switch/flip only',
     visibleBar.every((id) => ['glc-call-accept', 'glc-call-reject', 'glc-call-mute',
-      'glc-call-cam', 'glc-call-speaker', 'glc-call-retry', 'glc-call-end',
+      'glc-call-cam', 'glc-call-speaker', 'glc-call-retry', 'glc-call-minimize', 'glc-call-end',
       'glc-call-x-switch', 'glc-call-x-flip'].includes(id))
     && visibleBar.includes('glc-call-x-flip'),
     visibleBar.join(','));
