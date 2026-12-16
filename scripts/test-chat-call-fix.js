@@ -281,7 +281,7 @@ const videoMedia = async (c) => makeStream(
   customer.els['glc-call-mute'].click();
   check('mute disables audio track + Bangla label',
     customer.ctx.callState.stream.getAudioTracks()[0].enabled === false
-    && customer.els['glc-call-mute'].textContent === 'মিউট তুলুন');
+    && customer.els['glc-call-mute'].textContent === 'আনমিউট');
   customer.els['glc-call-mute'].click();
   // Screen share on a voice call renegotiates.
   const offersBefore = hub.signals.filter((s) => s.type === 'offer').length;

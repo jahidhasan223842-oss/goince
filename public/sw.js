@@ -228,10 +228,19 @@ self.addEventListener('push', function (event) {
 // (already open tab thakle sheta focus korbe, na thakle notun tab kholbe)
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/admin/dashboard';
+  const data = event.notification.data || {};
+  const targetUrl = data.url || '/admin/dashboard';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
+      // Ongoing-call notification: End relays to the call page,
+      // Return just focuses it (auto-resume does the rest).
+      if (data.glcCall && event.action === 'end') {
+        for (const client of clientList) {
+          client.postMessage({ type: 'glc-call-end' });
+        }
+        return null;
+      }
       for (const client of clientList) {
         if (client.url.includes(targetUrl) && 'focus' in client) return client.focus();
       }

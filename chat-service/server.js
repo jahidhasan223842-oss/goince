@@ -3839,6 +3839,23 @@ function createApp(db, options) {
       "    return new Response('', { status: 503 });",
       "  }));",
       "});",
+      "self.addEventListener('notificationclick', function (event) {",
+      "  var data = (event.notification && event.notification.data) || {};",
+      "  event.notification.close();",
+      "  var target = data.url || '/admin';",
+      "  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {",
+      "    for (var i = 0; i < list.length; i++) {",
+      "      if (event.action === 'end' && data.glcCall) {",
+      "        list[i].postMessage({ type: 'glc-call-end' });",
+      "        if ('focus' in list[i]) return list[i].focus();",
+      "      }",
+      "      if (list[i].url.indexOf(target) >= 0 && 'focus' in list[i]) return list[i].focus();",
+      "    }",
+      "    if (event.action === 'end' && data.glcCall) return null;",
+      "    if (self.clients.openWindow) return self.clients.openWindow(target);",
+      "    return null;",
+      "  }));",
+      "});",
       "",
     ].join('\n'));
   });
@@ -9045,8 +9062,16 @@ function createApp(db, options) {
     rejected: [], ended: [], missed: [], cancelled: [],
   };
   const CALL_RING_TIMEOUT_MS = 45 * 1000;
-  const CALL_ACCEPTED_IDLE_MS = 90 * 1000;
-  const CALL_SIGNAL_TYPES = ['offer', 'answer', 'ice', 'accept', 'reject', 'end', 'ping', 'ice-restart', 'event'];
+  // 150s: a side that leaves the page / backgrounds the browser
+  // gets a 120s grace to return and auto-resume; only silence
+  // past that ends the call (the other side sees Reconnecting).
+  const CALL_ACCEPTED_IDLE_MS = 150 * 1000;
+  // 'resume' MUST be here: without it the server refused every
+  // auto-resume after navigation/refresh (400 Unknown call
+  // signal) and the call died - the client sent it, the
+  // accepted-only gate below already knew about it, but this
+  // whitelist did not (fix/chat-call-mobile-clean).
+  const CALL_SIGNAL_TYPES = ['offer', 'answer', 'ice', 'accept', 'reject', 'end', 'ping', 'ice-restart', 'event', 'resume'];
   async function latestCallFor(conversationId) {
     try {
       const [rows] = await db.query(

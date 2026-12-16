@@ -3099,7 +3099,7 @@
       voice: 'Voice', video: 'Video', call: 'call',
       ringingOut: 'Ringing… waiting for an answer',
       calling: 'Calling…', cancel: 'Cancel',
-      speakerOn: 'Speaker on', speakerOff: 'Speaker off',
+      speakerOn: 'Speaker', speakerOff: 'Speaker',
       minimize: 'Minimize', restore: 'Back to call',
       you: 'You', mutedLabel: 'Muted', duration: 'Duration',
       reconnecting: 'Reconnecting…', endShort: 'End',
@@ -3110,8 +3110,8 @@
       weak: 'Connection weak — reconnecting…',
       failed: 'Connection failed. Check the internet and tap Retry.',
       retry: 'Retry', accept: 'Accept', reject: 'Reject',
-      end: 'End call', mute: 'Mute', unmute: 'Unmute',
-      camOff: 'Camera off', camOn: 'Camera on', share: 'Share screen',
+      end: 'End', mute: 'Mute', unmute: 'Unmute',
+      camOff: 'Video', camOn: 'Video', share: 'Share',
       stopShare: 'Stop sharing',
       ended: 'Call ended', rejected: 'Call rejected',
       missed: 'No answer — call missed', busy: 'The other side is already calling — answer that call instead.',
@@ -3131,14 +3131,13 @@
       shareOff: 'Screen sharing is turned off in Settings.',
       tapToHear: 'Connected — tap the call screen if you cannot hear sound.',
       encrypted: 'Encrypted connection (DTLS-SRTP)',
-      switchVideo: 'Video', switchVoice: 'Voice only',
+      switchVideo: 'Video', switchVoice: 'Voice',
       flipCamera: 'Flip camera', noSecondCamera: 'No second camera found on this device.',
       effects: 'Effects', react: 'React', raiseHand: 'Raise hand',
       lowerHand: 'Lower hand', inCallChat: 'Chat', send: 'Send',
       hold: 'Hold', resume: 'Resume', participants: 'People',
       addParticipant: 'Add person', more: 'More',
-      muteBeforeAccept: 'Mute before answering',
-      camOffBeforeAccept: 'Camera off before answering',
+      muteBeforeAccept: 'Mute', camOffBeforeAccept: 'Camera',
       preview: 'Preview', hidePreview: 'Hide preview',
       callBack: 'Call back', voiceMessage: 'Voice message',
       message: 'Message', callHistory: 'Call history',
@@ -3183,8 +3182,8 @@
     bn: {
       voice: 'ভয়েস', video: 'ভিডিও', call: 'কল',
       ringingOut: 'রিং হচ্ছে… উত্তরের অপেক্ষায়',
-      calling: 'কল করা হচ্ছে…', cancel: 'কল বাতিল করুন',
-      speakerOn: 'স্পিকার চালু করুন', speakerOff: 'স্পিকার বন্ধ করুন',
+      calling: 'কল করা হচ্ছে…', cancel: 'বাতিল',
+      speakerOn: 'স্পিকার', speakerOff: 'স্পিকার',
       minimize: 'ছোট করুন', restore: 'কলে ফিরুন',
       you: 'আপনি', mutedLabel: 'মিউট করা', duration: 'সময়কাল',
       reconnecting: 'আবার সংযোগ হচ্ছে…', endShort: 'শেষ করুন',
@@ -3194,9 +3193,9 @@
       connecting: 'সংযোগ হচ্ছে…', connected: 'কল সংযুক্ত হয়েছে',
       weak: 'সংযোগ দুর্বল — আবার সংযোগের চেষ্টা চলছে…',
       failed: 'সংযোগ ব্যর্থ হয়েছে। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।',
-      retry: 'আবার চেষ্টা', accept: 'গ্রহণ করুন', reject: 'বাতিল করুন',
-      end: 'কল শেষ করুন', mute: 'মিউট', unmute: 'মিউট তুলুন',
-      camOff: 'ক্যামেরা বন্ধ', camOn: 'ক্যামেরা চালু', share: 'স্ক্রিন শেয়ার',
+      retry: 'আবার চেষ্টা', accept: 'গ্রহণ', reject: 'বাতিল',
+      end: 'শেষ', mute: 'মিউট', unmute: 'আনমিউট',
+      camOff: 'ভিডিও', camOn: 'ভিডিও', share: 'শেয়ার',
       stopShare: 'শেয়ার বন্ধ করুন',
       ended: 'কল শেষ হয়েছে', rejected: 'কল বাতিল করা হয়েছে',
       missed: 'উত্তর পাওয়া যায়নি — কলটি মিস হয়েছে', busy: 'অপর পক্ষ ইতিমধ্যে কল করছেন — সেই কলটি গ্রহণ করুন।',
@@ -3216,16 +3215,15 @@
       shareOff: 'সেটিংসে স্ক্রিন শেয়ার বন্ধ রাখা হয়েছে।',
       tapToHear: 'সংযুক্ত হয়েছে — শব্দ না শুনলে কল স্ক্রিনে ট্যাপ করুন।',
       encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)',
-      switchVideo: 'ভিডিও', switchVoice: 'শুধু ভয়েস',
+      switchVideo: 'ভিডিও', switchVoice: 'ভয়েস',
       flipCamera: 'ক্যামেরা ঘোরান', noSecondCamera: 'এই ডিভাইসে দ্বিতীয় ক্যামেরা পাওয়া যায়নি।',
       effects: 'ইফেক্ট', react: 'রিঅ্যাকশন', raiseHand: 'হাত তুলুন',
       lowerHand: 'হাত নামান', inCallChat: 'চ্যাট', send: 'পাঠান',
       hold: 'হোল্ড', resume: 'আবার শুরু', participants: 'অংশগ্রহণকারী',
       addParticipant: 'ব্যক্তি যোগ করুন', more: 'আরো',
-      muteBeforeAccept: 'উত্তর দেওয়ার আগে মিউট',
-      camOffBeforeAccept: 'উত্তর দেওয়ার আগে ক্যামেরা বন্ধ',
+      muteBeforeAccept: 'মিউট', camOffBeforeAccept: 'ক্যামেরা',
       preview: 'প্রিভিউ', hidePreview: 'প্রিভিউ লুকান',
-      callBack: 'আবার কল করুন', voiceMessage: 'ভয়েস মেসেজ',
+      callBack: 'আবার কল', voiceMessage: 'ভয়েস মেসেজ',
       message: 'মেসেজ', callHistory: 'কলের ইতিহাস',
       noCallHistory: 'এখনো কোনো কল নেই।', missedShort: 'মিসড',
       quality_excellent: 'চমৎকার সংযোগ',
@@ -3288,6 +3286,7 @@
     users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     add: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>',
     eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     history: '<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><polyline points="12 7 12 12 15 15"/>',
   };
   function callIcon(name) {
@@ -3325,6 +3324,8 @@
     poorDismissed: false, incomingSilent: false, endedInfo: null,
     history: [], outputId: '', volume: 1, audioPrefs: {},
     statsTimer: null, vibrateTimer: null, pinned: 'peer',
+    wakeLock: null, autoPip: false, resumeAttempts: 0,
+    callNotifShown: false,
   };
   function callEl(id) { return document.getElementById(id); }
   function callApi(path, body, keepalive) {
@@ -3411,6 +3412,7 @@
       peerName: peerName(), base: callCfg.base,
       mode: isPopupPage() ? 'popup' : 'inline',
       hostId: myHostId(), muted: callState.muted,
+      camOff: callState.camOff, speakerOn: callState.speakerOn,
       answeredAt: callState.connectedAt || 0,
       ringStartedAt: callState.ringStartedAt || 0,
       phase: uiPhase(callState.lastMode),
@@ -3544,7 +3546,17 @@
   // inline — the popup host is the zero-gap route on PC.
   function resumeCall() {
     var kind = callState.kind;
+    callState.resumeAttempts += 1;
     acquireMedia(kind).then(function () {
+      // Restore the choices from before the page change.
+      if (callState.stream) {
+        callState.stream.getAudioTracks().forEach(function (t) {
+          t.enabled = !callState.muted && !callState.onHold;
+        });
+        callState.stream.getVideoTracks().forEach(function (t) {
+          t.enabled = !callState.camOff && !callState.onHold;
+        });
+      }
       return fetchIceServers();
     }).then(function () {
       resetPeer();
@@ -3553,17 +3565,140 @@
     }).then(function (data) {
       if (!data || !data.ok) throw new Error('resume refused');
       callState.resumePending = false;
+      callState.resumeAttempts = 0;
+      callState.failedUi = false;
       saveSession();
       broadcastState();
+      acquireWakeLock();
       if (isStarter()) sendOffer({ iceRestart: true });
       pollCallNow();
     }).catch(function (err) {
       callState.resumePending = true;
+      // Transient refusal/network: retry a few times on our own
+      // before asking the user to tap Retry — the other side is
+      // showing Reconnecting, not ended, the whole time.
+      if (callState.resumeAttempts < 4 && callState.phase !== 'idle') {
+        showCallBar(CS.reconnecting, 'active');
+        setTimeout(function () {
+          if (callState.resumePending && callState.phase !== 'idle') {
+            resumeCall();
+          }
+        }, 1500 * callState.resumeAttempts);
+        return;
+      }
       callState.failedUi = true;
       showCallBar(err && err.name === 'UnsupportedError'
         ? CS.unsupported
         : (err && err.name ? mediaErrorText(err) : CS.failed), 'failed');
     });
+  }
+  // ---- Staying alive outside the page (honest limits) ----
+  // A browser cannot run a call like a native app once it is
+  // killed, but while it lives: Wake Lock keeps the screen on,
+  // video drops into Picture-in-Picture when the page hides
+  // (audio keeps flowing there), and a service-worker
+  // notification with Return/End stays in the tray. Coming
+  // back within the grace window auto-resumes (pollCall).
+  function acquireWakeLock() {
+    try {
+      if (callState.wakeLock || typeof navigator === 'undefined'
+        || !navigator.wakeLock || !navigator.wakeLock.request) return;
+      navigator.wakeLock.request('screen').then(function (lock) {
+        callState.wakeLock = lock;
+        if (lock && lock.addEventListener) {
+          lock.addEventListener('release', function () {
+            if (callState.wakeLock === lock) callState.wakeLock = null;
+          });
+        }
+      }).catch(function () { /* denied: call still works */ });
+    } catch (e) { /* unsupported */ }
+  }
+  function releaseWakeLock() {
+    try {
+      if (callState.wakeLock && callState.wakeLock.release) {
+        callState.wakeLock.release().catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+    callState.wakeLock = null;
+  }
+  function primeCallPresence() {
+    // Asked from the Call/Accept tap (a real gesture), so the
+    // ongoing-call notification can appear later without a
+    // surprise permission prompt mid-call.
+    try {
+      if (typeof Notification !== 'undefined'
+        && Notification.permission === 'default'
+        && Notification.requestPermission) {
+        Notification.requestPermission().catch(function () {});
+      }
+    } catch (e) { /* notifications are best-effort */ }
+    acquireWakeLock();
+  }
+  function showCallNotification() {
+    try {
+      if (callState.callNotifShown || callState.phase === 'idle'
+        || typeof navigator === 'undefined'
+        || !navigator.serviceWorker || !navigator.serviceWorker.ready
+        || typeof Notification === 'undefined'
+        || Notification.permission !== 'granted') return;
+      callState.callNotifShown = true;
+      navigator.serviceWorker.ready.then(function (reg) {
+        if (!reg || !reg.showNotification) return;
+        return reg.showNotification(peerName() + ' · ' + CS.call, {
+          body: CS.connected + ' · ' + fmtClock(callElapsedSecs()),
+          tag: 'glc-ongoing-call', renotify: false, silent: true,
+          icon: callCfg.notifIcon || '/icons/icon-192.png',
+          data: { url: location.pathname + location.search,
+            glcCall: true },
+          actions: [
+            { action: 'return', title: CS.restore },
+            { action: 'end', title: CS.end },
+          ],
+        });
+      }).catch(function () { callState.callNotifShown = false; });
+    } catch (e) { /* best effort */ }
+  }
+  function closeCallNotification() {
+    callState.callNotifShown = false;
+    try {
+      if (typeof navigator === 'undefined'
+        || !navigator.serviceWorker || !navigator.serviceWorker.ready) return;
+      navigator.serviceWorker.ready.then(function (reg) {
+        if (!reg || !reg.getNotifications) return null;
+        return reg.getNotifications({ tag: 'glc-ongoing-call' });
+      }).then(function (list) {
+        (list || []).forEach(function (n) { n.close(); });
+      }).catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+  function autoPipOnHide() {
+    try {
+      var remote = callEl('glc-call-remote');
+      if (callState.kind !== 'video' || !remote || remote.hidden
+        || !remote.requestPictureInPicture
+        || (typeof document !== 'undefined'
+          && document.pictureInPictureElement)) return;
+      var p = remote.requestPictureInPicture();
+      if (p && p.then) {
+        p.then(function () { callState.autoPip = true; })
+          .catch(function () { /* browser refused: notification covers it */ });
+      }
+    } catch (e) { /* PiP is best-effort */ }
+  }
+  function exitAutoPip() {
+    try {
+      if (callState.autoPip && typeof document !== 'undefined'
+        && document.pictureInPictureElement
+        && document.exitPictureInPicture) {
+        document.exitPictureInPicture().catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+    callState.autoPip = false;
+  }
+  function releaseCallPresence() {
+    releaseWakeLock();
+    closeCallNotification();
+    exitAutoPip();
   }
   // ---- Call UX rendering (feat/chat-call-ux) ----
   // One render path for every call state, both sides: avatar +
@@ -3767,6 +3902,13 @@
       bar.setAttribute('data-kind', callState.kind || 'voice');
       bar.setAttribute('aria-label', text);
     }
+    if (ui === 'incoming' || ui === 'outgoing' || ui === 'ended') {
+      // The sheet is CLOSED by default and never greets anyone:
+      // incoming/outgoing/ended show only their own controls.
+      callState.moreOpen = false;
+      callState.reactOpen = false;
+      callState.chatOpen = false;
+    }
     var status = callEl('glc-call-status');
     if (status) status.textContent = text;
     renderCallHead();
@@ -3804,12 +3946,7 @@
       mediaControls && callState.kind === 'video' && !!pipSupported,
       CS.pip);
     var hint = callEl('glc-call-hint');
-    if (hint) {
-      var showHint = isMobileCall() && callState.kind === 'voice'
-        && (ui === 'connected' || ui === 'connecting' || ui === 'weak');
-      hint.textContent = showHint ? CS.speakerHint : '';
-      hint.hidden = !showHint;
-    }
+    if (hint) { hint.textContent = ''; hint.hidden = true; }
     setBtn('glc-call-minimize', live && !incoming, CS.minimize);
     renderExtraCallUi(ui);
     updatePill();
@@ -3856,6 +3993,7 @@
       barEl.classList.remove('has-local-video');
       barEl.classList.remove('is-speaking');
     }
+    releaseCallPresence();
     resetExtraCallState();
     callState.minimized = false; callState.weak = false;
     callState.failedUi = false; callState.ringStartedAt = 0;
@@ -4172,7 +4310,8 @@
       return;
     }
     callState.phase = 'connected';
-    callState.connectedAt = Date.now();
+    if (!callState.connectedAt) callState.connectedAt = Date.now();
+    acquireWakeLock();
     stopIncomingAlerts();
     startStatsMonitor();
     applyQualityToSender();
@@ -4282,6 +4421,7 @@
   }
   function startCall(kind) {
     if (callState.phase !== 'idle') return;
+    primeCallPresence();
     if (!callState.callsEnabled) { showCallBar(CS.callsOff, 'info'); hideCallBarSoon(); return; }
     callState.kind = kind;
     callState.endedInfo = null;
@@ -4323,6 +4463,7 @@
   }
   function acceptCall() {
     if (callState.phase !== 'ringing-in' || !callState.call) return;
+    primeCallPresence();
     var kind = callState.call.kind;
     showCallBar(CS.connecting, 'info');
     // Media before the accept signal: if permission is denied the
@@ -4547,9 +4688,19 @@
             schedulePoll();
             return;
           }
+          // Grace: return within 120s and the same call resumes;
+          // after that it is honestly over (server expiry 150s).
+          if (session.hostGoneAt && goneFor > 120000) {
+            clearSession(latest.id);
+            callState.lastEndedId = latest.id;
+            signal('end');
+            updatePill();
+            schedulePoll();
+            return;
+          }
           var resumable = session.hostGoneAt
             ? !(session.mode === 'popup' && !isPopupPage())
-            : staleFor > (session.mode === 'popup' ? 15000 : 3500);
+            : staleFor > (session.mode === 'popup' ? 15000 : 2500);
           if (resumable) {
             signals.forEach(function (s) {
               callState.since = Math.max(callState.since, s.id || 0);
@@ -4558,7 +4709,16 @@
             callState.kind = latest.kind;
             callState.phase = 'connecting';
             callState.minimized = false;
+            callState.muted = !!session.muted;
+            callState.camOff = !!session.camOff;
+            if (typeof session.speakerOn === 'boolean') {
+              callState.speakerOn = session.speakerOn;
+            }
+            if (session.answeredAt) {
+              callState.connectedAt = session.answeredAt;
+            }
             callState.resumePending = true;
+            callState.resumeAttempts = 0;
             callState.ringStartedAt = latest.answeredAt
               && !isNaN(new Date(latest.answeredAt).getTime())
               ? new Date(latest.answeredAt).getTime() : Date.now();
@@ -4645,7 +4805,7 @@
       // Heartbeat while live so the server can tell a real call
       // from an abandoned accepted row (90s idle expiry).
       if (callState.call && callState.phase !== 'idle'
-        && Date.now() - callState.lastPingAt > 20000) {
+        && Date.now() - callState.lastPingAt > 15000) {
         callState.lastPingAt = Date.now();
         signal('ping');
       }
@@ -4917,8 +5077,55 @@
     updatePill();
     startUiTimer();
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') pollCallNow();
+      if (document.visibilityState === 'hidden'
+        && callState.phase !== 'idle' && callState.call) {
+        // Leaving the website: PiP for video + tray notification
+        // with Return/End; audio continues where the browser
+        // allows, and returning auto-resumes either way.
+        autoPipOnHide();
+        showCallNotification();
+        saveSession();
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        closeCallNotification();
+        exitAutoPip();
+        if (callState.phase !== 'idle') acquireWakeLock();
+        if (callState.resumePending && callState.phase !== 'idle') {
+          callState.resumeAttempts = 0;
+          resumeCall();
+        }
+        pollCallNow();
+      }
     });
+    // Back/forward cache restore: the peer connection is dead
+    // even though the page looks alive — renegotiate at once.
+    window.addEventListener('pageshow', function (ev) {
+      if (ev && ev.persisted && callState.call
+        && (callState.phase === 'connected'
+          || callState.phase === 'connecting')) {
+        callState.resumePending = true;
+        callState.resumeAttempts = 0;
+        showCallBar(CS.reconnecting, 'active');
+        resumeCall();
+      } else {
+        pollCallNow();
+      }
+    });
+    // Tray notification End button (service worker relays it).
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker
+        && navigator.serviceWorker.addEventListener) {
+        navigator.serviceWorker.addEventListener('message',
+          function (ev) {
+            var data = ev && ev.data;
+            if (data && data.type === 'glc-call-end'
+              && callState.phase !== 'idle') {
+              endCall('end');
+            }
+          });
+      }
+    } catch (e) { /* notification End is best-effort */ }
     pollCall();
   }
   // The console copy of this script sits BEFORE the call-bar
@@ -5052,16 +5259,16 @@
         style.textContent = [
           '.glc-call-extra{position:absolute;inset:0;z-index:6;pointer-events:none;font-family:inherit}',
           '.glc-call-extra>*{pointer-events:auto}',
-          '.glc-call-xmeta{position:absolute;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;font-size:12px;font-weight:500;color:#aebac1;pointer-events:none;text-align:center}',
-          '.glc-call-xmeta span{border-radius:999px;padding:3px 10px}',
+          '.glc-call-xmeta{position:absolute;top:calc(12px + env(safe-area-inset-top));left:14px;right:64px;display:flex;flex-wrap:nowrap;gap:8px;justify-content:flex-start;align-items:center;font-size:11px;font-weight:500;color:rgba(233,237,239,.75);pointer-events:none;text-align:left;text-shadow:0 1px 6px rgba(0,0,0,.7)}',
+          '.glc-call-xmeta span{padding:2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+          '.glc-call-xmeta svg{width:14px;height:14px;vertical-align:-2px}',
           '.glc-call-xmeta span[hidden]{display:none!important}',
-          '#glc-call-x-lock{letter-spacing:.02em}',
-          '#glc-call-x-quality,#glc-call-x-peerstate,#glc-call-x-hand{background:rgba(11,20,26,.62);color:#d1d7db;font-weight:600}',
-          '.glc-call-xbanner{position:absolute;top:calc(52px + env(safe-area-inset-top));left:14px;right:14px;background:rgba(31,44,52,.97);color:#e9edef;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:14px 16px;font-size:14.5px;font-weight:600;line-height:1.45;text-align:center;box-shadow:0 18px 44px rgba(0,0,0,.5)}',
+          '#glc-call-x-quality{letter-spacing:.08em}',
+          '.glc-call-xbanner{position:absolute;top:calc(56px + env(safe-area-inset-top));left:14px;right:14px;background:rgba(31,44,52,.97);color:#e9edef;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:14px 16px;font-size:14.5px;font-weight:600;line-height:1.45;text-align:center;box-shadow:0 18px 44px rgba(0,0,0,.5)}',
           '.glc-call-xbanner[hidden]{display:none!important}',
           '.glc-call-xbanner button{margin:10px 4px 0;border-radius:999px;border:none;background:#00a884;color:#fff;font:inherit;font-size:13.5px;font-weight:700;padding:9px 16px;min-height:42px;cursor:pointer}',
           '.glc-call-xbanner button.ghost{background:rgba(255,255,255,.13);color:#e9edef}',
-          '.glc-call-sheet{position:absolute;left:12px;right:12px;bottom:calc(122px + env(safe-area-inset-bottom));max-height:54dvh;overflow-y:auto;background:rgba(31,44,52,.97);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.09);border-radius:26px;padding:18px 14px 14px;box-shadow:0 24px 60px rgba(0,0,0,.55);animation:glcSheetIn .24s ease}',
+          '.glc-call-sheet{position:absolute;left:12px;right:12px;bottom:calc(118px + env(safe-area-inset-bottom));max-height:54dvh;overflow-y:auto;background:rgba(31,44,52,.97);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.09);border-radius:26px;padding:18px 14px 14px;box-shadow:0 24px 60px rgba(0,0,0,.55);animation:glcSheetIn .24s ease}',
           '.glc-call-sheet[hidden]{display:none!important}',
           '.glc-call-sheet::before{content:\'\';display:block;width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.28);margin:-8px auto 14px}',
           '@keyframes glcSheetIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}',
@@ -5077,10 +5284,11 @@
           '.glc-call-xbtn:focus-visible{outline:2.5px solid #25d366;outline-offset:2px}',
           '.glc-call-xbtn.is-on .glc-call-ico{background:#fff;color:#111b21}',
           '.glc-call-xbtn .glc-call-btn-label{max-width:80px;text-align:center;overflow-wrap:anywhere}',
-          '#glc-call-x-prejoin{position:absolute;left:12px;right:12px;bottom:calc(138px + env(safe-area-inset-bottom));gap:2px}',
+          '#glc-call-x-prejoin{position:absolute;left:12px;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));gap:6px;justify-content:center}',
           '#glc-call-x-prejoin[hidden]{display:none!important}',
-          '#glc-call-x-prejoin .glc-call-xbtn{min-height:76px}',
-          '#glc-call-x-reactrow{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(130px + env(safe-area-inset-bottom));flex-wrap:nowrap;background:rgba(31,44,52,.97);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:8px 12px;box-shadow:0 18px 44px rgba(0,0,0,.5);max-width:calc(100% - 24px);overflow-x:auto}',
+          '#glc-call-x-prejoin .glc-call-xbtn{min-width:58px;min-height:66px}#glc-call-x-prejoin .glc-call-xbtn .glc-call-ico{width:46px;height:46px}#glc-call-x-prejoin .glc-call-btn-label{font-size:10.5px;white-space:nowrap}',
+          '.glc-call-more-top{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;min-width:48px;min-height:48px;padding:0}.glc-call-more-top .glc-call-ico{width:44px;height:44px;background:rgba(11,20,26,.45)}.glc-call-more-top .glc-call-btn-label{display:none}',
+          '#glc-call-x-reactrow{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(124px + env(safe-area-inset-bottom));flex-wrap:nowrap;background:rgba(31,44,52,.97);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:8px 12px;box-shadow:0 18px 44px rgba(0,0,0,.5);max-width:calc(100% - 24px);overflow-x:auto}',
           '#glc-call-x-reactrow[hidden]{display:none!important}',
           '#glc-call-x-reactrow .glc-call-xbtn{min-width:52px;min-height:52px}',
           '#glc-call-x-reactrow .glc-call-ico{background:transparent;width:48px;height:48px;font-size:30px}',
@@ -5092,7 +5300,7 @@
           '.glc-call-xpanel .hint{font-size:12.5px;color:#8696a0;line-height:1.5;margin-top:6px}',
           '.glc-call-xpanel input[type=range]{width:100%;accent-color:#00a884;min-height:36px}',
           '.glc-call-xpanel input[type=checkbox]{width:19px;height:19px;accent-color:#00a884;vertical-align:-4px}',
-          '#glc-call-x-chatpanel{position:absolute;left:12px;right:12px;bottom:calc(122px + env(safe-area-inset-bottom));max-height:48dvh;overflow-y:auto;background:rgba(31,44,52,.97);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.09);border-radius:26px;padding:18px 16px 16px;box-shadow:0 24px 60px rgba(0,0,0,.55);animation:glcSheetIn .24s ease}',
+          '#glc-call-x-chatpanel{position:absolute;left:12px;right:12px;bottom:calc(118px + env(safe-area-inset-bottom));max-height:48dvh;overflow-y:auto;background:rgba(31,44,52,.97);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.09);border-radius:26px;padding:18px 16px 16px;box-shadow:0 24px 60px rgba(0,0,0,.55);animation:glcSheetIn .24s ease}',
           '.glc-call-xchatlog{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}',
           '.glc-call-xchatlog div{background:#202c33;border-radius:14px;border-bottom-left-radius:4px;padding:8px 12px;word-break:break-word;max-width:86%;align-self:flex-start}',
           '.glc-call-xchatlog div.me{background:#005c4b;border-bottom-left-radius:14px;border-bottom-right-radius:4px;align-self:flex-end}',
@@ -5106,7 +5314,7 @@
           '@keyframes glcReactionFloat{0%{opacity:0;transform:translateY(24px) scale(.6)}18%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-90px) scale(1.15)}}',
           '.glc-call-bar.glc-call-flash .glc-call-card{animation:glcCallFlash 1s ease-in-out infinite}',
           '@keyframes glcCallFlash{0%,100%{box-shadow:0 32px 90px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.07)}50%{box-shadow:0 32px 90px rgba(0,0,0,.62),0 0 0 4px rgba(37,211,102,.8)}}',
-          '@media (max-width:640px){.glc-call-sheet,#glc-call-x-chatpanel{bottom:calc(128px + env(safe-area-inset-bottom))}#glc-call-x-prejoin{bottom:calc(146px + env(safe-area-inset-bottom))}#glc-call-x-reactrow{bottom:calc(136px + env(safe-area-inset-bottom))}.glc-call-xbtn{min-height:84px}.glc-call-xbtn .glc-call-ico{width:56px;height:56px}}',
+          '@media (max-width:640px){.glc-call-sheet,#glc-call-x-chatpanel{bottom:calc(122px + env(safe-area-inset-bottom))}#glc-call-x-prejoin{bottom:calc(140px + env(safe-area-inset-bottom))}#glc-call-x-reactrow{bottom:calc(128px + env(safe-area-inset-bottom))}.glc-call-xbtn{min-height:80px}.glc-call-xbtn .glc-call-ico{width:54px;height:54px}#glc-call-x-prejoin .glc-call-xbtn{min-height:66px}#glc-call-x-prejoin .glc-call-xbtn .glc-call-ico{width:46px;height:46px}.glc-call-more-top{min-height:48px}.glc-call-more-top .glc-call-ico{width:44px;height:44px}}',
           '@media (prefers-reduced-motion:reduce){.glc-call-bar.glc-call-flash .glc-call-card,.glc-call-reaction-float,.glc-call-sheet,#glc-call-x-chatpanel{animation:none!important}}',
         ].join('\n');
         document.head.appendChild(style);
@@ -5117,14 +5325,14 @@
       var meta = document.createElement('div');
       meta.className = 'glc-call-xmeta';
       meta.id = 'glc-call-xmeta';
-      ['lock', 'quality', 'peerstate', 'hand'].forEach(function (k) {
+      ['lock', 'quality', 'peerstate', 'handstate'].forEach(function (k) {
         var s = document.createElement('span');
         s.id = 'glc-call-x-' + k;
         s.hidden = true;
         meta.appendChild(s);
       });
       wrap.appendChild(meta);
-      ['waiting', 'videoreq', 'hold', 'poor'].forEach(function (k) {
+      ['waiting', 'videoreq', 'holdbanner', 'poor'].forEach(function (k) {
         var banner = document.createElement('div');
         banner.id = 'glc-call-x-' + k;
         banner.className = 'glc-call-xbanner';
@@ -5137,7 +5345,6 @@
       pre.hidden = true;
       pre.appendChild(extraBtn('glc-call-x-premute', 'mic', CS.muteBeforeAccept));
       pre.appendChild(extraBtn('glc-call-x-precam', 'video', CS.camOffBeforeAccept));
-      pre.appendChild(extraBtn('glc-call-x-preview', 'eye', CS.preview));
       pre.appendChild(extraBtn('glc-call-x-inmessage', 'chat', CS.message));
       wrap.appendChild(pre);
       var row = document.createElement('div');
@@ -5192,12 +5399,18 @@
       sheet.appendChild(row);
       sheet.appendChild(more);
       wrap.appendChild(sheet);
-      // Primary bar gains Video-switch + More; Share / PiP /
-      // Minimize move into the sheet grid with the rest.
+      // Bottom bar = ONLY speaker / video / mute / end. The
+      // ⋯ button sits top-right (WhatsApp-style) and opens the
+      // sheet; Share / PiP / Minimize live in the sheet grid.
       var controls = bar.querySelector
         ? bar.querySelector('.glc-call-controls') : null;
+      var moreBtn = row.querySelector('#glc-call-x-more');
+      if (moreBtn) {
+        moreBtn.className = 'glc-call-xbtn glc-call-more-top';
+        wrap.appendChild(moreBtn);
+      }
       if (controls && controls.appendChild) {
-        ['glc-call-x-switch', 'glc-call-x-more'].forEach(function (id) {
+        ['glc-call-x-switch'].forEach(function (id) {
           var b = row.querySelector('#' + id);
           if (b) { b.className = 'glc-call-btn'; controls.appendChild(b); }
         });
@@ -5286,25 +5499,27 @@
       var lock = callEl('glc-call-x-lock');
       if (lock) {
         lock.hidden = !(live || incoming || phase === 'ringing-out');
-        lock.textContent = CS.encrypted;
+        if (!lock.innerHTML) lock.innerHTML = callIcon('lock');
+        lock.title = CS.encrypted;
+        lock.setAttribute('aria-label', CS.encrypted);
       }
       var quality = callEl('glc-call-x-quality');
       if (quality) {
         quality.hidden = !(live && callState.qualityLevel);
-        quality.textContent = (callState.qualityLevel === 'excellent'
-          ? '▂▄▆█ ' : callState.qualityLevel === 'good' ? '▂▄▆ ' : '▂ ')
-          + CS['quality_' + callState.qualityLevel];
+        quality.textContent = callState.qualityLevel === 'excellent'
+          ? '▂▄▆█' : callState.qualityLevel === 'good' ? '▂▄▆' : '▂';
+        quality.title = CS['quality_' + callState.qualityLevel];
       }
       var peerState = callEl('glc-call-x-peerstate');
       if (peerState) {
         var bits = [];
-        if (callState.peerMuted) bits.push(peerName() + ' · ' + CS.mutedLabel);
-        if (callState.peerCamOff) bits.push(peerName() + ' · ' + CS.camOff);
+        if (callState.peerMuted) bits.push(CS.mutedLabel);
+        if (callState.peerCamOff) bits.push(CS.camOff);
         if (callState.peerSharing) bits.push(CS.sharingScreen);
         peerState.hidden = !bits.length;
         peerState.textContent = bits.join(' · ');
       }
-      var hand = callEl('glc-call-x-hand');
+      var hand = callEl('glc-call-x-handstate');
       if (hand) {
         hand.hidden = !(callState.myHand || callState.peerHand);
         hand.textContent = CS.raiseHand + ': '
@@ -5368,7 +5583,7 @@
           && (live || callState.peopleOpen || callState.historyOpen));
         if (!morePanel.hidden) renderMorePanel();
       }
-      var holdBanner = callEl('glc-call-x-hold');
+      var holdBanner = callEl('glc-call-x-holdbanner');
       if (holdBanner) {
         holdBanner.hidden = !(live && (callState.onHold || callState.peerHold));
         holdBanner.textContent = callState.onHold

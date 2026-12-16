@@ -905,7 +905,7 @@ const chatSchema = require('../chat-service/lib/schema');
       && res.text.includes('TURN'));
     res = await owner.get('/admin/conversations/1');
     check('console call buttons', res.text.includes('glc-call-voice')
-      && res.text.includes('glc-call-video') && res.text.includes('Share screen'));
+      && res.text.includes('glc-call-video') && res.text.includes('>Share</span>'));
   } finally {
     await new Promise((r) => server.close(r));
   }

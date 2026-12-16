@@ -63,9 +63,9 @@ check('dark always: fixed overlay, gradient card, centred max-width + shadow',
   && !css.includes('var(--surface)') && !css.includes('var(--text)'));
 check('avatar large + soft ring/pulse, name large, status/timer below',
   css.includes('.glc-call-avatarwrap { position: relative; width: 152px; height: 152px;')
-  && css.includes('width: 168px; height: 168px')
+  && css.includes('width: 140px; height: 140px')
   && css.includes('.glc-call-name { font-size: 30px;')
-  && css.includes('font-size: 32px')
+  && css.includes('font-size: 27px')
   && css.includes('@keyframes glcCallRing')
   && css.includes('is-speaking:not(.has-remote-video) .glc-call-avatar'));
 check('bottom bar: round buttons, tiny labels, end/accept larger, order',
@@ -74,8 +74,7 @@ check('bottom bar: round buttons, tiny labels, end/accept larger, order',
   && css.includes('.glc-call-accept .glc-call-ico,\n#glc-call-bar .glc-call-danger .glc-call-ico { width: 66px; height: 66px; }')
   && css.includes('#glc-call-speaker { order: 1; }')
   && css.includes('#glc-call-mute { order: 3; }')
-  && css.includes('#glc-call-x-more { order: 4; }')
-  && css.includes('#glc-call-end { order: 5; }')
+  && css.includes('#glc-call-end { order: 4; }')
   && css.includes('font-size: 11.5px'));
 check('incoming full-screen answers + every phase styled',
   ['incoming', 'outgoing', 'connecting', 'connected', 'weak', 'failed', 'ended']
@@ -86,7 +85,7 @@ check('incoming full-screen answers + every phase styled',
 check('video: remote full-bleed, top gradient, PiP rounded+shadow, pin swap, speaking ring',
   css.includes('.has-remote-video .glc-call-remote { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;')
   && css.includes('background: linear-gradient(180deg, rgba(0, 0, 0, .62), transparent)')
-  && css.includes('.has-local-video .glc-call-selfwrap { display: block; position: absolute; right: 14px; bottom: 128px; width: 104px;')
+  && css.includes('.has-local-video .glc-call-selfwrap { display: block; position: absolute; right: 14px; bottom: 118px; width: 96px;')
   && css.includes('border-radius: 16px') && css.includes('cursor: grab')
   && css.includes('.glc-call-pin-self.has-remote-video .glc-call-remote')
   && css.includes('.has-remote-video.is-speaking .glc-call-remote'));
@@ -106,8 +105,8 @@ check('bottom sheet + panels in injected extra CSS, encryption line on top',
   block.includes('.glc-call-sheet{position:absolute;')
   && block.includes('border-radius:26px')
   && block.includes('#glc-call-x-controls{display:grid;grid-template-columns:repeat(4,1fr)')
-  && block.includes('.glc-call-xmeta{position:absolute;top:calc(14px + env(safe-area-inset-top))')
-  && block.includes("lock.textContent = CS.encrypted;")
+  && block.includes('.glc-call-xmeta{position:absolute;top:calc(12px + env(safe-area-inset-top))')
+  && block.includes("lock.innerHTML = callIcon('lock')")
   && block.includes('#glc-call-x-reactrow{position:absolute;')
   && block.includes('#glc-call-x-chatpanel{position:absolute;'));
 const EMOJI_CONTROLS = ['📞', '🎤', '📹', '🖥️', '🔊', '🗔', '🎙️', '👁️', '🔄', '✨', '⏸️', '👥', '➕', '🕘', '🔒', '🔇'];
@@ -121,7 +120,7 @@ check('SVG icons in markup both sides + room, Bangla widget / English console la
   (widgetMarkup.match(/<svg viewBox="0 0 24 24"/g) || []).length >= 12
   && (consoleMarkup.match(/<svg viewBox="0 0 24 24"/g) || []).length >= 12
   && (room.match(/<svg viewBox="0 0 24 24"/g) || []).length >= 12
-  && widgetMarkup.includes('গ্রহণ করুন') && consoleMarkup.includes('>Accept</span>')
+  && widgetMarkup.includes('>গ্রহণ</span>') && consoleMarkup.includes('>Accept</span>')
   && block.includes('CALL_ICON_PATHS') && block.includes('callIcon(icon)'));
 check('card wrapper markup both sides, ids unchanged',
   widgetMarkup.includes('<div class="glc-call-card">')
@@ -145,7 +144,8 @@ check('presentation hooks only: data-kind, draggable PiP, incoming message, shee
   && block.includes('glc-call-x-inmessage')
   && block.includes("endCall('reject');")
   && block.includes("'glc-call-share', 'glc-call-pip', 'glc-call-minimize'")
-  && block.includes("'glc-call-x-switch', 'glc-call-x-more'"));
+  && block.includes("['glc-call-x-switch'].forEach")
+  && block.includes('glc-call-more-top'));
 
 // ---------- jsdom: real DOM the client builds ----------
 async function domChecks() {
@@ -188,18 +188,20 @@ async function domChecks() {
   const inSheet = (id) => !!(sheet && sheet.querySelector('#' + id));
   check('jsdom: extra UI built inside the card, sheet exists + hidden',
     !!d.querySelector('.glc-call-card #glc-call-extra') && !!sheet && sheet.hidden === true);
-  check('jsdom: bottom bar = speaker/video-switch/mute/more/end (+accept/reject)',
+  check('jsdom: bottom bar ONLY speaker/video/mute/end (+accept/reject), more top-right',
     ['glc-call-speaker', 'glc-call-x-switch', 'glc-call-cam', 'glc-call-mute',
-      'glc-call-x-more', 'glc-call-end', 'glc-call-accept', 'glc-call-reject']
-      .every(inControls));
+      'glc-call-end', 'glc-call-accept', 'glc-call-reject']
+      .every(inControls)
+    && !inControls('glc-call-x-more')
+    && d.getElementById('glc-call-x-more').className.includes('glc-call-more-top'));
   check('jsdom: secondary actions all in the sheet, none cluttering the bar',
     ['glc-call-x-flip', 'glc-call-x-effects', 'glc-call-x-react', 'glc-call-x-hand',
       'glc-call-x-chat', 'glc-call-x-hold', 'glc-call-x-people', 'glc-call-x-add',
       'glc-call-share', 'glc-call-pip', 'glc-call-minimize', 'glc-call-x-morepanel']
       .every(inSheet)
     && !inControls('glc-call-share') && !inControls('glc-call-x-effects'));
-  check('jsdom: incoming pre-join row has mute/camera/preview/message with SVG icons',
-    ['glc-call-x-premute', 'glc-call-x-precam', 'glc-call-x-preview', 'glc-call-x-inmessage']
+  check('jsdom: incoming pre-join row ONLY mute/camera/message with SVG icons',
+    ['glc-call-x-premute', 'glc-call-x-precam', 'glc-call-x-inmessage']
       .every((id) => {
         const b = d.getElementById(id);
         return b && b.querySelector('.glc-call-ico svg')

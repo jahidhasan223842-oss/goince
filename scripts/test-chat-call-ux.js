@@ -63,10 +63,10 @@ check('controls are icon + label, never icon-only',
   && widgetMarkup.includes('glc-call-ico')
   && consoleMarkup.includes('<span class="chat-btn-label">Call</span>'));
 check('Bangla widget call labels + English console labels in strings',
-  ['কল করা হচ্ছে…', 'কল বাতিল করুন', 'গ্রহণ করুন', 'স্পিকার বন্ধ করুন',
+  ['কল করা হচ্ছে…', 'বাতিল', 'গ্রহণ', 'স্পিকার',
     'ছোট করুন', 'কলে ফিরুন', 'সংযোগ হচ্ছে…', 'আবার চেষ্টা']
     .every((s) => widgetBlock.includes(s))
-  && ['Calling…', "'Cancel'", 'Speaker off', 'Minimize',
+  && ['Calling…', "'Cancel'", "'Speaker'", 'Minimize',
     'Back to call', 'Connecting…', 'Incoming {kind} call from {name}']
     .every((s) => widgetBlock.includes(s)));
 check('every UI phase has stylesheet treatment both sides',
@@ -415,8 +415,8 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
     && customer.els['glc-call-name'].textContent === 'Agent Jahid'
     && customer.els['glc-call-avatar-initial'].textContent === 'A'
     && customer.els['glc-call-accept'].hidden === false
-    && labelOf(customer, 'glc-call-accept') === 'গ্রহণ করুন'
-    && labelOf(customer, 'glc-call-reject') === 'বাতিল করুন'
+    && labelOf(customer, 'glc-call-accept') === 'গ্রহণ'
+    && labelOf(customer, 'glc-call-reject') === 'বাতিল'
     && customer.els['glc-call-end'].hidden === true
     && customer.doc.focusedId === 'glc-call-accept'
     && customer.hooks.incoming >= 1);
@@ -442,9 +442,9 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
     && /^\d+:\d{2}$/.test(customer.els['glc-call-timer'].textContent));
   check('connected controls labelled (mute/share/speaker/end, Bangla)',
     labelOf(customer, 'glc-call-mute') === 'মিউট'
-    && labelOf(customer, 'glc-call-share') === 'স্ক্রিন শেয়ার'
-    && labelOf(customer, 'glc-call-speaker') === 'স্পিকার বন্ধ করুন'
-    && labelOf(customer, 'glc-call-end') === 'কল শেষ করুন'
+    && labelOf(customer, 'glc-call-share') === 'শেয়ার'
+    && labelOf(customer, 'glc-call-speaker') === 'স্পিকার'
+    && labelOf(customer, 'glc-call-end') === 'শেষ'
     && customer.els['glc-call-cam'].hidden === true);
   check('speaking pulse from real audio level',
     customer.els['glc-call-bar'].classes.has('is-speaking'));
@@ -453,7 +453,7 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
   customer.els['glc-call-speaker'].click();
   check('speaker off/on toggles remote audio + label',
     customer.els['glc-call-remote'].muted === true
-    && labelOf(customer, 'glc-call-speaker') === 'স্পিকার চালু করুন');
+    && labelOf(customer, 'glc-call-speaker') === 'স্পিকার');
   customer.els['glc-call-speaker'].click();
 
   // ===== Minimize to pill, restore =====
@@ -528,7 +528,7 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
     phaseOf(c2) === 'outgoing'
     && c2.els['glc-call-status'].textContent.includes('কল করা হচ্ছে…')
     && c2.els['glc-call-name'].textContent === 'Goince'
-    && labelOf(c2, 'glc-call-end') === 'কল বাতিল করুন');
+    && labelOf(c2, 'glc-call-end') === 'বাতিল');
   c2.els['glc-call-end'].click();
   await sleep(80);
   check('cancelled summary both sides, server status cancelled',
@@ -572,10 +572,10 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
     && a4.els['glc-call-remote-label'].textContent === 'Karim'
     && a4.els['glc-call-self-label'].textContent === 'You'
     && a4.els['glc-call-cam'].hidden === false
-    && labelOf(a4, 'glc-call-cam') === 'Camera off');
+    && labelOf(a4, 'glc-call-cam') === 'Video');
   a4.els['glc-call-cam'].click();
-  check('camera toggle flips label + pressed state',
-    labelOf(a4, 'glc-call-cam') === 'Camera on'
+  check('camera toggle keeps short Video label + pressed state',
+    labelOf(a4, 'glc-call-cam') === 'Video'
     && a4.els['glc-call-cam'].attrs['aria-pressed'] === 'true');
   a4.els['glc-call-end'].click();
   await sleep(60);
