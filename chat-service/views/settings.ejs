@@ -307,8 +307,16 @@
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⏳</span><div><h2>Auto-close inactive chats</h2>
       <% const _acMins = cfg.autoCloseMinutes === undefined ? 15 : Number(cfg.autoCloseMinutes); %>
       <% const _acLabel = _acMins === 0 ? 'Never — auto-close is off' : _acMins === 15 ? '15 minutes' : _acMins === 30 ? '30 minutes' : _acMins === 60 ? '1 hour' : _acMins === 180 ? '3 hours' : _acMins === 1440 ? '24 hours' : (_acMins + ' minutes'); %>
-      <p class="hint">If an agent has joined and replied and the customer does not answer for this long, the chat closes by itself. <strong>Right now this is set to: <%= _acLabel %>.</strong> The default is 15 minutes. Chats still waiting for an agent to join are <strong>never</strong> auto-closed, and neither are chats where the customer spoke last (those are waiting on you).</p></div></div>
-      <label class="chat-field">Close the chat if the customer does not reply for
+      <% const _acScope = cfg.autoCloseScope === 'agent' ? 'agent' : 'all'; %>
+      <p class="hint">A chat with no activity for this long closes by itself — whether an agent joined or not. <strong>Right now this is set to: <%= _acLabel %>.</strong> The default is 15 minutes. Activity means a message from either side, a bot reply, or typing. The only exception is a call in progress. If a customer asked for human support and no agent ever replied, a follow-up ticket and task are created before the chat closes, so the request is not lost.</p></div></div>
+      <label class="chat-field">Which chats auto-close
+        <select name="auto_close_scope">
+          <option value="all" <%= _acScope === 'all' ? 'selected' : '' %>>All chats (default)</option>
+          <option value="agent" <%= _acScope === 'agent' ? 'selected' : '' %>>Only agent-replied</option>
+        </select>
+        <small><strong>All chats:</strong> every open chat idle for the time below closes — waiting for an agent, bot-only, customer spoke last, or human support requested. <strong>Only agent-replied:</strong> the previous rule — only chats where an agent joined and replied and the customer has not answered.</small>
+      </label>
+      <label class="chat-field">Close the chat if there is no activity for
         <select name="auto_close_minutes">
           <option value="15" <%= Number(cfg.autoCloseMinutes) === 15 || cfg.autoCloseMinutes === undefined ? 'selected' : '' %>>15 minutes (default)</option>
           <option value="30" <%= Number(cfg.autoCloseMinutes) === 30 ? 'selected' : '' %>>30 minutes</option>
@@ -317,7 +325,7 @@
           <option value="1440" <%= Number(cfg.autoCloseMinutes) === 1440 ? 'selected' : '' %>>24 hours</option>
           <option value="0" <%= Number(cfg.autoCloseMinutes) === 0 ? 'selected' : '' %>>Never (do not auto-close)</option>
         </select>
-        <small>Counted from the agent's last reply, and only after an agent has joined and replied — the timer starts when the chat begins waiting on the customer. The customer sees “Chat closed automatically due to inactivity” and can start a new chat; you can reopen it from History. A chat with a call in progress, a scheduled message waiting, or someone typing right now is not closed.</small>
+        <small>Counted from the last activity (message from either side, bot reply, human-support request, or typing — typing resets the timer). The customer sees “Chat closed automatically due to inactivity” and can start a new chat; you can reopen it from History. A chat with a call in progress is not closed. A pending scheduled message does not stop closing — it is cancelled and an internal note says so.</small>
       </label>
       <% const _acStatus = (typeof autoCloseStatus !== 'undefined' && autoCloseStatus) ? autoCloseStatus : null; %>
       <p class="hint">Auto-close check runs every minute by itself (no need to keep this page open).
@@ -326,6 +334,7 @@
       <% } else { %>
         No check has run yet since the chat service last started; the first one runs within a minute of starting.
       <% } %>
+      <% if (_acStatus && _acStatus.lastReasons) { const _r = _acStatus.lastReasons; %>Last check details: closed as idle (all chats) <%= _r['idle-all'] || 0 %>, idle (agent-replied) <%= _r['idle-agent-replied'] || 0 %>, human-requested follow-ups created <%= _r['human-requested-followup'] || 0 %>, skipped for a call in progress <%= _r['skipped-call'] || 0 %>, kept open by typing <%= _r['typing-active'] || 0 %>, scheduled messages cancelled <%= _r['scheduled-cancelled'] || 0 %>.<% } %>
       <% if (_acStatus && _acStatus.lastError) { %>Last check problem: <%= _acStatus.lastError %><% } %>
       </p>
       <label class="chat-field">First-response target (minutes, for Stats)

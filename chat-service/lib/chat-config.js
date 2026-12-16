@@ -150,11 +150,21 @@ const DEFAULT_CONFIG = {
   greetingCart: '',
   greetingCheckout: '',
   autoCloseHours: 0, // legacy (pre-batch3 idle-hours); superseded below
-  // Auto-close on client inactivity (feat/chat-batch3): minutes
-  // after the AGENT's last reply, only while an agent has joined
-  // AND replied and the chat is waiting on the customer.
-  // Unjoined chats waiting for an agent never auto-close, and
-  // neither do chats where the customer spoke last.
+  // Auto-close on inactivity (feat/chat-batch3; scope widened
+  // 2026-12-16, owner: "whether anyone joins or not, no activity
+  // within 15 minutes = auto-close"). Scope 'all' (default):
+  // EVERY open chat idle for the chosen time closes, counted
+  // from the last activity (message from either side, bot reply,
+  // human-support request, typing/draft) — joined or not,
+  // bot-only, customer spoke last, human requested. The only
+  // exception is a call in progress (ringing/accepted). A
+  // pending scheduled message does not block closing; it is
+  // cancelled with an internal note. A missed human-support
+  // request (asked, no agent ever replied) still closes, but a
+  // follow-up ticket + task are created first so it is not lost.
+  // Scope 'agent' is the previous rule: only chats where an
+  // agent joined AND replied and the customer has not answered,
+  // counted from the agent's last reply.
   // Choices 15 / 30 / 60 / 180 / 1440 / 0 (Never); default 15 —
   // the owner's spec from the start ("auto-close after 15
   // minutes"). The old 60 default made chats stay open at 15
@@ -165,6 +175,7 @@ const DEFAULT_CONFIG = {
   // sticks because the version marker is then stored.
   autoCloseMinutes: 15,
   autoCloseVersion: 2,
+  autoCloseScope: 'all', // 'all' (default) | 'agent' (previous rule)
   firstResponseTargetMinutes: 5,
   emailConfigured: false,
   lastAdminSeenAt: 0,
@@ -636,6 +647,9 @@ function sanitizeConfig(input) {
   if (src.autoCloseVersion !== undefined) {
     const n = parseInt(src.autoCloseVersion, 10);
     cfg.autoCloseVersion = Number.isFinite(n) ? n : DEFAULT_CONFIG.autoCloseVersion;
+  }
+  if (src.autoCloseScope !== undefined) {
+    cfg.autoCloseScope = src.autoCloseScope === 'agent' ? 'agent' : 'all';
   }
   if (src.firstResponseTargetMinutes !== undefined) {
     cfg.firstResponseTargetMinutes = Math.min(1440, Math.max(1,

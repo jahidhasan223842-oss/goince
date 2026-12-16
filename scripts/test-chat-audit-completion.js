@@ -546,9 +546,11 @@ async function boot(db, webhooks) {
     r = await anon.get(`/api/conversations/${'d'.repeat(32)}/transcript`);
     check('transcript download: unknown visitor gets 404, nothing leaked', r.status === 404);
 
-    // ---------- auto-close on client inactivity (batch 3) ----------
-    // conv2 is UNJOINED and idle 3h: never auto-closed (waiting
-    // for an agent, not for the customer).
+    // ---------- auto-close on inactivity (batch 3) ----------
+    // Scope 'agent' (the previous rule, chosen in the form post
+    // below): conv2 is UNJOINED and idle 3h, so it is not
+    // auto-closed. The new default scope 'all' — where it would
+    // close — is covered by test-chat-autoclose-all.js.
     conv2.last_message_at = new Date(Date.now() - 3 * 60 * 60 * 1000);
     for (const m of db.state.messages.filter((x) => x.conversation_id === conv2.id)) {
       m.created_at = new Date(Date.now() - 3 * 60 * 60 * 1000);
@@ -557,7 +559,8 @@ async function boot(db, webhooks) {
     await owner.postForm('/admin/settings', {
       _csrf: csrf, greeting: 'Hello from Goince', away_message: 'Away now',
       expected_reply: 'soon', quick_chips: 'Order status?',
-      holiday_dates: '', auto_close_minutes: '60', first_response_target_minutes: '5',
+      holiday_dates: '', auto_close_minutes: '60', auto_close_scope: 'agent',
+      first_response_target_minutes: '5',
       widget_language: 'en', faq_enabled: '1', csat_enabled: '1',
       uploads_enabled: '1', upload_max_mb: '5', video_upload_enabled: '1',
       video_max_mb: '20', order_lookup_enabled: '1', alert_email: '',
@@ -565,7 +568,7 @@ async function boot(db, webhooks) {
     });
     r = await anon.get('/api/presence');
     await sleep(150);
-    check('auto-close: unjoined idle chat is NOT auto-closed',
+    check('auto-close (scope agent): unjoined idle chat is NOT auto-closed',
       conv2.status === 'open', conv2.status);
     // Agent joins + replies; customer last spoke 2h ago, agent
     // reply 90m ago -> waiting on the customer past the 1h limit.

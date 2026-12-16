@@ -5,9 +5,12 @@
 // (timezone-skewable), and the minute timer lived inside the
 // retention-timer block with no boot run. Covers: default 15,
 // one-time stored-60 migration (explicit choices kept), close
-// at 15m from the agent's last reply, never-close cases
-// (unjoined/human-requested, customer spoke last, bot-only,
-// active call, pending scheduled message, recent typing),
+// at 15m from the agent's last reply under scope 'agent' (the
+// previous rule; scope 'all' is the new default and is covered
+// by test-chat-autoclose-all.js), never-close cases under that
+// scope (unjoined/human-requested, customer spoke last,
+// bot-only, active call), typing resetting the idle clock, a
+// pending scheduled message NOT blocking (cancelled + note),
 // exactly one customer-visible system line, widget poll sees
 // closed, diagnostics status.
 //
@@ -290,6 +293,15 @@ function makeDb() {
         && c.status === 'pending')
         .map((c) => ({ conversation_id: c.conversation_id }))];
     }
+    if (s.startsWith('UPDATE chat_scheduled_messages')) {
+      let affected = 0;
+      for (const row of st.scheduled) {
+        if (String(row.conversation_id) === String(p[0]) && row.status === 'pending') {
+          row.status = 'cancelled'; affected++;
+        }
+      }
+      return [{ affectedRows: affected }];
+    }
     throw new Error('fake DB: unhandled SQL: ' + s);
   }
   return { state: st, query, execute: query };
@@ -352,6 +364,10 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
   // shape. The sweep must behave as 15, not 60.
   st.settings.set('capsVersion', '2');
   st.settings.set('autoCloseMinutes', '60');
+  // Previous rule (scope 'agent'): this suite pins the 15-minute
+  // default/migration and the agent-replied rule. The new
+  // default scope 'all' lives in test-chat-autoclose-all.js.
+  st.settings.set('autoCloseScope', JSON.stringify('agent'));
   const app = createApp(db, {
     serviceSecret: SECRET, shopDb, sessionSecret: 'autoclose-session',
     allowedOrigins: ['https://goince.com'], uploadDir,
@@ -414,7 +430,7 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
 
     const closed1 = await app.chatAutoCloseRun(Date.now() + 61 * 1000);
     check('sweep: agent replied 16m ago, customer silent -> closed (15m rule, stored 60 migrated)',
-      closed1 === 1 && idle16.status === 'closed' && idle16.closed_by === 'auto',
+      closed1 === 2 && idle16.status === 'closed' && idle16.closed_by === 'auto',
       closed1 + '/' + idle16.status);
     const lines = st.messages.filter((m) => m.conversation_id === idle16.id
       && m.sender === 'system'
@@ -431,15 +447,24 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
       botOnly.status === 'open', botOnly.status);
     check('sweep: active call -> not closed',
       onCall.status === 'open', onCall.status);
-    check('sweep: pending scheduled message -> not closed',
-      scheduled.status === 'open', scheduled.status);
+    check('sweep: pending scheduled message does not block -> closed, scheduled cancelled + note',
+      scheduled.status === 'closed'
+      && st.scheduled.every((x) => x.status === 'cancelled')
+      && st.messages.some((m) => m.conversation_id === scheduled.id
+        && m.sender === 'note' && /scheduled message.*cancelled/.test(m.message)),
+      scheduled.status + '/' + st.scheduled.map((x) => x.status).join(','));
     check('sweep: customer typing right now -> not closed',
       typing.status === 'open', typing.status);
 
     const status1 = app.chatAutoCloseStatus();
     check('diagnostics: status reports minutes, last sweep, last closed count',
-      status1.minutes === 15 && status1.lastSweepAt > 0
-      && status1.lastClosedCount === 1 && !status1.lastError,
+      status1.minutes === 15 && status1.scope === 'agent'
+      && status1.lastSweepAt > 0
+      && status1.lastClosedCount === 2 && !status1.lastError
+      && status1.lastReasons['idle-agent-replied'] === 2
+      && status1.lastReasons['skipped-call'] === 1
+      && status1.lastReasons['typing-active'] === 1
+      && status1.lastReasons['scheduled-cancelled'] === 1,
       JSON.stringify(status1));
 
     // Widget poll reflects the closed state + the notice.
@@ -451,14 +476,21 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
         (m) => m.message === 'Chat closed automatically due to inactivity'),
       pollJson.status);
 
-    // Typing guard expires: 2+ minutes after the typing ping the
-    // same idle chat closes on the next sweep.
-    const closed2 = await app.chatAutoCloseRun(Date.now() + 183 * 1000);
-    check('sweep: typing guard expires, idle chat then closes',
-      closed2 === 1 && typing.status === 'closed',
+    // Typing is activity: it resets the idle clock, so the chat
+    // closes only once 15 minutes pass with no activity after
+    // the typing ping (not after a short guard).
+    const closedMid = await app.chatAutoCloseRun(Date.now() + 183 * 1000);
+    check('sweep: 3m after typing ping the chat is still open (typing reset the clock)',
+      closedMid === 0 && typing.status === 'open',
+      closedMid + '/' + typing.status);
+    const closed2 = await app.chatAutoCloseRun(Date.now() + 16 * 60 * 1000);
+    // closed2 is 2: the typing chat, plus idle14 whose agent
+    // reply is now 26m old with no customer answer.
+    check('sweep: 16m after last activity (typing) the idle chat closes',
+      closed2 === 2 && typing.status === 'closed' && idle14.status === 'closed',
       closed2 + '/' + typing.status);
-    check('sweep: call/scheduled chats still open after later sweep',
-      onCall.status === 'open' && scheduled.status === 'open');
+    check('sweep: active-call chat still open after later sweeps',
+      onCall.status === 'open');
   } finally {
     server.close();
   }

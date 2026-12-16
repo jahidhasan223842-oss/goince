@@ -385,19 +385,32 @@ second ("36s ago", then minutes).
   (and written there when blocked). Cleanup runs shortly after
   boot and then daily, logs counts only, and Settings shows the
   last run + next check.
-- **Auto-close on client inactivity**: Settings → Auto-close
-  inactive chats: 15m / 30m / 1h / 3h / 24h / Never, **default
-  15 minutes** counted from the agent's last reply — only when an
-  agent has joined AND replied and the chat is waiting on the
-  customer. Unjoined chats waiting for an agent, bot-only chats,
-  chats where the customer spoke last, chats with a call in
-  progress / a pending scheduled message / recent typing never
-  auto-close. A stored old-default 60 is migrated to 15 once
+- **Auto-close on inactivity**: Settings → Auto-close inactive
+  chats: 15m / 30m / 1h / 3h / 24h / Never, **default 15
+  minutes**, scope **All chats** (default) or **Only
+  agent-replied**. All chats: every open chat idle for the
+  chosen time closes — joined or unjoined, bot-only, customer
+  spoke last, human support requested — counted from the last
+  activity (message from either side, bot reply, human-support
+  request, typing; typing resets the idle clock). The only
+  exception is a call in progress (ringing/accepted). A pending
+  scheduled message does not block closing: it is cancelled
+  with an internal note. A missed human-support request (asked,
+  no agent ever replied) closes too, but a deduplicated
+  follow-up ticket (source `auto-close`, high priority) + due
+  task and an internal note are created first so it is not
+  lost; if the ticket cannot be saved the chat stays open for
+  the next sweep. Only agent-replied is the previous rule:
+  joined + agent replied + customer silent, from the agent's
+  last reply. A stored old-default 60 is migrated to 15 once
   (explicit Never/30m/3h/24h kept; re-choosing 1h afterwards
   sticks). The sweep runs on its own minute timer (plus a boot
   run and lazy ticks on widget/console traffic) and compares
   MySQL `UNIX_TIMESTAMP` epochs, so host/DB timezone differences
-  cannot skew it; Settings shows the last check + closed count.
+  cannot skew it; Settings shows the last check, closed count
+  and reason counts (idle-all, idle-agent-replied,
+  human-requested-followup, skipped-call, typing-active,
+  scheduled-cancelled).
   On auto-close the customer sees "Chat closed automatically due
   to inactivity", the widget shows closed + Start new chat, the
   console moves it to History, and reopen still works.

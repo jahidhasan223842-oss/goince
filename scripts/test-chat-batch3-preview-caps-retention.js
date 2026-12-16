@@ -473,7 +473,10 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
     capsVersion: 2, uploadMaxMb: 1, videoMaxMb: 1, audioMaxMb: 1, fileMaxMb: 1,
     // autoCloseVersion 2 = the owner explicitly chose 1 hour
     // after the 15-minute-default migration, so 60 sticks here.
+    // Scope 'agent' = the previous rule this suite pins; the new
+    // default scope 'all' is covered by test-chat-autoclose-all.js.
     retentionDays: 30, autoCloseMinutes: 60, autoCloseVersion: 2,
+    autoCloseScope: 'agent',
   })) st.settings.set(k, JSON.stringify(v));
   const app = createApp(db, {
     serviceSecret: SECRET, shopDb, sessionSecret: 'batch3-session',
@@ -520,7 +523,8 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
     r = await attachJson('small.png', png.slice(0, 2048));
     check('caps: photo under cap accepted', r.status === 201, String(r.status));
 
-    // Auto-close: joined+replied+client silent closes; others not.
+    // Auto-close (scope 'agent', the previous rule):
+    // joined+replied+client silent closes; others not.
     const waiting = seedConv(st, {
       chat_identifier: '2'.repeat(32), visitor_key: '2'.repeat(32),
       joined_agent_key: 'agent:1', joined_by_name: 'Agent',
