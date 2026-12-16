@@ -17,6 +17,7 @@ const chatSounds = require('./chat-sounds');
 const chatBranding = require('./chat-branding');
 const tawk = require('./chat-tawk');
 const chatTurn = require('./chat-turn');
+const chatCalls = require('./chat-calls');
 const improvements = require('./chat-improvements');
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -270,6 +271,25 @@ const DEFAULT_CONFIG = {
   ticketCustomFields: [],
   callsEnabled: true,
   screenShareEnabled: true,
+  // WhatsApp-style calling (feat/chat-whatsapp-call): every
+  // feature owner-toggleable, all default ON except silencing
+  // unknown callers (WhatsApp default is off there too).
+  groupCallsEnabled: true,
+  callLinksEnabled: true,
+  scheduledCallsEnabled: true,
+  voiceChatEnabled: true,
+  callWaitingRoomEnabled: true,
+  callEffectsEnabled: true,
+  callReactionsEnabled: true,
+  callVibrationEnabled: true,
+  silenceUnknownCallers: false,
+  callQuality: 'auto', // 'auto' | 'hd' | 'data-saver'
+  callRingtone: 'classic', // classic | soft | chime | none
+  callNoiseSuppression: true,
+  callEchoCancellation: true,
+  callAutoGain: true,
+  // Browser-mesh group ceiling (honest max ~8, not WhatsApp 32).
+  maxGroupParticipants: 8,
   // Cloudflare TURN relay (feat/chat-cloudflare-turn): optional,
   // off until the owner pastes a TURN Key ID + secret in console
   // Settings > Calls. The secret is write-only (never rendered
@@ -558,6 +578,32 @@ function sanitizeConfig(input) {
   }
   if (src.callsEnabled !== undefined) cfg.callsEnabled = bool(src.callsEnabled);
   if (src.screenShareEnabled !== undefined) cfg.screenShareEnabled = bool(src.screenShareEnabled);
+  if (src.groupCallsEnabled !== undefined) cfg.groupCallsEnabled = bool(src.groupCallsEnabled);
+  if (src.callLinksEnabled !== undefined) cfg.callLinksEnabled = bool(src.callLinksEnabled);
+  if (src.scheduledCallsEnabled !== undefined) cfg.scheduledCallsEnabled = bool(src.scheduledCallsEnabled);
+  if (src.voiceChatEnabled !== undefined) cfg.voiceChatEnabled = bool(src.voiceChatEnabled);
+  if (src.callWaitingRoomEnabled !== undefined) cfg.callWaitingRoomEnabled = bool(src.callWaitingRoomEnabled);
+  if (src.callEffectsEnabled !== undefined) cfg.callEffectsEnabled = bool(src.callEffectsEnabled);
+  if (src.callReactionsEnabled !== undefined) cfg.callReactionsEnabled = bool(src.callReactionsEnabled);
+  if (src.callVibrationEnabled !== undefined) cfg.callVibrationEnabled = bool(src.callVibrationEnabled);
+  if (src.silenceUnknownCallers !== undefined) cfg.silenceUnknownCallers = bool(src.silenceUnknownCallers);
+  if (src.callQuality !== undefined) {
+    cfg.callQuality = chatCalls.CALL_QUALITIES.includes(src.callQuality)
+      ? src.callQuality : 'auto';
+  }
+  if (src.callRingtone !== undefined) {
+    cfg.callRingtone = chatCalls.RINGTONES.includes(src.callRingtone)
+      ? src.callRingtone : 'classic';
+  }
+  if (src.callNoiseSuppression !== undefined) cfg.callNoiseSuppression = bool(src.callNoiseSuppression);
+  if (src.callEchoCancellation !== undefined) cfg.callEchoCancellation = bool(src.callEchoCancellation);
+  if (src.callAutoGain !== undefined) cfg.callAutoGain = bool(src.callAutoGain);
+  if (src.maxGroupParticipants !== undefined) {
+    const n = parseInt(src.maxGroupParticipants, 10);
+    cfg.maxGroupParticipants = Number.isFinite(n)
+      ? Math.min(chatCalls.MAX_GROUP_PARTICIPANTS, Math.max(2, n))
+      : chatCalls.MAX_GROUP_PARTICIPANTS;
+  }
   if (src.turnEnabled !== undefined) cfg.turnEnabled = bool(src.turnEnabled);
   if (src.turnKeyId !== undefined) cfg.turnKeyId = chatTurn.cleanTurnKeyId(src.turnKeyId);
   if (src.turnApiToken !== undefined) cfg.turnApiToken = chatTurn.cleanTurnToken(src.turnApiToken);

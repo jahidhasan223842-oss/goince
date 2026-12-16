@@ -18,6 +18,19 @@
     peerName: <%- JSON.stringify(conversation.customer_name || 'Guest').replace(/</g, '\\u003c') %>,
     peerAvatar: <%- JSON.stringify(conversation.customerPhotoUrl || '').replace(/</g, '\\u003c') %>,
     onPillTap: function () { window.scrollTo(0, 0); },
+    // Missed call, one tap: voice note recorder / reply box.
+    onVoiceNote: function () {
+      var btn = document.getElementById('chat-voice-btn');
+      if (btn && !btn.disabled) btn.click();
+      else {
+        var input = document.getElementById('chat-reply-input');
+        if (input) input.focus();
+      }
+    },
+    onMessage: function () {
+      var input = document.getElementById('chat-reply-input');
+      if (input) { input.scrollIntoView(); input.focus(); }
+    },
   };
   // ==== GLC CALL CLIENT START ====
   // WebRTC voice/video call (fix/chat-call-audit). This block is
@@ -67,6 +80,53 @@
       shareUnsupported: 'Screen sharing is not supported in this browser.',
       shareOff: 'Screen sharing is turned off in Settings.',
       tapToHear: 'Connected — tap the call screen if you cannot hear sound.',
+      encrypted: 'Encrypted connection (DTLS-SRTP)',
+      switchVideo: 'Video', switchVoice: 'Voice only',
+      flipCamera: 'Flip camera', noSecondCamera: 'No second camera found on this device.',
+      effects: 'Effects', react: 'React', raiseHand: 'Raise hand',
+      lowerHand: 'Lower hand', inCallChat: 'Chat', send: 'Send',
+      hold: 'Hold', resume: 'Resume', participants: 'People',
+      addParticipant: 'Add person', more: 'More',
+      muteBeforeAccept: 'Mute before answering',
+      camOffBeforeAccept: 'Camera off before answering',
+      preview: 'Preview', hidePreview: 'Hide preview',
+      callBack: 'Call back', voiceMessage: 'Voice message',
+      message: 'Message', callHistory: 'Call history',
+      noCallHistory: 'No calls yet.', missedShort: 'Missed',
+      quality_excellent: 'Excellent connection',
+      quality_good: 'Good connection', quality_poor: 'Poor connection',
+      poorConnection: 'Poor connection — switch to audio only?',
+      audioOnly: 'Audio only', keepVideo: 'Keep video',
+      youOnHold: 'Call on hold', peerOnHold: 'The other side put the call on hold',
+      peerRaisedHand: 'raised a hand', sharingScreen: 'sharing screen',
+      videoRequestFrom: 'The other side wants to switch to video',
+      videoRequestSent: 'Video request sent…',
+      videoDeclined: 'Video request declined — staying on voice',
+      decline: 'Decline',
+      callWaiting: 'Call waiting: {name} is calling',
+      holdAndAnswer: 'Hold & answer', endAndAnswer: 'End & answer',
+      waitingMessageText: 'I am on another call — I will call you back shortly.',
+      speakerOutput: 'Speaker / output', defaultOutput: 'Default output',
+      outputUnsupported: 'Output choice is not supported in this browser',
+      bluetoothHint: 'Bluetooth headset: connect it in your device Bluetooth settings first, then pick it above (where the browser allows choosing). A browser cannot switch a phone earpiece/speaker route directly.',
+      volume: 'Volume', videoQuality: 'Video quality',
+      qualityAuto: 'Auto', qualityDataSaver: 'Data saver',
+      ringtone: 'Ringtone', ringtone_classic: 'Classic',
+      ringtone_soft: 'Soft', ringtone_chime: 'Chime',
+      ringtone_none: 'Silent',
+      audioProcessing: 'Audio processing',
+      noiseSuppression: 'Noise suppression',
+      echoCancellation: 'Echo cancellation',
+      autoGain: 'Automatic volume (auto gain)',
+      effectsNote: 'Background blur/replacement is a canvas approximation (centre stays sharp) — true person cut-out needs ML this site does not load.',
+      effectsTooSlow: 'Effects turned off — this device is struggling to keep up.',
+      effectsUnsupported: 'Effects are not supported in this browser.',
+      effect_none: 'None', effect_blur: 'Background blur',
+      effect_bg_teal: 'Teal background', effect_bg_sunset: 'Sunset background',
+      effect_bg_night: 'Night background', effect_warm: 'Warm filter',
+      effect_mono: 'Mono filter', effect_vivid: 'Vivid filter',
+      effect_low_light: 'Low-light boost', effect_touch_up: 'Touch-up',
+      pinSelf: 'Pin my video', pinPeer: 'Pin their video',
       otherSide: 'the other side',
     },
     bn: {
@@ -104,6 +164,53 @@
       shareUnsupported: 'এই ব্রাউজারে স্ক্রিন শেয়ার করা যাবে না।',
       shareOff: 'সেটিংসে স্ক্রিন শেয়ার বন্ধ রাখা হয়েছে।',
       tapToHear: 'সংযুক্ত হয়েছে — শব্দ না শুনলে কল স্ক্রিনে ট্যাপ করুন।',
+      encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)',
+      switchVideo: 'ভিডিও', switchVoice: 'শুধু ভয়েস',
+      flipCamera: 'ক্যামেরা ঘোরান', noSecondCamera: 'এই ডিভাইসে দ্বিতীয় ক্যামেরা পাওয়া যায়নি।',
+      effects: 'ইফেক্ট', react: 'রিঅ্যাকশন', raiseHand: 'হাত তুলুন',
+      lowerHand: 'হাত নামান', inCallChat: 'চ্যাট', send: 'পাঠান',
+      hold: 'হোল্ড', resume: 'আবার শুরু', participants: 'অংশগ্রহণকারী',
+      addParticipant: 'ব্যক্তি যোগ করুন', more: 'আরো',
+      muteBeforeAccept: 'উত্তর দেওয়ার আগে মিউট',
+      camOffBeforeAccept: 'উত্তর দেওয়ার আগে ক্যামেরা বন্ধ',
+      preview: 'প্রিভিউ', hidePreview: 'প্রিভিউ লুকান',
+      callBack: 'আবার কল করুন', voiceMessage: 'ভয়েস মেসেজ',
+      message: 'মেসেজ', callHistory: 'কলের ইতিহাস',
+      noCallHistory: 'এখনো কোনো কল নেই।', missedShort: 'মিসড',
+      quality_excellent: 'চমৎকার সংযোগ',
+      quality_good: 'ভালো সংযোগ', quality_poor: 'দুর্বল সংযোগ',
+      poorConnection: 'সংযোগ দুর্বল — শুধু অডিওতে যাবেন?',
+      audioOnly: 'শুধু অডিও', keepVideo: 'ভিডিও রাখুন',
+      youOnHold: 'কল হোল্ডে আছে', peerOnHold: 'অপর পক্ষ কল হোল্ডে রেখেছেন',
+      peerRaisedHand: 'হাত তুলেছেন', sharingScreen: 'স্ক্রিন শেয়ার করছেন',
+      videoRequestFrom: 'অপর পক্ষ ভিডিও কলে যেতে চান',
+      videoRequestSent: 'ভিডিওর অনুরোধ পাঠানো হয়েছে…',
+      videoDeclined: 'ভিডিওর অনুরোধ বাতিল — ভয়েস কলেই থাকছে',
+      decline: 'বাতিল করুন',
+      callWaiting: 'কল ওয়েটিং: {name} কল করছেন',
+      holdAndAnswer: 'হোল্ড করে উত্তর দিন', endAndAnswer: 'শেষ করে উত্তর দিন',
+      waitingMessageText: 'আমি অন্য কলে আছি — শীঘ্রই আবার কল করব।',
+      speakerOutput: 'স্পিকার / আউটপুট', defaultOutput: 'ডিফল্ট আউটপুট',
+      outputUnsupported: 'এই ব্রাউজারে আউটপুট বেছে নেওয়া যায় না',
+      bluetoothHint: 'ব্লুটুথ হেডসেট: আগে ডিভাইসের ব্লুটুথ সেটিংসে কানেক্ট করুন, তারপর উপরে বেছে নিন (ব্রাউজার অনুমতি দিলে)। ব্রাউজার ফোনের ইয়ারপিস/স্পিকার রুট সরাসরি বদলাতে পারে না।',
+      volume: 'শব্দের মাত্রা', videoQuality: 'ভিডিওর মান',
+      qualityAuto: 'অটো', qualityDataSaver: 'ডেটা সেভার',
+      ringtone: 'রিংটোন', ringtone_classic: 'ক্লাসিক',
+      ringtone_soft: 'নরম', ringtone_chime: 'ঘণ্টা',
+      ringtone_none: 'নীরব',
+      audioProcessing: 'অডিও প্রসেসিং',
+      noiseSuppression: 'শব্দ দমন (নয়েজ সাপ্রেশন)',
+      echoCancellation: 'প্রতিধ্বনি বাতিল (ইকো ক্যানসেলেশন)',
+      autoGain: 'স্বয়ংক্রিয় শব্দের মাত্রা (অটো গেইন)',
+      effectsNote: 'ব্যাকগ্রাউন্ড ব্লার/বদলি ক্যানভাসের আনুমানিক পদ্ধতি (মাঝখানটা স্পষ্ট থাকে) — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে, যা এই সাইট লোড করে না।',
+      effectsTooSlow: 'ইফেক্ট বন্ধ করা হয়েছে — এই ডিভাইসে চলতে কষ্ট হচ্ছে।',
+      effectsUnsupported: 'এই ব্রাউজারে ইফেক্ট চলবে না।',
+      effect_none: 'কোনোটিই নয়', effect_blur: 'ব্যাকগ্রাউন্ড ব্লার',
+      effect_bg_teal: 'টিল ব্যাকগ্রাউন্ড', effect_bg_sunset: 'সূর্যাস্ত ব্যাকগ্রাউন্ড',
+      effect_bg_night: 'রাতের ব্যাকগ্রাউন্ড', effect_warm: 'উষ্ণ ফিল্টার',
+      effect_mono: 'মনো ফিল্টার', effect_vivid: 'উজ্জ্বল ফিল্টার',
+      effect_low_light: 'কম আলো বাড়ানো', effect_touch_up: 'টাচ-আপ',
+      pinSelf: 'আমার ভিডিও পিন করুন', pinPeer: 'তাঁর ভিডিও পিন করুন',
       otherSide: 'অপর পক্ষ',
     },
   };
@@ -127,6 +234,17 @@
     audioCtx: null, analyser: null, remoteStream: null,
     hostId: null, remoteHost: null, resumePending: false,
     sessionSavedAt: 0, autoAcceptCallId: 0,
+    settings: {}, peerMuted: false, peerCamOff: false,
+    peerHand: false, peerHold: false, peerSharing: false,
+    myHand: false, onHold: false, facing: 'user',
+    effect: 'none', qualityLevel: '', peerQuality: '',
+    reactOpen: false, chatOpen: false, moreOpen: false,
+    peopleOpen: false, historyOpen: false, unreadChat: 0,
+    preMute: false, preCamOff: false, previewStream: null,
+    waitingCalls: [], waitingShownId: 0, videoRequested: false,
+    poorDismissed: false, incomingSilent: false, endedInfo: null,
+    history: [], outputId: '', volume: 1, audioPrefs: {},
+    statsTimer: null, vibrateTimer: null, pinned: 'peer',
   };
   function callEl(id) { return document.getElementById(id); }
   function callApi(path, body, keepalive) {
@@ -261,6 +379,9 @@
       .forEach(function (t) { t.enabled = !callState.muted; });
     setBtn('glc-call-mute', true,
       callState.muted ? CS.unmute : CS.mute, callState.muted);
+    if (callState.phase === 'connected') {
+      sendEvent('mute-state', { muted: callState.muted });
+    }
     renderCallHead();
     saveSession();
     broadcastState();
@@ -581,14 +702,15 @@
       || callState.phase === 'connecting'
       || callState.phase === 'connected',
       outgoing ? CS.cancel : CS.end);
-    var mediaControls = inCall && callState.phase !== 'ringing-in';
+    var mediaControls = (inCall || outgoing)
+      && callState.phase !== 'ringing-in';
     setBtn('glc-call-mute', mediaControls,
       callState.muted ? CS.unmute : CS.mute, callState.muted);
     setBtn('glc-call-cam', mediaControls && callState.kind === 'video',
       callState.camOff ? CS.camOn : CS.camOff, callState.camOff);
-    setBtn('glc-call-share', mediaControls && callState.screenShareEnabled,
+    setBtn('glc-call-share', inCall && callState.screenShareEnabled,
       callState.sharing ? CS.stopShare : CS.share, callState.sharing);
-    setBtn('glc-call-speaker', mediaControls,
+    setBtn('glc-call-speaker', inCall,
       callState.speakerOn ? CS.speakerOff : CS.speakerOn,
       callState.speakerOn);
     setBtn('glc-call-retry', ui === 'failed', CS.retry);
@@ -607,6 +729,7 @@
       hint.hidden = !showHint;
     }
     setBtn('glc-call-minimize', live && !incoming, CS.minimize);
+    renderExtraCallUi(ui);
     updatePill();
     startUiTimer();
     if (callState.phase !== 'idle' && callState.call) {
@@ -651,6 +774,7 @@
       barEl.classList.remove('has-local-video');
       barEl.classList.remove('is-speaking');
     }
+    resetExtraCallState();
     callState.minimized = false; callState.weak = false;
     callState.failedUi = false; callState.ringStartedAt = 0;
     callState.speakerOn = true; callState.remoteStream = null;
@@ -679,6 +803,13 @@
       text = text + ' · ' + CS.duration + ' ' + fmtClock(secs);
     }
     if (callState.call) callState.lastEndedId = callState.call.id;
+    if (wasActive) {
+      callState.endedInfo = {
+        kind: callState.kind,
+        missed: text === CS.missed || text === CS.rejected,
+        secs: secs,
+      };
+    }
     stopCallMedia();
     // Only a call that was actually live earns the closing notice.
     // A late 'closed' event after the bar already hid must not pop
@@ -708,10 +839,8 @@
   function acquireMedia(kind) {
     if (!mediaSupported()) return Promise.reject({ name: 'UnsupportedError' });
     return navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: kind === 'video'
-        ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }
-        : false,
+      audio: audioConstraints(),
+      video: kind === 'video' ? videoConstraints() : false,
     }).then(function (stream) {
       callState.stream = stream;
       callState.kind = stream.getVideoTracks().length ? 'video' : 'voice';
@@ -857,6 +986,27 @@
       }
       if (remote.srcObject !== stream) remote.srcObject = stream;
       remote.muted = !callState.speakerOn;
+      remote.volume = callState.volume == null ? 1 : callState.volume;
+      var savedOutput = callState.outputId || localPref('output', '');
+      if (savedOutput && remote.setSinkId) {
+        remote.setSinkId(savedOutput).catch(function () {});
+      }
+      stream.getVideoTracks().forEach(function (track) {
+        track.onmute = function () {
+          callState.peerCamOff = true;
+          remote.hidden = true;
+          var b = callEl('glc-call-bar');
+          if (b && b.classList) b.classList.remove('has-remote-video');
+          renderExtraCallUi(uiPhase(callState.lastMode));
+        };
+        track.onunmute = function () {
+          callState.peerCamOff = false;
+          remote.hidden = false;
+          var b2 = callEl('glc-call-bar');
+          if (b2 && b2.classList) b2.classList.add('has-remote-video');
+          renderExtraCallUi(uiPhase(callState.lastMode));
+        };
+      });
       callState.remoteStream = stream;
       // Voice calls keep the (black) video box hidden and show
       // the centred avatar instead; audio still plays through
@@ -941,6 +1091,11 @@
     }
     callState.phase = 'connected';
     callState.connectedAt = Date.now();
+    stopIncomingAlerts();
+    startStatsMonitor();
+    applyQualityToSender();
+    sendEvent('mute-state', { muted: callState.muted });
+    sendEvent('cam-state', { camOff: callState.camOff });
     callState.restartAttempts = 0;
     callState.weak = false;
     callState.failedUi = false;
@@ -1047,6 +1202,8 @@
     if (callState.phase !== 'idle') return;
     if (!callState.callsEnabled) { showCallBar(CS.callsOff, 'info'); hideCallBarSoon(); return; }
     callState.kind = kind;
+    callState.endedInfo = null;
+    callState.historyOpen = false;
     showCallBar(CS.connecting, 'info');
     // Media FIRST: a denied permission must not ring the other
     // side for a call that can never carry audio.
@@ -1088,8 +1245,29 @@
     showCallBar(CS.connecting, 'info');
     // Media before the accept signal: if permission is denied the
     // call keeps ringing here (retry or reject) and the caller is
-    // never told "connected" to silence.
-    acquireMedia(kind).then(function () {
+    // never told "connected" to silence. A preview stream taken
+    // before Accept is reused, and mute/camera-off chosen before
+    // answering are applied before the accept signal goes out.
+    stopIncomingAlerts();
+    var mediaPromise = callState.previewStream
+      ? Promise.resolve().then(function () {
+          callState.stream = callState.previewStream;
+          callState.previewStream = null;
+          callState.kind = callState.stream.getVideoTracks().length
+            ? 'video' : 'voice';
+        })
+      : acquireMedia(kind);
+    mediaPromise.then(function () {
+      if (callState.preMute) {
+        callState.muted = true;
+        if (callState.stream) callState.stream.getAudioTracks()
+          .forEach(function (t) { t.enabled = false; });
+      }
+      if (callState.preCamOff) {
+        callState.camOff = true;
+        if (callState.stream) callState.stream.getVideoTracks()
+          .forEach(function (t) { t.enabled = false; });
+      }
       return fetchIceServers();
     }).then(function () {
       ensurePeer();
@@ -1170,6 +1348,8 @@
       if (isStarter()) sendOffer({ iceRestart: true });
     } else if (sig.type === 'ice-restart') {
       if (isStarter()) sendOffer({ iceRestart: true });
+    } else if (sig.type === 'event') {
+      handleCallEvent(sig.payload);
     } else if (sig.type === 'reject') {
       endWithMessage(CS.rejected);
     } else if (sig.type === 'end') {
@@ -1190,6 +1370,7 @@
       .replace('{kind}', kindLabel(call.kind))
       .replace('{name}', call.startedByName || CS.otherSide), 'incoming');
     if (callCfg.onIncoming) callCfg.onIncoming(call);
+    startIncomingAlerts();
     if (callState.autoAcceptCallId
       && callState.autoAcceptCallId === call.id) {
       callState.autoAcceptCallId = 0;
@@ -1223,6 +1404,14 @@
       if (typeof data.screenShareEnabled === 'boolean') {
         callState.screenShareEnabled = data.screenShareEnabled;
       }
+      if (data.callSettings) callState.settings = data.callSettings;
+      if (Array.isArray(data.waitingCalls)) {
+        callState.waitingCalls = data.waitingCalls;
+        if (callState.phase === 'connected') {
+          renderExtraCallUi(uiPhase(callState.lastMode));
+        }
+      }
+      callState.incomingSilent = data.silentIncoming === true;
       var latest = data.call || data.lastCall || null;
       var signals = data.signals || [];
       // Persistence: an accepted call with a stored session and
@@ -1363,7 +1552,7 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
       showCallBar(CS.shareUnsupported, 'active'); return;
     }
-    navigator.mediaDevices.getDisplayMedia({ video: true }).then(function (screen) {
+    navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }).then(function (screen) {
       var track = screen.getVideoTracks()[0];
       if (!track || !callState.pc) {
         screen.getTracks().forEach(function (t) { t.stop(); });
@@ -1371,6 +1560,20 @@
       }
       callState.screenStream = screen;
       callState.sharing = true;
+      sendEvent('share-state', { on: true });
+      // Share audio where the browser offers it (tab/system
+      // audio): swap it onto the audio sender, mic returns on stop.
+      var screenAudio = screen.getAudioTracks
+        ? screen.getAudioTracks()[0] : null;
+      if (screenAudio && callState.pc) {
+        var audioSender = callState.pc.getSenders().find(function (s) {
+          return s.track && s.track.kind === 'audio';
+        });
+        if (audioSender) {
+          callState.shareAudioSender = audioSender;
+          audioSender.replaceTrack(screenAudio).catch(function () {});
+        }
+      }
       track.onended = function () { stopShare(); };
       var sender = callState.pc.getSenders().find(function (s) {
         return s.track && s.track.kind === 'video';
@@ -1391,6 +1594,14 @@
   function stopShare() {
     if (!callState.sharing) return;
     callState.sharing = false;
+    sendEvent('share-state', { on: false });
+    if (callState.shareAudioSender) {
+      var micTrack = callState.stream
+        ? callState.stream.getAudioTracks()[0] : null;
+      callState.shareAudioSender.replaceTrack(micTrack || null)
+        .catch(function () {});
+      callState.shareAudioSender = null;
+    }
     var screen = callState.screenStream;
     callState.screenStream = null;
     if (screen) screen.getTracks().forEach(function (t) { t.stop(); });
@@ -1411,6 +1622,12 @@
     }
   }
   function wireCallButtons() {
+    ensureCallExtraUi();
+    // Restore remembered audio-processing choices.
+    ['noise', 'echo', 'gain'].forEach(function (key) {
+      var v = localPref('audio-' + key, null);
+      if (v !== null) callState.audioPrefs[key] = !!v;
+    });
     var voice = callEl('glc-call-voice');
     var video = callEl('glc-call-video');
     if (voice) { voice.title = CS.voice + ' ' + CS.call; voice.setAttribute('aria-label', voice.title); }
@@ -1525,6 +1742,10 @@
         .forEach(function (t) { t.enabled = !callState.camOff; });
       setBtn('glc-call-cam', true,
         callState.camOff ? CS.camOn : CS.camOff, callState.camOff);
+      if (callState.phase === 'connected') {
+        sendEvent('cam-state', { camOff: callState.camOff });
+      }
+      renderExtraCallUi(uiPhase(callState.lastMode));
     });
     var share = callEl('glc-call-share');
     if (share) share.addEventListener('click', toggleShare);
@@ -1598,7 +1819,1267 @@
   } else {
     wireCallButtons();
   }
-  // ==== GLC CALL CLIENT END ====
+  // ==== WhatsApp-style call extras (feat/chat-whatsapp-call) ====
+  // Switch voice<->video, camera flip, speaker/output choice,
+  // audio-processing + HD quality controls, video effects
+  // (canvas approximation — no ML segmentation without deps,
+  // and the UI says so), reactions, raise hand, in-call chat,
+  // hold, call waiting, network quality, ringtone choices,
+  // vibration, missed-call actions and call history. The extra
+  // UI is built here (not in markup) so the widget and console
+  // copies stay identical by construction. Everything is
+  // guarded: a partial DOM (tests, old browser) must never break
+  // the core call.
+  var CALL_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+  var CALL_RINGTONES = ['classic', 'soft', 'chime', 'none'];
+  var CALL_EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset',
+    'bg-night', 'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
+  function callSetting(key, fallback) {
+    var s = callState.settings || {};
+    return s[key] === undefined ? fallback : s[key];
+  }
+  function sendEvent(name, data) {
+    var payload = { name: name };
+    if (data) Object.keys(data).forEach(function (k) { payload[k] = data[k]; });
+    return signal('event', payload);
+  }
+  function localPref(key, fallback) {
+    var v = storageGet('glc-call-pref-' + key);
+    return v === null || v === undefined ? fallback : v;
+  }
+  function savePref(key, value) {
+    storageSet('glc-call-pref-' + key, value);
+  }
+  // ---- ringtone (WebAudio patterns; choice remembered) ----
+  var ringtoneTimer = null;
+  var ringtoneCtx = null;
+  function ringtoneChoice() {
+    var chosen = localPref('ringtone', '');
+    if (CALL_RINGTONES.indexOf(chosen) >= 0) return chosen;
+    var dflt = callSetting('ringtone', 'classic');
+    return CALL_RINGTONES.indexOf(dflt) >= 0 ? dflt : 'classic';
+  }
+  function playRingtoneOnce(kind) {
+    try {
+      var AC = typeof window !== 'undefined'
+        && (window.AudioContext || window.webkitAudioContext);
+      if (!AC) return;
+      if (!ringtoneCtx) ringtoneCtx = new AC();
+      var ctx = ringtoneCtx;
+      if (ctx.resume) ctx.resume().catch(function () {});
+      var notes = kind === 'soft' ? [[659, 0, .35], [523, .4, .35]]
+        : kind === 'chime' ? [[880, 0, .25], [1175, .28, .25], [1568, .56, .4]]
+        : [[440, 0, .4], [440, .5, .4]]; // classic double-ring
+      notes.forEach(function (n) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.frequency.value = n[0];
+        osc.type = kind === 'classic' ? 'sine' : 'triangle';
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + n[1]);
+        gain.gain.exponentialRampToValueAtTime(
+          kind === 'soft' ? 0.08 : 0.16, ctx.currentTime + n[1] + 0.03);
+        gain.gain.exponentialRampToValueAtTime(
+          0.0001, ctx.currentTime + n[1] + n[2]);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + n[1]);
+        osc.stop(ctx.currentTime + n[1] + n[2] + 0.05);
+      });
+    } catch (e) { /* sound is best-effort; banner still shows */ }
+  }
+  function startIncomingAlerts() {
+    stopIncomingAlerts();
+    var bar = callEl('glc-call-bar');
+    if (bar && bar.classList) bar.classList.add('glc-call-flash');
+    if (callState.incomingSilent) return; // banner only, no ring
+    if (callCfg.ringtoneClient) {
+      var kind = ringtoneChoice();
+      if (kind !== 'none') {
+        playRingtoneOnce(kind);
+        ringtoneTimer = setInterval(function () {
+          playRingtoneOnce(ringtoneChoice());
+        }, 3000);
+      }
+    }
+    if (callSetting('vibrationEnabled', true)
+      && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try { navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+      callState.vibrateTimer = setInterval(function () {
+        try { navigator.vibrate([400, 200, 400]); } catch (e) {}
+      }, 3000);
+    }
+  }
+  function stopIncomingAlerts() {
+    if (ringtoneTimer) { clearInterval(ringtoneTimer); ringtoneTimer = null; }
+    if (callState.vibrateTimer) {
+      clearInterval(callState.vibrateTimer);
+      callState.vibrateTimer = null;
+    }
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      try { navigator.vibrate(0); } catch (e) {}
+    }
+    var bar = callEl('glc-call-bar');
+    if (bar && bar.classList) bar.classList.remove('glc-call-flash');
+  }
+  // ---- extra UI construction ----
+  function extraBtn(id, icon, label) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.id = id;
+    b.className = 'glc-call-xbtn';
+    b.innerHTML = '<span aria-hidden="true"></span><span class="glc-call-btn-label"></span>';
+    b.children[0].textContent = icon;
+    b.children[1].textContent = label;
+    b.setAttribute('aria-label', label);
+    return b;
+  }
+  function ensureCallExtraUi() {
+    try {
+      if (callEl('glc-call-extra')) return callEl('glc-call-extra');
+      var bar = callEl('glc-call-bar');
+      if (!bar || !bar.appendChild || !document.createElement) return null;
+      if (!callEl('glc-call-extra-style') && document.head
+        && document.head.appendChild) {
+        var style = document.createElement('style');
+        style.id = 'glc-call-extra-style';
+        style.textContent = [
+          '.glc-call-extra{display:flex;flex-direction:column;gap:8px;width:100%}',
+          '.glc-call-xrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}',
+          '.glc-call-xbtn{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:8px 10px;border-radius:14px;border:1px solid rgba(134,239,172,.45);background:rgba(11,20,26,.85);color:#e7ffef;font:inherit;font-size:12px;font-weight:700;cursor:pointer}',
+          '.glc-call-xbtn[hidden]{display:none!important}',
+          '.glc-call-xbtn.is-on{background:#075e54;border-color:#25d366;color:#fff}',
+          '.glc-call-xbtn .glc-call-btn-label{font-size:11px;line-height:1.2;text-align:center}',
+          '.glc-call-xbanner{background:rgba(7,94,84,.92);color:#fff;border:1px solid #25d366;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;text-align:center}',
+          '.glc-call-xbanner[hidden]{display:none!important}',
+          '.glc-call-xbanner button{margin:6px 4px 0;border-radius:999px;border:1px solid #25d366;background:#25d366;color:#06281a;font:inherit;font-weight:800;padding:7px 14px;cursor:pointer}',
+          '.glc-call-xbanner button.ghost{background:transparent;color:#fff}',
+          '.glc-call-xpanel{background:rgba(5,10,14,.92);border:1px solid rgba(134,239,172,.35);border-radius:14px;padding:12px;color:#e7ffef;font-size:13.5px;text-align:left;max-height:46vh;overflow-y:auto}',
+          '.glc-call-xpanel[hidden]{display:none!important}',
+          '.glc-call-xpanel label{display:block;margin:8px 0;font-weight:600}',
+          '.glc-call-xpanel select,.glc-call-xpanel input[type=text]{width:100%;margin-top:4px;padding:9px;border-radius:10px;border:1px solid rgba(134,239,172,.4);background:#0b141a;color:#fff;font:inherit}',
+          '.glc-call-xmeta{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;font-size:12px;font-weight:700;color:#a7f3c9}',
+          '.glc-call-xmeta span{background:rgba(7,94,84,.55);border-radius:999px;padding:3px 10px}',
+          '.glc-call-xmeta span[hidden]{display:none!important}',
+          '.glc-call-reaction-float{position:absolute;inset:auto 0 18% 0;text-align:center;font-size:56px;pointer-events:none;animation:glcReactionFloat 2.2s ease-out forwards;z-index:5}',
+          '@keyframes glcReactionFloat{0%{opacity:0;transform:translateY(24px) scale(.6)}18%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-90px) scale(1.15)}}',
+          '.glc-call-bar.glc-call-flash{animation:glcCallFlash 1s ease-in-out infinite}',
+          '@keyframes glcCallFlash{0%,100%{box-shadow:inset 0 0 0 0 rgba(37,211,102,0)}50%{box-shadow:inset 0 0 0 4px rgba(37,211,102,.85)}}',
+          '.glc-call-xchatlog{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}',
+          '.glc-call-xchatlog div{background:rgba(7,94,84,.5);border-radius:10px;padding:7px 10px;word-break:break-word}',
+          '.glc-call-xchatlog div.me{background:rgba(37,211,102,.28);align-self:flex-end}',
+          '.glc-call-xhist div{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(134,239,172,.18)}',
+          '.glc-call-xhist button{border-radius:999px;border:1px solid #25d366;background:transparent;color:#a7f3c9;font:inherit;font-weight:800;padding:5px 12px;cursor:pointer}',
+          '@media (prefers-reduced-motion:reduce){.glc-call-bar.glc-call-flash,.glc-call-reaction-float{animation:none!important}}',
+        ].join('\n');
+        document.head.appendChild(style);
+      }
+      var wrap = document.createElement('div');
+      wrap.id = 'glc-call-extra';
+      wrap.className = 'glc-call-extra';
+      var meta = document.createElement('div');
+      meta.className = 'glc-call-xmeta';
+      meta.id = 'glc-call-xmeta';
+      ['lock', 'quality', 'peerstate', 'hand'].forEach(function (k) {
+        var s = document.createElement('span');
+        s.id = 'glc-call-x-' + k;
+        s.hidden = true;
+        meta.appendChild(s);
+      });
+      wrap.appendChild(meta);
+      ['waiting', 'videoreq', 'hold', 'poor'].forEach(function (k) {
+        var banner = document.createElement('div');
+        banner.id = 'glc-call-x-' + k;
+        banner.className = 'glc-call-xbanner';
+        banner.hidden = true;
+        wrap.appendChild(banner);
+      });
+      var pre = document.createElement('div');
+      pre.id = 'glc-call-x-prejoin';
+      pre.className = 'glc-call-xrow';
+      pre.hidden = true;
+      pre.appendChild(extraBtn('glc-call-x-premute', '🎤', CS.muteBeforeAccept));
+      pre.appendChild(extraBtn('glc-call-x-precam', '📹', CS.camOffBeforeAccept));
+      pre.appendChild(extraBtn('glc-call-x-preview', '👁️', CS.preview));
+      wrap.appendChild(pre);
+      var row = document.createElement('div');
+      row.id = 'glc-call-x-controls';
+      row.className = 'glc-call-xrow';
+      row.hidden = true;
+      row.appendChild(extraBtn('glc-call-x-switch', '📹', CS.switchVideo));
+      row.appendChild(extraBtn('glc-call-x-flip', '🔄', CS.flipCamera));
+      row.appendChild(extraBtn('glc-call-x-effects', '✨', CS.effects));
+      row.appendChild(extraBtn('glc-call-x-react', '❤️', CS.react));
+      row.appendChild(extraBtn('glc-call-x-hand', '✋', CS.raiseHand));
+      row.appendChild(extraBtn('glc-call-x-chat', '💬', CS.inCallChat));
+      row.appendChild(extraBtn('glc-call-x-hold', '⏸️', CS.hold));
+      row.appendChild(extraBtn('glc-call-x-people', '👥', CS.participants));
+      if (callCfg.onAddParticipant) {
+        row.appendChild(extraBtn('glc-call-x-add', '➕', CS.addParticipant));
+      }
+      row.appendChild(extraBtn('glc-call-x-more', '⋯', CS.more));
+      wrap.appendChild(row);
+      var react = document.createElement('div');
+      react.id = 'glc-call-x-reactrow';
+      react.className = 'glc-call-xrow';
+      react.hidden = true;
+      CALL_REACTIONS.forEach(function (emoji) {
+        var b = extraBtn('', emoji, emoji);
+        b.removeAttribute('id');
+        b.setAttribute('data-reaction', emoji);
+        b.addEventListener('click', function () { sendReaction(emoji); });
+        react.appendChild(b);
+      });
+      wrap.appendChild(react);
+      var chat = document.createElement('div');
+      chat.id = 'glc-call-x-chatpanel';
+      chat.className = 'glc-call-xpanel';
+      chat.hidden = true;
+      chat.innerHTML = '<div class="glc-call-xchatlog" id="glc-call-x-chatlog"></div>'
+        + '<label><span></span><input type="text" id="glc-call-x-chatinput" maxlength="500"></label>'
+        + '<button type="button" class="glc-call-xbtn" id="glc-call-x-chatsend"></button>';
+      chat.querySelector('label span').textContent = CS.inCallChat;
+      chat.querySelector('#glc-call-x-chatsend').textContent = CS.send;
+      wrap.appendChild(chat);
+      var more = document.createElement('div');
+      more.id = 'glc-call-x-morepanel';
+      more.className = 'glc-call-xpanel';
+      more.hidden = true;
+      wrap.appendChild(more);
+      var ended = document.createElement('div');
+      ended.id = 'glc-call-x-ended';
+      ended.className = 'glc-call-xrow';
+      ended.hidden = true;
+      ended.appendChild(extraBtn('glc-call-x-callback', '📞', CS.callBack));
+      ended.appendChild(extraBtn('glc-call-x-voicenote', '🎙️', CS.voiceMessage));
+      ended.appendChild(extraBtn('glc-call-x-message', '💬', CS.message));
+      ended.appendChild(extraBtn('glc-call-x-history', '🕘', CS.callHistory));
+      wrap.appendChild(ended);
+      bar.appendChild(wrap);
+      wireExtraCallUi();
+      return wrap;
+    } catch (e) { return null; }
+  }
+  function setXBtn(id, visible, label, on) {
+    var b = callEl(id);
+    if (!b) return;
+    b.hidden = !visible;
+    if (label) setBtnLabel(b, label);
+    if (b.classList) b.classList.toggle('is-on', !!on);
+    if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function renderExtraCallUi(ui) {
+    try {
+      var wrap = ensureCallExtraUi();
+      if (!wrap) return;
+      var phase = callState.phase;
+      var live = phase === 'connecting' || phase === 'connected';
+      var incoming = ui === 'incoming';
+      var lock = callEl('glc-call-x-lock');
+      if (lock) {
+        lock.hidden = !(live || incoming || phase === 'ringing-out');
+        lock.textContent = '🔒 ' + CS.encrypted;
+      }
+      var quality = callEl('glc-call-x-quality');
+      if (quality) {
+        quality.hidden = !(live && callState.qualityLevel);
+        quality.textContent = (callState.qualityLevel === 'excellent'
+          ? '▂▄▆█ ' : callState.qualityLevel === 'good' ? '▂▄▆ ' : '▂ ')
+          + CS['quality_' + callState.qualityLevel];
+      }
+      var peerState = callEl('glc-call-x-peerstate');
+      if (peerState) {
+        var bits = [];
+        if (callState.peerMuted) bits.push('🔇 ' + peerName());
+        if (callState.peerCamOff) bits.push('📹✕ ' + peerName());
+        if (callState.peerSharing) bits.push('🖥️ ' + CS.sharingScreen);
+        peerState.hidden = !bits.length;
+        peerState.textContent = bits.join(' · ');
+      }
+      var hand = callEl('glc-call-x-hand');
+      if (hand) {
+        hand.hidden = !(callState.myHand || callState.peerHand);
+        hand.textContent = '✋ '
+          + [callState.myHand ? CS.you : '',
+            callState.peerHand ? peerName() : '']
+            .filter(Boolean).join(', ');
+      }
+      var pre = callEl('glc-call-x-prejoin');
+      if (pre) pre.hidden = !incoming;
+      setXBtn('glc-call-x-premute', incoming,
+        callState.preMute ? CS.unmute : CS.muteBeforeAccept,
+        callState.preMute);
+      setXBtn('glc-call-x-precam', incoming && callState.kind === 'video',
+        callState.preCamOff ? CS.camOn : CS.camOffBeforeAccept,
+        callState.preCamOff);
+      setXBtn('glc-call-x-preview', incoming,
+        callState.previewStream ? CS.hidePreview : CS.preview,
+        !!callState.previewStream);
+      var row = callEl('glc-call-x-controls');
+      if (row) row.hidden = !live;
+      var reactionsOn = callSetting('reactionsEnabled', true);
+      setXBtn('glc-call-x-switch', live,
+        callState.kind === 'video' ? CS.switchVoice : CS.switchVideo,
+        callState.kind === 'video');
+      setXBtn('glc-call-x-flip', live && callState.kind === 'video',
+        CS.flipCamera, callState.facing === 'environment');
+      setXBtn('glc-call-x-effects',
+        live && callState.kind === 'video'
+          && callSetting('effectsEnabled', true),
+        CS.effects, callState.effect !== 'none');
+      setXBtn('glc-call-x-react', live && reactionsOn, CS.react,
+        callState.reactOpen);
+      setXBtn('glc-call-x-hand', live && reactionsOn,
+        callState.myHand ? CS.lowerHand : CS.raiseHand, callState.myHand);
+      setXBtn('glc-call-x-chat', live,
+        CS.inCallChat + (callState.unreadChat
+          ? ' (' + callState.unreadChat + ')' : ''),
+        callState.chatOpen);
+      setXBtn('glc-call-x-hold', live,
+        callState.onHold ? CS.resume : CS.hold, callState.onHold);
+      setXBtn('glc-call-x-people', live, CS.participants,
+        callState.peopleOpen);
+      setXBtn('glc-call-x-add',
+        live && !!callCfg.onAddParticipant
+          && callSetting('groupEnabled', true),
+        CS.addParticipant, false);
+      setXBtn('glc-call-x-more', live, CS.more, callState.moreOpen);
+      var reactRow = callEl('glc-call-x-reactrow');
+      if (reactRow) reactRow.hidden = !(live && callState.reactOpen);
+      var chatPanel = callEl('glc-call-x-chatpanel');
+      if (chatPanel) chatPanel.hidden = !(live && callState.chatOpen);
+      var morePanel = callEl('glc-call-x-morepanel');
+      if (morePanel) {
+        morePanel.hidden = !(callState.moreOpen
+          && (live || callState.peopleOpen || callState.historyOpen));
+        if (!morePanel.hidden) renderMorePanel();
+      }
+      var holdBanner = callEl('glc-call-x-hold');
+      if (holdBanner) {
+        holdBanner.hidden = !(live && (callState.onHold || callState.peerHold));
+        holdBanner.textContent = callState.onHold
+          ? '⏸️ ' + CS.youOnHold : '⏸️ ' + CS.peerOnHold;
+      }
+      renderWaitingBanner(live);
+      renderVideoRequestBanner(live);
+      var poor = callEl('glc-call-x-poor');
+      if (poor) {
+        var showPoor = live && callState.qualityLevel === 'poor'
+          && callState.kind === 'video' && !callState.poorDismissed;
+        poor.hidden = !showPoor;
+        if (showPoor && !poor.children.length) {
+          poor.textContent = CS.poorConnection;
+          var audioBtn = document.createElement('button');
+          audioBtn.type = 'button';
+          audioBtn.textContent = CS.audioOnly;
+          audioBtn.addEventListener('click', function () {
+            callState.poorDismissed = true;
+            applyVideoSwitch(false);
+          });
+          var keepBtn = document.createElement('button');
+          keepBtn.type = 'button';
+          keepBtn.className = 'ghost';
+          keepBtn.textContent = CS.keepVideo;
+          keepBtn.addEventListener('click', function () {
+            callState.poorDismissed = true;
+            renderExtraCallUi(uiPhase(callState.lastMode));
+          });
+          poor.appendChild(document.createElement('br'));
+          poor.appendChild(audioBtn);
+          poor.appendChild(keepBtn);
+        }
+        if (!showPoor) poor.innerHTML = '';
+      }
+      var ended = callEl('glc-call-x-ended');
+      if (ended) {
+        ended.hidden = !(phase === 'idle' && callState.endedInfo);
+        if (!ended.hidden) {
+          setXBtn('glc-call-x-callback', true, CS.callBack, false);
+          setXBtn('glc-call-x-voicenote',
+            !!callState.endedInfo.missed, CS.voiceMessage, false);
+          setXBtn('glc-call-x-message', true, CS.message, false);
+          setXBtn('glc-call-x-history', true, CS.callHistory,
+            callState.historyOpen);
+        }
+      }
+    } catch (e) { /* extra UI never breaks the call */ }
+  }
+  function bannerButtons(banner, text, buttons) {
+    banner.innerHTML = '';
+    var span = document.createElement('span');
+    span.textContent = text;
+    banner.appendChild(span);
+    banner.appendChild(document.createElement('br'));
+    buttons.forEach(function (cfg) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      if (cfg.ghost) b.className = 'ghost';
+      b.textContent = cfg.label;
+      b.addEventListener('click', cfg.onClick);
+      banner.appendChild(b);
+    });
+  }
+  function renderWaitingBanner(live) {
+    var banner = callEl('glc-call-x-waiting');
+    if (!banner) return;
+    var waiting = live && (callState.waitingCalls || [])[0];
+    banner.hidden = !waiting;
+    if (!waiting) { banner.innerHTML = ''; callState.waitingShownId = 0; return; }
+    if (callState.waitingShownId === waiting.id) return;
+    callState.waitingShownId = waiting.id;
+    if (!waiting.silent && callSetting('vibrationEnabled', true)
+      && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try { navigator.vibrate([300, 150, 300]); } catch (e) {}
+    }
+    bannerButtons(banner,
+      '📞 ' + CS.callWaiting.replace('{name}', waiting.customerName || ''),
+      [
+        { label: CS.holdAndAnswer, onClick: function () {
+          if (!callState.onHold) toggleHold();
+          window.open('/admin/conversations/' + waiting.conversationId,
+            '_blank');
+        } },
+        { label: CS.endAndAnswer, onClick: function () {
+          endCall('end');
+          window.location.href = '/admin/conversations/'
+            + waiting.conversationId;
+        } },
+        { label: CS.reject, ghost: true, onClick: function () {
+          waitingSignal(waiting, 'reject');
+          callState.waitingCalls = [];
+          renderExtraCallUi(uiPhase(callState.lastMode));
+        } },
+        { label: CS.message, ghost: true, onClick: function () {
+          waitingSignal(waiting, 'event',
+            { name: 'message', text: CS.waitingMessageText });
+          waitingSignal(waiting, 'reject');
+          callState.waitingCalls = [];
+          renderExtraCallUi(uiPhase(callState.lastMode));
+        } },
+      ]);
+  }
+  // Signal another conversation's call (call waiting reject /
+  // message) — same endpoint shape, different conversation id.
+  function waitingSignal(waiting, type, payload) {
+    try {
+      var base = callCfg.base.replace(/\/conversations\/\d+\/call$/,
+        '/conversations/' + waiting.conversationId + '/call');
+      var body = { type: type, _csrf: callCfg.csrf || '' };
+      if (payload) body.payload = payload;
+      fetch(base + '/signal', {
+        method: 'POST',
+        credentials: callCfg.credentials || 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }).catch(function () {});
+    } catch (e) { /* best effort */ }
+  }
+  function renderVideoRequestBanner(live) {
+    var banner = callEl('glc-call-x-videoreq');
+    if (!banner) return;
+    banner.hidden = !(live && callState.videoRequested);
+    if (banner.hidden) { banner.innerHTML = ''; return; }
+    if (banner.children.length) return;
+    bannerButtons(banner, '📹 ' + CS.videoRequestFrom, [
+      { label: CS.accept, onClick: function () {
+        callState.videoRequested = false;
+        sendEvent('video-accept');
+        applyVideoSwitch(true);
+      } },
+      { label: CS.decline, ghost: true, onClick: function () {
+        callState.videoRequested = false;
+        sendEvent('video-decline');
+        renderExtraCallUi(uiPhase(callState.lastMode));
+      } },
+    ]);
+  }
+  // ---- reactions / hand / chat / hold ----
+  function showReaction(emoji, mine) {
+    try {
+      var bar = callEl('glc-call-bar');
+      if (!bar || !bar.appendChild) return;
+      var el = document.createElement('div');
+      el.className = 'glc-call-reaction-float';
+      el.textContent = emoji;
+      el.setAttribute('aria-label',
+        (mine ? CS.you : peerName()) + ' ' + emoji);
+      bar.appendChild(el);
+      setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 2300);
+    } catch (e) { /* ignore */ }
+  }
+  function sendReaction(emoji) {
+    if (CALL_REACTIONS.indexOf(emoji) < 0) return;
+    showReaction(emoji, true);
+    sendEvent('reaction', { emoji: emoji });
+    callState.reactOpen = false;
+    renderExtraCallUi(uiPhase(callState.lastMode));
+  }
+  function appendCallChat(text, mine) {
+    try {
+      var log = callEl('glc-call-x-chatlog');
+      if (!log) return;
+      var div = document.createElement('div');
+      if (mine) div.className = 'me';
+      div.textContent = (mine ? CS.you : peerName()) + ': ' + text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    } catch (e) { /* ignore */ }
+  }
+  function sendCallChat() {
+    var input = callEl('glc-call-x-chatinput');
+    var text = input ? String(input.value || '').trim().slice(0, 500) : '';
+    if (!text) return;
+    input.value = '';
+    appendCallChat(text, true);
+    sendEvent('chat', { text: text });
+  }
+  function toggleHold() {
+    callState.onHold = !callState.onHold;
+    if (callState.stream) {
+      callState.stream.getAudioTracks().forEach(function (t) {
+        t.enabled = !callState.onHold && !callState.muted;
+      });
+      callState.stream.getVideoTracks().forEach(function (t) {
+        t.enabled = !callState.onHold && !callState.camOff;
+      });
+    }
+    sendEvent('hold', { on: callState.onHold });
+    showCallBar(callState.onHold ? CS.youOnHold : currentStatusText(),
+      'active');
+  }
+  // ---- voice <-> video switch + camera flip ----
+  function videoConstraints() {
+    var quality = localPref('quality', '')
+      || callSetting('quality', 'auto');
+    var size = quality === 'hd' ? { width: { ideal: 1920 }, height: { ideal: 1080 } }
+      : quality === 'data-saver' ? { width: { ideal: 640 }, height: { ideal: 360 } }
+      : { width: { ideal: 1280 }, height: { ideal: 720 } };
+    size.facingMode = callState.facing || 'user';
+    return size;
+  }
+  function audioConstraints() {
+    var prefs = callState.audioPrefs || {};
+    function pick(key, setting) {
+      return prefs[key] === undefined
+        ? callSetting(setting, true) : !!prefs[key];
+    }
+    return {
+      echoCancellation: pick('echo', 'echoCancellation'),
+      noiseSuppression: pick('noise', 'noiseSuppression'),
+      autoGainControl: pick('gain', 'autoGain'),
+    };
+  }
+  function videoSender() {
+    if (!callState.pc || !callState.pc.getSenders) return null;
+    return callState.pc.getSenders().find(function (s) {
+      return s.track && s.track.kind === 'video';
+    }) || callState.pc.getSenders().find(function (s) {
+      return !s.track;
+    }) || null;
+  }
+  function applyVideoSwitch(on) {
+    if (on === (callState.kind === 'video') && !on) return;
+    if (!on) {
+      // Video -> voice: stop the camera, keep the call.
+      stopEffects();
+      if (callState.stream) {
+        callState.stream.getVideoTracks().forEach(function (t) {
+          t.stop();
+          callState.stream.removeTrack(t);
+        });
+      }
+      var sender = videoSender();
+      if (sender && sender.replaceTrack) {
+        sender.replaceTrack(null).catch(function () {});
+      }
+      callState.kind = 'voice';
+      callState.camOff = false;
+      var local = callEl('glc-call-local');
+      if (local) { local.srcObject = null; local.hidden = true; }
+      var bar = callEl('glc-call-bar');
+      if (bar && bar.classList) bar.classList.remove('has-local-video');
+      sendEvent('switch-video', { on: false });
+      showCallBar(currentStatusText(), 'active');
+      return;
+    }
+    // Voice -> video (after the peer accepted, or we accepted
+    // theirs): take the camera and renegotiate.
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCallBar(CS.unsupported, 'active');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({
+      audio: false, video: videoConstraints(),
+    }).then(function (camStream) {
+      var track = camStream.getVideoTracks()[0];
+      if (!track) throw { name: 'NotFoundError' };
+      if (!callState.stream) callState.stream = camStream;
+      else callState.stream.addTrack(track);
+      callState.kind = 'video';
+      callState.camOff = false;
+      var sender = videoSender();
+      if (sender && sender.replaceTrack && sender.track !== undefined) {
+        return sender.replaceTrack(track).then(function () {
+          sendOffer();
+        });
+      }
+      if (callState.pc) callState.pc.addTrack(track, callState.stream);
+      sendOffer();
+      return null;
+    }).then(function () {
+      var local = callEl('glc-call-local');
+      if (local && callState.stream) {
+        local.srcObject = callState.stream;
+        local.muted = true;
+        local.hidden = false;
+        playEl(local);
+      }
+      var bar = callEl('glc-call-bar');
+      if (bar && bar.classList) bar.classList.add('has-local-video');
+      applyQualityToSender();
+      sendEvent('switch-video', { on: true });
+      showCallBar(currentStatusText(), 'active');
+    }).catch(function (err) {
+      showCallBar(mediaErrorText(err), 'active');
+    });
+  }
+  function requestVideoSwitch() {
+    if (callState.kind === 'video') { applyVideoSwitch(false); return; }
+    // WhatsApp asks first: the peer can decline and stay voice.
+    sendEvent('video-request');
+    showCallBar(CS.videoRequestSent, 'active');
+  }
+  function flipCamera() {
+    if (callState.kind !== 'video' || callState.sharing) return;
+    var next = callState.facing === 'environment' ? 'user' : 'environment';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    var constraints = videoConstraints();
+    constraints.facingMode = { exact: next };
+    navigator.mediaDevices.getUserMedia({ audio: false, video: constraints })
+      .catch(function () {
+        // Single-camera device: try the plain preference form.
+        var loose = videoConstraints();
+        loose.facingMode = next;
+        return navigator.mediaDevices.getUserMedia(
+          { audio: false, video: loose });
+      })
+      .then(function (camStream) {
+        var track = camStream.getVideoTracks()[0];
+        if (!track) return;
+        callState.facing = next;
+        var old = callState.stream
+          ? callState.stream.getVideoTracks()[0] : null;
+        if (callState.stream) {
+          if (old) callState.stream.removeTrack(old);
+          callState.stream.addTrack(track);
+        }
+        if (old) old.stop();
+        var sender = videoSender();
+        var outgoing = callState.effect !== 'none'
+          ? effectTrack() : track;
+        if (sender && sender.replaceTrack && outgoing) {
+          sender.replaceTrack(outgoing).catch(function () {});
+        }
+        var local = callEl('glc-call-local');
+        if (local) {
+          local.srcObject = callState.stream;
+          if (local.style) {
+            local.style.transform = next === 'user' ? 'scaleX(-1)' : '';
+          }
+          playEl(local);
+        }
+        renderExtraCallUi(uiPhase(callState.lastMode));
+      })
+      .catch(function () {
+        showCallBar(CS.noSecondCamera, 'active');
+      });
+  }
+  // ---- effects (honest canvas approximation) ----
+  // No ML person-segmentation without a dependency, so blur /
+  // backgrounds keep a feathered centre region sharp over a
+  // blurred or gradient frame. Filters / low-light / touch-up
+  // are real canvas filters. Guarded: small canvas, frame-time
+  // watchdog that turns effects off on a struggling device.
+  var effectState = null;
+  function effectTrack() {
+    return effectState && effectState.stream
+      ? effectState.stream.getVideoTracks()[0] : null;
+  }
+  function stopEffects() {
+    if (!effectState) return;
+    if (effectState.raf) cancelAnimationFrame(effectState.raf);
+    if (effectState.stream) {
+      effectState.stream.getTracks().forEach(function (t) { t.stop(); });
+    }
+    effectState = null;
+  }
+  function applyEffect(name) {
+    callState.effect = CALL_EFFECTS.indexOf(name) >= 0 ? name : 'none';
+    savePref('effect', callState.effect);
+    var camTrack = callState.stream
+      ? callState.stream.getVideoTracks()[0] : null;
+    var sender = videoSender();
+    if (callState.effect === 'none' || !camTrack) {
+      stopEffects();
+      if (sender && sender.replaceTrack && camTrack) {
+        sender.replaceTrack(camTrack).catch(function () {});
+      }
+      renderExtraCallUi(uiPhase(callState.lastMode));
+      return;
+    }
+    try {
+      var video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = new MediaStream([camTrack]);
+      playEl(video);
+      var canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 360;
+      var ctx = canvas.getContext('2d');
+      var stream = canvas.captureStream(24);
+      stopEffects();
+      effectState = {
+        video: video, canvas: canvas, ctx: ctx, stream: stream,
+        raf: 0, slowFrames: 0, lastAt: 0,
+      };
+      if (sender && sender.replaceTrack) {
+        sender.replaceTrack(stream.getVideoTracks()[0]).catch(function () {});
+      }
+      var draw = function (now) {
+        if (!effectState) return;
+        var started = (typeof performance !== 'undefined'
+          && performance.now) ? performance.now() : now;
+        drawEffectFrame();
+        var took = ((typeof performance !== 'undefined'
+          && performance.now) ? performance.now() : now) - started;
+        // Performance guard: sustained slow frames = effects off,
+        // plain camera back, honest note to the user.
+        if (took > 45) effectState.slowFrames += 1;
+        else effectState.slowFrames = Math.max(0, effectState.slowFrames - 1);
+        if (effectState.slowFrames > 90) {
+          applyEffect('none');
+          showCallBar(CS.effectsTooSlow, 'active');
+          return;
+        }
+        effectState.raf = requestAnimationFrame(draw);
+      };
+      effectState.raf = requestAnimationFrame(draw);
+    } catch (e) {
+      callState.effect = 'none';
+      showCallBar(CS.effectsUnsupported, 'active');
+    }
+    renderExtraCallUi(uiPhase(callState.lastMode));
+  }
+  function drawEffectFrame() {
+    var s = effectState;
+    if (!s) return;
+    var ctx = s.ctx;
+    var w = s.canvas.width;
+    var h = s.canvas.height;
+    var effect = callState.effect;
+    ctx.save();
+    ctx.filter = 'none';
+    if (effect === 'blur' || effect.indexOf('bg-') === 0) {
+      if (effect === 'blur') {
+        ctx.filter = 'blur(18px) brightness(.92)';
+        ctx.drawImage(s.video, -30, -30, w + 60, h + 60);
+      } else {
+        var grad = ctx.createLinearGradient(0, 0, w, h);
+        if (effect === 'bg-teal') { grad.addColorStop(0, '#075e54'); grad.addColorStop(1, '#128c7e'); }
+        else if (effect === 'bg-sunset') { grad.addColorStop(0, '#7c2d12'); grad.addColorStop(1, '#f59e0b'); }
+        else { grad.addColorStop(0, '#0b1026'); grad.addColorStop(1, '#1e3a5f'); }
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+      // Sharp feathered centre (approximation, not segmentation).
+      ctx.filter = 'none';
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h / 2, w * 0.30, h * 0.46, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(s.video, 0, 0, w, h);
+    } else if (effect === 'warm') {
+      ctx.filter = 'sepia(.35) saturate(1.25) brightness(1.05)';
+      ctx.drawImage(s.video, 0, 0, w, h);
+    } else if (effect === 'mono') {
+      ctx.filter = 'grayscale(1) contrast(1.08)';
+      ctx.drawImage(s.video, 0, 0, w, h);
+    } else if (effect === 'vivid') {
+      ctx.filter = 'saturate(1.55) contrast(1.12)';
+      ctx.drawImage(s.video, 0, 0, w, h);
+    } else if (effect === 'low-light') {
+      ctx.filter = 'brightness(1.45) contrast(1.05) saturate(1.1)';
+      ctx.drawImage(s.video, 0, 0, w, h);
+    } else if (effect === 'touch-up') {
+      ctx.drawImage(s.video, 0, 0, w, h);
+      ctx.globalAlpha = 0.35;
+      ctx.filter = 'blur(6px) brightness(1.06)';
+      ctx.drawImage(s.video, 0, 0, w, h);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.drawImage(s.video, 0, 0, w, h);
+    }
+    ctx.restore();
+  }
+  // ---- quality / stats ----
+  function classifyCallQuality(stats) {
+    var rtt = Number(stats.rttMs) || 0;
+    var jitter = Number(stats.jitterMs) || 0;
+    var loss = Number(stats.lossPct) || 0;
+    if (rtt > 400 || jitter > 60 || loss > 8) return 'poor';
+    if (rtt > 180 || jitter > 30 || loss > 3) return 'good';
+    return 'excellent';
+  }
+  function applyQualityToSender() {
+    try {
+      var sender = videoSender();
+      if (!sender || !sender.getParameters || !sender.setParameters) return;
+      var quality = localPref('quality', '')
+        || callSetting('quality', 'auto');
+      var params = sender.getParameters();
+      if (!params.encodings || !params.encodings.length) {
+        params.encodings = [{}];
+      }
+      params.encodings[0].maxBitrate = quality === 'hd' ? 2500000
+        : quality === 'data-saver' ? 350000 : 1200000;
+      params.encodings[0].scaleResolutionDownBy =
+        quality === 'data-saver' ? 2 : 1;
+      sender.setParameters(params).catch(function () {});
+    } catch (e) { /* sender params are best-effort */ }
+  }
+  function startStatsMonitor() {
+    stopStatsMonitor();
+    var lastLost = 0;
+    var lastReceived = 0;
+    callState.statsTimer = setInterval(function () {
+      if (!callState.pc || !callState.pc.getStats
+        || callState.phase !== 'connected') return;
+      callState.pc.getStats().then(function (report) {
+        var rttMs = 0;
+        var jitterMs = 0;
+        var lost = 0;
+        var received = 0;
+        report.forEach(function (stat) {
+          if (stat.type === 'candidate-pair'
+            && (stat.nominated || stat.state === 'succeeded')
+            && stat.currentRoundTripTime != null) {
+            rttMs = stat.currentRoundTripTime * 1000;
+          }
+          if (stat.type === 'inbound-rtp' && stat.kind === 'audio') {
+            if (stat.jitter != null) jitterMs = stat.jitter * 1000;
+            lost = stat.packetsLost || 0;
+            received = stat.packetsReceived || 0;
+          }
+        });
+        var dLost = Math.max(0, lost - lastLost);
+        var dReceived = Math.max(0, received - lastReceived);
+        lastLost = lost;
+        lastReceived = received;
+        var lossPct = (dLost + dReceived) > 0
+          ? (dLost / (dLost + dReceived)) * 100 : 0;
+        var level = classifyCallQuality({
+          rttMs: rttMs, jitterMs: jitterMs, lossPct: lossPct,
+        });
+        if (level !== callState.qualityLevel) {
+          callState.qualityLevel = level;
+          if (level !== 'poor') callState.poorDismissed = false;
+          sendEvent('quality', { level: level });
+          renderExtraCallUi(uiPhase(callState.lastMode));
+        }
+      }).catch(function () {});
+    }, 3000);
+  }
+  function stopStatsMonitor() {
+    if (callState.statsTimer) {
+      clearInterval(callState.statsTimer);
+      callState.statsTimer = null;
+    }
+  }
+  // ---- more panel: output, volume, quality, ringtone, audio
+  // processing, effects, participants, history ----
+  function renderMorePanel() {
+    var panel = callEl('glc-call-x-morepanel');
+    if (!panel) return;
+    panel.innerHTML = '';
+    function add(html) {
+      var div = document.createElement('div');
+      div.innerHTML = html;
+      panel.appendChild(div);
+      return div;
+    }
+    if (callState.peopleOpen) {
+      var people = add('<b></b><div id="glc-call-x-peoplelist"></div>');
+      people.querySelector('b').textContent = CS.participants;
+      var list = people.querySelector('#glc-call-x-peoplelist');
+      [
+        { name: CS.you, muted: callState.muted, hand: callState.myHand },
+        { name: peerName(), muted: callState.peerMuted, hand: callState.peerHand },
+      ].forEach(function (person) {
+        var rowEl = document.createElement('div');
+        rowEl.textContent = (person.hand ? '✋ ' : '')
+          + person.name + (person.muted ? ' · 🔇 ' + CS.mutedLabel : '');
+        list.appendChild(rowEl);
+      });
+      var pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'glc-call-xbtn';
+      pinBtn.textContent = callState.pinned === 'self'
+        ? CS.pinPeer : CS.pinSelf;
+      pinBtn.addEventListener('click', function () {
+        callState.pinned = callState.pinned === 'self' ? 'peer' : 'self';
+        var bar = callEl('glc-call-bar');
+        if (bar && bar.classList) {
+          bar.classList.toggle('glc-call-pin-self',
+            callState.pinned === 'self');
+        }
+        renderMorePanel();
+      });
+      panel.appendChild(pinBtn);
+    }
+    if (callState.historyOpen) {
+      var hist = add('<b></b><div class="glc-call-xhist" id="glc-call-x-histlist"></div>');
+      hist.querySelector('b').textContent = CS.callHistory;
+      renderHistoryList(hist.querySelector('#glc-call-x-histlist'));
+    }
+    if (callState.phase === 'idle') return;
+    var out = add('<label><span></span><select id="glc-call-x-output"></select></label>'
+      + '<div class="hint" id="glc-call-x-bthint"></div>');
+    out.querySelector('label span').textContent = CS.speakerOutput;
+    out.querySelector('#glc-call-x-bthint').textContent = CS.bluetoothHint;
+    fillOutputDevices(out.querySelector('#glc-call-x-output'));
+    var vol = add('<label><span></span>'
+      + '<input type="range" id="glc-call-x-volume" min="0" max="100" step="5"></label>');
+    vol.querySelector('label span').textContent = CS.volume;
+    var volInput = vol.querySelector('#glc-call-x-volume');
+    volInput.value = String(Math.round((callState.volume == null
+      ? 1 : callState.volume) * 100));
+    volInput.addEventListener('input', function () {
+      callState.volume = Number(volInput.value) / 100;
+      var remote = callEl('glc-call-remote');
+      if (remote) remote.volume = callState.volume;
+    });
+    var quality = add('<label><span></span><select id="glc-call-x-qualitysel">'
+      + '<option value="auto"></option><option value="hd">HD</option>'
+      + '<option value="data-saver"></option></select></label>');
+    quality.querySelector('label span').textContent = CS.videoQuality;
+    var qSel = quality.querySelector('#glc-call-x-qualitysel');
+    qSel.children[0].textContent = CS.qualityAuto;
+    qSel.children[2].textContent = CS.qualityDataSaver;
+    qSel.value = localPref('quality', '') || callSetting('quality', 'auto');
+    qSel.addEventListener('change', function () {
+      savePref('quality', qSel.value);
+      applyQualityToSender();
+    });
+    var ring = add('<label><span></span><select id="glc-call-x-ringtone">'
+      + CALL_RINGTONES.map(function (r) {
+        return '<option value="' + r + '"></option>';
+      }).join('') + '</select></label>');
+    ring.querySelector('label span').textContent = CS.ringtone;
+    var rSel = ring.querySelector('#glc-call-x-ringtone');
+    Array.prototype.forEach.call(rSel.children, function (opt) {
+      opt.textContent = CS['ringtone_' + opt.value];
+    });
+    rSel.value = ringtoneChoice();
+    rSel.addEventListener('change', function () {
+      savePref('ringtone', rSel.value);
+      if (rSel.value !== 'none') playRingtoneOnce(rSel.value);
+    });
+    var audio = add('<b></b>');
+    audio.querySelector('b').textContent = CS.audioProcessing;
+    [['noise', CS.noiseSuppression, 'noiseSuppression'],
+     ['echo', CS.echoCancellation, 'echoCancellation'],
+     ['gain', CS.autoGain, 'autoGain']].forEach(function (cfg) {
+      var label = document.createElement('label');
+      var box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = audioConstraints()[
+        cfg[0] === 'noise' ? 'noiseSuppression'
+          : cfg[0] === 'echo' ? 'echoCancellation' : 'autoGainControl'];
+      box.addEventListener('change', function () {
+        callState.audioPrefs = callState.audioPrefs || {};
+        callState.audioPrefs[cfg[0]] = box.checked;
+        savePref('audio-' + cfg[0], box.checked);
+        var track = callState.stream
+          ? callState.stream.getAudioTracks()[0] : null;
+        if (track && track.applyConstraints) {
+          track.applyConstraints(audioConstraints()).catch(function () {});
+        }
+      });
+      label.appendChild(box);
+      label.appendChild(document.createTextNode(' ' + cfg[1]));
+      panel.appendChild(label);
+    });
+    if (callState.kind === 'video' && callSetting('effectsEnabled', true)) {
+      var fx = add('<label><span></span><select id="glc-call-x-effectsel">'
+        + CALL_EFFECTS.map(function (name) {
+          return '<option value="' + name + '"></option>';
+        }).join('') + '</select></label><div class="hint"></div>');
+      fx.querySelector('label span').textContent = CS.effects;
+      fx.querySelector('.hint').textContent = CS.effectsNote;
+      var fxSel = fx.querySelector('#glc-call-x-effectsel');
+      Array.prototype.forEach.call(fxSel.children, function (opt) {
+        opt.textContent = CS['effect_' + opt.value.replace(/-/g, '_')];
+      });
+      fxSel.value = callState.effect || 'none';
+      fxSel.addEventListener('change', function () {
+        applyEffect(fxSel.value);
+      });
+    }
+  }
+  function fillOutputDevices(select) {
+    if (!select) return;
+    var remote = callEl('glc-call-remote');
+    var supported = remote && typeof remote.setSinkId === 'function'
+      && navigator.mediaDevices
+      && navigator.mediaDevices.enumerateDevices;
+    select.innerHTML = '';
+    var def = document.createElement('option');
+    def.value = '';
+    def.textContent = CS.defaultOutput;
+    select.appendChild(def);
+    if (!supported) {
+      select.disabled = true;
+      var note = document.createElement('option');
+      note.textContent = CS.outputUnsupported;
+      select.appendChild(note);
+      return;
+    }
+    navigator.mediaDevices.enumerateDevices().then(function (devices) {
+      devices.filter(function (d) { return d.kind === 'audiooutput'; })
+        .forEach(function (device, index) {
+          var opt = document.createElement('option');
+          opt.value = device.deviceId;
+          opt.textContent = device.label
+            || (CS.speakerOutput + ' ' + (index + 1));
+          select.appendChild(opt);
+        });
+      select.value = callState.outputId || '';
+    }).catch(function () {});
+    select.addEventListener('change', function () {
+      callState.outputId = select.value;
+      savePref('output', select.value);
+      var el = callEl('glc-call-remote');
+      if (el && el.setSinkId) {
+        el.setSinkId(select.value).catch(function () {
+          showCallBar(CS.outputUnsupported, 'active');
+        });
+      }
+    });
+  }
+  function renderHistoryList(list) {
+    if (!list) return;
+    list.innerHTML = '';
+    var rows = callState.history || [];
+    if (!rows.length) {
+      list.textContent = CS.noCallHistory;
+      return;
+    }
+    rows.forEach(function (row) {
+      var div = document.createElement('div');
+      var label = document.createElement('span');
+      var when = row.startedAt
+        ? new Date(row.startedAt).toLocaleString() : '';
+      label.textContent = (row.kind === 'video' ? '📹 ' : '📞 ')
+        + (row.missed ? CS.missedShort + ' · ' : '')
+        + (row.customerName || row.startedByName || peerName())
+        + ' · ' + when
+        + (row.durationSeconds
+          ? ' · ' + fmtClock(row.durationSeconds) : '');
+      div.appendChild(label);
+      var back = document.createElement('button');
+      back.type = 'button';
+      back.textContent = CS.callBack;
+      back.addEventListener('click', function () {
+        callState.historyOpen = false;
+        callState.moreOpen = false;
+        startCall(row.kind === 'video' ? 'video' : 'voice');
+      });
+      div.appendChild(back);
+      list.appendChild(div);
+    });
+  }
+  function loadCallHistory() {
+    return callApi('/history').then(function (data) {
+      callState.history = (data && data.history) || [];
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+  }
+  // ---- pre-join preview (own camera, before Accept) ----
+  function togglePreview() {
+    if (callState.previewStream) {
+      callState.previewStream.getTracks().forEach(function (t) { t.stop(); });
+      callState.previewStream = null;
+      var localOff = callEl('glc-call-local');
+      if (localOff) { localOff.srcObject = null; localOff.hidden = true; }
+      renderExtraCallUi('incoming');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCallBar(CS.unsupported, 'incoming');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({
+      audio: audioConstraints(),
+      video: callState.kind === 'video' ? videoConstraints() : false,
+    }).then(function (stream) {
+      callState.previewStream = stream;
+      var local = callEl('glc-call-local');
+      if (local && stream.getVideoTracks().length) {
+        local.srcObject = stream;
+        local.muted = true;
+        local.hidden = false;
+        playEl(local);
+      }
+      renderExtraCallUi('incoming');
+    }).catch(function (err) {
+      showCallBar(mediaErrorText(err), 'incoming');
+    });
+  }
+  function wireExtraCallUi() {
+    function on(id, fn) {
+      var el = callEl(id);
+      if (el && el.addEventListener) el.addEventListener('click', fn);
+    }
+    on('glc-call-x-premute', function () {
+      callState.preMute = !callState.preMute;
+      renderExtraCallUi('incoming');
+    });
+    on('glc-call-x-precam', function () {
+      callState.preCamOff = !callState.preCamOff;
+      renderExtraCallUi('incoming');
+    });
+    on('glc-call-x-preview', togglePreview);
+    on('glc-call-x-switch', requestVideoSwitch);
+    on('glc-call-x-flip', flipCamera);
+    on('glc-call-x-effects', function () {
+      callState.moreOpen = true;
+      callState.peopleOpen = false;
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+    on('glc-call-x-react', function () {
+      callState.reactOpen = !callState.reactOpen;
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+    on('glc-call-x-hand', function () {
+      callState.myHand = !callState.myHand;
+      sendEvent('hand', { raised: callState.myHand });
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+    on('glc-call-x-chat', function () {
+      callState.chatOpen = !callState.chatOpen;
+      if (callState.chatOpen) callState.unreadChat = 0;
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+    on('glc-call-x-chatsend', sendCallChat);
+    var chatInput = callEl('glc-call-x-chatinput');
+    if (chatInput && chatInput.addEventListener) {
+      chatInput.addEventListener('keydown', function (ev) {
+        if (ev && ev.key === 'Enter') sendCallChat();
+      });
+    }
+    on('glc-call-x-hold', toggleHold);
+    on('glc-call-x-people', function () {
+      callState.peopleOpen = !callState.peopleOpen;
+      callState.moreOpen = callState.peopleOpen;
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+    on('glc-call-x-add', function () {
+      if (callCfg.onAddParticipant) {
+        callCfg.onAddParticipant(callState.call);
+      }
+    });
+    on('glc-call-x-more', function () {
+      callState.moreOpen = !callState.moreOpen;
+      if (!callState.moreOpen) callState.peopleOpen = false;
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+    on('glc-call-x-callback', function () {
+      var kind = callState.endedInfo && callState.endedInfo.kind;
+      callState.endedInfo = null;
+      startCall(kind === 'video' ? 'video' : 'voice');
+    });
+    on('glc-call-x-voicenote', function () {
+      // One tap to a voice/video note after a missed call: the
+      // host (widget/console) opens its recorder/composer.
+      if (callCfg.onVoiceNote) callCfg.onVoiceNote();
+      else if (callCfg.onMessage) callCfg.onMessage();
+    });
+    on('glc-call-x-message', function () {
+      if (callCfg.onMessage) callCfg.onMessage();
+    });
+    on('glc-call-x-history', function () {
+      callState.historyOpen = !callState.historyOpen;
+      callState.moreOpen = callState.historyOpen;
+      if (callState.historyOpen) loadCallHistory();
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
+  }
+  function handleCallEvent(ev) {
+    if (!ev || !ev.name) return;
+    if (ev.name === 'reaction') {
+      showReaction(ev.emoji, false);
+    } else if (ev.name === 'hand') {
+      callState.peerHand = !!ev.raised;
+      if (ev.raised) showCallBar('✋ ' + CS.peerRaisedHand, 'active');
+    } else if (ev.name === 'chat') {
+      appendCallChat(ev.text || '', false);
+      if (!callState.chatOpen) callState.unreadChat += 1;
+    } else if (ev.name === 'message') {
+      showCallBar('💬 ' + (ev.text || ''), 'active');
+    } else if (ev.name === 'mute-state') {
+      callState.peerMuted = !!ev.muted;
+    } else if (ev.name === 'cam-state') {
+      callState.peerCamOff = !!ev.camOff;
+    } else if (ev.name === 'hold') {
+      callState.peerHold = !!ev.on;
+      showCallBar(ev.on ? CS.peerOnHold : currentStatusText(), 'active');
+    } else if (ev.name === 'video-request') {
+      callState.videoRequested = true;
+    } else if (ev.name === 'video-accept') {
+      applyVideoSwitch(true);
+    } else if (ev.name === 'video-decline') {
+      showCallBar(CS.videoDeclined, 'active');
+    } else if (ev.name === 'switch-video') {
+      callState.peerCamOff = !ev.on;
+      if (ev.on) callState.kind = 'video';
+      showCallBar(currentStatusText(), 'active');
+    } else if (ev.name === 'share-state') {
+      callState.peerSharing = !!ev.sharing;
+    } else if (ev.name === 'quality') {
+      callState.peerQuality = ev.level;
+    }
+    renderExtraCallUi(uiPhase(callState.lastMode));
+  }
+  function resetExtraCallState() {
+    stopIncomingAlerts();
+    stopStatsMonitor();
+    stopEffects();
+    if (callState.previewStream) {
+      callState.previewStream.getTracks().forEach(function (t) { t.stop(); });
+      callState.previewStream = null;
+    }
+    callState.peerMuted = false;
+    callState.peerCamOff = false;
+    callState.peerHand = false;
+    callState.peerHold = false;
+    callState.peerSharing = false;
+    callState.myHand = false;
+    callState.onHold = false;
+    callState.reactOpen = false;
+    callState.chatOpen = false;
+    callState.moreOpen = false;
+    callState.peopleOpen = false;
+    callState.unreadChat = 0;
+    callState.videoRequested = false;
+    callState.qualityLevel = '';
+    callState.poorDismissed = false;
+    callState.waitingCalls = [];
+    callState.waitingShownId = 0;
+    callState.preMute = false;
+    callState.preCamOff = false;
+    callState.incomingSilent = false;
+  }
+// ==== GLC CALL CLIENT END ====
 </script>
 
 <% const firstMessage = messages && messages.length ? messages[0] : null; %>

@@ -290,12 +290,73 @@
     callBannerEl.href = '/admin/conversations/' + call.conversationId;
     callBannerEl.textContent = (call.kind === 'video' ? '📹 Incoming video call from '
       : '📞 Incoming voice call from ') + (call.customerName || 'Guest')
+      + (call.silent ? ' (unknown caller — silenced)' : '')
       + ' — tap here to answer';
     callBannerEl.hidden = false;
     if (notifiedCallId !== call.id) {
       notifiedCallId = call.id;
       notify('Incoming call', (call.customerName || 'Guest') + ' is calling.');
     }
+  }
+  // Missed-call banner: recent missed customer calls with a
+  // one-tap callback (opens the thread; the call buttons there
+  // call back). Dismissed ids are remembered locally so it shows
+  // once, not on every poll.
+  var missedBannerEl = null;
+  function renderMissedBanner(calls) {
+    var dismissed = [];
+    try {
+      dismissed = JSON.parse(localStorage.getItem('glc-missed-dismissed') || '[]');
+    } catch (e) { dismissed = []; }
+    var call = (calls || []).filter(function (c) {
+      return dismissed.indexOf(c.id) < 0;
+    })[0];
+    if (!call) {
+      if (missedBannerEl) missedBannerEl.hidden = true;
+      return;
+    }
+    if (!missedBannerEl) {
+      missedBannerEl = document.createElement('div');
+      missedBannerEl.id = 'glc-missed-call-banner';
+      missedBannerEl.setAttribute('role', 'alert');
+      missedBannerEl.style.cssText = 'position:fixed;top:150px;right:16px;z-index:998;'
+        + 'background:#2b1215;color:#ffd7d7;border:2px solid #e5484d;'
+        + 'border-radius:16px;padding:14px 18px;font-weight:700;font-size:15px;'
+        + 'box-shadow:0 16px 42px rgba(0,0,0,.35);'
+        + 'max-width:min(400px,calc(100vw - 32px))';
+      document.body.appendChild(missedBannerEl);
+    }
+    missedBannerEl.innerHTML = '';
+    var text = document.createElement('div');
+    text.textContent = '📞 Missed ' + (call.kind === 'video' ? 'video' : 'voice')
+      + ' call from ' + (call.customerName || 'Guest');
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+    var back = document.createElement('a');
+    back.href = '/admin/conversations/' + call.conversationId;
+    back.textContent = 'Call back';
+    back.style.cssText = 'background:#25d366;color:#06281a;border-radius:999px;'
+      + 'padding:8px 16px;font-weight:800;text-decoration:none';
+    var dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.textContent = 'Dismiss';
+    dismiss.style.cssText = 'background:transparent;color:#ffd7d7;'
+      + 'border:1px solid #e5484d;border-radius:999px;padding:8px 16px;'
+      + 'font-weight:700;cursor:pointer';
+    dismiss.addEventListener('click', function () {
+      try {
+        var list = JSON.parse(localStorage.getItem('glc-missed-dismissed') || '[]');
+        list.push(call.id);
+        localStorage.setItem('glc-missed-dismissed',
+          JSON.stringify(list.slice(-50)));
+      } catch (e) { /* private mode */ }
+      missedBannerEl.hidden = true;
+    });
+    row.appendChild(back);
+    row.appendChild(dismiss);
+    missedBannerEl.appendChild(text);
+    missedBannerEl.appendChild(row);
+    missedBannerEl.hidden = false;
   }
   // Floating call pill on every console page (feat/chat-call-ux):
   // while a call is hosted by the popup window or another tab,
@@ -450,9 +511,13 @@
         var incomingCalls = Array.isArray(data.incomingCalls)
           ? data.incomingCalls : [];
         renderCallBanner(incomingCalls);
-        if (incomingCalls.length && canPlay()) startRing();
+        renderMissedBanner(Array.isArray(data.missedCalls) ? data.missedCalls : []);
+        // Silence unknown callers: banner + notification only,
+        // the ring stays quiet for silenced calls.
+        var loudCalls = incomingCalls.filter(function (c) { return !c.silent; });
+        if (loudCalls.length && canPlay()) startRing();
         else if (incomingCalls.length) render();
-        var callRinging = incomingCalls.length > 0;
+        var callRinging = loudCalls.length > 0;
         if (!first && decision.transferFor.length) {
           var tc = decision.transferFor[0];
           notify('Chat transferred to you',

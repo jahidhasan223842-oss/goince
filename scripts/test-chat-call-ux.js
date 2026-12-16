@@ -400,11 +400,11 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
     && agent.els['glc-call-name'].textContent === 'Karim'
     && agent.els['glc-call-avatar-img'].hidden === false
     && /^\d+:\d{2}$/.test(agent.els['glc-call-timer'].textContent));
-  check('outgoing: only big labelled Cancel (+ Minimize), no guessing',
+  check('outgoing: big labelled Cancel + mute before answer (WhatsApp), no guessing',
     agent.els['glc-call-end'].hidden === false
     && labelOf(agent, 'glc-call-end') === 'Cancel'
     && agent.els['glc-call-accept'].hidden
-    && agent.els['glc-call-mute'].hidden
+    && agent.els['glc-call-mute'].hidden === false
     && agent.els['glc-call-speaker'].hidden
     && agent.els['glc-call-minimize'].hidden === false
     && labelOf(agent, 'glc-call-minimize') === 'Minimize');

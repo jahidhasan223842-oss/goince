@@ -62,6 +62,7 @@ const chatQr = require('./lib/chat-qr');
 const chatBranding = require('./lib/chat-branding');
 const autoReply = require('./lib/chat-auto-reply');
 const chatTurn = require('./lib/chat-turn');
+const chatCalls = require('./lib/chat-calls');
 const tawk = require('./lib/chat-tawk');
 const improvements = require('./lib/chat-improvements');
 const bcrypt = require('bcryptjs');
@@ -1218,6 +1219,28 @@ function createApp(db, options) {
     if (body.calls_present === '1') {
       patch.callsEnabled = body.calls_enabled === '1';
       patch.screenShareEnabled = body.screen_share_enabled === '1';
+      // WhatsApp-style call features (feat/chat-whatsapp-call):
+      // own marker so an older cached Calls form can never wipe
+      // these toggles by omitting their checkboxes.
+      if (body.whatsapp_calls_present === '1') {
+      patch.groupCallsEnabled = body.group_calls_enabled === '1';
+      patch.callLinksEnabled = body.call_links_enabled === '1';
+      patch.scheduledCallsEnabled = body.scheduled_calls_enabled === '1';
+      patch.voiceChatEnabled = body.voice_chat_enabled === '1';
+      patch.callWaitingRoomEnabled = body.call_waiting_room_enabled === '1';
+      patch.callEffectsEnabled = body.call_effects_enabled === '1';
+      patch.callReactionsEnabled = body.call_reactions_enabled === '1';
+      patch.callVibrationEnabled = body.call_vibration_enabled === '1';
+      patch.silenceUnknownCallers = body.silence_unknown_callers === '1';
+      patch.callNoiseSuppression = body.call_noise_suppression === '1';
+      patch.callEchoCancellation = body.call_echo_cancellation === '1';
+      patch.callAutoGain = body.call_auto_gain === '1';
+      patch.callQuality = chatCalls.CALL_QUALITIES.includes(body.call_quality)
+        ? body.call_quality : 'auto';
+      patch.callRingtone = chatCalls.RINGTONES.includes(body.call_ringtone)
+        ? body.call_ringtone : 'classic';
+      patch.maxGroupParticipants = body.max_group_participants;
+      }
     }
     let turnChanged = false;
     if (body.turn_present === '1') {
@@ -2000,6 +2023,7 @@ function createApp(db, options) {
       propertyActive: cfg.propertyActive !== false,
       callsEnabled: cfg.callsEnabled !== false,
       screenShareEnabled: cfg.screenShareEnabled !== false,
+      callSettings: chatCalls.publicCallSettings(cfg),
       feedback: { enabled: cfg.feedbackEnabled !== false, url: '/feedback' },
       autoOpenEnabled: cfg.autoOpenEnabled !== false,
       sounds: await widgetSoundPayload(cfg),
@@ -5070,8 +5094,9 @@ function createApp(db, options) {
         incomingCalls: await (async () => {
           try {
             const [rows] = await db.query(
-              "SELECT chat_calls.id, chat_calls.conversation_id, chat_calls.kind, chat_calls.started_at, chat_conversations.customer_name, chat_conversations.joined_agent_key FROM chat_calls JOIN chat_conversations ON chat_conversations.id = chat_calls.conversation_id WHERE chat_calls.status = 'ringing' AND chat_calls.started_by = 'customer' AND chat_conversations.status = 'open' ORDER BY chat_calls.id DESC LIMIT 5");
+              "SELECT chat_calls.id, chat_calls.conversation_id, chat_calls.kind, chat_calls.started_at, chat_conversations.customer_name, chat_conversations.customer_phone, chat_conversations.joined_agent_key FROM chat_calls JOIN chat_conversations ON chat_conversations.id = chat_calls.conversation_id WHERE chat_calls.status = 'ringing' AND chat_calls.started_by = 'customer' AND chat_conversations.status = 'open' ORDER BY chat_calls.id DESC LIMIT 5");
             const now = Date.now();
+            const cfg = await getConfig();
             return (rows || [])
               .filter((r) => !r.started_at
                 || now - new Date(r.started_at).getTime() < 45000)
@@ -5081,6 +5106,27 @@ function createApp(db, options) {
                 id: Number(r.id), conversationId: Number(r.conversation_id),
                 kind: r.kind, customerName: r.customer_name || 'Guest',
                 startedAt: r.started_at,
+                // Silence unknown callers: banner yes, ring no.
+                silent: cfg.silenceUnknownCallers === true
+                  && chatCalls.isUnknownCaller(r),
+              }));
+          } catch (e) { return []; }
+        })(),
+        // Missed customer calls from the last 15 minutes: the
+        // alert script banners them once (dismissed locally)
+        // with a one-tap callback into the thread.
+        missedCalls: await (async () => {
+          try {
+            const [rows] = await db.query(
+              "SELECT chat_calls.id, chat_calls.conversation_id, chat_calls.kind, chat_calls.ended_at, chat_conversations.customer_name FROM chat_calls JOIN chat_conversations ON chat_conversations.id = chat_calls.conversation_id WHERE chat_calls.status = 'missed' AND chat_calls.started_by = 'customer' ORDER BY chat_calls.id DESC LIMIT 5");
+            const now = Date.now();
+            return (rows || [])
+              .filter((r) => r.ended_at
+                && now - new Date(r.ended_at).getTime() < 15 * 60 * 1000)
+              .map((r) => ({
+                id: Number(r.id), conversationId: Number(r.conversation_id),
+                kind: r.kind, customerName: r.customer_name || 'Guest',
+                endedAt: r.ended_at,
               }));
           } catch (e) { return []; }
         })(),
@@ -8711,7 +8757,7 @@ function createApp(db, options) {
   };
   const CALL_RING_TIMEOUT_MS = 45 * 1000;
   const CALL_ACCEPTED_IDLE_MS = 90 * 1000;
-  const CALL_SIGNAL_TYPES = ['offer', 'answer', 'ice', 'accept', 'reject', 'end', 'ping', 'ice-restart'];
+  const CALL_SIGNAL_TYPES = ['offer', 'answer', 'ice', 'accept', 'reject', 'end', 'ping', 'ice-restart', 'event'];
   async function latestCallFor(conversationId) {
     try {
       const [rows] = await db.query(
@@ -8881,6 +8927,27 @@ function createApp(db, options) {
     const signals = latest && (active || terminalFresh)
       ? await callSignalsSince(latest.id, since, forSender) : [];
     const cfg = await getConfig();
+    // Call waiting (agent side): another customer ringing on a
+    // different conversation while this call is live. The client
+    // offers hold-and-answer / end-and-answer / reject / message.
+    let waitingCalls = [];
+    if (forSender === 'agent' && active && active.status === 'accepted') {
+      try {
+        const [rows] = await db.query(
+          "SELECT chat_calls.id, chat_calls.conversation_id, chat_calls.kind, chat_calls.started_at, chat_conversations.customer_name, chat_conversations.customer_phone FROM chat_calls JOIN chat_conversations ON chat_conversations.id = chat_calls.conversation_id WHERE chat_calls.status = 'ringing' AND chat_calls.started_by = 'customer' AND chat_calls.conversation_id <> ? ORDER BY chat_calls.id DESC LIMIT 3",
+          [conversation.id]);
+        const now = Date.now();
+        waitingCalls = (rows || [])
+          .filter((r) => !r.started_at
+            || now - new Date(r.started_at).getTime() < CALL_RING_TIMEOUT_MS)
+          .map((r) => ({
+            id: Number(r.id), conversationId: Number(r.conversation_id),
+            kind: r.kind, customerName: r.customer_name || 'Guest',
+            silent: cfg.silenceUnknownCallers === true
+              && chatCalls.isUnknownCaller(r),
+          }));
+      } catch (e) { waitingCalls = []; }
+    }
     return {
       ok: true,
       call: publicCall(active),
@@ -8888,8 +8955,27 @@ function createApp(db, options) {
       signals,
       callsEnabled: cfg.callsEnabled !== false,
       screenShareEnabled: cfg.screenShareEnabled !== false,
+      callSettings: chatCalls.publicCallSettings(cfg),
+      // Silence unknown callers, for the ringing side's own UI.
+      silentIncoming: !!(active && active.status === 'ringing'
+        && active.started_by === 'customer'
+        && cfg.silenceUnknownCallers === true
+        && chatCalls.isUnknownCaller(conversation)),
+      waitingCalls,
       ringTimeoutSeconds: CALL_RING_TIMEOUT_MS / 1000,
     };
+  }
+  async function callHistoryRows(conversationId, limit) {
+    try {
+      const [rows] = conversationId
+        ? await db.query(
+          'SELECT chat_calls.*, chat_conversations.customer_name FROM chat_calls JOIN chat_conversations ON chat_conversations.id = chat_calls.conversation_id WHERE chat_calls.conversation_id = ? ORDER BY chat_calls.id DESC LIMIT ?',
+          [conversationId, limit || 30])
+        : await db.query(
+          'SELECT chat_calls.*, chat_conversations.customer_name FROM chat_calls JOIN chat_conversations ON chat_conversations.id = chat_calls.conversation_id ORDER BY chat_calls.id DESC LIMIT ?',
+          [limit || 50]);
+      return (rows || []).map(chatCalls.publicHistoryRow);
+    } catch (e) { return []; }
   }
   // Agent side. Starting needs the joined agent (or owner); seeing
   // and answering a CUSTOMER call does not — accept joins the chat.
@@ -8950,7 +9036,7 @@ function createApp(db, options) {
           await claimJoin(conversation, identity, false).catch(() => null);
         }
       }
-      const result = await handleCallSignal(conversation, 'agent', req.body || {});
+      const result = await handleCallSignal(conversation, 'agent', req.body || {}, identity);
       return res.status(result.ok ? 200 : (result.status || 400)).json(result);
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
@@ -9031,7 +9117,33 @@ function createApp(db, options) {
       return await iceServersPayload(res);
     } catch (err) { return res.status(500).json({ ok: false }); }
   });
-  async function handleCallSignal(conversation, sender, body) {
+  // Call history (WhatsApp Calls tab): this conversation's calls
+  // for the widget/console panel, and every call for the console
+  // Calls page. Callback = the existing call/start on that
+  // conversation; missed rows are flagged for one-tap callback.
+  app.get('/admin/conversations/:id/call/history', requireAdminUi, async (req, res) => {
+    try {
+      const conversation = await getConversationById(req.params.id);
+      if (!conversation) return res.status(404).json({ ok: false });
+      return res.json({ ok: true, history: await callHistoryRows(conversation.id, 30) });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.get('/api/conversations/:identifier/call/history', async (req, res) => {
+    try {
+      const conversation = await findCurrentConversation(String(req.params.identifier || ''));
+      if (!conversation) return res.status(404).json({ ok: false });
+      if (await isBlockedVisitor(conversation, conversation.ip_hash || '')) {
+        return res.status(403).json({ ok: false, error: 'Blocked.' });
+      }
+      return res.json({ ok: true, history: await callHistoryRows(conversation.id, 30) });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  app.get('/admin/calls/history.json', requireAdminUi, async (req, res) => {
+    try {
+      return res.json({ ok: true, history: await callHistoryRows(null, 50) });
+    } catch (err) { return res.status(500).json({ ok: false }); }
+  });
+  async function handleCallSignal(conversation, sender, body, identity) {
     const call = await activeCallFor(conversation.id);
     if (!call) return { ok: false, status: 409, error: 'No active call.' };
     const type = String(body.type || '');
@@ -9048,6 +9160,29 @@ function createApp(db, options) {
     if (['offer', 'answer', 'ice', 'ice-restart', 'resume'].includes(type)
       && call.status !== 'accepted') {
       return { ok: false, status: 409, error: 'Call is not accepted yet.' };
+    }
+    // WhatsApp in-call events (reaction / hand / chat / hold /
+    // video switch / state sync). Validated against a whitelist
+    // in lib/chat-calls.js; only 'message' (reject-with-message,
+    // call-waiting reply) may travel while still ringing, and
+    // only from the side being called.
+    let callEvent = null;
+    if (type === 'event') {
+      callEvent = chatCalls.cleanCallEvent(body.payload);
+      if (!callEvent) {
+        return { ok: false, status: 400, error: 'Unknown call event.' };
+      }
+      const cfg = await getConfig();
+      if (callEvent.name === 'reaction' && cfg.callReactionsEnabled === false) {
+        return { ok: false, status: 403, error: 'Reactions are turned off.' };
+      }
+      if (callEvent.name === 'message') {
+        if (call.status !== 'ringing' || isStarter) {
+          return { ok: false, status: 409, error: 'Message reply is only for an incoming call.' };
+        }
+      } else if (call.status !== 'accepted') {
+        return { ok: false, status: 409, error: 'Call is not accepted yet.' };
+      }
     }
     if (type === 'answer') {
       // Answer only the other side's latest offer, never our own.
@@ -9084,6 +9219,18 @@ function createApp(db, options) {
         usernameFragment: p.usernameFragment
           ? String(p.usernameFragment).slice(0, 128) : null,
       });
+    } else if (type === 'event') {
+      payloadJson = JSON.stringify(callEvent);
+      // In-call chat and reject-with-message land in the thread
+      // too (WhatsApp keeps them in the chat), as real messages
+      // from that side — never as a hidden note.
+      if (callEvent.name === 'chat' || callEvent.name === 'message') {
+        await insertChatMessage(conversation.id,
+          sender === 'agent' ? 'admin' : 'customer', callEvent.text,
+          sender === 'agent' ? (identity || { name: 'Agent' })
+            : { name: conversation.customer_name || 'Customer' },
+          null).catch(() => {});
+      }
     }
     if (['accept', 'reject', 'end'].includes(type)) {
       const next = type === 'accept' ? 'accepted'
