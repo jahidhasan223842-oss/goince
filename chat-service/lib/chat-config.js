@@ -151,11 +151,20 @@ const DEFAULT_CONFIG = {
   greetingCheckout: '',
   autoCloseHours: 0, // legacy (pre-batch3 idle-hours); superseded below
   // Auto-close on client inactivity (feat/chat-batch3): minutes
-  // after the customer's last message, only while an agent has
-  // joined AND replied and the chat is waiting on the customer.
-  // Unjoined chats waiting for an agent never auto-close.
-  // Choices 15 / 30 / 60 / 180 / 1440 / 0 (Never); default 60.
-  autoCloseMinutes: 60,
+  // after the AGENT's last reply, only while an agent has joined
+  // AND replied and the chat is waiting on the customer.
+  // Unjoined chats waiting for an agent never auto-close, and
+  // neither do chats where the customer spoke last.
+  // Choices 15 / 30 / 60 / 180 / 1440 / 0 (Never); default 15 —
+  // the owner's spec from the start ("auto-close after 15
+  // minutes"). The old 60 default made chats stay open at 15
+  // minutes and read as "auto-close does not work" (owner report
+  // 2026-12-16); configFromRows migrates a stored old-default 60
+  // to 15 once (autoCloseVersion), while an explicit 0/30/180/
+  // 1440 choice is kept, and re-choosing 60 after the migration
+  // sticks because the version marker is then stored.
+  autoCloseMinutes: 15,
+  autoCloseVersion: 2,
   firstResponseTargetMinutes: 5,
   emailConfigured: false,
   lastAdminSeenAt: 0,
@@ -624,6 +633,10 @@ function sanitizeConfig(input) {
     cfg.autoCloseMinutes = [15, 30, 60, 180, 1440, 0].includes(n)
       ? n : DEFAULT_CONFIG.autoCloseMinutes;
   }
+  if (src.autoCloseVersion !== undefined) {
+    const n = parseInt(src.autoCloseVersion, 10);
+    cfg.autoCloseVersion = Number.isFinite(n) ? n : DEFAULT_CONFIG.autoCloseVersion;
+  }
   if (src.firstResponseTargetMinutes !== undefined) {
     cfg.firstResponseTargetMinutes = Math.min(1440, Math.max(1,
       parseInt(src.firstResponseTargetMinutes, 10) || DEFAULT_CONFIG.firstResponseTargetMinutes));
@@ -653,6 +666,20 @@ function configFromRows(rows) {
     raw.videoMaxMb = DEFAULT_CONFIG.videoMaxMb;
     raw.audioMaxMb = DEFAULT_CONFIG.audioMaxMb;
     raw.fileMaxMb = DEFAULT_CONFIG.fileMaxMb;
+  }
+  // Auto-close default fix, once: the old default was 60 minutes
+  // and every Settings save stored it, so a stored 60 usually
+  // means "never chosen", not "owner wants an hour" — the owner
+  // expected 15 and reported the chat still open at 15 minutes.
+  // Move a stored 60 (or a missing value) to 15; keep an explicit
+  // 0 (Never) / 30 / 180 / 1440. The version marker persists on
+  // the next save, after which re-choosing 60 in Settings sticks.
+  if (raw.autoCloseVersion !== 2) {
+    raw.autoCloseVersion = 2;
+    if (raw.autoCloseMinutes === undefined
+      || Number(raw.autoCloseMinutes) === 60) {
+      raw.autoCloseMinutes = 15;
+    }
   }
   return sanitizeConfig({ ...DEFAULT_CONFIG, ...raw });
 }

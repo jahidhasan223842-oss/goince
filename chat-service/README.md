@@ -387,15 +387,20 @@ second ("36s ago", then minutes).
   last run + next check.
 - **Auto-close on client inactivity**: Settings → Auto-close
   inactive chats: 15m / 30m / 1h / 3h / 24h / Never, **default
-  1 hour** after the customer's last message — only when an agent
-  has joined AND replied and the chat is waiting on the customer.
-  Unjoined chats waiting for an agent never auto-close. This
-  aligns/replaces the older idle-hours auto-close (same lazy sweep
-  mechanism, new rule; the old hours field is mapped onto the
-  nearest choice if posted). On auto-close the customer sees
-  "Chat closed automatically due to inactivity", the widget shows
-  closed + Start new chat, the console moves it to History, and
-  reopen still works.
+  15 minutes** counted from the agent's last reply — only when an
+  agent has joined AND replied and the chat is waiting on the
+  customer. Unjoined chats waiting for an agent, bot-only chats,
+  chats where the customer spoke last, chats with a call in
+  progress / a pending scheduled message / recent typing never
+  auto-close. A stored old-default 60 is migrated to 15 once
+  (explicit Never/30m/3h/24h kept; re-choosing 1h afterwards
+  sticks). The sweep runs on its own minute timer (plus a boot
+  run and lazy ticks on widget/console traffic) and compares
+  MySQL `UNIX_TIMESTAMP` epochs, so host/DB timezone differences
+  cannot skew it; Settings shows the last check + closed count.
+  On auto-close the customer sees "Chat closed automatically due
+  to inactivity", the widget shows closed + Start new chat, the
+  console moves it to History, and reopen still works.
 - **Settings, one option per card**: every setting is its own
   clearly labelled card/row with a plain-English label, one-line
   help and its own control (toggle/select/input), grouped under

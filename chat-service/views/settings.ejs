@@ -305,20 +305,29 @@
 
     <section data-settings-section="inactivity" id="settings-inactivity" data-settings-panel="inactivity">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⏳</span><div><h2>Auto-close inactive chats</h2>
-      <% const _acMins = cfg.autoCloseMinutes === undefined ? 60 : Number(cfg.autoCloseMinutes); %>
+      <% const _acMins = cfg.autoCloseMinutes === undefined ? 15 : Number(cfg.autoCloseMinutes); %>
       <% const _acLabel = _acMins === 0 ? 'Never — auto-close is off' : _acMins === 15 ? '15 minutes' : _acMins === 30 ? '30 minutes' : _acMins === 60 ? '1 hour' : _acMins === 180 ? '3 hours' : _acMins === 1440 ? '24 hours' : (_acMins + ' minutes'); %>
-      <p class="hint">If an agent has joined and replied and the customer does not answer for this long, the chat closes by itself. <strong>Right now this is set to: <%= _acLabel %>.</strong> So with 1 hour chosen, a chat closes only after a full hour with no customer reply — not after 20 minutes. Chats still waiting for an agent to join are <strong>never</strong> auto-closed, and neither are chats where the customer spoke last (those are waiting on you).</p></div></div>
+      <p class="hint">If an agent has joined and replied and the customer does not answer for this long, the chat closes by itself. <strong>Right now this is set to: <%= _acLabel %>.</strong> The default is 15 minutes. Chats still waiting for an agent to join are <strong>never</strong> auto-closed, and neither are chats where the customer spoke last (those are waiting on you).</p></div></div>
       <label class="chat-field">Close the chat if the customer does not reply for
         <select name="auto_close_minutes">
-          <option value="15" <%= Number(cfg.autoCloseMinutes) === 15 ? 'selected' : '' %>>15 minutes</option>
+          <option value="15" <%= Number(cfg.autoCloseMinutes) === 15 || cfg.autoCloseMinutes === undefined ? 'selected' : '' %>>15 minutes (default)</option>
           <option value="30" <%= Number(cfg.autoCloseMinutes) === 30 ? 'selected' : '' %>>30 minutes</option>
-          <option value="60" <%= Number(cfg.autoCloseMinutes) === 60 || cfg.autoCloseMinutes === undefined ? 'selected' : '' %>>1 hour (default)</option>
+          <option value="60" <%= Number(cfg.autoCloseMinutes) === 60 ? 'selected' : '' %>>1 hour</option>
           <option value="180" <%= Number(cfg.autoCloseMinutes) === 180 ? 'selected' : '' %>>3 hours</option>
           <option value="1440" <%= Number(cfg.autoCloseMinutes) === 1440 ? 'selected' : '' %>>24 hours</option>
           <option value="0" <%= Number(cfg.autoCloseMinutes) === 0 ? 'selected' : '' %>>Never (do not auto-close)</option>
         </select>
-        <small>Counted from the agent's last reply, and only after an agent has joined and replied — the timer starts when the chat begins waiting on the customer. The customer sees “Chat closed automatically due to inactivity” and can start a new chat; you can reopen it from History.</small>
+        <small>Counted from the agent's last reply, and only after an agent has joined and replied — the timer starts when the chat begins waiting on the customer. The customer sees “Chat closed automatically due to inactivity” and can start a new chat; you can reopen it from History. A chat with a call in progress, a scheduled message waiting, or someone typing right now is not closed.</small>
       </label>
+      <% const _acStatus = (typeof autoCloseStatus !== 'undefined' && autoCloseStatus) ? autoCloseStatus : null; %>
+      <p class="hint">Auto-close check runs every minute by itself (no need to keep this page open).
+      <% if (_acStatus && _acStatus.lastSweepAt) { %>
+        Last check: <%= new Date(_acStatus.lastSweepAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) %> (Bangladesh time) — closed <%= _acStatus.lastClosedCount %> chat<%= _acStatus.lastClosedCount === 1 ? '' : 's' %> in that check.
+      <% } else { %>
+        No check has run yet since the chat service last started; the first one runs within a minute of starting.
+      <% } %>
+      <% if (_acStatus && _acStatus.lastError) { %>Last check problem: <%= _acStatus.lastError %><% } %>
+      </p>
       <label class="chat-field">First-response target (minutes, for Stats)
         <input type="number" name="first_response_target_minutes" value="<%= cfg.firstResponseTargetMinutes || 5 %>" min="1" max="1440">
         <small>Only used on the Stats page to measure how fast agents first reply. It does not close or change any chat.</small>

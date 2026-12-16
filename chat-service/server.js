@@ -505,10 +505,15 @@ function createApp(db, options) {
     const eventText = closedBy === 'customer'
       ? 'Customer closed the chat'
       : closedBy === 'auto'
-        ? 'Chat auto-closed after inactivity'
+        ? 'Chat closed automatically due to inactivity'
         : (closedByName || 'An agent') + ' closed the chat';
     try {
-      await insertChatMessage(conversation.id, 'system', eventText, identity || null, 'close');
+      // An auto-close line is the customer's explanation, so it
+      // carries no event_type and shows in the widget (event_type
+      // rows are console-only). One line total — the sweep used
+      // to insert a second, duplicate line before closing.
+      await insertChatMessage(conversation.id, 'system', eventText,
+        identity || null, closedBy === 'auto' ? null : 'close');
     } catch (e) { /* the close itself already landed */ }
     // Transcript on close (owner control + customer email, as with
     // the old Resolve): fall back to the remembered profile email.
@@ -593,47 +598,93 @@ function createApp(db, options) {
       joined: { agentId: identity.agentId || null, key, name, joinedAt: new Date() },
     };
   }
-  // Auto-close on client inactivity (feat/chat-batch3, aligning
-  // the older idle-hours sweep — same lazy mechanism, new rule):
-  // a chat closes automatically when the customer has not replied
-  // for the owner's chosen time (15m/30m/1h/3h/24h/Never, default
-  // 1 hour) counted from the AGENT's last reply — the moment the
-  // chat started waiting on the customer — AND an agent has
-  // joined and replied, so the chat is waiting on the customer.
-  // (Counting from the customer's last message instead closed a
-  // chat moments after a late agent reply, and made the timer
-  // impossible to reason about from the console.)
-  // Unjoined chats waiting for an agent NEVER auto-close, and a
-  // chat where the customer spoke last is waiting on us, not them.
-  // Lazy sweep, throttled to once a minute, triggered by ordinary
-  // traffic (widget poll / console list / presence) plus a minute
-  // timer below — the widget then shows closed + Start new chat,
-  // the console moves it to History, and reopen still works. The
-  // customer sees the plain system line before the normal close
-  // path runs (transcript email included).
+  // Typing/draft presence maps (declared here, used by the
+  // typing endpoints further down and by the auto-close sweep
+  // below: a chat someone is typing in right now is not idle).
+  const typingByConversation = new Map(); // agent: id -> { at }
+  const customerTypingByConversation = new Map(); // customer: id -> { at }
+  const customerDraftByConversation = new Map(); // id -> { text, at }
+  // Auto-close on client inactivity (feat/chat-batch3; owner
+  // report 2026-12-16 "chat did not auto-close after 15 minutes"
+  // — root causes fixed here and in lib/chat-config.js):
+  //   1. The default was 60 minutes, not the owner's 15, and every
+  //      Settings save stored that 60 — so at 15 minutes nothing
+  //      closed. Default is 15 now, with a one-time migration of
+  //      a stored old-default 60 (see configFromRows).
+  //   2. Idle time was computed by parsing MySQL TIMESTAMP values
+  //      in JS (new Date(row.last_at)). If the DB session timezone
+  //      and the Node process timezone differ, mysql2's parse is
+  //      skewed by that offset (e.g. +6h Asia/Dhaka vs UTC) and
+  //      the agent's reply looks hours in the future, so the
+  //      cutoff is never reached. The sweep now asks MySQL for
+  //      UNIX_TIMESTAMP(...) epochs and the DB's own NOW() epoch,
+  //      which are timezone-proof on any host.
+  //   3. The minute timer only existed inside the retention-timer
+  //      block and never ran at boot; it is its own timer now
+  //      (boot run + every 60s, unref'd), independent of traffic.
+  // Rule (owner intent, unchanged): a chat closes when an agent
+  // has JOINED and REPLIED and the customer has not answered that
+  // reply for the owner's chosen time (15m/30m/1h/3h/24h/Never,
+  // default 15m), counted from the agent's last reply — the
+  // moment the chat started waiting on the customer.
+  // Never auto-closed: unjoined chats (waiting for an agent,
+  // incl. human_requested), bot-only chats (no agent reply),
+  // chats where the customer spoke last (waiting on us), chats
+  // with a ringing/accepted call, a pending scheduled message,
+  // or typing/draft activity in the last 2 minutes.
+  // The close goes through closeConversation (History, reopen,
+  // transcript email, one system line the widget shows); the
+  // widget reflects it on its next poll, the console on refresh.
   let lastAutoCloseSweepAt = 0;
+  let lastAutoCloseClosedCount = 0;
+  let lastAutoCloseError = '';
+  function autoCloseStatus() {
+    const cfg = configCache || {};
+    return {
+      minutes: cfg.autoCloseMinutes === undefined
+        ? 15 : Number(cfg.autoCloseMinutes),
+      lastSweepAt: lastAutoCloseSweepAt || 0,
+      lastClosedCount: lastAutoCloseClosedCount,
+      lastError: lastAutoCloseError || '',
+    };
+  }
+  app.chatAutoCloseStatus = autoCloseStatus;
+  function recentlyTyping(conversationId, now) {
+    const key = String(conversationId);
+    for (const map of [customerTypingByConversation,
+      customerDraftByConversation, typingByConversation]) {
+      const entry = map.get(key);
+      if (entry && now - entry.at < 2 * 60 * 1000) return true;
+    }
+    return false;
+  }
   async function maybeAutoCloseInactive(nowMs) {
     try {
       const cfg = await getConfig();
       const minutes = cfg.autoCloseMinutes === undefined
-        ? 60 : Number(cfg.autoCloseMinutes);
+        ? 15 : Number(cfg.autoCloseMinutes);
       if (!minutes) return 0; // Never
       const now = nowMs || Date.now();
       if (now - lastAutoCloseSweepAt < 60 * 1000) return 0;
       lastAutoCloseSweepAt = now;
-      const cutoff = now - minutes * 60 * 1000;
       const all = await listConversations({ status: 'open' });
       // Only joined chats can be waiting on the customer.
       const joined = all.filter((c) => !isUnjoinedRow(c));
+      lastAutoCloseClosedCount = 0;
       if (!joined.length) return 0;
-      // Last customer / agent message time per joined chat, one
-      // query. event_type rows (join/leave) and notes never count
-      // as a reply from either side.
+      // Last customer / agent message epoch per joined chat, one
+      // query. UNIX_TIMESTAMP on a TIMESTAMP column and
+      // UNIX_TIMESTAMP(NOW()) are true epochs whatever timezone
+      // the DB session or this process runs in. event_type rows
+      // (join/leave/close) and notes never count as a reply.
       const lastByConv = new Map();
+      let dbNowMs = 0;
       try {
         const ids = joined.map((c) => Number(c.id)).filter(Boolean);
         const [rows] = await db.query(
-          'SELECT conversation_id, sender, MAX(created_at) AS last_at '
+          'SELECT conversation_id, sender, MAX(created_at) AS last_at, '
+          + 'UNIX_TIMESTAMP(MAX(created_at)) AS last_unix, '
+          + 'UNIX_TIMESTAMP(NOW()) AS db_now_unix '
           + 'FROM chat_messages WHERE conversation_id IN ('
           + ids.map(() => '?').join(', ') + ') '
           + "AND sender IN ('customer', 'admin') AND event_type IS NULL "
@@ -641,29 +692,55 @@ function createApp(db, options) {
         for (const row of rows || []) {
           const key = Number(row.conversation_id);
           const entry = lastByConv.get(key) || {};
-          entry[row.sender] = row.last_at ? new Date(row.last_at).getTime() : 0;
+          entry[row.sender] = Number(row.last_unix) > 0
+            ? Number(row.last_unix) * 1000
+            : (row.last_at ? new Date(row.last_at).getTime() : 0);
           lastByConv.set(key, entry);
+          if (Number(row.db_now_unix) > 0) {
+            dbNowMs = Number(row.db_now_unix) * 1000;
+          }
         }
       } catch (e) {
         // Without per-sender times we cannot prove the chat is
         // waiting on the customer — close nothing.
+        lastAutoCloseError = String((e && e.message) || e).slice(0, 200);
         return 0;
       }
-      let closed = 0;
-      for (const c of joined) {
+      // "Now" on the same clock as the message epochs: the DB's
+      // epoch when we have it (an injected nowMs in tests wins,
+      // so simulated time stays exact).
+      const effectiveNow = nowMs || dbNowMs || now;
+      const cutoff = effectiveNow - minutes * 60 * 1000;
+      // Candidates first, then the call/scheduled guards in bulk.
+      const candidates = joined.filter((c) => {
         const entry = lastByConv.get(Number(c.id)) || {};
         const lastCustomer = entry.customer || 0;
         const lastAdmin = entry.admin || 0;
-        // Waiting on the customer: agent replied after the
-        // customer's last message, and the customer has not
-        // answered that reply within the owner's inactivity
-        // limit (counted from the agent's reply).
-        if (!lastCustomer || !lastAdmin || lastAdmin < lastCustomer) continue;
-        if (lastAdmin > cutoff) continue;
-        try {
-          await insertChatMessage(c.id, 'system',
-            'Chat closed automatically due to inactivity', null, null);
-        } catch (e) { /* close still proceeds */ }
+        if (!lastCustomer || !lastAdmin || lastAdmin < lastCustomer) return false;
+        if (lastAdmin > cutoff) return false;
+        if (recentlyTyping(c.id, now)) return false;
+        return true;
+      });
+      if (!candidates.length) return 0;
+      const busy = new Set();
+      const candIds = candidates.map((c) => Number(c.id)).filter(Boolean);
+      const placeholders = candIds.map(() => '?').join(', ');
+      try {
+        const [calls] = await db.query(
+          'SELECT conversation_id FROM chat_calls WHERE conversation_id IN ('
+          + placeholders + ") AND status IN ('ringing', 'accepted')", candIds);
+        for (const r of calls || []) busy.add(Number(r.conversation_id));
+      } catch (e) { /* calls table not migrated yet — no calls to guard */ }
+      try {
+        const [scheduled] = await db.query(
+          'SELECT conversation_id FROM chat_scheduled_messages '
+          + 'WHERE conversation_id IN (' + placeholders
+          + ") AND status = 'pending'", candIds);
+        for (const r of scheduled || []) busy.add(Number(r.conversation_id));
+      } catch (e) { /* scheduled table not migrated yet */ }
+      let closed = 0;
+      for (const c of candidates) {
+        if (busy.has(Number(c.id))) continue;
         const fresh = await getConversationById(c.id).catch(() => c);
         if (fresh && !isClosedConversation(fresh)) {
           await closeConversation(fresh, 'auto', 'Auto-close', null);
@@ -671,8 +748,11 @@ function createApp(db, options) {
         }
         if (closed >= 50) break; // one sweep never runs away
       }
+      lastAutoCloseClosedCount = closed;
+      lastAutoCloseError = '';
       return closed;
     } catch (e) {
+      lastAutoCloseError = String((e && e.message) || e).slice(0, 200);
       console.error('Chat service: auto-close sweep failed:', e && e.message);
       return 0;
     }
@@ -2648,10 +2728,24 @@ function createApp(db, options) {
     const dailyTimer = setInterval(() => { runRetentionNow().catch(() => {}); },
       opts.retentionIntervalMs || 24 * 60 * 60 * 1000);
     if (dailyTimer.unref) dailyTimer.unref();
-    // Client-inactivity auto-close also ticks every minute (the
-    // sweep itself throttles and is lazy-triggered by traffic too).
+  }
+  // Client-inactivity auto-close: its OWN timer, independent of
+  // traffic and of the retention timer (it used to live inside
+  // the retention block, so disabling retention silently
+  // disabled auto-close, and it never ran at boot — after a
+  // restart an already-idle chat waited for traffic). Runs once
+  // shortly after boot, then every minute; the sweep itself
+  // throttles to once a minute and is also lazy-triggered by
+  // widget/console traffic. unref'd so it never keeps a process
+  // (or a test) alive. opts.disableAutoCloseTimer is for tests.
+  if (!opts.disableAutoCloseTimer) {
+    const autoCloseBoot = setTimeout(
+      () => { maybeAutoCloseInactive().catch(() => {}); },
+      opts.autoCloseBootDelayMs === undefined ? 30000 : opts.autoCloseBootDelayMs);
+    if (autoCloseBoot.unref) autoCloseBoot.unref();
     const inactivityTimer = setInterval(
-      () => { maybeAutoCloseInactive().catch(() => {}); }, 60 * 1000);
+      () => { maybeAutoCloseInactive().catch(() => {}); },
+      opts.autoCloseIntervalMs || 60 * 1000);
     if (inactivityTimer.unref) inactivityTimer.unref();
   }
   // Parse + validate + store one uploaded file; returns the message
@@ -3132,14 +3226,12 @@ function createApp(db, options) {
   // stale ping never leaves the widget showing "typing" forever.
   // opts.typingTtlMs exists only so tests can use a short TTL.
   const TYPING_TTL_MS = (options && options.typingTtlMs) || 8000;
-  const typingByConversation = new Map(); // conversationId -> { at }
   function markAdminTyping(conversationId) {
     typingByConversation.set(String(conversationId), { at: Date.now() });
   }
   // Customer typing (completion build — the console had a dead
   // typing bubble with nothing feeding it): the widget pings while
   // the customer types; same TTL honesty as admin typing.
-  const customerTypingByConversation = new Map();
   function markCustomerTyping(conversationId) {
     customerTypingByConversation.set(String(conversationId), { at: Date.now() });
   }
@@ -3166,7 +3258,6 @@ function createApp(db, options) {
   // owner turning the feature off. opts.draftTtlMs is for tests.
   const DRAFT_TTL_MS = (options && options.draftTtlMs) || 10000;
   const DRAFT_MAX_CHARS = 500;
-  const customerDraftByConversation = new Map(); // id -> { text, at }
   const draftRateByConversation = new Map(); // id -> { windowAt, count, lastAt }
   function cleanCustomerDraft(value) {
     if (typeof value !== 'string') return null;
@@ -4035,6 +4126,11 @@ function createApp(db, options) {
   // Poll messages. An unknown identifier sees an empty list — never
   // another conversation's messages (the identifier IS the key).
   app.get('/api/conversations/:identifier/messages', async (req, res) => {
+    // Lazy auto-close tick: the customer's own poll is traffic
+    // too, so an idle chat closes even if the console is shut
+    // and the host slept the timer. Throttled inside the sweep;
+    // the closed state shows on this or the next poll.
+    maybeAutoCloseInactive().catch(() => {});
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
       const current = validIdentifier(identifier)
@@ -10012,6 +10108,7 @@ function createApp(db, options) {
         // The TURN secret is write-only: it is stripped before the
         // page is rendered, so it can never appear in the HTML.
         cfg: { ...cfg, turnApiToken: '' },
+        autoCloseStatus: autoCloseStatus(),
         turnStatus: turnClient.status(cfg),
         turnTokenSaved: !!cfg.turnApiToken,
         turnTest: req.query.turnTest || null,

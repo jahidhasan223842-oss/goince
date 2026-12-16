@@ -227,7 +227,7 @@ function makeDb() {
     if (s.startsWith('SELECT id, created_at') && s.includes('FROM chat_conversations')) {
       return [st.conversations.map((c) => ({ ...c }))];
     }
-    if (s.startsWith('SELECT conversation_id, sender, MAX(created_at) AS last_at FROM chat_messages')) {
+    if (s.startsWith('SELECT conversation_id, sender, MAX(created_at) AS last_at, UNIX_TIMESTAMP(MAX(created_at)) AS last_unix')) {
       const out = new Map();
       for (const m of st.messages) {
         if (!p.map(String).includes(String(m.conversation_id))) continue;
@@ -235,7 +235,7 @@ function makeDb() {
         const key = m.conversation_id + ':' + m.sender;
         const prev = out.get(key);
         if (!prev || new Date(m.created_at) > new Date(prev.last_at)) {
-          out.set(key, { conversation_id: m.conversation_id, sender: m.sender, last_at: m.created_at });
+          out.set(key, { conversation_id: m.conversation_id, sender: m.sender, last_at: m.created_at, last_unix: Math.floor(new Date(m.created_at).getTime() / 1000), db_now_unix: Math.floor(Date.now() / 1000) });
         }
       }
       return [[...out.values()]];

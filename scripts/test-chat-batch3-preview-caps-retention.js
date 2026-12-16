@@ -263,7 +263,7 @@ function makeDb() {
         (x) => !(String(x.id) === String(p[0]) && ['closed', 'resolved'].includes(x.status || 'open')));
       return [{ affectedRows: before - st.conversations.length }];
     }
-    if (s.startsWith('SELECT conversation_id, sender, MAX(created_at) AS last_at FROM chat_messages')) {
+    if (s.startsWith('SELECT conversation_id, sender, MAX(created_at) AS last_at, UNIX_TIMESTAMP(MAX(created_at)) AS last_unix')) {
       const out = new Map();
       for (const m of st.messages) {
         if (!p.map(String).includes(String(m.conversation_id))) continue;
@@ -271,7 +271,7 @@ function makeDb() {
         const key = m.conversation_id + ':' + m.sender;
         const prev = out.get(key);
         if (!prev || new Date(m.created_at) > new Date(prev.last_at)) {
-          out.set(key, { conversation_id: m.conversation_id, sender: m.sender, last_at: m.created_at });
+          out.set(key, { conversation_id: m.conversation_id, sender: m.sender, last_at: m.created_at, last_unix: Math.floor(new Date(m.created_at).getTime() / 1000), db_now_unix: Math.floor(Date.now() / 1000) });
         }
       }
       return [[...out.values()]];
@@ -318,8 +318,8 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
   check('config defaults: photo 25 / video 200 / voice 50 / file 100 MB',
     dflt.uploadMaxMb === 25 && dflt.videoMaxMb === 200
     && dflt.audioMaxMb === 50 && dflt.fileMaxMb === 100);
-  check('config defaults: retention 30 days, auto-close 60 minutes',
-    dflt.retentionDays === 30 && dflt.autoCloseMinutes === 60);
+  check('config defaults: retention 30 days, auto-close 15 minutes',
+    dflt.retentionDays === 30 && dflt.autoCloseMinutes === 15);
   const clamped = chatConfig.sanitizeConfig({
     uploadMaxMb: 999, videoMaxMb: 999, audioMaxMb: 999, fileMaxMb: 999,
     retentionDays: 45, autoCloseMinutes: 45,
@@ -327,7 +327,7 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
   check('config clamps: caps at maximums, bad retention/inactivity fall to defaults',
     clamped.uploadMaxMb === 25 && clamped.videoMaxMb === 200
     && clamped.audioMaxMb === 50 && clamped.fileMaxMb === 100
-    && clamped.retentionDays === 30 && clamped.autoCloseMinutes === 60);
+    && clamped.retentionDays === 30 && clamped.autoCloseMinutes === 15);
   const lowered = chatConfig.sanitizeConfig({
     capsVersion: 2, uploadMaxMb: 5, videoMaxMb: 20, audioMaxMb: 10,
     fileMaxMb: 10, retentionDays: 0, autoCloseMinutes: 0,
@@ -391,7 +391,7 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
     settingsEjs.includes('name="retention_days"')
     && settingsEjs.includes('30 days (default)')
     && settingsEjs.includes('name="auto_close_minutes"')
-    && settingsEjs.includes('1 hour (default)')
+    && settingsEjs.includes('15 minutes (default)')
     && settingsEjs.includes('Never (do not auto-close)'));
   check('settings: one card per setting + subheads + per-cap fields',
     headEjs.includes('.chat-settings section > .chat-field')
@@ -471,7 +471,9 @@ const minsAgo = (m) => new Date(Date.now() - m * 60 * 1000);
   // on a second app below.
   for (const [k, v] of Object.entries({
     capsVersion: 2, uploadMaxMb: 1, videoMaxMb: 1, audioMaxMb: 1, fileMaxMb: 1,
-    retentionDays: 30, autoCloseMinutes: 60,
+    // autoCloseVersion 2 = the owner explicitly chose 1 hour
+    // after the 15-minute-default migration, so 60 sticks here.
+    retentionDays: 30, autoCloseMinutes: 60, autoCloseVersion: 2,
   })) st.settings.set(k, JSON.stringify(v));
   const app = createApp(db, {
     serviceSecret: SECRET, shopDb, sessionSecret: 'batch3-session',
