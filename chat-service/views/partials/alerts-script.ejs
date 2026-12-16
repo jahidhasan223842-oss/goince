@@ -358,6 +358,46 @@
     missedBannerEl.appendChild(row);
     missedBannerEl.hidden = false;
   }
+  // Group-call invites (ring) + scheduled-call reminders
+  // (feat/chat-whatsapp-group): one banner, invite first.
+  var roomBannerEl = null;
+  var notifiedRoomId = '';
+  function renderRoomBanner(invites, reminders) {
+    var invite = invites && invites[0];
+    var reminder = !invite && reminders && reminders[0];
+    if (!invite && !reminder) {
+      if (roomBannerEl) roomBannerEl.hidden = true;
+      notifiedRoomId = '';
+      return;
+    }
+    if (!roomBannerEl) {
+      roomBannerEl = document.createElement('a');
+      roomBannerEl.id = 'glc-room-call-banner';
+      roomBannerEl.setAttribute('role', 'alert');
+      roomBannerEl.style.cssText = 'position:fixed;top:60px;left:16px;z-index:999;'
+        + 'background:#075e54;color:#fff;border:3px solid #25d366;'
+        + 'border-radius:16px;padding:16px 20px;font-weight:800;'
+        + 'font-size:16px;line-height:1.35;box-shadow:0 16px 42px rgba(0,0,0,.35);'
+        + 'text-decoration:none;max-width:min(400px,calc(100vw - 32px))';
+      document.body.appendChild(roomBannerEl);
+    }
+    var item = invite || reminder;
+    roomBannerEl.href = '/call/' + item.code;
+    roomBannerEl.textContent = invite
+      ? '📞 Group call invite: ' + (invite.title || 'Group call')
+        + (invite.hostName ? ' from ' + invite.hostName : '')
+        + ' — tap to join'
+      : '⏰ Scheduled call soon: ' + (reminder.title || 'Scheduled call')
+        + ' — tap to join';
+    roomBannerEl.hidden = false;
+    var key = (invite ? 'invite-' : 'reminder-') + item.id;
+    if (notifiedRoomId !== key) {
+      notifiedRoomId = key;
+      notify(invite ? 'Group call invite' : 'Scheduled call soon',
+        item.title || 'Call');
+      if (invite && canPlay()) startRing();
+    }
+  }
   // Floating call pill on every console page (feat/chat-call-ux):
   // while a call is hosted by the popup window or another tab,
   // this page shows who + how long, with Mute / End sent to the
@@ -512,6 +552,9 @@
           ? data.incomingCalls : [];
         renderCallBanner(incomingCalls);
         renderMissedBanner(Array.isArray(data.missedCalls) ? data.missedCalls : []);
+        renderRoomBanner(
+          Array.isArray(data.roomInvites) ? data.roomInvites : [],
+          Array.isArray(data.callReminders) ? data.callReminders : []);
         // Silence unknown callers: banner + notification only,
         // the ring stays quiet for silenced calls.
         var loudCalls = incomingCalls.filter(function (c) { return !c.silent; });

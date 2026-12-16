@@ -146,7 +146,120 @@ function publicHistoryRow(row) {
   };
 }
 
+// ---- group / link / scheduled / voice-chat rooms ----
+const ROOM_KINDS = ['link', 'group', 'scheduled', 'voice-chat'];
+const ROOM_SIGNAL_TYPES = ['offer', 'answer', 'ice', 'event', 'ping'];
+
+// Unguessable room code (the link is the invitation, like
+// WhatsApp call links). randomBytes is injected for tests.
+function makeRoomCode(randomBytes) {
+  const bytes = randomBytes(9);
+  return Buffer.from(bytes).toString('base64')
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function isRoomCode(code) {
+  return typeof code === 'string' && /^[A-Za-z0-9_-]{8,24}$/.test(code);
+}
+function cleanRoomKind(kind) {
+  return ROOM_KINDS.includes(kind) ? kind : 'link';
+}
+// Scheduled time: must parse and be in the future (5 min grace
+// for clock skew / "starting now"). Returns Date or null.
+function cleanScheduledAt(value, nowMs) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return null;
+  if (date.getTime() < (nowMs || Date.now()) - 5 * 60 * 1000) return null;
+  if (date.getTime() > (nowMs || Date.now()) + 366 * 24 * 3600 * 1000) return null;
+  return date;
+}
+function icsEscape(text) {
+  return String(text || '')
+    .replace(/\\/g, '\\\\').replace(/;/g, '\\;')
+    .replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+function icsDate(date) {
+  return new Date(date).toISOString().replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '');
+}
+// Calendar file for a scheduled call (30 min block, reminder
+// 15 min before — mirrors the console reminder window).
+function buildIcs(room, joinUrl) {
+  const start = room.scheduled_at || room.scheduledAt || new Date();
+  const end = new Date(new Date(start).getTime() + 30 * 60 * 1000);
+  const title = room.title || 'Goince call';
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Goince//Live Chat Calls//EN',
+    'BEGIN:VEVENT',
+    'UID:' + (room.code || 'call') + '@goince.com',
+    'DTSTAMP:' + icsDate(new Date()),
+    'DTSTART:' + icsDate(start),
+    'DTEND:' + icsDate(end),
+    'SUMMARY:' + icsEscape(title),
+    'DESCRIPTION:' + icsEscape('Join the call: ' + (joinUrl || '')),
+    'URL:' + (joinUrl || ''),
+    'BEGIN:VALARM',
+    'TRIGGER:-PT15M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:' + icsEscape(title + ' starts in 15 minutes'),
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
+}
+function publicRoom(room) {
+  if (!room) return null;
+  return {
+    code: room.code,
+    kind: room.kind,
+    title: room.title || '',
+    hostName: room.host_name || '',
+    conversationId: room.conversation_id != null
+      ? Number(room.conversation_id) : null,
+    scheduledAt: room.scheduled_at || null,
+    status: room.status,
+    waitingRoom: Number(room.waiting_room) !== 0,
+    video: Number(room.video) !== 0,
+    durationSeconds: Number(room.duration_seconds) || 0,
+    createdAt: room.created_at || null,
+    endedAt: room.ended_at || null,
+  };
+}
+function publicParticipant(row) {
+  if (!row) return null;
+  return {
+    key: row.participant_key,
+    name: row.name || 'Guest',
+    role: row.role || 'guest',
+    status: row.status,
+    muted: Number(row.muted) === 1,
+    camOff: Number(row.cam_off) === 1,
+    handRaisedAt: row.hand_raised_at || null,
+    joinedAt: row.joined_at || null,
+  };
+}
+// Raise-hand queue: earliest hand first (WhatsApp order).
+function handQueue(participants) {
+  return (participants || [])
+    .filter((p) => p.handRaisedAt)
+    .sort((a, b) => new Date(a.handRaisedAt) - new Date(b.handRaisedAt))
+    .map((p) => p.key);
+}
+
 module.exports = {
+  ROOM_KINDS,
+  ROOM_SIGNAL_TYPES,
+  makeRoomCode,
+  isRoomCode,
+  cleanRoomKind,
+  cleanScheduledAt,
+  buildIcs,
+  publicRoom,
+  publicParticipant,
+  handQueue,
   REACTIONS,
   RINGTONES,
   CALL_QUALITIES,

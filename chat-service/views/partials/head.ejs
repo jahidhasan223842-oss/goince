@@ -1612,7 +1612,7 @@
      dropdown parent lights only when one of its child pages is
      current, and pages with no menubar item (Search, Keyboard
      shortcuts, Accept invite) highlight nothing. */ %>
-<% const _manageTitles = ['Dashboard','Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats']; %>
+<% const _manageTitles = ['Dashboard','Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats','Calls']; %>
 <% const _section = _t === 'Inbox' ? 'Inbox'
   : _t === 'Chat Settings' ? 'Settings'
   : _t === 'My Profile' ? 'Profile'
@@ -1645,6 +1645,7 @@
     { href: '/admin/reports', label: '📊 Reports', titles: ['Reports'] },
     { href: '/admin/leads', label: '🎯 Leads', titles: ['Leads'] },
     { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true },
+    { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'] },
     { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'] },
     { href: '/admin/settings#agents', label: '🧑‍💼 Agents' },
     { href: '/admin/settings#canned', label: '⚡ Saved replies' },

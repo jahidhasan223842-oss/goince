@@ -1,4 +1,4 @@
-// WhatsApp-style 1:1 calling (feat/chat-whatsapp-call): event
+// WhatsApp-style calling (feat/chat-whatsapp-call + group): event
 // signals (reaction/hand/chat/hold/video-switch/message),
 // settings toggles, silence-unknown, call history, and the
 // shared client extras. Boots the real chat service on a
@@ -64,6 +64,50 @@ check('config: bad quality/ringtone/group values sanitised',
   && chatConfig.sanitizeConfig({ callRingtone: 'loud' }).callRingtone === 'classic'
   && chatConfig.sanitizeConfig({ maxGroupParticipants: 99 }).maxGroupParticipants === 8
   && chatConfig.sanitizeConfig({ maxGroupParticipants: 1 }).maxGroupParticipants === 2);
+
+check('lib: room code unguessable shape + validation',
+  chatCalls.isRoomCode(chatCalls.makeRoomCode((n) => Buffer.alloc(n, 7)))
+  && !chatCalls.isRoomCode('short') && !chatCalls.isRoomCode('bad code!'));
+check('lib: scheduled time must be future',
+  chatCalls.cleanScheduledAt(new Date(Date.now() + 3600e3).toISOString()) instanceof Date
+  && chatCalls.cleanScheduledAt(new Date(Date.now() - 3600e3).toISOString()) === null
+  && chatCalls.cleanScheduledAt('nope') === null);
+check('lib: ICS has event, join URL and 15-min alarm',
+  (() => {
+    const ics = chatCalls.buildIcs(
+      { code: 'abc12345', title: 'Order; talk', scheduled_at: new Date(Date.now() + 3600e3) },
+      'https://expert.goince.com/call/abc12345');
+    return ics.includes('BEGIN:VEVENT') && ics.includes('TRIGGER:-PT15M')
+      && ics.includes('https://expert.goince.com/call/abc12345')
+      && ics.includes('Order\\; talk');
+  })());
+check('lib: hand queue earliest first',
+  JSON.stringify(chatCalls.handQueue([
+    { key: 'b', handRaisedAt: '2026-12-16T10:01:00Z' },
+    { key: 'a', handRaisedAt: '2026-12-16T10:00:00Z' },
+    { key: 'c', handRaisedAt: null },
+  ])) === JSON.stringify(['a', 'b']));
+check('schema: room tables via probe + plain ADD COLUMN statements',
+  (() => {
+    const schema = require('../chat-service/lib/schema');
+    return schema.SCHEMA_STATEMENTS.some((s) => s.includes('CREATE TABLE IF NOT EXISTS chat_call_rooms'))
+      && schema.SCHEMA_STATEMENTS.some((s) => s.includes('CREATE TABLE IF NOT EXISTS chat_call_participants'))
+      && schema.CHARSET_TABLES.includes('chat_call_rooms');
+  })());
+check('room page: mesh grid/speaker/pin/hand/host/chat/share/effects',
+  (() => {
+    const room = read('chat-service/views/call-room.ejs');
+    return ['ensurePeer', 'renderTiles', 'handQueue', 'host-mute',
+      'getDisplayMedia({ video: true, audio: true })', 'captureStream',
+      'waiting-card', 'preview-video', 'setSinkId', 'requestPictureInPicture']
+      .every((s) => room.includes(s));
+  })());
+check('calls page: link/group/scheduled/voice-chat/history',
+  (() => {
+    const page = read('chat-service/views/calls.ejs');
+    return ['calls-new-link', 'calls-new-group', 'calls-schedule-form',
+      '/admin/calls/voice-chat', 'Call history'].every((s) => page.includes(s));
+  })());
 
 // ---------- static: shared client ----------
 const blockOf = (src) => src.slice(
@@ -137,7 +181,7 @@ check('settings UI: all WhatsApp toggles present',
   function makeDb() {
     const st = {
       settings: new Map(), sessions: new Map(), agents: [],
-      conversations: [], calls: [], signals: [], messages: [],
+      conversations: [], calls: [], signals: [], messages: [], rooms: [], participants: [], roomSignals: [], roomMessages: [],
       nextCall: 1, nextId: 100,
     };
     function insertRow(table, s, p) {
@@ -255,6 +299,75 @@ check('settings UI: all WhatsApp toggles present',
       if (s.startsWith('INSERT INTO chat_messages')) {
         st.messages.push(p);
         return [{ insertId: st.nextId++, affectedRows: 1 }];
+      }
+      if (s.startsWith('INSERT INTO chat_call_rooms')) {
+        const row = insertRow('chat_call_rooms', s, p);
+        row.created_at = new Date(); row.ended_at = null; row.duration_seconds = 0;
+        st.rooms.push(row);
+        return [{ insertId: row.id, affectedRows: 1 }];
+      }
+      if (s.startsWith('SELECT * FROM chat_call_rooms WHERE code')) {
+        return [st.rooms.filter((r) => r.code === p[0])];
+      }
+      if (s.startsWith('SELECT * FROM chat_call_rooms')) {
+        let rows = st.rooms.slice();
+        if (s.includes("kind = 'voice-chat'")) rows = rows.filter((r) => r.kind === 'voice-chat' && r.status === 'open');
+        if (s.includes("kind = 'scheduled'")) rows = rows.filter((r) => r.kind === 'scheduled');
+        return [rows.sort((a, b) => b.id - a.id)];
+      }
+      if (s.startsWith('SELECT id, code, title, scheduled_at FROM chat_call_rooms')) {
+        return [st.rooms.filter((r) => r.kind === 'scheduled')];
+      }
+      if (s.startsWith('UPDATE chat_call_rooms')) return applyUpdate(st.rooms, s, p);
+      if (s.startsWith('INSERT INTO chat_call_participants')) {
+        const row = insertRow('chat_call_participants', s, p);
+        row.created_at = new Date();
+        if (s.includes('NOW())')) row.last_seen_at = new Date();
+        st.participants.push(row);
+        return [{ insertId: row.id, affectedRows: 1 }];
+      }
+      if (s.startsWith('SELECT * FROM chat_call_participants WHERE room_id')) {
+        return [st.participants.filter((r) => Number(r.room_id) === Number(p[0]))];
+      }
+      if (s.includes('FROM chat_call_participants JOIN chat_call_rooms')) {
+        let rows = st.participants.map((part) => {
+          const room = st.rooms.find((r) => Number(r.id) === Number(part.room_id)) || {};
+          return { ...part, code: room.code, title: room.title, host_name: room.host_name, room_status: room.status };
+        }).filter((r) => r.status === 'ringing' && r.room_status !== 'ended');
+        if (s.includes('agent_key = ?')) rows = rows.filter((r) => r.agent_key === p[0]);
+        if (s.includes('conversation_id = ?')) rows = rows.filter((r) => Number(r.conversation_id) === Number(p[0]));
+        return [rows];
+      }
+      if (s.startsWith('UPDATE chat_call_participants')) {
+        // WHERE may be id = ? or room_id = ? AND participant_key = ?
+        let rows = st.participants;
+        if (s.includes('participant_key = ?')) {
+          rows = rows.filter((r) => Number(r.room_id) === Number(p[p.length - 2])
+            && r.participant_key === p[p.length - 1]);
+          const fake = s.replace(/ WHERE .*$/i, '');
+          return applyUpdate(rows, fake + ' WHERE id = id', p);
+        }
+        return applyUpdate(rows, s, p);
+      }
+      if (s.startsWith('INSERT INTO chat_call_room_signals')) {
+        const row = s.includes('NULL')
+          ? { id: st.nextId++, room_id: p[0], from_key: p[1], to_key: null, signal_type: p[2], payload: p[3] }
+          : insertRow('chat_call_room_signals', s, p);
+        row.created_at = new Date();
+        st.roomSignals.push(row);
+        return [{ insertId: row.id, affectedRows: 1 }];
+      }
+      if (s.startsWith('SELECT id, from_key, to_key, signal_type, payload FROM chat_call_room_signals')) {
+        return [st.roomSignals.filter((r) => Number(r.room_id) === Number(p[0]) && r.id > p[1])];
+      }
+      if (s.startsWith('INSERT INTO chat_call_room_messages')) {
+        const row = insertRow('chat_call_room_messages', s, p);
+        row.created_at = new Date();
+        st.roomMessages.push(row);
+        return [{ insertId: row.id, affectedRows: 1 }];
+      }
+      if (s.startsWith('SELECT id, from_key, name, body, created_at FROM chat_call_room_messages')) {
+        return [st.roomMessages.filter((r) => Number(r.room_id) === Number(p[0]) && r.id > p[1])];
       }
       if (/^INSERT/i.test(s)) return [{ insertId: st.nextId++, affectedRows: 1 }];
       if (/^(UPDATE|DELETE)/i.test(s)) return [{ affectedRows: 1 }];
@@ -442,6 +555,153 @@ check('settings UI: all WhatsApp toggles present',
       && res.json.history.some((h) => h.customerName === 'Karim'));
     res = await guest.get('/admin/calls/history.json');
     check('history: signed-out console history refused', res.status === 302);
+    // ---- group / link / scheduled / voice chat ----
+    ({ csrf } = await owner.csrf('/admin/calls'));
+    res = await owner.get('/admin/calls');
+    check('calls page: renders with create/schedule/voice-chat/history',
+      res.status === 200 && res.text.includes('calls-new-link')
+      && res.text.includes('Voice chat') && res.text.includes('Call history'));
+    res = await owner.postJson('/admin/calls/rooms', {
+      _csrf: csrf, kind: 'link', title: 'Support call', video: true, waitingRoom: true,
+    });
+    check('room: call link created with unguessable code',
+      res.json && res.json.ok && /^[A-Za-z0-9_-]{8,24}$/.test(res.json.room.code)
+      && res.json.url.includes('/call/' + res.json.room.code));
+    const roomCode = res.json.room.code;
+    res = await guest.get('/call/' + roomCode);
+    check('room: public join page renders (Bangla first)',
+      res.status === 200 && res.text.includes('কলে যোগ দিন'));
+    res = await guest.get('/api/call-rooms/' + roomCode);
+    check('room: preview info before joining',
+      res.json && res.json.ok && Array.isArray(res.json.participants));
+    // Host joins direct; guest waits; no signaling while waiting.
+    res = await owner.postJson('/admin/calls/rooms/' + roomCode + '/join-host', { _csrf: csrf });
+    check('room: host joins direct as host',
+      res.json && res.json.ok && res.json.participant.status === 'joined'
+      && res.json.participant.role === 'host');
+    const host = res.json.participant;
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/join', { name: 'Rahim' });
+    check('room: guest lands in waiting room',
+      res.json && res.json.ok && res.json.participant.status === 'waiting');
+    const guestP = res.json.participant;
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/signal', {
+      key: guestP.key, token: guestP.token, type: 'offer',
+      payload: { type: 'offer', sdp: 'v=0' },
+    });
+    check('room: waiting guest gets no media signaling', res.status === 403);
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/poll', {
+      key: guestP.key, token: 'wrong-token', since: 0,
+    });
+    check('room: wrong participant token refused', res.status === 403);
+    // Non-host cannot admit; host admits.
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/admit', {
+      key: guestP.key, token: guestP.token, participantKey: guestP.key,
+    });
+    check('room: guest cannot admit themselves', res.status === 403);
+    res = await owner.postJson('/api/call-rooms/' + roomCode + '/admit', {
+      key: host.key, token: host.token, participantKey: guestP.key,
+    });
+    check('room: host admits guest', res.json && res.json.ok);
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/poll', {
+      key: guestP.key, token: guestP.token, since: 0, sinceMsg: 0,
+    });
+    check('room: admitted guest sees participants incl host',
+      res.json && res.json.me.status === 'joined'
+      && res.json.participants.length >= 2);
+    // Mesh signaling addressed per participant + broadcast event.
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/signal', {
+      key: guestP.key, token: guestP.token, to: host.key, type: 'offer',
+      payload: { type: 'offer', sdp: 'v=0 guest-offer' },
+    });
+    check('room: addressed offer accepted', res.json && res.json.ok);
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/signal', {
+      key: guestP.key, token: guestP.token, type: 'event',
+      payload: { name: 'reaction', emoji: '👍' },
+    });
+    check('room: broadcast reaction accepted', res.json && res.json.ok);
+    res = await owner.postJson('/api/call-rooms/' + roomCode + '/poll', {
+      key: host.key, token: host.token, since: 0, sinceMsg: 0,
+    });
+    check('room: host receives offer + reaction, join notification seen',
+      res.json.signals.some((s) => s.type === 'offer' && s.from === guestP.key)
+      && res.json.signals.some((s) => s.type === 'event'
+        && s.payload && s.payload.name === 'reaction'));
+    // In-call chat + hand state + host mute/remove.
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/chat', {
+      key: guestP.key, token: guestP.token, text: 'Hello everyone',
+    });
+    check('room: in-call chat saved', res.json && res.json.ok);
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/state', {
+      key: guestP.key, token: guestP.token, muted: false, camOff: false, hand: true,
+    });
+    check('room: raise hand state saved', res.json && res.json.ok);
+    res = await owner.postJson('/api/call-rooms/' + roomCode + '/poll', {
+      key: host.key, token: host.token, since: 0, sinceMsg: 0,
+    });
+    check('room: host sees chat + hand queue',
+      res.json.messages.some((m) => m.body === 'Hello everyone')
+      && res.json.handQueue.includes(guestP.key));
+    res = await owner.postJson('/api/call-rooms/' + roomCode + '/mute', {
+      key: host.key, token: host.token, participantKey: guestP.key,
+    });
+    check('room: host mutes guest', res.json && res.json.ok);
+    res = await guest.postJson('/api/call-rooms/' + roomCode + '/poll', {
+      key: guestP.key, token: guestP.token, since: 0, sinceMsg: 0,
+    });
+    check('room: guest receives host-mute event',
+      res.json.signals.some((s) => s.payload && s.payload.name === 'host-mute'
+        && s.payload.target === guestP.key));
+    // Invite agent (rings console) + customer (thread link).
+    res = await owner.postJson('/admin/calls/rooms/' + roomCode + '/invite', {
+      _csrf: csrf, conversationId: 1,
+    });
+    check('room: invite customer sends thread link',
+      res.json && res.json.ok
+      && db.state.messages.some((m) => String(m[2] || '').includes('/call/' + roomCode)));
+    res = await customer.get('/api/conversations/' + ID_A + '/call/poll?since=0');
+    check('room: widget poll carries group invite banner data',
+      res.json.roomInvite && res.json.roomInvite.code === roomCode);
+    // Scheduled call + ICS + reminder payload.
+    const soon = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    res = await owner.postJson('/admin/calls/rooms', {
+      _csrf: csrf, kind: 'scheduled', title: 'Order talk', scheduledAt: soon, video: true,
+    });
+    check('scheduled: created in scheduled state',
+      res.json && res.json.ok && res.json.room.status === 'scheduled');
+    const schedCode = res.json.room.code;
+    res = await guest.get('/call/' + schedCode + '.ics');
+    check('scheduled: ICS download with join link + alarm',
+      res.status === 200 && res.text.includes('BEGIN:VEVENT')
+      && res.text.includes('/call/' + schedCode)
+      && res.text.includes('TRIGGER:-PT15M'));
+    res = await owner.postJson('/admin/calls/rooms', {
+      _csrf: csrf, kind: 'scheduled', title: 'Past',
+      scheduledAt: new Date(Date.now() - 3600e3).toISOString(),
+    });
+    check('scheduled: past time refused', res.status === 400);
+    // Voice chat: pinned room, direct join, no waiting.
+    res = await owner.get('/admin/calls/voice-chat');
+    check('voice chat: redirects to pinned room',
+      res.status === 302 && String(res.headers.get('location') || '').startsWith('/call/'));
+    const voiceCode = String(res.headers.get('location')).split('/call/')[1];
+    res = await guest.postJson('/api/call-rooms/' + voiceCode + '/join', { name: 'Sakib' });
+    check('voice chat: guest joins directly without ringing/waiting',
+      res.json && res.json.ok && res.json.participant.status === 'joined');
+    // Add participant from 1:1 (agent + customer paths).
+    ({ csrf } = await owner.csrf('/admin/conversations/1'));
+    res = await owner.postJson('/admin/conversations/1/call/add-participant', { _csrf: csrf });
+    check('add participant: agent creates group room + thread link',
+      res.json && res.json.ok && res.json.room.kind === 'group');
+    res = await customer.postJson('/api/conversations/' + ID_A + '/call/add-participant', {});
+    check('add participant: customer creates group room',
+      res.json && res.json.ok && res.json.room.kind === 'group');
+    // Host ends room for all.
+    res = await owner.postJson('/api/call-rooms/' + roomCode + '/end', {
+      key: host.key, token: host.token,
+    });
+    check('room: host ends for all', res.json && res.json.ok);
+    res = await guest.get('/api/call-rooms/' + roomCode);
+    check('room: ended status visible', res.json.room.status === 'ended');
   } finally {
     await new Promise((r) => server.close(r));
     fs.rmSync(uploadDir, { recursive: true, force: true });
