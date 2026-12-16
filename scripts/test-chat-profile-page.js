@@ -283,10 +283,12 @@ async function main() {
     && r.text.includes('2FA on'), String(codes.length));
   r = await owner.req('GET', '/admin/settings#agents');
   check('Agents card keeps 2FA on pill', r.text.includes('2FA on'));
-  check('auto-close help states configured time + unjoined never closes',
+  check('auto-close help states configured time + all-chats scope + call exception',
     r.text.includes('Right now this is set to: 15 minutes')
-    && r.text.includes('waiting for an agent to join are <strong>never</strong> auto-closed')
-    && r.text.includes("Counted from the agent's last reply"));
+    && r.text.includes('whether an agent joined or not')
+    && r.text.includes('All chats (default)')
+    && r.text.includes('Only agent-replied')
+    && r.text.includes('only exception is a call in progress'));
   check('Settings > Security still renders with settings routes',
     r.text.includes('data-settings-panel="security"')
     && r.text.includes('action="/admin/settings/security/two-factor/disable"'));

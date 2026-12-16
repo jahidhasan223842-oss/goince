@@ -604,59 +604,127 @@ function createApp(db, options) {
   const typingByConversation = new Map(); // agent: id -> { at }
   const customerTypingByConversation = new Map(); // customer: id -> { at }
   const customerDraftByConversation = new Map(); // id -> { text, at }
-  // Auto-close on client inactivity (feat/chat-batch3; owner
-  // report 2026-12-16 "chat did not auto-close after 15 minutes"
-  // — root causes fixed here and in lib/chat-config.js):
-  //   1. The default was 60 minutes, not the owner's 15, and every
-  //      Settings save stored that 60 — so at 15 minutes nothing
-  //      closed. Default is 15 now, with a one-time migration of
-  //      a stored old-default 60 (see configFromRows).
-  //   2. Idle time was computed by parsing MySQL TIMESTAMP values
-  //      in JS (new Date(row.last_at)). If the DB session timezone
-  //      and the Node process timezone differ, mysql2's parse is
-  //      skewed by that offset (e.g. +6h Asia/Dhaka vs UTC) and
-  //      the agent's reply looks hours in the future, so the
-  //      cutoff is never reached. The sweep now asks MySQL for
-  //      UNIX_TIMESTAMP(...) epochs and the DB's own NOW() epoch,
-  //      which are timezone-proof on any host.
-  //   3. The minute timer only existed inside the retention-timer
-  //      block and never ran at boot; it is its own timer now
-  //      (boot run + every 60s, unref'd), independent of traffic.
-  // Rule (owner intent, unchanged): a chat closes when an agent
-  // has JOINED and REPLIED and the customer has not answered that
-  // reply for the owner's chosen time (15m/30m/1h/3h/24h/Never,
-  // default 15m), counted from the agent's last reply — the
-  // moment the chat started waiting on the customer.
-  // Never auto-closed: unjoined chats (waiting for an agent,
-  // incl. human_requested), bot-only chats (no agent reply),
-  // chats where the customer spoke last (waiting on us), chats
-  // with a ringing/accepted call, a pending scheduled message,
-  // or typing/draft activity in the last 2 minutes.
+  // Auto-close on inactivity (feat/chat-batch3; owner reports
+  // 2026-12-16 "chat did not auto-close after 15 minutes", then
+  // "old chats still not closed", clarified: "whether anyone
+  // joins or not, no activity within 15 minutes = auto-close.
+  // Activity = message/call/typing by either side. NO
+  // exceptions except active call in progress.").
+  // Scope 'all' (default): EVERY open chat whose last activity
+  // is at least the owner's chosen time ago (15m/30m/1h/3h/24h/
+  // Never, default 15m) closes — joined or unjoined, bot-only,
+  // customer spoke last, human-support requested. Activity is
+  // the latest of: any customer/agent/bot message, the
+  // conversation's last_message_at / created_at /
+  // human_requested_at, and typing/draft presence (typing
+  // resets the idle clock; it is activity, not an exception).
+  // The ONLY exception is a ringing/accepted call. A pending
+  // scheduled message does not block closing: it is cancelled
+  // and an internal note says so. A missed human-support
+  // request (asked, no agent ever replied) closes too, but a
+  // follow-up ticket + task are created first (deduplicated)
+  // and an internal note preserves the request, so it is never
+  // lost. Scope 'agent' (Settings) is the previous rule: only
+  // joined + agent-replied + customer-silent chats, counted
+  // from the agent's last reply (typing still resets the clock,
+  // an active call still blocks, scheduled still cancels).
+  // Idle math compares MySQL UNIX_TIMESTAMP epochs against the
+  // DB's own NOW() epoch (PR #206), so DB-session vs Node
+  // timezone differences cannot skew it. Typing timestamps are
+  // this process's clock (same host as the DB in production).
   // The close goes through closeConversation (History, reopen,
-  // transcript email, one system line the widget shows); the
-  // widget reflects it on its next poll, the console on refresh.
+  // transcript email, exactly one customer-visible system
+  // line); the widget reflects it on its next poll.
   let lastAutoCloseSweepAt = 0;
   let lastAutoCloseClosedCount = 0;
   let lastAutoCloseError = '';
+  let lastAutoCloseReasons = {};
+  function autoCloseScopeOf(cfg) {
+    return cfg && cfg.autoCloseScope === 'agent' ? 'agent' : 'all';
+  }
   function autoCloseStatus() {
     const cfg = configCache || {};
     return {
       minutes: cfg.autoCloseMinutes === undefined
         ? 15 : Number(cfg.autoCloseMinutes),
+      scope: autoCloseScopeOf(cfg),
       lastSweepAt: lastAutoCloseSweepAt || 0,
       lastClosedCount: lastAutoCloseClosedCount,
+      lastReasons: { ...lastAutoCloseReasons },
       lastError: lastAutoCloseError || '',
     };
   }
   app.chatAutoCloseStatus = autoCloseStatus;
-  function recentlyTyping(conversationId, now) {
+  // Latest typing/draft presence for a chat (either side), or 0.
+  // Typing is activity: it resets the idle clock.
+  function lastTypingAt(conversationId) {
     const key = String(conversationId);
+    let latest = 0;
     for (const map of [customerTypingByConversation,
       customerDraftByConversation, typingByConversation]) {
       const entry = map.get(key);
-      if (entry && now - entry.at < 2 * 60 * 1000) return true;
+      if (entry && entry.at > latest) latest = entry.at;
     }
-    return false;
+    return latest;
+  }
+  // Missed human-support request: keep it as a follow-up ticket
+  // + due task (existing Tickets/Activities surfaces) before the
+  // chat closes. Deduplicated: an existing open/pending ticket
+  // for the chat is reused, and an existing open auto-close
+  // task is not duplicated, so repeated sweeps (or a reopen +
+  // second auto-close) never pile up copies. Throws when the
+  // ticket cannot be saved — the caller then leaves the chat
+  // open for the next sweep instead of losing the request.
+  async function ensureHumanFollowUp(conversation) {
+    const name = conversation.customer_name || 'Guest';
+    const phone = conversation.customer_phone || null;
+    const preview = String(conversation.last_message || '').trim().slice(0, 120);
+    let ticketId = null;
+    let created = false;
+    const [existing] = await db.query(
+      "SELECT id FROM chat_tickets WHERE conversation_id = ? AND status IN ('open', 'pending') ORDER BY id DESC",
+      [conversation.id]);
+    if (existing && existing.length) {
+      ticketId = Number(existing[0].id);
+    } else {
+      const subject = chatConfig.cleanText(
+        'Missed human support request: ' + name
+        + (phone ? ' (' + phone + ')' : '')
+        + (preview ? ' — ' + preview : ''), 255);
+      const [result] = await db.query(
+        'INSERT INTO chat_tickets (conversation_id, subject, customer_name, customer_phone, '
+        + 'customer_email, priority, status, department_id, department_name, source, created_by_name) '
+        + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [conversation.id, subject, name, phone,
+          chatConfig.cleanEmail(conversation.customer_email),
+          'high', 'open',
+          (configCache && configCache.departmentsEnabled === true)
+            ? (conversation.department_id || null) : null,
+          (configCache && configCache.departmentsEnabled === true)
+            ? (conversation.department_name || null) : null,
+          'auto-close', 'Auto-close']);
+      ticketId = result.insertId;
+      created = true;
+      if (typeof mailNotify === 'function') {
+        mailNotify('ticket', { subject, ticketId }).catch(() => {});
+      }
+    }
+    // Due task on the Activities page (best-effort: the ticket
+    // above is the record that must not be lost).
+    try {
+      const [tasks] = await db.query(
+        "SELECT id FROM chat_activities WHERE conversation_id = ? AND created_by = 'Auto-close' AND done = 0 ORDER BY id DESC",
+        [conversation.id]);
+      if (!tasks || !tasks.length) {
+        await db.query(
+          'INSERT INTO chat_activities (contact_key, conversation_id, type, title, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+          [tawk.contactKeyForConversation(conversation), conversation.id, 'task',
+            chatConfig.cleanText('Follow up missed human support request from '
+              + name + (phone ? ' (' + phone + ')' : ''), 255),
+            new Date(Date.now() + 60 * 60 * 1000), 'Auto-close']);
+      }
+    } catch (e) { /* ticket already saved; task is best-effort */ }
+    return { ticketId, created };
   }
   async function maybeAutoCloseInactive(nowMs) {
     try {
@@ -664,30 +732,37 @@ function createApp(db, options) {
       const minutes = cfg.autoCloseMinutes === undefined
         ? 15 : Number(cfg.autoCloseMinutes);
       if (!minutes) return 0; // Never
+      const scope = autoCloseScopeOf(cfg);
       const now = nowMs || Date.now();
       if (now - lastAutoCloseSweepAt < 60 * 1000) return 0;
       lastAutoCloseSweepAt = now;
-      const all = await listConversations({ status: 'open' });
-      // Only joined chats can be waiting on the customer.
-      const joined = all.filter((c) => !isUnjoinedRow(c));
+      const reasons = {
+        'idle-all': 0, 'idle-agent-replied': 0,
+        'human-requested-followup': 0, 'skipped-call': 0,
+        'typing-active': 0, 'scheduled-cancelled': 0,
+      };
       lastAutoCloseClosedCount = 0;
-      if (!joined.length) return 0;
-      // Last customer / agent message epoch per joined chat, one
+      lastAutoCloseReasons = reasons;
+      lastAutoCloseError = '';
+      const all = await listConversations({ status: 'open' });
+      if (!all.length) { lastAutoCloseError = ''; return 0; }
+      const ids = all.map((c) => Number(c.id)).filter(Boolean);
+      const placeholders = ids.map(() => '?').join(', ');
+      // Last customer / agent / bot message epoch per chat, one
       // query. UNIX_TIMESTAMP on a TIMESTAMP column and
       // UNIX_TIMESTAMP(NOW()) are true epochs whatever timezone
       // the DB session or this process runs in. event_type rows
-      // (join/leave/close) and notes never count as a reply.
+      // (join/leave/close) and notes never count as activity.
       const lastByConv = new Map();
       let dbNowMs = 0;
       try {
-        const ids = joined.map((c) => Number(c.id)).filter(Boolean);
         const [rows] = await db.query(
           'SELECT conversation_id, sender, MAX(created_at) AS last_at, '
           + 'UNIX_TIMESTAMP(MAX(created_at)) AS last_unix, '
           + 'UNIX_TIMESTAMP(NOW()) AS db_now_unix '
           + 'FROM chat_messages WHERE conversation_id IN ('
-          + ids.map(() => '?').join(', ') + ') '
-          + "AND sender IN ('customer', 'admin') AND event_type IS NULL "
+          + placeholders + ') '
+          + "AND sender IN ('customer', 'admin', 'bot') AND event_type IS NULL "
           + 'GROUP BY conversation_id, sender', ids);
         for (const row of rows || []) {
           const key = Number(row.conversation_id);
@@ -701,55 +776,144 @@ function createApp(db, options) {
           }
         }
       } catch (e) {
-        // Without per-sender times we cannot prove the chat is
-        // waiting on the customer — close nothing.
+        // Without message times we cannot prove a chat is idle —
+        // close nothing this sweep.
         lastAutoCloseError = String((e && e.message) || e).slice(0, 200);
         return 0;
+      }
+      // Conversation-level activity epochs (a chat with no
+      // messages yet, a human-support request tap, a reopen):
+      // last_message_at is bumped by sends/requests/reopen, so
+      // it tracks real activity and never by a timer. Falls
+      // back to parsing the list row's dates on a DB/stub that
+      // cannot answer the epoch query.
+      const convEpoch = new Map();
+      try {
+        const [rows] = await db.query(
+          'SELECT id, UNIX_TIMESTAMP(last_message_at) AS last_message_unix, '
+          + 'UNIX_TIMESTAMP(created_at) AS created_unix, '
+          + 'UNIX_TIMESTAMP(human_requested_at) AS human_requested_unix, '
+          + 'UNIX_TIMESTAMP(NOW()) AS db_now_unix '
+          + 'FROM chat_conversations WHERE id IN (' + placeholders + ')', ids);
+        for (const row of rows || []) {
+          convEpoch.set(Number(row.id), Math.max(
+            Number(row.last_message_unix) > 0 ? Number(row.last_message_unix) * 1000 : 0,
+            Number(row.created_unix) > 0 ? Number(row.created_unix) * 1000 : 0,
+            Number(row.human_requested_unix) > 0 ? Number(row.human_requested_unix) * 1000 : 0));
+          if (Number(row.db_now_unix) > 0) {
+            dbNowMs = Number(row.db_now_unix) * 1000;
+          }
+        }
+      } catch (e) {
+        for (const c of all) {
+          convEpoch.set(Number(c.id), Math.max(
+            c.last_message_at ? new Date(c.last_message_at).getTime() || 0 : 0,
+            c.created_at ? new Date(c.created_at).getTime() || 0 : 0,
+            c.human_requested_at ? new Date(c.human_requested_at).getTime() || 0 : 0));
+        }
       }
       // "Now" on the same clock as the message epochs: the DB's
       // epoch when we have it (an injected nowMs in tests wins,
       // so simulated time stays exact).
       const effectiveNow = nowMs || dbNowMs || now;
       const cutoff = effectiveNow - minutes * 60 * 1000;
-      // Candidates first, then the call/scheduled guards in bulk.
-      const candidates = joined.filter((c) => {
+      // Candidates first, then the active-call guard in bulk
+      // (the only exception). Typing counts as activity, so a
+      // chat someone typed in within the window is not idle.
+      const candidates = [];
+      for (const c of all) {
         const entry = lastByConv.get(Number(c.id)) || {};
         const lastCustomer = entry.customer || 0;
         const lastAdmin = entry.admin || 0;
-        if (!lastCustomer || !lastAdmin || lastAdmin < lastCustomer) return false;
-        if (lastAdmin > cutoff) return false;
-        if (recentlyTyping(c.id, now)) return false;
-        return true;
-      });
-      if (!candidates.length) return 0;
-      const busy = new Set();
+        const lastBot = entry.bot || 0;
+        const typingAt = lastTypingAt(c.id);
+        const messageActivity = Math.max(lastCustomer, lastAdmin, lastBot,
+          convEpoch.get(Number(c.id)) || 0);
+        const activity = Math.max(messageActivity, typingAt);
+        if (scope === 'agent') {
+          // Previous rule: joined + agent replied + customer has
+          // not answered that reply, idle from the agent's reply.
+          // Typing since then is activity and resets the clock.
+          if (isUnjoinedRow(c)) continue;
+          if (!lastCustomer || !lastAdmin || lastAdmin < lastCustomer) continue;
+          if (lastAdmin > cutoff) continue;
+          if (typingAt > cutoff) { reasons['typing-active'] += 1; continue; }
+        } else {
+          if (!activity) continue;
+          if (activity > cutoff) {
+            // Would have closed on message time alone; typing
+            // reset the idle clock.
+            if (typingAt > cutoff && messageActivity <= cutoff) {
+              reasons['typing-active'] += 1;
+            }
+            continue;
+          }
+        }
+        candidates.push(c);
+      }
+      if (!candidates.length) { lastAutoCloseError = ''; return 0; }
+      const onCall = new Set();
       const candIds = candidates.map((c) => Number(c.id)).filter(Boolean);
-      const placeholders = candIds.map(() => '?').join(', ');
       try {
         const [calls] = await db.query(
           'SELECT conversation_id FROM chat_calls WHERE conversation_id IN ('
-          + placeholders + ") AND status IN ('ringing', 'accepted')", candIds);
-        for (const r of calls || []) busy.add(Number(r.conversation_id));
+          + candIds.map(() => '?').join(', ')
+          + ") AND status IN ('ringing', 'accepted')", candIds);
+        for (const r of calls || []) onCall.add(Number(r.conversation_id));
       } catch (e) { /* calls table not migrated yet — no calls to guard */ }
-      try {
-        const [scheduled] = await db.query(
-          'SELECT conversation_id FROM chat_scheduled_messages '
-          + 'WHERE conversation_id IN (' + placeholders
-          + ") AND status = 'pending'", candIds);
-        for (const r of scheduled || []) busy.add(Number(r.conversation_id));
-      } catch (e) { /* scheduled table not migrated yet */ }
       let closed = 0;
       for (const c of candidates) {
-        if (busy.has(Number(c.id))) continue;
-        const fresh = await getConversationById(c.id).catch(() => c);
-        if (fresh && !isClosedConversation(fresh)) {
-          await closeConversation(fresh, 'auto', 'Auto-close', null);
-          closed += 1;
-        }
         if (closed >= 50) break; // one sweep never runs away
+        if (onCall.has(Number(c.id))) { reasons['skipped-call'] += 1; continue; }
+        const fresh = await getConversationById(c.id).catch(() => c);
+        if (!fresh || isClosedConversation(fresh)) continue;
+        const entry = lastByConv.get(Number(c.id)) || {};
+        const missedHuman = Number(fresh.human_requested || c.human_requested || 0)
+          && !(entry.admin || 0);
+        let followUp = null;
+        if (missedHuman) {
+          try {
+            followUp = await ensureHumanFollowUp({ ...c, ...fresh });
+          } catch (e) {
+            // Never lose a human-support request: leave the chat
+            // open and retry on the next sweep.
+            lastAutoCloseError = String((e && e.message) || e).slice(0, 200);
+            continue;
+          }
+        }
+        await closeConversation(fresh, 'auto', 'Auto-close', null);
+        closed += 1;
+        reasons[scope === 'agent' ? 'idle-agent-replied' : 'idle-all'] += 1;
+        if (followUp) {
+          reasons['human-requested-followup'] += 1;
+          try {
+            await insertChatMessage(c.id, 'note',
+              'Customer requested human support but no agent replied before '
+              + 'auto-close. Follow-up ticket'
+              + (followUp.ticketId ? ' #' + followUp.ticketId : '')
+              + ' created so the request is not lost.',
+              { name: 'Auto-close' }, null);
+          } catch (e) { /* ticket + task already preserve it */ }
+        }
+        // A pending scheduled message never blocks closing; it
+        // is cancelled (the scheduled sender would fail it for a
+        // closed chat anyway) with an internal note, so the
+        // agent sees it was not sent.
+        try {
+          const [result] = await db.query(
+            "UPDATE chat_scheduled_messages SET status = 'cancelled' "
+            + "WHERE conversation_id = ? AND status = 'pending'", [c.id]);
+          const cancelled = Number((result && result.affectedRows) || 0);
+          if (cancelled > 0) {
+            reasons['scheduled-cancelled'] += cancelled;
+            await insertChatMessage(c.id, 'note',
+              cancelled + ' scheduled message' + (cancelled === 1 ? '' : 's')
+              + ' cancelled because the chat auto-closed due to inactivity.',
+              { name: 'Auto-close' }, null).catch(() => {});
+          }
+        } catch (e) { /* scheduled table not migrated yet */ }
       }
       lastAutoCloseClosedCount = closed;
-      lastAutoCloseError = '';
       return closed;
     } catch (e) {
       lastAutoCloseError = String((e && e.message) || e).slice(0, 200);
@@ -10220,6 +10384,12 @@ function createApp(db, options) {
         firstResponseTargetMinutes: body.first_response_target_minutes,
         guideNotes: body.guide_notes,
       };
+      // Auto-close scope: only patched when the form carries the
+      // select, so an older form/test post can never silently
+      // reset the owner's scope choice back to the default.
+      if (body.auto_close_scope !== undefined) {
+        patch.autoCloseScope = body.auto_close_scope;
+      }
       // Auto reply (feat/chat-auto-reply): only patched when the
       // form carries the section marker, so an older form / test
       // post without these fields can never silently turn the bot
