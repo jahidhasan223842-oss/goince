@@ -144,7 +144,7 @@ check('presentation hooks only: data-kind, draggable PiP, incoming message, shee
   && block.includes('glc-call-x-inmessage')
   && block.includes("endCall('reject');")
   && block.includes("'glc-call-share', 'glc-call-pip', 'glc-call-minimize'")
-  && block.includes("['glc-call-x-switch'].forEach")
+  && block.includes("['glc-call-x-switch', 'glc-call-x-flip'].forEach")
   && block.includes('glc-call-more-top'));
 
 // ---------- jsdom: real DOM the client builds ----------
@@ -188,27 +188,29 @@ async function domChecks() {
   const inSheet = (id) => !!(sheet && sheet.querySelector('#' + id));
   check('jsdom: extra UI built inside the card, sheet exists + hidden',
     !!d.querySelector('.glc-call-card #glc-call-extra') && !!sheet && sheet.hidden === true);
-  check('jsdom: bottom bar ONLY speaker/video/mute/end (+accept/reject), more top-right',
+  check('jsdom: bottom bar speaker/video/flip/mute/end (+accept/reject), more top-right',
     ['glc-call-speaker', 'glc-call-x-switch', 'glc-call-cam', 'glc-call-mute',
-      'glc-call-end', 'glc-call-accept', 'glc-call-reject']
+      'glc-call-x-flip', 'glc-call-end', 'glc-call-accept', 'glc-call-reject']
       .every(inControls)
     && !inControls('glc-call-x-more')
     && d.getElementById('glc-call-x-more').className.includes('glc-call-more-top'));
-  check('jsdom: secondary actions all in the sheet, none cluttering the bar',
-    ['glc-call-x-flip', 'glc-call-x-effects', 'glc-call-x-react', 'glc-call-x-hand',
+  check('jsdom: secondary actions in the sheet (flip is front, not sheet)',
+    ['glc-call-x-effects', 'glc-call-x-react', 'glc-call-x-hand',
       'glc-call-x-chat', 'glc-call-x-hold', 'glc-call-x-people', 'glc-call-x-add',
       'glc-call-share', 'glc-call-pip', 'glc-call-minimize', 'glc-call-x-morepanel']
       .every(inSheet)
+    && !inSheet('glc-call-x-flip')
     && !inControls('glc-call-share') && !inControls('glc-call-x-effects'));
-  check('jsdom: incoming pre-join row ONLY mute/camera/message with SVG icons',
-    ['glc-call-x-premute', 'glc-call-x-precam', 'glc-call-x-inmessage']
+  check('jsdom: incoming pre-join row mute/camera/flip/preview/message with SVG icons',
+    ['glc-call-x-premute', 'glc-call-x-precam', 'glc-call-x-preflip',
+      'glc-call-x-preview', 'glc-call-x-inmessage']
       .every((id) => {
         const b = d.getElementById(id);
         return b && b.querySelector('.glc-call-ico svg')
           && b.querySelector('.glc-call-btn-label').textContent.trim().length > 0;
       }));
-  check('jsdom: sheet buttons carry SVG + Bangla labels, reactions stay emoji',
-    ['glc-call-x-flip', 'glc-call-x-effects', 'glc-call-x-chat', 'glc-call-x-people']
+  check('jsdom: flip/sheet buttons carry SVG + Bangla labels, reactions stay emoji',
+    ['glc-call-x-flip', 'glc-call-x-preflip', 'glc-call-x-effects', 'glc-call-x-chat', 'glc-call-x-people']
       .every((id) => { const b = d.getElementById(id); return b && b.querySelector('.glc-call-ico svg'); })
     && d.querySelectorAll('#glc-call-x-reactrow .glc-call-xbtn').length === 6);
   // Draggable PiP: pointer drag moves it, double-click homes it.
