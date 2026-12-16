@@ -26,7 +26,7 @@
 //   fix/checkout-merge-address-village: the Village picker is
 //   RETIRED (donal's decision) — so section 5 no longer replays
 //   a picker opening a list. Sections 1–4 are UNCHANGED: the
-//   freshness chain they pin (mtime ?v=, SW v4, on-demand
+//   freshness chain they pin (content-hash ?v=, SW v5, on-demand
 //   versioning) is still true and still protects every other
 //   checkout.js change. Section 5 now replays the MERGED field
 //   through the REAL boot path: boot the real checkout.js in a
@@ -85,7 +85,7 @@ function check(name, ok, detail) {
   const assetUrl = createAssetUrl(publicDir);
   const checkoutUrl = assetUrl('/js/checkout.js');
   const expectedVersion = assetVersion(publicDir, 'js/checkout.js');
-  check('cache-bust (1): assetUrl(/js/checkout.js) is NOT the constant ?v=1 — it carries the file mtime version',
+  check('cache-bust (1): assetUrl(/js/checkout.js) is NOT the constant ?v=1 — it carries the file content-hash version',
     checkoutUrl === '/js/checkout.js?v=' + expectedVersion && expectedVersion !== '1',
     'got ' + checkoutUrl);
   check('cache-bust (1): js/checkout.js is in the ASSETS list (the omission that caused the live failure)',
@@ -135,7 +135,7 @@ function check(name, ok, detail) {
       const exists = fs.existsSync(path.join(publicDir, rel.replace(/^\//, '')));
       if (!exists || url.endsWith('?v=1')) bad.push(rel + ' -> ' + url + (exists ? '' : ' (MISSING FILE)'));
     });
-    check('cache-bust (3): every file referenced via assetUrl() in the views gets a real mtime version (none left on the constant ?v=1, none missing)',
+    check('cache-bust (3): every file referenced via assetUrl() in the views gets a real content-hash version (none left on the constant ?v=1, none missing)',
       bad.length === 0 && referenced.size > 0,
       bad.length ? bad.join('; ') : 'referenced ' + referenced.size + ' files');
     check('cache-bust (3): the files the live failure touched are all versioned — checkout.js, account-modal.js, shop-pwa.js, customer-push.js, compare.js, load-more.js, scroll-reveal.js',
@@ -149,11 +149,11 @@ function check(name, ok, detail) {
   // was HTTP-cached), so the version was bumped again and /sw.js is
   // now served no-cache/no-store (lib/static.js). The purge still
   // covers every older goince-* cache.
-  check('cache-bust (4): SW cache version is v4 (v3 bumped so activate() purges the stale v3/v2 caches)',
-    swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v4'") && !swJs.includes('goince-shop-v3'));
+  check('cache-bust (4): SW cache version is v5 (bumped by fix/chat-show-flip-minimize so activate() purges the stale v4 caches)',
+    swJs.includes("GOINCE_CACHE_VERSION = 'goince-shop-v5'") && !swJs.includes('goince-shop-v4') && !swJs.includes('goince-shop-v3'));
   check('cache-bust (4): SW activate still deletes every non-current goince-* cache (so the v2 purge actually happens)',
     swJs.includes("key.indexOf('goince-') === 0") && swJs.includes('key !== GOINCE_STATIC_CACHE') && swJs.includes('key !== GOINCE_IMAGE_CACHE'));
-  check('cache-bust (4): lib/assets.js no longer versions ONLY from a hardcoded list — an unlisted public file still gets its mtime version (on-demand)',
+  check('cache-bust (4): lib/assets.js no longer versions ONLY from a hardcoded list — an unlisted public file still gets its content-hash version (on-demand)',
     assetsJs.includes('versions[clean] = assetVersion(publicDir, clean)'));
 
   function makeStubEl(tag) {

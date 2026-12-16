@@ -97,7 +97,9 @@ check('more (⋯) top-right, bottom bar speaker/video/flip/mute/end',
   block.includes('glc-call-more-top')
   && block.includes("['glc-call-x-switch', 'glc-call-x-flip'].forEach")
   && css.includes('#glc-call-speaker { order: 1; }')
-  && css.includes('#glc-call-end { order: 4; }')
+  && css.includes('#glc-call-x-flip { order: 3; }')
+  && css.includes('#glc-call-mute { order: 4; }')
+  && css.includes('#glc-call-end { order: 5; }')
   && !css.includes('#glc-call-x-more { order:'));
 check('incoming: pre-accept mute/camera/flip/preview/message above Accept/Reject',
   block.includes("extraBtn('glc-call-x-premute'")
@@ -123,15 +125,14 @@ function px(re, src) {
 const btnMin = px(/#glc-call-bar \.glc-call-btn \{[^}]*min-width: (\d+)px/);
 const gap = px(/\.glc-call-controls \{[^}]*gap: (\d+)px/);
 [360, 390, 430].forEach((w) => {
-  // Video bar = minimize/speaker/cam/flip/mute/end (6).
-  // Mobile Flip+Minimize promotion (test-chat-call-mobile-
-  // buttons.js pins the CSS): flip/minimize 62px wide (66px
+  // Video bar = speaker/cam/flip/mute/end (5 on mobile;
+  // Minimize is the top-left pill). Flip 62px wide (66px
   // from 390px), others 48px (52px), end 60px (64px),
   // gap 2, padding 6+6.
   const bar = w < 390
-    ? 62 + 48 + 48 + 62 + 48 + 60 + 5 * 2 + 12
-    : 66 + 52 + 52 + 66 + 52 + 64 + 5 * 2 + 12;
-  check('bottom bar (big flip+minimize) fits ' + w + 'px (' + bar + 'px)',
+    ? 48 + 48 + 62 + 48 + 60 + 4 * 2 + 12
+    : 52 + 52 + 66 + 52 + 64 + 4 * 2 + 12;
+  check('bottom bar (5 buttons, big flip) fits ' + w + 'px (' + bar + 'px)',
     bar <= w && css.includes('#glc-call-bar .glc-call-controls #glc-call-x-flip,')
     && css.includes('#glc-call-bar .glc-call-controls #glc-call-minimize { min-width: 62px; min-height: 96px; }'),
     'btn=' + btnMin + ' gap=' + gap);

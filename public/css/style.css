@@ -6476,8 +6476,8 @@ html[data-theme="dark"] #goince-live-chat { --glc-bg: #070b16; --glc-surface: #0
 #glc-call-bar .glc-call-btn.is-on .glc-call-ico { background: #fff; color: #111b21; }
 #glc-call-bar .glc-call-btn-label { max-width: 76px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #glc-call-speaker { order: 1; } #glc-call-cam { order: 2; }
-#glc-call-x-switch { order: 2; } #glc-call-mute { order: 3; }
-#glc-call-end { order: 4; }
+#glc-call-x-switch { order: 2; } #glc-call-x-flip { order: 3; }
+#glc-call-mute { order: 4; } #glc-call-end { order: 5; }
 #glc-call-retry { order: 0; } #glc-call-reject { order: 1; }
 #glc-call-accept { order: 2; }
 /* In a video call the camera button is the video control; the
@@ -6533,10 +6533,12 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
    request) — promoted above the other bar buttons with a
    60px+ ringed icon and a bold two-line label, always in
    front (never in the sheet). The other buttons shrink a
-   little so the full 6-button video bar (minimize / speaker
-   / camera / flip / mute / end) still fits 360px with no
-   overlap: 60+48+48+60+48+60 + 5x2 gaps + 6+6 padding
-   = 346px. Incoming keeps the big 70px Accept/Reject. */
+   little so the 5-button mobile video bar (speaker / video
+   / flip / mute / end) fits 360px with no overlap:
+   48+48+62+48+60 + 4x2 gaps + 6+6 padding = 286px.
+   Minimize is the labelled top-left pill on mobile (bottom
+   Minimize hidden below, desktop keeps it). Incoming keeps
+   the big 70px Accept/Reject. */
 @media (max-width: 640px) {
   .glc-call-controls { gap: 2px; padding-left: 6px; padding-right: 6px; }
   #glc-call-bar .glc-call-btn { min-width: 48px; padding: 2px 0; }
@@ -6554,6 +6556,8 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
   #glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-btn-label,
   #glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-btn-label { font-size: 12.5px; font-weight: 700; color: #fff; white-space: normal; overflow: visible; text-overflow: clip; max-width: 62px; line-height: 1.25; }
   #glc-call-bar .glc-call-controls #glc-call-x-flip.is-on .glc-call-ico { background: #fff; color: #111b21; }
+  /* Mobile: bottom Minimize OFF (!important beats inline), top pill carries it. */
+  #glc-call-bar .glc-call-controls #glc-call-minimize { display: none !important; }
   .glc-call-stage { padding-top: calc(80px + env(safe-area-inset-top)); }
   #glc-call-bar.has-remote-video .glc-call-head { padding-top: calc(80px + env(safe-area-inset-top)); }
   #glc-call-bar.has-local-video .glc-call-selfwrap { bottom: 138px; }
