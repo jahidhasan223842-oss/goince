@@ -471,26 +471,26 @@ const labelOf = (s, id) => s.els[id].labelEl.textContent;
     && customer.els['glc-call-pill'].hidden === true
     && phaseOf(customer) === 'connected');
 
-  // ===== Weak -> failed -> retry =====
+  // ===== Weak -> ICE failed -> auto-reconnect (never terminal) =====
   agent.pcs[0].iceConnectionState = 'disconnected';
   agent.pcs[0].oniceconnectionstatechange();
   await sleep(20);
-  check('weak connection is named plainly',
+  check('weak connection shows Reconnecting with elapsed',
     phaseOf(agent) === 'weak'
-    && agent.els['glc-call-status'].textContent.includes('Connection weak'));
+    && agent.els['glc-call-status'].textContent.includes('Reconnecting'));
   agent.ctx.callState.restartAttempts = 2;
   agent.pcs[0].iceConnectionState = 'failed';
   agent.pcs[0].oniceconnectionstatechange();
   await sleep(20);
-  check('failed: clear message + labelled Retry and End',
-    phaseOf(agent) === 'failed'
-    && agent.els['glc-call-status'].textContent.includes('Connection failed')
-    && agent.els['glc-call-retry'].hidden === false
-    && labelOf(agent, 'glc-call-retry') === 'Retry'
-    && agent.els['glc-call-end'].hidden === false);
+  check('ICE failed: still Reconnecting (never terminal), End available, auto restart offer',
+    phaseOf(agent) === 'weak'
+    && agent.els['glc-call-status'].textContent.includes('Reconnecting')
+    && agent.els['glc-call-end'].hidden === false
+    && hub.signals.some((s) => s.type === 'offer'
+      && s.payload.sdp.includes('restart')));
   agent.els['glc-call-retry'].click();
   await sleep(30);
-  check('retry leaves failed state and re-offers',
+  check('manual retry also re-offers',
     phaseOf(agent) !== 'failed'
     && hub.signals.some((s) => s.type === 'offer'
       && s.payload.sdp.includes('restart')));

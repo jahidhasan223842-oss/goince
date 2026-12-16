@@ -20,6 +20,53 @@ const CALL_QUALITIES = ['auto', 'hd', 'data-saver'];
 const EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset', 'bg-night',
   'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
 const MAX_GROUP_PARTICIPANTS = 8;
+// Reconnect grace (feat/chat-call-always-connected): how long an
+// ACCEPTED call waits for a side that disappeared (browser
+// killed, phone offline, app switched away for hours). 0 =
+// Never expire — the owner default: the call stays open, the
+// other side sees Reconnecting with the elapsed time, and
+// either side can end it manually at any moment. Finite choices
+// exist so the owner can cap a forgotten call if they want to;
+// ringing (unanswered) calls still time out as missed either way.
+const RECONNECT_GRACE_CHOICES = [0, 60, 360, 1440]; // minutes
+function cleanReconnectGraceMinutes(value) {
+  const n = parseInt(value, 10);
+  return RECONNECT_GRACE_CHOICES.includes(n) ? n : 0;
+}
+function reconnectGraceMs(cfg) {
+  const minutes = cleanReconnectGraceMinutes(
+    cfg && cfg.callReconnectGraceMinutes);
+  return minutes ? minutes * 60 * 1000 : 0; // 0 = never expire
+}
+// True only when a finite grace is set AND this side has been
+// silent past it. Never-expire (the default) is always false,
+// however long the silence — minutes or hours.
+function isReconnectExpired(lastSeenMs, nowMs, cfg) {
+  const graceMs = reconnectGraceMs(cfg);
+  if (!graceMs || !lastSeenMs) return false;
+  return (nowMs || Date.now()) - lastSeenMs > graceMs;
+}
+// Presence for one side of an accepted call, from each side's
+// last signal/heartbeat time. peerPresent uses a short window
+// (heartbeats land every ~10s while a page lives); past it the
+// peer is "reconnecting" — shown with elapsed time, never
+// silently ended. Pure, so the tests pin it exactly.
+const PEER_PRESENT_MS = 35000;
+function callPresence(lastBySender, self, nowMs) {
+  const now = nowMs || Date.now();
+  const peer = self === 'agent' ? 'customer' : 'agent';
+  const peerLast = Number((lastBySender || {})[peer]) || 0;
+  const selfLast = Number((lastBySender || {})[self]) || 0;
+  const peerPresent = !!peerLast && now - peerLast <= PEER_PRESENT_MS;
+  return {
+    peerPresent,
+    peerLastSeenAt: peerLast || null,
+    selfLastSeenAt: selfLast || null,
+    reconnecting: !peerPresent,
+    reconnectingForSeconds: peerLast && !peerPresent
+      ? Math.max(0, Math.round((now - peerLast) / 1000)) : 0,
+  };
+}
 
 // In-call "event" signals ride the existing call-signal channel
 // (chat_call_signals, signal_type 'event', JSON payload). Only
@@ -121,6 +168,10 @@ function publicCallSettings(cfg) {
     noiseSuppression: c.callNoiseSuppression !== false,
     echoCancellation: c.callEchoCancellation !== false,
     autoGain: c.callAutoGain !== false,
+    reconnectGraceMinutes: cleanReconnectGraceMinutes(
+      c.callReconnectGraceMinutes),
+    reconnectNeverExpire: cleanReconnectGraceMinutes(
+      c.callReconnectGraceMinutes) === 0,
     maxGroup: Math.min(MAX_GROUP_PARTICIPANTS,
       Math.max(2, parseInt(c.maxGroupParticipants, 10) || MAX_GROUP_PARTICIPANTS)),
   };
@@ -228,8 +279,10 @@ function publicRoom(room) {
     endedAt: room.ended_at || null,
   };
 }
-function publicParticipant(row) {
+function publicParticipant(row, nowMs) {
   if (!row) return null;
+  const lastSeen = row.last_seen_at
+    ? new Date(row.last_seen_at).getTime() : 0;
   return {
     key: row.participant_key,
     name: row.name || 'Guest',
@@ -239,6 +292,12 @@ function publicParticipant(row) {
     camOff: Number(row.cam_off) === 1,
     handRaisedAt: row.hand_raised_at || null,
     joinedAt: row.joined_at || null,
+    lastSeenAt: row.last_seen_at || null,
+    // Joined but silent past the presence window: still in the
+    // call (never-expire grace), shown as Reconnecting.
+    reconnecting: row.status === 'joined' && !!lastSeen
+      && (nowMs > 1000000000000 ? nowMs : Date.now()) - lastSeen
+        > PEER_PRESENT_MS,
   };
 }
 // Raise-hand queue: earliest hand first (WhatsApp order).
@@ -265,6 +324,12 @@ module.exports = {
   CALL_QUALITIES,
   EFFECTS,
   MAX_GROUP_PARTICIPANTS,
+  RECONNECT_GRACE_CHOICES,
+  cleanReconnectGraceMinutes,
+  reconnectGraceMs,
+  isReconnectExpired,
+  PEER_PRESENT_MS,
+  callPresence,
   CALL_EVENT_NAMES,
   cleanText,
   cleanCallEvent,

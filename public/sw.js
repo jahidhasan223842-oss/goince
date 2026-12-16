@@ -227,27 +227,45 @@ self.addEventListener('push', function (event) {
 // Notification-e click korle, order/dashboard page-e niye jabe
 // (already open tab thakle sheta focus korbe, na thakle notun tab kholbe)
 self.addEventListener('notificationclick', function (event) {
-  event.notification.close();
   const data = event.notification.data || {};
   const targetUrl = data.url || '/admin/dashboard';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
-      // Ongoing-call notification: End relays to the call page,
-      // Return just focuses it (auto-resume does the rest).
-      // Chat message notification: focus a shop tab and tell it
-      // to open the chat (fix/chat-sync-notify).
-      if (data.glcChat) {
-        client.postMessage({ type: 'glc-open-chat', url: targetUrl });
-        if ('focus' in client) return client.focus();
-      }
+      // Ongoing-call notification (feat/chat-call-always-connected):
+      // End relays to every call page and closes the notification
+      // without stealing focus. Return (or a plain tap) focuses
+      // the call page — or reopens it, which auto-resumes the
+      // same call — and keeps the notification while it lives.
       if (data.glcCall && event.action === 'end') {
+        event.notification.close();
         for (const client of clientList) {
           client.postMessage({ type: 'glc-call-end' });
         }
         return null;
       }
+      if (data.glcCall) {
+        for (const client of clientList) {
+          if (client.url.includes(targetUrl) && 'focus' in client) {
+            client.postMessage({ type: 'glc-call-return' });
+            return client.focus();
+          }
+        }
+        if (clientList.length && 'focus' in clientList[0]) {
+          clientList[0].postMessage({ type: 'glc-call-return', url: targetUrl });
+          return clientList[0].focus();
+        }
+        if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+        return null;
+      }
+      event.notification.close();
+      // Chat message notification: focus a shop tab and tell it
+      // to open the chat (fix/chat-sync-notify).
       for (const client of clientList) {
+        if (data.glcChat) {
+          client.postMessage({ type: 'glc-open-chat', url: targetUrl });
+          if ('focus' in client) return client.focus();
+        }
         if (client.url.includes(targetUrl) && 'focus' in client) return client.focus();
       }
       if (self.clients.openWindow) return self.clients.openWindow(targetUrl);

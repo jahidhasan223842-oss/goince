@@ -67,6 +67,10 @@
       minimize: 'Minimize', restore: 'Back to call',
       you: 'You', mutedLabel: 'Muted', duration: 'Duration',
       reconnecting: 'Reconnecting…', endShort: 'End',
+      reconnectingFor: 'Reconnecting… {time}',
+      reconnectingHint: 'The call stays open until you end it.',
+      honestNote: 'If your phone closes the browser, sound pauses — reopen this page and the same call resumes automatically.',
+      returnToCall: 'Return to call', floatingWindow: 'Floating window',
       pip: 'Mini player',
       speakerHint: 'Tip: Speaker off is quieter, like an earpiece — or use headphones.',
       incoming: 'Incoming {kind} call from {name}',
@@ -151,6 +155,10 @@
       minimize: 'ছোট করুন', restore: 'কলে ফিরুন',
       you: 'আপনি', mutedLabel: 'মিউট করা', duration: 'সময়কাল',
       reconnecting: 'আবার সংযোগ হচ্ছে…', endShort: 'শেষ করুন',
+      reconnectingFor: 'আবার সংযোগ হচ্ছে… {time}',
+      reconnectingHint: 'আপনি শেষ না করা পর্যন্ত কলটি খোলা থাকবে।',
+      honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কল নিজে থেকে আবার শুরু হবে।',
+      returnToCall: 'কলে ফিরুন', floatingWindow: 'ভাসমান উইন্ডো',
       pip: 'ছোট প্লেয়ার',
       speakerHint: 'পরামর্শ: স্পিকার বন্ধ করলে শব্দ কম হবে, কানের কাছে ধরার মতো — অথবা হেডফোন ব্যবহার করুন।',
       incoming: '{name} থেকে {kind} কল আসছে',
@@ -289,7 +297,17 @@
     history: [], outputId: '', volume: 1, audioPrefs: {},
     statsTimer: null, vibrateTimer: null, pinned: 'peer',
     wakeLock: null, autoPip: false, resumeAttempts: 0,
-    callNotifShown: false,
+    callNotifShown: false, callNotifAt: 0,
+    // Always-connected (feat/chat-call-always-connected):
+    // reconnectingSince drives the Reconnecting + elapsed UI;
+    // heartbeat/ICE/resume timers retry indefinitely with
+    // backoff until the call connects again or someone ends it.
+    reconnectingSince: 0, peerAbsentSince: 0,
+    heartbeatTimer: null, iceRestartTimer: null, resumeTimer: null,
+    lastIceRestartAt: 0, lastReturnAt: 0,
+    keepAliveCtx: null, keepAliveOsc: null, keepAliveGain: null,
+    docPipWindow: null, docPipVideo: null, docPipStatus: null,
+    docPipMuteBtn: null,
   };
   function callEl(id) { return document.getElementById(id); }
   function callApi(path, body, keepalive) {
@@ -418,6 +436,7 @@
       phase: uiPhase(callState.lastMode),
       status: callState.lastStatusText, peerName: peerName(),
       kind: callState.kind, elapsed: callElapsedSecs(),
+      reconnecting: !!callState.reconnectingSince,
       muted: callState.muted, ts: Date.now(),
     });
   }
@@ -528,6 +547,127 @@
   // other side gets a 'resume' signal and shows Reconnecting…
   // instead of the call ending. Brief audio gap is unavoidable
   // inline — the popup host is the zero-gap route on PC.
+  // Owner reconnect grace from Settings (0 = Never expire).
+  function reconnectGraceMs() {
+    var minutes = callState.settings
+      ? Number(callState.settings.reconnectGraceMinutes) : 0;
+    return minutes > 0 ? minutes * 60 * 1000 : 0;
+  }
+  function reconnectingText() {
+    if (!callState.reconnectingSince) return CS.reconnecting;
+    return CS.reconnectingFor.replace('{time}',
+      fmtClock((Date.now() - callState.reconnectingSince) / 1000));
+  }
+  // One place that puts the call into its waiting state: the
+  // call is NOT ended, not failed — it is reconnecting, with
+  // how long it has waited, and End stays available manually.
+  function markReconnecting(sinceMs) {
+    if (callState.phase === 'idle' || !callState.call) return;
+    var already = !!callState.reconnectingSince && callState.weak
+      && !callState.failedUi;
+    callState.weak = true;
+    if (!callState.reconnectingSince) {
+      callState.reconnectingSince = sinceMs || Date.now();
+    } else if (sinceMs && sinceMs < callState.reconnectingSince) {
+      callState.reconnectingSince = sinceMs;
+    }
+    // Presence polls call this every second while the peer is
+    // gone: re-rendering the whole call sheet each time would
+    // fight the user's taps. The 500ms UI tick already counts
+    // the elapsed time up in place.
+    if (!already) showCallBar(reconnectingText(), 'active');
+    updateDocPip();
+    if (typeof document !== 'undefined'
+      && document.visibilityState === 'hidden') {
+      showCallNotification();
+    }
+  }
+  function clearReconnecting() {
+    callState.reconnectingSince = 0;
+    callState.peerAbsentSince = 0;
+    if (callState.iceRestartTimer) {
+      clearTimeout(callState.iceRestartTimer);
+      callState.iceRestartTimer = null;
+    }
+    if (callState.resumeTimer) {
+      clearTimeout(callState.resumeTimer);
+      callState.resumeTimer = null;
+    }
+  }
+  // Retry backoff: 2s, 4s, 8s, 16s, then every 30s — forever,
+  // until connected or ended by a person. No attempt cap.
+  function retryBackoffMs(attempts) {
+    return Math.min(30000, 2000 * Math.pow(2, Math.min(attempts || 0, 4)));
+  }
+  function scheduleResumeRetry() {
+    if (callState.resumeTimer) clearTimeout(callState.resumeTimer);
+    callState.resumeTimer = setTimeout(function () {
+      callState.resumeTimer = null;
+      if (callState.resumePending && callState.phase !== 'idle'
+        && !(typeof document !== 'undefined'
+          && document.visibilityState === 'hidden')) {
+        resumeCall();
+      }
+    }, retryBackoffMs(callState.resumeAttempts));
+  }
+  function scheduleIceRestart(delayMs) {
+    if (callState.iceRestartTimer) clearTimeout(callState.iceRestartTimer);
+    callState.iceRestartTimer = setTimeout(function () {
+      callState.iceRestartTimer = null;
+      if (!callState.call || callState.phase === 'idle') return;
+      var pcState = callState.pc
+        && (callState.pc.connectionState
+          || callState.pc.iceConnectionState);
+      if (pcState === 'connected' || pcState === 'completed') return;
+      restartIce();
+      // Keep trying indefinitely while the peer is not back.
+      scheduleIceRestart(retryBackoffMs(callState.restartAttempts));
+    }, delayMs || retryBackoffMs(callState.restartAttempts));
+  }
+  // Every "we are back" signal funnels here: online, focus,
+  // pageshow, visibility-visible, notification Return. Ping +
+  // poll at once, re-take wake lock / audio, and renegotiate
+  // immediately if the peer died while away — however long
+  // the absence was. Focus fires often, so a healthy connected
+  // call only polls; resume is throttled.
+  function handleCallReturn(reason) {
+    if (!callState.call || callState.phase === 'idle') {
+      pollCallNow();
+      return;
+    }
+    callState.lastPingAt = Date.now();
+    signal('ping');
+    saveSession();
+    startCallHeartbeat();
+    startAudioKeepAlive();
+    if (typeof document !== 'undefined'
+      && document.visibilityState === 'visible') {
+      acquireWakeLock();
+      closeCallNotification();
+      exitAutoPip();
+      playEl(callEl('glc-call-remote'));
+    }
+    var pcState = callState.pc
+      && (callState.pc.connectionState
+        || callState.pc.iceConnectionState);
+    var peerDead = pcState === 'closed' || pcState === 'failed'
+      || pcState === 'disconnected';
+    if ((callState.resumePending || peerDead)
+      && Date.now() - callState.lastReturnAt > 3000) {
+      callState.lastReturnAt = Date.now();
+      callState.resumePending = true;
+      if (reason === 'pageshow' || reason === 'visible'
+        || reason === 'online') {
+        callState.resumeAttempts = 0;
+      }
+      markReconnecting();
+      resumeCall();
+    } else if (callState.weak && pcState !== 'connected'
+      && pcState !== 'completed') {
+      scheduleIceRestart(1000);
+    }
+    pollCallNow();
+  }
   function resumeCall() {
     // A hidden page cannot take the mic/camera (the browser
     // refuses or the prompt never shows): stay pending and let
@@ -536,6 +676,7 @@
     if (typeof document !== 'undefined'
       && document.visibilityState === 'hidden') {
       callState.resumePending = true;
+      showCallNotification(true);
       return;
     }
     var kind = callState.kind;
@@ -563,35 +704,41 @@
       saveSession();
       broadcastState();
       acquireWakeLock();
+      startCallHeartbeat();
       if (isStarter()) sendOffer({ iceRestart: true });
+      else scheduleIceRestart(8000);
       pollCallNow();
     }).catch(function (err) {
       callState.resumePending = true;
-      // Transient refusal/network: retry a few times on our own
-      // before asking the user to tap Retry — the other side is
-      // showing Reconnecting, not ended, the whole time.
-      if (callState.resumeAttempts < 4 && callState.phase !== 'idle') {
-        showCallBar(CS.reconnecting, 'active');
-        setTimeout(function () {
-          if (callState.resumePending && callState.phase !== 'idle') {
-            resumeCall();
-          }
-        }, 1500 * callState.resumeAttempts);
+      // Permission/device errors will not fix themselves by
+      // looping getUserMedia: show Retry (the call stays open
+      // on the server, the other side sees Reconnecting) and
+      // let the person's tap retry. Everything else — network
+      // down, server unreachable, resume refused transiently —
+      // retries indefinitely with backoff.
+      var mediaBlocked = err && ['NotAllowedError', 'SecurityError',
+        'NotFoundError', 'OverconstrainedError', 'NotReadableError',
+        'AbortError', 'UnsupportedError'].indexOf(err.name) >= 0;
+      if (mediaBlocked) {
+        callState.failedUi = true;
+        showCallBar(err.name === 'UnsupportedError'
+          ? CS.unsupported : mediaErrorText(err), 'failed');
         return;
       }
-      callState.failedUi = true;
-      showCallBar(err && err.name === 'UnsupportedError'
-        ? CS.unsupported
-        : (err && err.name ? mediaErrorText(err) : CS.failed), 'failed');
+      markReconnecting();
+      scheduleResumeRetry();
     });
   }
   // ---- Staying alive outside the page (honest limits) ----
   // A browser cannot run a call like a native app once it is
   // killed, but while it lives: Wake Lock keeps the screen on,
-  // video drops into Picture-in-Picture when the page hides
-  // (audio keeps flowing there), and a service-worker
-  // notification with Return/End stays in the tray. Coming
-  // back within the grace window auto-resumes (pollCall).
+  // video floats into a separate Picture-in-Picture window
+  // when the page hides (audio keeps flowing there), audio
+  // calls keep a pill + persistent Return/End notification,
+  // and a heartbeat + silent-audio keepalive hold the session.
+  // If the OS kills the browser anyway, sound pauses — and
+  // returning (minutes or hours later) auto-resumes the same
+  // call, because the server grace is Never expire by default.
   function acquireWakeLock() {
     try {
       if (callState.wakeLock || typeof navigator === 'undefined'
@@ -614,6 +761,119 @@
     } catch (e) { /* ignore */ }
     callState.wakeLock = null;
   }
+  // Background audio keepalive, where the browser allows it:
+  // a near-silent oscillator keeps the audio session alive so
+  // the OS is less likely to suspend the page, and the Media
+  // Session API registers the call with the system (lock-screen
+  // / notification controls where supported, plus the
+  // enterpictureinpicture action Chrome uses to auto-float the
+  // video on tab/app switch). Honest limit, stated in the UI:
+  // if the phone OS kills the browser, sound pauses until the
+  // person returns — then the same call auto-resumes.
+  function startAudioKeepAlive() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.mediaSession) {
+        if (typeof MediaMetadata !== 'undefined') {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: peerName(),
+            artist: kindLabel(callState.kind) + ' ' + CS.call,
+            album: CS.reconnectingHint,
+          });
+        }
+        navigator.mediaSession.playbackState = 'playing';
+        var ms = navigator.mediaSession;
+        if (ms.setActionHandler) {
+          try {
+            ms.setActionHandler('hangup', function () { endCall('end'); });
+          } catch (e) { /* action unsupported */ }
+          try {
+            // Chrome auto-PiP: the browser itself invokes this
+            // when the user switches tab/app during the call.
+            ms.setActionHandler('enterpictureinpicture', function () {
+              openFloatingWindow();
+            });
+          } catch (e) { /* action unsupported */ }
+        }
+      }
+    } catch (e) { /* media session is best-effort */ }
+    try {
+      if (callState.keepAliveOsc) {
+        if (callState.keepAliveCtx && callState.keepAliveCtx.resume) {
+          callState.keepAliveCtx.resume().catch(function () {});
+        }
+        return;
+      }
+      var AC = typeof window !== 'undefined'
+        && (window.AudioContext || window.webkitAudioContext);
+      if (!AC) return;
+      var ctx = new AC();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 30;
+      gain.gain.value = 0.0001; // inaudible; keeps session alive
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      callState.keepAliveCtx = ctx;
+      callState.keepAliveOsc = osc;
+      callState.keepAliveGain = gain;
+      if (ctx.resume) ctx.resume().catch(function () {});
+    } catch (e) { /* keepalive is best-effort */ }
+  }
+  function stopAudioKeepAlive() {
+    try {
+      if (callState.keepAliveOsc) callState.keepAliveOsc.stop();
+    } catch (e) { /* already stopped */ }
+    try {
+      if (callState.keepAliveCtx && callState.keepAliveCtx.close) {
+        callState.keepAliveCtx.close().catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+    callState.keepAliveOsc = null;
+    callState.keepAliveGain = null;
+    callState.keepAliveCtx = null;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.mediaSession) {
+        navigator.mediaSession.playbackState = 'none';
+        navigator.mediaSession.metadata = null;
+      }
+    } catch (e) { /* ignore */ }
+  }
+  // Keepalive heartbeat: while a call lives, ping the server,
+  // refresh the cross-tab session + pill, re-take the wake lock
+  // (it is released whenever the page hides), refresh the tray
+  // notification and keep the audio session warm. Hidden-tab
+  // timers are throttled by the browser — that is fine, the
+  // server grace is Never expire by default, so a throttled or
+  // frozen page never loses the call.
+  function startCallHeartbeat() {
+    if (callState.heartbeatTimer) return;
+    callState.heartbeatTimer = setInterval(function () {
+      if (!callState.call || callState.phase === 'idle') {
+        stopCallHeartbeat();
+        return;
+      }
+      callState.lastPingAt = Date.now();
+      signal('ping');
+      saveSession();
+      broadcastState();
+      startAudioKeepAlive();
+      if (typeof document !== 'undefined'
+        && document.visibilityState === 'visible') {
+        acquireWakeLock();
+      } else {
+        showCallNotification();
+      }
+      updateDocPip();
+    }, 10000);
+  }
+  function stopCallHeartbeat() {
+    if (callState.heartbeatTimer) {
+      clearInterval(callState.heartbeatTimer);
+      callState.heartbeatTimer = null;
+    }
+  }
   function primeCallPresence() {
     // Asked from the Call/Accept tap (a real gesture), so the
     // ongoing-call notification can appear later without a
@@ -626,25 +886,38 @@
       }
     } catch (e) { /* notifications are best-effort */ }
     acquireWakeLock();
+    startAudioKeepAlive();
+    startCallHeartbeat();
   }
-  function showCallNotification() {
+  // Persistent ongoing-call notification (audio calls and any
+  // call without a floating window): stays in the tray with
+  // Return/End, refreshed with the reconnecting elapsed time.
+  // requireInteraction keeps it from auto-dismissing where the
+  // browser supports it; the same tag replaces, never stacks.
+  function showCallNotification(force) {
     try {
-      if (callState.callNotifShown || callState.phase === 'idle'
+      if (callState.phase === 'idle' || !callState.call
         || typeof navigator === 'undefined'
         || !navigator.serviceWorker || !navigator.serviceWorker.ready
         || typeof Notification === 'undefined'
         || Notification.permission !== 'granted') return;
+      if (!force && Date.now() - callState.callNotifAt < 45000) return;
+      callState.callNotifAt = Date.now();
       callState.callNotifShown = true;
+      var status = callState.reconnectingSince
+        ? reconnectingText()
+        : CS.connected + ' · ' + fmtClock(callElapsedSecs());
       navigator.serviceWorker.ready.then(function (reg) {
         if (!reg || !reg.showNotification) return;
         return reg.showNotification(peerName() + ' · ' + CS.call, {
-          body: CS.connected + ' · ' + fmtClock(callElapsedSecs()),
+          body: status,
           tag: 'glc-ongoing-call', renotify: false, silent: true,
+          requireInteraction: true,
           icon: callCfg.notifIcon || '/icons/icon-192.png',
           data: { url: location.pathname + location.search,
             glcCall: true },
           actions: [
-            { action: 'return', title: CS.restore },
+            { action: 'return', title: CS.returnToCall },
             { action: 'end', title: CS.end },
           ],
         });
@@ -653,6 +926,7 @@
   }
   function closeCallNotification() {
     callState.callNotifShown = false;
+    callState.callNotifAt = 0;
     try {
       if (typeof navigator === 'undefined'
         || !navigator.serviceWorker || !navigator.serviceWorker.ready) return;
@@ -664,21 +938,191 @@
       }).catch(function () {});
     } catch (e) { /* ignore */ }
   }
-  function autoPipOnHide() {
+  // Floating video window, WhatsApp-style: Document
+  // Picture-in-Picture where supported (a real separate always-
+  // on-top window with the video + Return/Mute/End controls,
+  // tap the video to return), falling back to the classic
+  // video Picture-in-Picture. Audio calls get the floating
+  // pill + persistent notification instead.
+  function updateDocPip() {
+    var win = callState.docPipWindow;
+    if (!win) return;
+    try {
+      if (callState.docPipStatus) {
+        callState.docPipStatus.textContent = callState.reconnectingSince
+          ? reconnectingText()
+          : peerName() + ' · ' + fmtClock(callElapsedSecs());
+      }
+      if (callState.docPipMuteBtn) {
+        callState.docPipMuteBtn.textContent = callState.muted
+          ? CS.unmute : CS.mute;
+      }
+      var video = callState.docPipVideo;
+      if (video) {
+        video.muted = !callState.speakerOn;
+        video.volume = callState.volume == null ? 1 : callState.volume;
+        if (callState.remoteStream
+          && video.srcObject !== callState.remoteStream) {
+          video.srcObject = callState.remoteStream;
+          video.play().catch(function () {});
+        }
+      }
+    } catch (e) { /* pip window already gone */ }
+  }
+  function closeDocPip() {
+    var win = callState.docPipWindow;
+    callState.docPipWindow = null;
+    callState.docPipVideo = null;
+    callState.docPipStatus = null;
+    callState.docPipMuteBtn = null;
+    var remote = callEl('glc-call-remote');
+    if (remote) remote.muted = !callState.speakerOn;
+    if (win) { try { win.close(); } catch (e) { /* already closed */ } }
+  }
+  function openDocumentPip() {
+    if (callState.docPipWindow) { updateDocPip(); return Promise.resolve(true); }
+    if (typeof window === 'undefined'
+      || !window.documentPictureInPicture
+      || !window.documentPictureInPicture.requestWindow) {
+      return Promise.resolve(false);
+    }
+    return window.documentPictureInPicture.requestWindow({
+      width: 320, height: 260,
+    }).then(function (pipWindow) {
+      callState.docPipWindow = pipWindow;
+      callState.autoPip = true;
+      var doc = pipWindow.document;
+      doc.title = peerName() + ' · ' + CS.call;
+      var style = doc.createElement('style');
+      style.textContent = 'body{margin:0;font-family:sans-serif;'
+        + 'background:#0b141a;color:#e9edef;display:flex;'
+        + 'flex-direction:column;height:100vh}'
+        + 'video{flex:1;width:100%;object-fit:cover;background:#000;'
+        + 'min-height:0;cursor:pointer}'
+        + '.bar{display:flex;gap:8px;align-items:center;'
+        + 'padding:10px 12px}'
+        + '.status{flex:1;font-size:13px;font-weight:600;'
+        + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+        + 'button{border:none;border-radius:999px;padding:9px 14px;'
+        + 'font:inherit;font-size:13px;font-weight:700;cursor:pointer;'
+        + 'background:rgba(255,255,255,.14);color:#e9edef}'
+        + 'button.end{background:#f02849;color:#fff}';
+      doc.head.appendChild(style);
+      var video = doc.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.title = CS.returnToCall;
+      if (callState.remoteStream) video.srcObject = callState.remoteStream;
+      // Tap the floating video = return to the call.
+      video.addEventListener('click', function () {
+        try { window.focus(); } catch (e) { /* ignore */ }
+        closeDocPip();
+        setMinimized(false);
+      });
+      doc.body.appendChild(video);
+      callState.docPipVideo = video;
+      var bar = doc.createElement('div');
+      bar.className = 'bar';
+      var status = doc.createElement('span');
+      status.className = 'status';
+      bar.appendChild(status);
+      callState.docPipStatus = status;
+      var muteBtn = doc.createElement('button');
+      muteBtn.type = 'button';
+      muteBtn.addEventListener('click', function () {
+        toggleMute();
+        updateDocPip();
+      });
+      bar.appendChild(muteBtn);
+      callState.docPipMuteBtn = muteBtn;
+      var returnBtn = doc.createElement('button');
+      returnBtn.type = 'button';
+      returnBtn.textContent = CS.returnToCall;
+      returnBtn.addEventListener('click', function () {
+        try { window.focus(); } catch (e) { /* ignore */ }
+        closeDocPip();
+        setMinimized(false);
+      });
+      bar.appendChild(returnBtn);
+      var endBtn = doc.createElement('button');
+      endBtn.type = 'button';
+      endBtn.className = 'end';
+      endBtn.textContent = CS.end;
+      endBtn.addEventListener('click', function () {
+        endCall('end');
+        closeDocPip();
+      });
+      bar.appendChild(endBtn);
+      doc.body.appendChild(bar);
+      // Audio plays from the floating window, not twice.
+      var remote = callEl('glc-call-remote');
+      if (remote) remote.muted = true;
+      video.play().catch(function () {});
+      pipWindow.addEventListener('pagehide', function () {
+        if (callState.docPipWindow === pipWindow) {
+          callState.docPipWindow = null;
+          callState.docPipVideo = null;
+          callState.docPipStatus = null;
+          callState.docPipMuteBtn = null;
+          var r = callEl('glc-call-remote');
+          if (r) r.muted = !callState.speakerOn;
+          // Floating window closed by hand while away: the
+          // persistent notification is the way back.
+          if (callState.phase !== 'idle'
+            && typeof document !== 'undefined'
+            && document.visibilityState === 'hidden') {
+            showCallNotification(true);
+          }
+        }
+      });
+      updateDocPip();
+      return true;
+    }).catch(function () { return false; });
+  }
+  function openVideoPip() {
     try {
       var remote = callEl('glc-call-remote');
-      if (callState.kind !== 'video' || !remote || remote.hidden
-        || !remote.requestPictureInPicture
-        || (typeof document !== 'undefined'
-          && document.pictureInPictureElement)) return;
+      if (!remote || !remote.requestPictureInPicture) {
+        return Promise.resolve(false);
+      }
+      try { remote.autoPictureInPicture = true; } catch (e) { /* unsupported */ }
+      if (typeof document !== 'undefined'
+        && document.pictureInPictureElement) {
+        return Promise.resolve(true);
+      }
       var p = remote.requestPictureInPicture();
       if (p && p.then) {
-        p.then(function () { callState.autoPip = true; })
-          .catch(function () { /* browser refused: notification covers it */ });
+        return p.then(function () {
+          callState.autoPip = true;
+          return true;
+        }).catch(function () { return false; });
       }
-    } catch (e) { /* PiP is best-effort */ }
+      return Promise.resolve(true);
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function openFloatingWindow() {
+    if (callState.kind !== 'video' || callState.phase === 'idle'
+      || !callState.call) {
+      showCallNotification(true);
+      return Promise.resolve(false);
+    }
+    return openDocumentPip().then(function (opened) {
+      if (opened) return true;
+      return openVideoPip();
+    }).then(function (opened) {
+      if (!opened) showCallNotification(true);
+      return opened;
+    });
+  }
+  function autoPipOnHide() {
+    // Leaving the page / switching apps: float the video
+    // (document PiP with controls, else video PiP), and keep
+    // the persistent notification as the way back either way.
+    openFloatingWindow();
+    showCallNotification(true);
   }
   function exitAutoPip() {
+    closeDocPip();
     try {
       if (callState.autoPip && typeof document !== 'undefined'
         && document.pictureInPictureElement
@@ -692,6 +1136,8 @@
     releaseWakeLock();
     closeCallNotification();
     exitAutoPip();
+    stopAudioKeepAlive();
+    stopCallHeartbeat();
   }
   // ---- Call UX rendering (feat/chat-call-ux) ----
   // One render path for every call state, both sides: avatar +
@@ -803,6 +1249,12 @@
     }
     var timer = callEl('glc-call-timer');
     if (timer) timer.textContent = fmtClock(callElapsedSecs());
+    if (callState.reconnectingSince && !callState.failedUi) {
+      var statusEl = callEl('glc-call-status');
+      if (statusEl) statusEl.textContent = reconnectingText();
+      callState.lastStatusText = reconnectingText();
+    }
+    updateDocPip();
     if (Date.now() - callState.sessionSavedAt > 1000) {
       saveSession();
       broadcastState();
@@ -843,7 +1295,11 @@
         ? (Date.now() - session.answeredAt) / 1000 : 0;
       muted = !!session.muted;
     }
-    var label = name + ' · ' + fmtClock(elapsed);
+    var label = name + ' · ' + fmtClock(elapsed)
+      + ((local && callState.reconnectingSince)
+        || (!local && callState.remoteHost
+          && callState.remoteHost.reconnecting)
+        ? ' · ' + CS.reconnecting : '');
     var text = callEl('glc-call-pill-text');
     if (text) text.textContent = label;
     var main = callEl('glc-call-pill-main');
@@ -867,6 +1323,7 @@
   }
   function currentStatusText() {
     if (callState.failedUi) return CS.failed;
+    if (callState.reconnectingSince) return reconnectingText();
     if (callState.weak) return CS.weak;
     if (callState.phase === 'connected') return CS.connected;
     if (callState.phase === 'ringing-out') {
@@ -931,15 +1388,31 @@
       callState.speakerOn ? CS.speakerOff : CS.speakerOn,
       callState.speakerOn);
     setBtn('glc-call-retry', ui === 'failed', CS.retry);
-    var pipSupported = typeof document !== 'undefined'
-      && document.pictureInPictureEnabled
-      && callEl('glc-call-remote')
-      && callEl('glc-call-remote').requestPictureInPicture;
+    var pipSupported = (typeof window !== 'undefined'
+        && window.documentPictureInPicture
+        && window.documentPictureInPicture.requestWindow)
+      || (typeof document !== 'undefined'
+        && document.pictureInPictureEnabled
+        && callEl('glc-call-remote')
+        && callEl('glc-call-remote').requestPictureInPicture);
     setBtn('glc-call-pip',
       mediaControls && callState.kind === 'video' && !!pipSupported,
       CS.pip);
     var hint = callEl('glc-call-hint');
-    if (hint) { hint.textContent = ''; hint.hidden = true; }
+    if (hint) {
+      if (callState.reconnectingSince
+        && (callState.phase === 'connected'
+          || callState.phase === 'connecting')) {
+        hint.textContent = CS.reconnectingHint + ' ' + CS.honestNote;
+        hint.hidden = false;
+      } else {
+        hint.textContent = '';
+        hint.hidden = true;
+      }
+    }
+    if (callState.phase !== 'idle' && callState.call) {
+      startCallHeartbeat();
+    }
     setBtn('glc-call-minimize', live && !incoming, CS.minimize);
     renderExtraCallUi(ui);
     updatePill();
@@ -992,6 +1465,7 @@
     releaseCallPresence();
     resetExtraCallState();
     callState.minimized = false; callState.weak = false;
+    clearReconnecting();
     callState.failedUi = false; callState.ringStartedAt = 0;
     callState.speakerOn = true; callState.remoteStream = null;
     callState.resumePending = false;
@@ -1308,10 +1782,15 @@
   function setConnected() {
     if (callState.phase === 'connected') {
       // Reconnected after weak/resume: clear the warning state.
-      if (callState.weak || callState.failedUi) {
+      if (callState.weak || callState.failedUi
+        || callState.reconnectingSince) {
         callState.weak = false;
         callState.failedUi = false;
+        clearReconnecting();
+        callState.restartAttempts = 0;
+        callState.resumeAttempts = 0;
         showCallBar(CS.connected, 'active');
+        updateDocPip();
       }
       return;
     }
@@ -1324,8 +1803,12 @@
     sendEvent('mute-state', { muted: callState.muted });
     sendEvent('cam-state', { camOff: callState.camOff });
     callState.restartAttempts = 0;
+    callState.resumeAttempts = 0;
     callState.weak = false;
     callState.failedUi = false;
+    clearReconnecting();
+    startAudioKeepAlive();
+    startCallHeartbeat();
     if (callState.disconnectTimer) {
       clearTimeout(callState.disconnectTimer);
       callState.disconnectTimer = null;
@@ -1338,31 +1821,41 @@
     if (state === 'connecting' || state === 'checking') {
       if (callState.phase !== 'connected') {
         callState.phase = 'connecting';
-        showCallBar(CS.connecting, 'active');
+        if (!callState.reconnectingSince) {
+          showCallBar(CS.connecting, 'active');
+        }
       } else if (!callState.failedUi) {
-        callState.weak = true;
-        showCallBar(CS.weak, 'active');
+        markReconnecting();
       }
       return;
     }
     if (state === 'disconnected') {
-      callState.weak = true;
-      showCallBar(CS.weak, 'active');
-      if (callState.disconnectTimer) clearTimeout(callState.disconnectTimer);
-      var disconnectedPc = callState.pc;
-      callState.disconnectTimer = setTimeout(function () {
-        // Only restart the peer that actually disconnected —
-        // a resume may have replaced it meanwhile.
-        if (callState.pc === disconnectedPc) restartIce();
-      }, 5000);
+      // Weak for a moment is normal (network switch): show
+      // Reconnecting + elapsed, restart ICE after 5s, then keep
+      // restarting with backoff until it connects or a person
+      // ends the call. Never a terminal "failed" by itself.
+      markReconnecting();
+      scheduleIceRestart(5000);
       return;
     }
     if (state === 'failed') {
-      if (callState.restartAttempts < 2) restartIce();
-      else { callState.failedUi = true; showCallBar(CS.failed, 'failed'); }
+      markReconnecting();
+      restartIce();
+      scheduleIceRestart(retryBackoffMs(callState.restartAttempts));
       return;
     }
-    if (state === 'closed') endWithMessage(CS.ended);
+    if (state === 'closed') {
+      // Our own resetPeer detaches handlers, so a live 'closed'
+      // means the browser reclaimed the peer (background kill,
+      // network teardown) — not that anyone hung up. Rejoin the
+      // same call; a real hang-up arrives via the server poll.
+      if (callState.phase === 'connected'
+        || callState.phase === 'connecting') {
+        callState.resumePending = true;
+        markReconnecting();
+        scheduleResumeRetry();
+      }
+    }
   }
   function isStarter() {
     return !!(callState.call && callState.call.startedBy === callCfg.self);
@@ -1383,10 +1876,13 @@
   }
   function restartIce() {
     if (!callState.call || callState.phase === 'idle') return;
+    // 'failed' can fire in bursts; one restart per 4s is plenty,
+    // the scheduled backoff loop keeps trying after that.
+    if (Date.now() - callState.lastIceRestartAt < 4000) return;
+    callState.lastIceRestartAt = Date.now();
     callState.restartAttempts += 1;
-    callState.weak = true;
     callState.failedUi = false;
-    showCallBar(CS.weak, 'active');
+    markReconnecting();
     // Only the starter re-offers (one offerer = no glare); the
     // other side asks it to via an ice-restart signal.
     if (isStarter()) sendOffer({ iceRestart: true });
@@ -1570,16 +2066,23 @@
         callState.pendingIce.push(sig.payload);
       }
     } else if (sig.type === 'resume') {
-      // The other side navigated/refreshed and is rejoining the
+      // The other side is back (navigated, refreshed, or
+      // returned after minutes/hours away) and rejoining the
       // same call: fresh peer, starter re-offers, we answer.
-      callState.weak = true;
       callState.failedUi = false;
-      showCallBar(CS.reconnecting, 'active');
+      markReconnecting(callState.peerAbsentSince || undefined);
       resetPeer();
       ensurePeer();
-      if (isStarter()) sendOffer({ iceRestart: true });
+      fetchIceServers().then(function () {
+        if (isStarter()) sendOffer({ iceRestart: true });
+      });
+      scheduleIceRestart(8000);
     } else if (sig.type === 'ice-restart') {
-      if (isStarter()) sendOffer({ iceRestart: true });
+      if (isStarter()) {
+        markReconnecting();
+        sendOffer({ iceRestart: true });
+        scheduleIceRestart(retryBackoffMs(callState.restartAttempts));
+      }
     } else if (sig.type === 'event') {
       handleCallEvent(sig.payload);
     } else if (sig.type === 'reject') {
@@ -1677,9 +2180,11 @@
       var signals = data.signals || [];
       // Persistence: an accepted call with a stored session and
       // no live host elsewhere is ours to resume (navigation /
-      // refresh / popup crash). A live popup/other-page host
-      // means pill-only here. A popup closed on purpose
-      // (hostGoneAt) ends the call after a short refresh grace.
+      // refresh / popup crash / returning hours later). A live
+      // popup/other-page host means pill-only here. Even the
+      // PC popup being closed does not end the call any more:
+      // after a short refresh grace the main page takes over
+      // inline and resumes the same call (End is manual only).
       if (latest && callState.phase === 'idle'
         && latest.status === 'accepted') {
         var session = readSession();
@@ -1688,22 +2193,14 @@
           var goneFor = session.hostGoneAt
             ? Date.now() - session.hostGoneAt : 0;
           var staleFor = Date.now() - (session.ts || 0);
-          if (session.mode === 'popup' && !isPopupPage()
-            && session.hostGoneAt && goneFor > 4000) {
+          // Finite owner grace only: past it the server has
+          // already ended the call, so this is just session
+          // cleanup. Never expire (default) never reaches here,
+          // however long the side was away.
+          if (reconnectGraceMs() > 0 && session.hostGoneAt
+            && goneFor > reconnectGraceMs()) {
             clearSession(latest.id);
             callState.lastEndedId = latest.id;
-            signal('end');
-            updatePill();
-            schedulePoll();
-            return;
-          }
-          // Grace: return within 9 minutes and the same call
-          // resumes; after that it is honestly over (server
-          // expiry 600s — mobile backgrounding freezes timers).
-          if (session.hostGoneAt && goneFor > 540000) {
-            clearSession(latest.id);
-            callState.lastEndedId = latest.id;
-            signal('end');
             updatePill();
             schedulePoll();
             return;
@@ -1717,7 +2214,8 @@
           // pagehide); a silent host is taken over only after a
           // long silence (crash/kill), longer if it was hidden.
           var resumable = session.hostGoneAt
-            ? !(session.mode === 'popup' && !isPopupPage())
+            ? !(session.mode === 'popup' && !isPopupPage()
+              && goneFor <= 4000)
             : staleFor > (session.hidden ? 90000 : 20000);
           if (resumable) {
             signals.forEach(function (s) {
@@ -1732,21 +2230,50 @@
             if (typeof session.speakerOn === 'boolean') {
               callState.speakerOn = session.speakerOn;
             }
-            if (session.answeredAt) {
-              callState.connectedAt = session.answeredAt;
-            }
+            callState.connectedAt = session.answeredAt
+              || (latest.answeredAt
+                && !isNaN(new Date(latest.answeredAt).getTime())
+                ? new Date(latest.answeredAt).getTime() : 0);
             callState.resumePending = true;
             callState.resumeAttempts = 0;
             callState.ringStartedAt = latest.answeredAt
               && !isNaN(new Date(latest.answeredAt).getTime())
               ? new Date(latest.answeredAt).getTime() : Date.now();
-            showCallBar(CS.reconnecting, 'active');
+            callState.reconnectingSince = session.hostGoneAt
+              || Date.now();
+            showCallBar(reconnectingText(), 'active');
             resumeCall();
             schedulePoll();
             return;
           }
           updatePill();
           startUiTimer();
+        } else if (!hostElsewhere() && !remoteHostFresh()
+          && latest.id !== callState.lastEndedId) {
+          // Accepted call, but no stored session here (storage
+          // cleared, new browser/device, returning after the
+          // browser was killed): the call is still open — show
+          // it as Reconnecting with Retry to rejoin and End to
+          // finish it. No automatic mic prompt, no stealing a
+          // call another tab/device is hosting.
+          signals.forEach(function (sig) {
+            callState.since = Math.max(callState.since, sig.id || 0);
+          });
+          callState.call = latest;
+          callState.kind = latest.kind;
+          callState.phase = 'connecting';
+          callState.minimized = false;
+          callState.resumePending = true;
+          callState.resumeAttempts = 0;
+          callState.connectedAt = latest.answeredAt
+            && !isNaN(new Date(latest.answeredAt).getTime())
+            ? new Date(latest.answeredAt).getTime() : 0;
+          callState.ringStartedAt = callState.connectedAt || Date.now();
+          callState.reconnectingSince = Date.now();
+          callState.failedUi = true;
+          showCallBar(reconnectingText(), 'failed');
+          schedulePoll();
+          return;
         }
       }
       if (latest && callState.phase === 'idle'
@@ -1820,10 +2347,34 @@
           handleSignal(s);
         }
       });
-      // Heartbeat while live so the server can tell a real call
-      // from an abandoned accepted row (90s idle expiry).
+      // Presence: the other side vanished (browser killed /
+      // offline / app switched away) — show Reconnecting with
+      // how long they have been gone; the call itself stays
+      // open. Their return (ping + resume signal) clears it.
+      if (data.presence && callState.call
+        && (callState.phase === 'connected'
+          || callState.phase === 'connecting')
+        && latest && latest.status === 'accepted') {
+        if (!data.presence.peerPresent) {
+          callState.peerAbsentSince = data.presence.peerLastSeenAt
+            || callState.peerAbsentSince || Date.now();
+          if (!callState.failedUi) {
+            markReconnecting(callState.peerAbsentSince);
+          }
+        } else if (callState.peerAbsentSince) {
+          callState.peerAbsentSince = 0;
+          var pcNow = callState.pc
+            && (callState.pc.connectionState
+              || callState.pc.iceConnectionState);
+          if (pcNow === 'connected' || pcNow === 'completed') {
+            setConnected();
+          }
+        }
+      }
+      // Heartbeat while live (the dedicated 10s heartbeat does
+      // this too; poll is the backstop when timers throttle).
       if (callState.call && callState.phase !== 'idle'
-        && Date.now() - callState.lastPingAt > 15000) {
+        && Date.now() - callState.lastPingAt > 10000) {
         callState.lastPingAt = Date.now();
         signal('ping');
       }
@@ -1959,23 +2510,29 @@
     if (retry) retry.addEventListener('click', function () {
       callState.failedUi = false;
       if (callState.resumePending) {
-        showCallBar(CS.reconnecting, 'active');
+        callState.resumeAttempts = 0;
+        markReconnecting();
         resumeCall();
         return;
       }
       callState.restartAttempts = 0;
+      callState.lastIceRestartAt = 0;
       restartIce();
+      scheduleIceRestart(retryBackoffMs(0));
     });
     var pip = callEl('glc-call-pip');
     if (pip) pip.addEventListener('click', function () {
-      var remote = callEl('glc-call-remote');
-      try {
-        if (document.pictureInPictureElement) {
-          document.exitPictureInPicture();
-        } else if (remote && remote.requestPictureInPicture) {
-          remote.requestPictureInPicture();
-        }
-      } catch (e) { /* PiP refused: inline video stays */ }
+      // Floating window: document PiP with controls where
+      // supported, classic video PiP as fallback; tapping
+      // again returns to the call.
+      if (callState.docPipWindow
+        || (typeof document !== 'undefined'
+          && document.pictureInPictureElement)) {
+        exitAutoPip();
+        setMinimized(false);
+      } else {
+        openFloatingWindow();
+      }
     });
     var speaker = callEl('glc-call-speaker');
     if (speaker) speaker.addEventListener('click', function () {
@@ -2045,13 +2602,14 @@
       }
       playEl(callEl('glc-call-remote'));
     });
-    // Leaving the page no longer ends the call: the session
-    // heartbeat stops, the next page (or another tab) resumes
-    // the same call, and a popup host is untouched by main-page
-    // navigation. Closing the POPUP asks first; if it really
-    // closes (no resume within the grace), the main page ends
-    // the call. A call abandoned everywhere is ended by the
-    // server's heartbeat expiry.
+    // Leaving the page never ends the call: the session
+    // heartbeat stops, the next page (or another tab, or this
+    // page hours later) resumes the same call, and a popup
+    // host is untouched by main-page navigation. Closing the
+    // POPUP asks first; if it really closes, the main page
+    // takes over inline after a short refresh grace. Only a
+    // person pressing End finishes an accepted call (or the
+    // owner's finite grace, if they set one).
     window.addEventListener('beforeunload', function (ev) {
       if (isPopupPage() && callState.call
         && callState.phase !== 'idle') {
@@ -2069,6 +2627,7 @@
           storageSet(CALL_SESSION_KEY, session);
         }
         broadcastCall({ type: 'host-gone' });
+        showCallNotification(true);
       }
     });
     window.addEventListener('storage', function (ev) {
@@ -2099,68 +2658,60 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden'
         && callState.phase !== 'idle' && callState.call) {
-        // Leaving the website: PiP for video + tray notification
-        // with Return/End; audio continues where the browser
-        // allows, and returning auto-resumes either way.
+        // Leaving the website / switching apps: video floats
+        // into a separate PiP window, audio keeps the pill +
+        // persistent Return/End notification, and a last
+        // heartbeat lands before the browser may freeze us.
         autoPipOnHide();
-        showCallNotification();
         saveSession();
-        // Last heartbeat before the browser may freeze us: the
-        // server grace clock starts from the freshest ping.
         callState.lastPingAt = Date.now();
         signal('ping');
         return;
       }
       if (document.visibilityState === 'visible') {
-        closeCallNotification();
-        exitAutoPip();
-        if (callState.phase !== 'idle') acquireWakeLock();
-        // Backgrounding can kill the peer while the page lives
-        // (mobile OS reclaim): a dead/disconnected peer on
-        // return renegotiates at once, not only a pending resume.
-        var pcState = callState.pc
-          && (callState.pc.connectionState
-            || callState.pc.iceConnectionState);
-        if (callState.phase !== 'idle' && callState.call
-          && (callState.resumePending
-            || pcState === 'closed' || pcState === 'failed'
-            || pcState === 'disconnected')) {
-          callState.resumePending = true;
-          callState.resumeAttempts = 0;
-          showCallBar(CS.reconnecting, 'active');
-          resumeCall();
-        }
-        pollCallNow();
+        handleCallReturn('visible');
       }
     });
-    // Back/forward cache restore: the peer connection is dead
-    // even though the page looks alive — renegotiate at once.
-    window.addEventListener('pageshow', function (ev) {
-      if (ev && ev.persisted && callState.call
-        && (callState.phase === 'connected'
-          || callState.phase === 'connecting')) {
-        callState.resumePending = true;
-        callState.resumeAttempts = 0;
-        showCallBar(CS.reconnecting, 'active');
-        resumeCall();
-      } else {
-        pollCallNow();
+    // Back/forward cache restore and every other return path:
+    // the peer may be dead even though the page looks alive.
+    window.addEventListener('pageshow', function () {
+      handleCallReturn('pageshow');
+    });
+    window.addEventListener('online', function () {
+      handleCallReturn('online');
+    });
+    window.addEventListener('offline', function () {
+      if (callState.call && callState.phase !== 'idle') {
+        markReconnecting();
+        scheduleIceRestart(retryBackoffMs(callState.restartAttempts));
+        showCallNotification(true);
       }
     });
-    // Tray notification End button (service worker relays it).
+    window.addEventListener('focus', function () {
+      if (callState.call && callState.phase !== 'idle'
+        && (callState.resumePending || callState.weak
+          || callState.reconnectingSince)) {
+        handleCallReturn('focus');
+      }
+    });
+    // Tray notification Return/End (service worker relays it).
     try {
       if (typeof navigator !== 'undefined' && navigator.serviceWorker
         && navigator.serviceWorker.addEventListener) {
         navigator.serviceWorker.addEventListener('message',
           function (ev) {
             var data = ev && ev.data;
-            if (data && data.type === 'glc-call-end'
+            if (!data) return;
+            if (data.type === 'glc-call-end'
               && callState.phase !== 'idle') {
               endCall('end');
+            } else if (data.type === 'glc-call-return') {
+              setMinimized(false);
+              handleCallReturn('notification');
             }
           });
       }
-    } catch (e) { /* notification End is best-effort */ }
+    } catch (e) { /* notification actions are best-effort */ }
     pollCall();
   }
   // The console copy of this script sits BEFORE the call-bar

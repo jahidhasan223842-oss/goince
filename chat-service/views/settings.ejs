@@ -1017,6 +1017,15 @@
       <label class="chat-field">Group call limit (people, max 8)
         <input type="number" name="max_group_participants" min="2" max="8" step="1" value="<%= cfg.maxGroupParticipants || 8 %>">
         <small>Group calls connect every browser directly to every other (mesh), so 8 is the honest maximum here — WhatsApp reaches 32 with media servers. More people = more upload needed from each device.</small></label>
+      <label class="chat-field">If one side disappears during a call, keep the call waiting for them
+        <select name="call_reconnect_grace_minutes">
+          <option value="0"<%= !cfg.callReconnectGraceMinutes ? ' selected' : '' %>>Never expire (recommended — call stays open until someone ends it)</option>
+          <option value="60"<%= cfg.callReconnectGraceMinutes === 60 ? ' selected' : '' %>>Up to 1 hour</option>
+          <option value="360"<%= cfg.callReconnectGraceMinutes === 360 ? ' selected' : '' %>>Up to 6 hours</option>
+          <option value="1440"<%= cfg.callReconnectGraceMinutes === 1440 ? ' selected' : '' %>>Up to 24 hours</option>
+        </select>
+        <small>An answered call never ends by itself while this is Never expire: if a phone browser is closed/killed or goes offline, the other side sees “Reconnecting” with the waiting time and can end the call manually; when the missing side returns — minutes or hours later — the same call resumes automatically. A chat with a waiting/reconnecting call also never auto-closes. Unanswered (ringing) calls still become “missed” as before. Only the owner/Admin can change this.</small></label>
+      <p class="hint"><b>Staying connected:</b> on PC the call runs in its own popup window, so refreshing/navigating the main page does not touch it. Video calls pop into a floating Picture-in-Picture window when you leave the page or switch apps (where the browser supports it — tap it to return; Mute/End/Return controls show where the browser allows). Audio calls keep a floating pill plus a persistent notification with Return/End. Honest limit: if the phone system kills the browser completely, sound pauses until the person reopens the page — then the same call resumes automatically; no website can keep audio playing after the browser itself is killed.</p>
       <p class="hint">Calls are encrypted peer-to-peer (WebRTC DTLS-SRTP). That is not the WhatsApp/Signal end-to-end protocol, and there is no phone-number (PSTN) calling — both sides need this website/console open.</p>
       <h3 class="chat-settings-subhead">Cloudflare TURN relay (optional)</h3>
       <% if (typeof isOwner !== 'undefined' && isOwner) { %>
