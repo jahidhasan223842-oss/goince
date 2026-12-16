@@ -969,6 +969,37 @@
       <input type="hidden" name="calls_present" value="1">
       <label class="chat-check"><input type="checkbox" name="calls_enabled" value="1" <%= cfg.callsEnabled !== false ? 'checked' : '' %>><span>Voice &amp; video calls on</span></label>
       <label class="chat-check"><input type="checkbox" name="screen_share_enabled" value="1" <%= cfg.screenShareEnabled !== false ? 'checked' : '' %>><span>Screen share on</span></label>
+      <h3 class="chat-settings-subhead">WhatsApp-style call features</h3>
+      <input type="hidden" name="whatsapp_calls_present" value="1">
+      <label class="chat-check"><input type="checkbox" name="group_calls_enabled" value="1" <%= cfg.groupCallsEnabled !== false ? 'checked' : '' %>><span>Group calls on (add people mid-call, up to the limit below)</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_links_enabled" value="1" <%= cfg.callLinksEnabled !== false ? 'checked' : '' %>><span>Call links on (share a link, anyone with it can ask to join)</span></label>
+      <label class="chat-check"><input type="checkbox" name="scheduled_calls_enabled" value="1" <%= cfg.scheduledCallsEnabled !== false ? 'checked' : '' %>><span>Scheduled calls on (with reminder + calendar file)</span></label>
+      <label class="chat-check"><input type="checkbox" name="voice_chat_enabled" value="1" <%= cfg.voiceChatEnabled !== false ? 'checked' : '' %>><span>Voice chat room on (join without ringing anyone)</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_waiting_room_enabled" value="1" <%= cfg.callWaitingRoomEnabled !== false ? 'checked' : '' %>><span>Waiting room for call-link guests (host admits each person)</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_effects_enabled" value="1" <%= cfg.callEffectsEnabled !== false ? 'checked' : '' %>><span>Video effects on (background blur, backgrounds, filters, low-light, touch-up)</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_reactions_enabled" value="1" <%= cfg.callReactionsEnabled !== false ? 'checked' : '' %>><span>Emoji reactions + raise hand on</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_vibration_enabled" value="1" <%= cfg.callVibrationEnabled !== false ? 'checked' : '' %>><span>Vibrate on incoming call (phones that support it)</span></label>
+      <label class="chat-check"><input type="checkbox" name="silence_unknown_callers" value="1" <%= cfg.silenceUnknownCallers ? 'checked' : '' %>><span>Silence unknown callers (no name + no phone = banner only, no ring)</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_noise_suppression" value="1" <%= cfg.callNoiseSuppression !== false ? 'checked' : '' %>><span>Noise suppression</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_echo_cancellation" value="1" <%= cfg.callEchoCancellation !== false ? 'checked' : '' %>><span>Echo cancellation</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_auto_gain" value="1" <%= cfg.callAutoGain !== false ? 'checked' : '' %>><span>Automatic microphone volume (auto gain)</span></label>
+      <label class="chat-field">Video quality
+        <select name="call_quality">
+          <option value="auto"<%= cfg.callQuality === 'auto' || !cfg.callQuality ? ' selected' : '' %>>Auto (recommended)</option>
+          <option value="hd"<%= cfg.callQuality === 'hd' ? ' selected' : '' %>>HD (sharper, more data)</option>
+          <option value="data-saver"<%= cfg.callQuality === 'data-saver' ? ' selected' : '' %>>Data saver (less data)</option>
+        </select></label>
+      <label class="chat-field">Default ringtone (each person can pick their own in the call screen)
+        <select name="call_ringtone">
+          <option value="classic"<%= cfg.callRingtone === 'classic' || !cfg.callRingtone ? ' selected' : '' %>>Classic</option>
+          <option value="soft"<%= cfg.callRingtone === 'soft' ? ' selected' : '' %>>Soft</option>
+          <option value="chime"<%= cfg.callRingtone === 'chime' ? ' selected' : '' %>>Chime</option>
+          <option value="none"<%= cfg.callRingtone === 'none' ? ' selected' : '' %>>Silent</option>
+        </select></label>
+      <label class="chat-field">Group call limit (people, max 8)
+        <input type="number" name="max_group_participants" min="2" max="8" step="1" value="<%= cfg.maxGroupParticipants || 8 %>">
+        <small>Group calls connect every browser directly to every other (mesh), so 8 is the honest maximum here — WhatsApp reaches 32 with media servers. More people = more upload needed from each device.</small></label>
+      <p class="hint">Calls are encrypted peer-to-peer (WebRTC DTLS-SRTP). That is not the WhatsApp/Signal end-to-end protocol, and there is no phone-number (PSTN) calling — both sides need this website/console open.</p>
       <h3 class="chat-settings-subhead">Cloudflare TURN relay (optional)</h3>
       <% if (typeof isOwner !== 'undefined' && isOwner) { %>
       <input type="hidden" name="turn_present" value="1">
