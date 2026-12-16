@@ -93,17 +93,18 @@ check('sheet closed by default + forced closed on incoming/outgoing/ended',
   block.includes('sheet.hidden = true')
   && block.includes("ui === 'incoming' || ui === 'outgoing' || ui === 'ended'")
   && block.includes('callState.moreOpen = false;'));
-check('more (⋯) top-right, bottom bar only speaker/video/mute/end',
+check('more (⋯) top-right, bottom bar speaker/video/flip/mute/end',
   block.includes('glc-call-more-top')
-  && block.includes("['glc-call-x-switch'].forEach")
+  && block.includes("['glc-call-x-switch', 'glc-call-x-flip'].forEach")
   && css.includes('#glc-call-speaker { order: 1; }')
   && css.includes('#glc-call-end { order: 4; }')
   && !css.includes('#glc-call-x-more { order:'));
-check('incoming: only pre-accept mute/camera/message above Accept/Reject',
+check('incoming: pre-accept mute/camera/flip/preview/message above Accept/Reject',
   block.includes("extraBtn('glc-call-x-premute'")
   && block.includes("extraBtn('glc-call-x-precam'")
-  && block.includes("extraBtn('glc-call-x-inmessage'")
-  && !block.includes("extraBtn('glc-call-x-preview'"));
+  && block.includes("extraBtn('glc-call-x-preflip'")
+  && block.includes("extraBtn('glc-call-x-preview'")
+  && block.includes("extraBtn('glc-call-x-inmessage'"));
 check('duplicate hand id fixed (meta handstate vs sheet hand button)',
   block.includes("'handstate'") && block.includes("callEl('glc-call-x-handstate')")
   && block.includes("extraBtn('glc-call-x-hand'"));
@@ -122,10 +123,14 @@ function px(re, src) {
 const btnMin = px(/#glc-call-bar \.glc-call-btn \{[^}]*min-width: (\d+)px/);
 const gap = px(/\.glc-call-controls \{[^}]*gap: (\d+)px/);
 [360, 390, 430].forEach((w) => {
-  const bar = 4 * btnMin + 3 * gap + 24; // 4 buttons + gaps + side padding
-  check('bottom bar fits ' + w + 'px without overlap (' + bar + 'px)',
-    bar <= w, 'btn=' + btnMin + ' gap=' + gap);
-  const prejoin = 3 * 58 + 2 * 6 + 24;
+  // Video bar = speaker/cam/flip/mute/end (5); at <=430px the
+  // injected flip CSS shrinks buttons to 52px, gap 4, pad 8+8.
+  const bar = 5 * 52 + 4 * 4 + 16;
+  check('bottom bar (with front flip) fits ' + w + 'px (' + bar + 'px)',
+    bar <= w && block.includes('@media (max-width:430px)')
+    && block.includes('.glc-call-controls .glc-call-btn{min-width:52px}'),
+    'btn=' + btnMin + ' gap=' + gap);
+  const prejoin = 5 * 52 + 4 * 2 + 12;
   check('incoming pre-join row fits ' + w + 'px (' + prejoin + 'px)',
     prejoin <= w);
   const sheetGrid = 4 * 62 + 3 * 4 + 28 + 24; // grid cells + padding + margins
@@ -180,20 +185,22 @@ async function domChecks() {
   const controls = d.querySelector('.glc-call-controls');
   const visibleBar = [...controls.querySelectorAll('button')]
     .map((b) => b.id);
-  check('jsdom: bottom bar children = accept/reject/mute/cam/share/speaker/pip/minimize/end/switch only',
+  check('jsdom: bottom bar children = accept/reject/mute/cam/speaker/end/switch/flip only',
     visibleBar.every((id) => ['glc-call-accept', 'glc-call-reject', 'glc-call-mute',
       'glc-call-cam', 'glc-call-speaker', 'glc-call-retry', 'glc-call-end',
-      'glc-call-x-switch'].includes(id)),
+      'glc-call-x-switch', 'glc-call-x-flip'].includes(id))
+    && visibleBar.includes('glc-call-x-flip'),
     visibleBar.join(','));
   check('jsdom: sheet/prejoin/react/chat/ended all hidden by default',
     ['glc-call-sheet', 'glc-call-x-prejoin', 'glc-call-x-reactrow',
       'glc-call-x-chatpanel', 'glc-call-x-ended']
       .every((id) => d.getElementById(id) && d.getElementById(id).hidden === true));
   const sheet = d.getElementById('glc-call-sheet');
-  check('jsdom: effects/reactions/hand/chat/hold/people/flip/share inside sheet',
+  check('jsdom: effects/reactions/hand/chat/hold/people/share inside sheet, flip NOT in sheet',
     ['glc-call-x-effects', 'glc-call-x-react', 'glc-call-x-hand', 'glc-call-x-chat',
-      'glc-call-x-hold', 'glc-call-x-people', 'glc-call-x-flip', 'glc-call-share']
-      .every((id) => sheet.querySelector('#' + id)));
+      'glc-call-x-hold', 'glc-call-x-people', 'glc-call-share']
+      .every((id) => sheet.querySelector('#' + id))
+    && !sheet.querySelector('#glc-call-x-flip'));
   const more = d.getElementById('glc-call-x-more');
   check('jsdom: ⋯ is top-right class, hidden while idle',
     more.className.includes('glc-call-more-top'));

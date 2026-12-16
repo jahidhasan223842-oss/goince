@@ -39,6 +39,11 @@
   .tile video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
   .tile .avatar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 54px; font-weight: 700; color: #fff; background: radial-gradient(320px 220px at 50% 0%, rgba(0,168,132,.4), transparent), linear-gradient(160deg, #1f2c34, #111b21); }
   .tile .tag { position: absolute; left: 10px; bottom: 10px; background: rgba(11,20,26,.68); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 600; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .flipbtn { position: absolute; left: 10px; top: 10px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(11,20,26,.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .tile .flipbtn svg { width: 20px; height: 20px; }
+  .tile .flipbtn.is-on { background: #fff; color: #111b21; }
+  .tile .flipbtn:focus-visible { outline: 2.5px solid #25d366; outline-offset: 2px; }
+  .cbtn .flip-label { max-width: 64px; text-align: center; line-height: 1.2; font-size: 10.5px; }
   .tile .pinbtn { position: absolute; right: 10px; top: 10px; border-radius: 999px; border: none; background: rgba(11,20,26,.68); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; font: inherit; font-size: 12px; font-weight: 600; padding: 7px 13px; min-height: 34px; cursor: pointer; }
   .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; gap: 6px; padding: 40px 16px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(0deg, rgba(4,10,13,.82) 34%, transparent); pointer-events: none; }
   .controls > * { pointer-events: auto; }
@@ -116,6 +121,7 @@
     <div class="row">
       <button type="button" class="cbtn" id="pre-mute"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span data-i18n="mute">মিউট</span></button>
       <button type="button" class="cbtn" id="pre-cam"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><span data-i18n="camera">ক্যামেরা</span></button>
+      <button type="button" class="cbtn" id="pre-flip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span class="flip-label" data-i18n="flip">ক্যামেরা ঘোরান</span></button>
       <button type="button" class="btn" id="join-btn"><span data-i18n="join">যোগ দিন</span></button>
       <% if (isAdmin) { %><button type="button" class="btn" id="join-host-btn">Host হিসেবে যোগ দিন / Join as host</button><% } %>
       <% if (room.scheduledAt) { %><a class="btn ghost" href="/call/<%= room.code %>.ics">.ics</a><% } %>
@@ -187,7 +193,7 @@
 </main>
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-grid">
-  <button type="button" class="cbtn" id="ctl-flip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span data-i18n="flip">ক্যামেরা ঘোরান</span></button>
+  <button type="button" class="cbtn" id="ctl-switch"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span data-i18n="switchVideo">ভিডিও/ভয়েস</span></button>
   <button type="button" class="cbtn" id="ctl-share"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span data-i18n="share">স্ক্রিন শেয়ার</span></button>
   <button type="button" class="cbtn" id="ctl-react"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span><span data-i18n="react">রিঅ্যাকশন</span></button>
   <button type="button" class="cbtn" id="ctl-hand"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11m0-5.5v-2a1.5 1.5 0 0 0-3 0V11m0-7.5a1.5 1.5 0 0 0-3 0V12m6-1a1.5 1.5 0 0 1 3 0v3c0 4-2.5 7-6.5 7S6 18.5 4.6 15l-1.7-4.2c-.3-.8.8-1.5 1.5-.9L6 11.5V6a1.5 1.5 0 0 1 3 0"/></svg></span><span data-i18n="hand">হাত তুলুন</span></button>
@@ -200,7 +206,7 @@
 <div class="controls" id="controls" hidden>
   <button type="button" class="cbtn" id="ctl-mute"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span data-i18n="mute">মিউট</span></button>
   <button type="button" class="cbtn" id="ctl-cam"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><span data-i18n="camera">ক্যামেরা</span></button>
-  <button type="button" class="cbtn" id="ctl-switch"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span data-i18n="switchVideo">ভিডিও/ভয়েস</span></button>
+  <button type="button" class="cbtn" id="ctl-flip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span class="flip-label" data-i18n="flip">ক্যামেরা ঘোরান</span></button>
   <button type="button" class="cbtn" id="ctl-more"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></span><span data-i18n="more">আরো</span></button>
   <button type="button" class="cbtn end" id="ctl-leave"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span data-i18n="leave">ছেড়ে যান</span></button>
 </div>
@@ -212,8 +218,8 @@
   var IS_ADMIN = <%= isAdmin ? 'true' : 'false' %>;
   var CSRF = <%- JSON.stringify(csrfToken || '').replace(/</g, '\\u003c') %>;
   var STRINGS = {
-    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', scheduled: 'নির্ধারিত সময়', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।', reconnecting: 'আবার সংযোগ হচ্ছে…', honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কলে নিজে থেকে ফিরে যাবেন।' },
-    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', scheduled: 'Scheduled for', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.', reconnecting: 'Reconnecting…', honestNote: 'If your phone closes the browser, sound pauses — reopen this page and you return to the same call automatically.' }
+    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', noSecondCamera: 'এই ডিভাইসে দ্বিতীয় ক্যামেরা পাওয়া যায়নি।', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', scheduled: 'নির্ধারিত সময়', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।', reconnecting: 'আবার সংযোগ হচ্ছে…', honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কলে নিজে থেকে ফিরে যাবেন।' },
+    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', noSecondCamera: 'No second camera found on this device.', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', scheduled: 'Scheduled for', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.', reconnecting: 'Reconnecting…', honestNote: 'If your phone closes the browser, sound pauses — reopen this page and you return to the same call automatically.' }
   };
   var lang = 'bn';
   function t(key) { return STRINGS[lang][key] || key; }
@@ -222,6 +228,10 @@
       el.textContent = t(el.getAttribute('data-i18n'));
     });
     document.getElementById('lang-toggle').textContent = lang === 'bn' ? 'English' : 'বাংলা';
+    ['ctl-flip', 'pre-flip'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) { b.setAttribute('aria-label', t('flip')); b.title = t('flip'); }
+    });
     document.documentElement.lang = lang;
   }
   document.getElementById('lang-toggle').addEventListener('click', function () {
@@ -235,6 +245,7 @@
     pollTimer: null, muted: false, camOff: false, preMute: false,
     preCamOff: false, facing: 'user', video: !!ROOM.video,
     pinned: '', view: 'grid', joinedAt: 0, timer: null,
+    cameraDeviceId: '', flipBusy: false,
     iceServers: null, effect: 'none', effectState: null,
     statsTimer: null, outputId: '', hand: false, ended: false,
     wakeLock: null, heartbeatTimer: null,
@@ -343,19 +354,32 @@
   var previewStream = null;
   function startPreview() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    var savedCam = '';
+    try { savedCam = localStorage.getItem('glc-room-camera') || ''; } catch (e) {}
+    state.cameraDeviceId = savedCam;
     navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: state.video ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false,
+      video: state.video ? (savedCam
+        ? { width: { ideal: 1280 }, height: { ideal: 720 }, deviceId: { exact: savedCam } }
+        : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: state.facing }) : false,
     }).then(function (stream) {
       previewStream = stream;
       var v = el('preview-video');
       if (stream.getVideoTracks().length) {
+        syncFacingFromTrack(stream.getVideoTracks()[0]);
         v.srcObject = stream; v.hidden = false;
+        v.style.transform = mirrorTransform(state.facing);
         v.play().catch(function () {});
       }
-    }).catch(function () { /* join will surface the error */ });
+    }).catch(function () {
+      if (!savedCam) return; /* join will surface the error */
+      try { localStorage.removeItem('glc-room-camera'); } catch (e) {}
+      state.cameraDeviceId = '';
+      startPreview();
+    });
   }
   startPreview();
+  el('pre-flip').hidden = !state.video;
   el('pre-mute').addEventListener('click', function () {
     state.preMute = !state.preMute;
     this.classList.toggle('is-on', state.preMute);
@@ -681,6 +705,17 @@
       + ((person && person.muted) || (isSelf && state.muted) ? ' · ' + t('mute') : '')
       + (person && person.reconnecting ? ' · ' + t('reconnecting') : '');
     tile.appendChild(tag);
+    if (isSelf && state.video && !state.sharing) {
+      var flipBtn = document.createElement('button');
+      flipBtn.type = 'button';
+      flipBtn.className = 'flipbtn'
+        + (state.facing === 'environment' ? ' is-on' : '');
+      flipBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
+      flipBtn.setAttribute('aria-label', t('flip'));
+      flipBtn.title = t('flip');
+      flipBtn.addEventListener('click', function () { flipCamera(); });
+      tile.appendChild(flipBtn);
+    }
     var pin = document.createElement('button');
     pin.type = 'button';
     pin.className = 'pinbtn';
@@ -693,6 +728,12 @@
     return tile;
   }
   function renderTiles() {
+    var flipCtl = el('ctl-flip');
+    if (flipCtl) {
+      flipCtl.hidden = !state.video || state.sharing;
+      flipCtl.classList.toggle('is-on', state.facing === 'environment');
+      flipCtl.disabled = !!state.flipBusy;
+    }
     var grid = el('tiles');
     if (!grid || !state.me) return;
     grid.innerHTML = '';
@@ -1050,38 +1091,173 @@
       }).catch(function () { banner(t('permDenied')); });
     }
   });
-  el('ctl-flip').addEventListener('click', function () {
-    if (!state.video || state.sharing) return;
-    var next = state.facing === 'environment' ? 'user' : 'environment';
-    navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { exact: next }, width: { ideal: 1280 }, height: { ideal: 720 } },
-    }).catch(function () {
-      return navigator.mediaDevices.getUserMedia({
-        audio: false, video: { facingMode: next },
-      });
-    }).then(function (camStream) {
-      var track = camStream.getVideoTracks()[0];
-      if (!track) return;
-      state.facing = next;
-      var old = state.stream ? state.stream.getVideoTracks()[0] : null;
-      if (state.stream) {
-        if (old) state.stream.removeTrack(old);
-        state.stream.addTrack(track);
+  // ---- flip camera (front bar + self tile + pre-join) ----
+  // Phone: facingMode user/environment. Desktop: cycle
+  // videoinput devices, remembered in localStorage. Sender
+  // tracks are replaced in place (no renegotiation); an active
+  // effect pipeline is rebuilt on the new camera.
+  function nextFacing(facing) {
+    return facing === 'environment' ? 'user' : 'environment';
+  }
+  function mirrorTransform(facing) {
+    return facing === 'environment' ? 'none' : 'scaleX(-1)';
+  }
+  function cycleDeviceId(devices, currentId) {
+    var ids = [];
+    (devices || []).forEach(function (d) {
+      if (d && d.kind === 'videoinput' && d.deviceId
+        && ids.indexOf(d.deviceId) < 0) ids.push(d.deviceId);
+    });
+    if (ids.length < 2) return null;
+    var idx = ids.indexOf(currentId);
+    return ids[(idx + 1) % ids.length];
+  }
+  function trackSettings(track) {
+    try {
+      return (track && track.getSettings && track.getSettings()) || {};
+    } catch (e) { return {}; }
+  }
+  function syncFacingFromTrack(track) {
+    var facing = trackSettings(track).facingMode;
+    if (facing === 'user' || facing === 'environment') {
+      state.facing = facing;
+    }
+  }
+  function acquireFlipTrack(next, currentTrack) {
+    var md = navigator.mediaDevices;
+    var current = trackSettings(currentTrack);
+    var size = { width: { ideal: 1280 }, height: { ideal: 720 } };
+    function facingAttempt(exact) {
+      return function () {
+        var c = { width: size.width, height: size.height,
+          facingMode: exact ? { exact: next } : next };
+        return md.getUserMedia({ audio: false, video: c })
+          .then(function (stream) {
+            var track = stream.getVideoTracks()[0];
+            if (!track) throw { name: 'NotFoundError' };
+            var got = trackSettings(track);
+            if (!exact && current.deviceId && got.deviceId
+              && got.deviceId === current.deviceId
+              && got.facingMode !== next) {
+              track.stop();
+              throw { name: 'OverconstrainedError' };
+            }
+            return { track: track, via: 'facing' };
+          });
+      };
+    }
+    function deviceAttempt() {
+      if (!md.enumerateDevices) {
+        return Promise.reject({ name: 'NotFoundError' });
       }
-      if (old) old.stop();
-      Object.keys(state.peers).forEach(function (key) {
-        var peer = state.peers[key];
-        var sender = peer.pc && peer.pc.getSenders().find(function (s) {
-          return s.track && s.track.kind === 'video';
+      return md.enumerateDevices().then(function (devices) {
+        var id = cycleDeviceId(devices,
+          current.deviceId || state.cameraDeviceId || '');
+        if (!id) throw { name: 'NotFoundError' };
+        return md.getUserMedia({ audio: false, video: {
+          width: size.width, height: size.height,
+          deviceId: { exact: id },
+        } }).then(function (stream) {
+          var track = stream.getVideoTracks()[0];
+          if (!track) throw { name: 'NotFoundError' };
+          return { track: track, via: 'device' };
         });
-        if (sender) sender.replaceTrack(
-          state.effect !== 'none' ? effectTrack() || track : track
-        ).catch(function () {});
       });
+    }
+    var attempts = [];
+    if (current.facingMode || !md.enumerateDevices) {
+      attempts.push(facingAttempt(true));
+    }
+    attempts.push(deviceAttempt);
+    if (!current.facingMode && md.enumerateDevices) {
+      attempts.push(facingAttempt(true));
+    }
+    attempts.push(facingAttempt(false));
+    var chain = Promise.reject({ name: 'NotFoundError' });
+    attempts.forEach(function (attempt) {
+      chain = chain.catch(function () { return attempt(); });
+    });
+    return chain;
+  }
+  function flipCamera() {
+    if (state.sharing || state.flipBusy || !state.video) return;
+    if (!navigator.mediaDevices
+      || !navigator.mediaDevices.getUserMedia) return;
+    var inCall = !!state.me && !!state.stream;
+    var stream = inCall ? state.stream : previewStream;
+    var old = stream ? stream.getVideoTracks()[0] : null;
+    if (!old) {
+      // Preview not running yet: choose the starting camera.
+      state.facing = nextFacing(state.facing);
+      state.cameraDeviceId = '';
+      try { localStorage.removeItem('glc-room-camera'); } catch (e) {}
+      var pv = el('preview-video');
+      if (pv) pv.style.transform = mirrorTransform(state.facing);
+      var preBtn = el('pre-flip');
+      if (preBtn) {
+        preBtn.classList.toggle('is-on', state.facing === 'environment');
+      }
+      return;
+    }
+    var next = nextFacing(state.facing);
+    state.flipBusy = true;
+    renderTiles();
+    acquireFlipTrack(next, old).then(function (got) {
+      var track = got.track;
+      var settings = trackSettings(track);
+      track.enabled = old.enabled;
+      if (settings.facingMode === 'user'
+        || settings.facingMode === 'environment') {
+        state.facing = settings.facingMode;
+      } else if (got.via === 'facing') {
+        state.facing = next;
+      }
+      if (got.via === 'device' && settings.deviceId) {
+        state.cameraDeviceId = settings.deviceId;
+        try {
+          localStorage.setItem('glc-room-camera', settings.deviceId);
+        } catch (e) {}
+      } else {
+        state.cameraDeviceId = '';
+        try { localStorage.removeItem('glc-room-camera'); } catch (e) {}
+      }
+      stream.removeTrack(old);
+      stream.addTrack(track);
+      old.stop();
+      if (inCall) {
+        if (state.effect !== 'none') {
+          applyEffect(state.effect);
+        } else {
+          Object.keys(state.peers).forEach(function (key) {
+            var peer = state.peers[key];
+            var sender = peer.pc && peer.pc.getSenders().find(function (x) {
+              return x.track && x.track.kind === 'video';
+            });
+            if (sender) sender.replaceTrack(track).catch(function () {});
+          });
+        }
+        renderTiles();
+      } else {
+        var v = el('preview-video');
+        v.srcObject = stream;
+        v.style.transform = mirrorTransform(state.facing);
+        v.play().catch(function () {});
+        var btn = el('pre-flip');
+        if (btn) {
+          btn.classList.toggle('is-on', state.facing === 'environment');
+        }
+      }
+    }).catch(function (err) {
+      var name = err && err.name;
+      banner(name === 'NotAllowedError' || name === 'SecurityError'
+        ? t('permDenied') : t('noSecondCamera'));
+    }).then(function () {
+      state.flipBusy = false;
       renderTiles();
-    }).catch(function () { banner(t('permDenied')); });
-  });
+    });
+  }
+  el('ctl-flip').addEventListener('click', flipCamera);
+  el('pre-flip').addEventListener('click', flipCamera);
   el('ctl-share').addEventListener('click', function () {
     if (state.sharing) { stopShare(); return; }
     if (!navigator.mediaDevices.getDisplayMedia) { banner(t('permDenied')); return; }
@@ -1185,7 +1361,7 @@
     el('more-card').hidden = !open;
     if (open) fillOutputs();
   });
-  ['ctl-flip', 'ctl-share', 'ctl-react', 'ctl-hand', 'ctl-chat',
+  ['ctl-switch', 'ctl-share', 'ctl-react', 'ctl-hand', 'ctl-chat',
    'ctl-people', 'ctl-pip'].forEach(function (id) {
     el(id).addEventListener('click', function () {
       el('sheet').hidden = true;
@@ -1246,8 +1422,8 @@
     state.effectState.stream.getTracks().forEach(function (track) { track.stop(); });
     state.effectState = null;
   }
-  el('effect-select').addEventListener('change', function () {
-    state.effect = this.value;
+  function applyEffect(name) {
+    state.effect = name;
     var camTrack = state.stream ? state.stream.getVideoTracks()[0] : null;
     function replaceAll(track) {
       Object.keys(state.peers).forEach(function (key) {
@@ -1322,6 +1498,9 @@
     } catch (e) {
       state.effect = 'none';
     }
+  }
+  el('effect-select').addEventListener('change', function () {
+    applyEffect(this.value);
   });
   function startStats() {
     if (state.statsTimer) clearInterval(state.statsTimer);

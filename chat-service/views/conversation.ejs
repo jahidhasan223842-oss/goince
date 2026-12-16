@@ -288,6 +288,7 @@
     settings: {}, peerMuted: false, peerCamOff: false,
     peerHand: false, peerHold: false, peerSharing: false,
     myHand: false, onHold: false, facing: 'user',
+    cameraDeviceId: null, flipBusy: false,
     effect: 'none', qualityLevel: '', peerQuality: '',
     reactOpen: false, chatOpen: false, moreOpen: false,
     peopleOpen: false, historyOpen: false, unreadChat: 0,
@@ -1537,6 +1538,9 @@
       return stream;
     }).catch(function (err) {
       if (kind === 'video' && err.name === 'OverconstrainedError') {
+        // A remembered desktop camera may be unplugged: forget it.
+        callState.cameraDeviceId = '';
+        savePref('cameraDeviceId', '');
         // Fancy constraints rejected (some desktop cameras): retry
         // plain video before giving up on the camera entirely.
         return navigator.mediaDevices.getUserMedia({ audio: true, video: true })
@@ -1645,9 +1649,11 @@
       });
       var local = callEl('glc-call-local');
       if (local && callState.kind === 'video') {
+        syncFacingFromTrack(callState.stream.getVideoTracks()[0]);
         local.srcObject = callState.stream;
         local.muted = true;
         local.hidden = false;
+        applyLocalMirror();
         var barLocal = callEl('glc-call-bar');
         if (barLocal && barLocal.classList) {
           barLocal.classList.add('has-local-video');
@@ -2831,6 +2837,7 @@
     else b.children[0].textContent = icon;
     b.children[1].textContent = label;
     b.setAttribute('aria-label', label);
+    b.title = label;
     return b;
   }
   function ensureCallExtraUi() {
@@ -2872,7 +2879,14 @@
           '.glc-call-xbtn .glc-call-btn-label{max-width:80px;text-align:center;overflow-wrap:anywhere}',
           '#glc-call-x-prejoin{position:absolute;left:12px;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));gap:6px;justify-content:center}',
           '#glc-call-x-prejoin[hidden]{display:none!important}',
-          '#glc-call-x-prejoin .glc-call-xbtn{min-width:58px;min-height:66px}#glc-call-x-prejoin .glc-call-xbtn .glc-call-ico{width:46px;height:46px}#glc-call-x-prejoin .glc-call-btn-label{font-size:10.5px;white-space:nowrap}',
+          '#glc-call-x-prejoin .glc-call-xbtn{min-width:54px;min-height:66px}#glc-call-x-prejoin .glc-call-xbtn .glc-call-ico{width:46px;height:46px}#glc-call-x-prejoin .glc-call-btn-label{font-size:10.5px;max-width:62px;text-align:center;line-height:1.2}',
+          '#glc-call-bar .glc-call-controls #glc-call-x-flip{order:3}#glc-call-bar .glc-call-controls #glc-call-mute{order:4}#glc-call-bar .glc-call-controls #glc-call-end{order:5}',
+          '#glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-btn-label{white-space:normal;max-width:64px;line-height:1.2;font-size:10.5px}',
+          '.glc-call-pip-flip{position:absolute;top:6px;right:6px;z-index:5;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(11,20,26,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}',
+          '.glc-call-pip-flip[hidden]{display:none!important}.glc-call-pip-flip svg{width:20px;height:20px}.glc-call-pip-flip.is-on{background:#fff;color:#111b21}.glc-call-pip-flip:focus-visible{outline:2.5px solid #25d366;outline-offset:2px}',
+          '#glc-call-bar.glc-call-pin-self .glc-call-pip-flip{display:none!important}',
+          '.glc-call-flip-busy .glc-call-ico svg,.glc-call-pip-flip.glc-call-flip-busy svg{animation:glcCallSpin .8s linear infinite}',
+          '@media (max-width:430px){#glc-call-bar .glc-call-controls{gap:4px;padding-left:8px;padding-right:8px}#glc-call-bar .glc-call-controls .glc-call-btn{min-width:52px}#glc-call-x-prejoin{left:6px;right:6px;gap:2px}#glc-call-x-prejoin .glc-call-xbtn{min-width:52px}}',
           '.glc-call-more-top{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;min-width:48px;min-height:48px;padding:0}.glc-call-more-top .glc-call-ico{width:44px;height:44px;background:rgba(11,20,26,.45)}.glc-call-more-top .glc-call-btn-label{display:none}',
           '#glc-call-x-reactrow{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(124px + env(safe-area-inset-bottom));flex-wrap:nowrap;background:rgba(31,44,52,.97);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:8px 12px;box-shadow:0 18px 44px rgba(0,0,0,.5);max-width:calc(100% - 24px);overflow-x:auto}',
           '#glc-call-x-reactrow[hidden]{display:none!important}',
@@ -2931,6 +2945,11 @@
       pre.hidden = true;
       pre.appendChild(extraBtn('glc-call-x-premute', 'mic', CS.muteBeforeAccept));
       pre.appendChild(extraBtn('glc-call-x-precam', 'video', CS.camOffBeforeAccept));
+      // Flip is IN FRONT before Accept too (owner request): it
+      // swaps the preview camera, or just chooses the camera
+      // the call will start with when preview is off.
+      pre.appendChild(extraBtn('glc-call-x-preflip', 'flip', CS.flipCamera));
+      pre.appendChild(extraBtn('glc-call-x-preview', 'eye', CS.preview));
       pre.appendChild(extraBtn('glc-call-x-inmessage', 'chat', CS.message));
       wrap.appendChild(pre);
       var row = document.createElement('div');
@@ -2975,9 +2994,10 @@
       more.id = 'glc-call-x-morepanel';
       more.className = 'glc-call-xpanel';
       more.hidden = true;
-      // Bottom sheet (feat/chat-call-design): every secondary
-      // action lives here behind the round More button — the
-      // bottom bar stays speaker / video / mute / more / end.
+      // Bottom sheet (feat/chat-call-design): secondary actions
+      // live here behind the round More button. Flip camera is
+      // NOT one of them (owner request): it sits in front, in
+      // the bottom bar and on the self PiP corner.
       var sheet = document.createElement('div');
       sheet.id = 'glc-call-sheet';
       sheet.className = 'glc-call-sheet';
@@ -2985,7 +3005,7 @@
       sheet.appendChild(row);
       sheet.appendChild(more);
       wrap.appendChild(sheet);
-      // Bottom bar = ONLY speaker / video / mute / end. The
+      // Bottom bar = speaker / video / flip / mute / end. The
       // ⋯ button sits top-right (WhatsApp-style) and opens the
       // sheet; Share / PiP / Minimize live in the sheet grid.
       var controls = bar.querySelector
@@ -2996,7 +3016,7 @@
         wrap.appendChild(moreBtn);
       }
       if (controls && controls.appendChild) {
-        ['glc-call-x-switch'].forEach(function (id) {
+        ['glc-call-x-switch', 'glc-call-x-flip'].forEach(function (id) {
           var b = row.querySelector('#' + id);
           if (b) { b.className = 'glc-call-btn'; controls.appendChild(b); }
         });
@@ -3008,6 +3028,30 @@
               row.appendChild(b);
             }
           });
+      }
+      // Tap-on-PiP flip: a round button on the self-view corner,
+      // always in front during a video call (owner request).
+      var selfWrap = bar.querySelector
+        ? bar.querySelector('.glc-call-selfwrap') : null;
+      if (selfWrap && selfWrap.appendChild
+        && !callEl('glc-call-pip-flip')) {
+        var pipFlip = document.createElement('button');
+        pipFlip.type = 'button';
+        pipFlip.id = 'glc-call-pip-flip';
+        pipFlip.className = 'glc-call-pip-flip';
+        pipFlip.hidden = true;
+        pipFlip.innerHTML = callIcon('flip');
+        pipFlip.setAttribute('aria-label', CS.flipCamera);
+        pipFlip.title = CS.flipCamera;
+        // A tap must flip, not start a PiP drag.
+        pipFlip.addEventListener('pointerdown', function (ev) {
+          if (ev && ev.stopPropagation) ev.stopPropagation();
+        });
+        pipFlip.addEventListener('click', function (ev) {
+          if (ev && ev.stopPropagation) ev.stopPropagation();
+          flipCamera();
+        });
+        selfWrap.appendChild(pipFlip);
       }
       var ended = document.createElement('div');
       ended.id = 'glc-call-x-ended';
@@ -3071,7 +3115,7 @@
     var b = callEl(id);
     if (!b) return;
     b.hidden = !visible;
-    if (label) setBtnLabel(b, label);
+    if (label) { setBtnLabel(b, label); b.title = label; }
     if (b.classList) b.classList.toggle('is-on', !!on);
     if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
@@ -3121,9 +3165,13 @@
       setXBtn('glc-call-x-precam', incoming && callState.kind === 'video',
         callState.preCamOff ? CS.camOn : CS.camOffBeforeAccept,
         callState.preCamOff);
-      setXBtn('glc-call-x-preview', incoming,
+      setXBtn('glc-call-x-preview',
+        incoming && callState.kind === 'video',
         callState.previewStream ? CS.hidePreview : CS.preview,
         !!callState.previewStream);
+      setXBtn('glc-call-x-preflip',
+        incoming && callState.kind === 'video' && !callState.sharing,
+        CS.flipCamera, callState.facing === 'environment');
       var row = callEl('glc-call-x-controls');
       if (row) row.hidden = !live;
       var sheet = callEl('glc-call-sheet');
@@ -3136,8 +3184,36 @@
       setXBtn('glc-call-x-switch', live || phase === 'ringing-out',
         callState.kind === 'video' ? CS.switchVoice : CS.switchVideo,
         callState.kind === 'video');
-      setXBtn('glc-call-x-flip', live && callState.kind === 'video',
+      // Flip stays in front for the whole video call — outgoing
+      // ringing included — never hidden in the sheet.
+      var flipVisible = callState.kind === 'video'
+        && !callState.sharing
+        && (live || phase === 'ringing-out');
+      setXBtn('glc-call-x-flip', flipVisible,
         CS.flipCamera, callState.facing === 'environment');
+      var pipFlipBtn = callEl('glc-call-pip-flip');
+      if (pipFlipBtn) {
+        pipFlipBtn.hidden = !(flipVisible
+          || (incoming && callState.previewStream
+            && callState.previewStream.getVideoTracks
+            && callState.previewStream.getVideoTracks().length));
+        pipFlipBtn.setAttribute('aria-label', CS.flipCamera);
+        pipFlipBtn.title = CS.flipCamera;
+        if (pipFlipBtn.classList) {
+          pipFlipBtn.classList.toggle('is-on',
+            callState.facing === 'environment');
+        }
+      }
+      ['glc-call-x-flip', 'glc-call-x-preflip', 'glc-call-pip-flip']
+        .forEach(function (id) {
+          var fb = callEl(id);
+          if (!fb) return;
+          fb.disabled = !!callState.flipBusy;
+          if (fb.classList) {
+            fb.classList.toggle('glc-call-flip-busy',
+              !!callState.flipBusy);
+          }
+        });
       setXBtn('glc-call-x-effects',
         live && callState.kind === 'video'
           && callSetting('effectsEnabled', true),
@@ -3377,7 +3453,17 @@
     var size = quality === 'hd' ? { width: { ideal: 1920 }, height: { ideal: 1080 } }
       : quality === 'data-saver' ? { width: { ideal: 640 }, height: { ideal: 360 } }
       : { width: { ideal: 1280 }, height: { ideal: 720 } };
-    size.facingMode = callState.facing || 'user';
+    if (callState.cameraDeviceId === null) {
+      callState.cameraDeviceId = localPref('cameraDeviceId', '') || '';
+    }
+    // A camera picked by cycling on desktop is remembered; on
+    // phones the front/back facing choice drives instead (the
+    // saved device is cleared whenever flip uses facingMode).
+    if (callState.cameraDeviceId) {
+      size.deviceId = { exact: callState.cameraDeviceId };
+    } else {
+      size.facingMode = callState.facing || 'user';
+    }
     return size;
   }
   function audioConstraints() {
@@ -3452,9 +3538,11 @@
     }).then(function () {
       var local = callEl('glc-call-local');
       if (local && callState.stream) {
+        syncFacingFromTrack(callState.stream.getVideoTracks()[0]);
         local.srcObject = callState.stream;
         local.muted = true;
         local.hidden = false;
+        applyLocalMirror();
         playEl(local);
       }
       var bar = callEl('glc-call-bar');
@@ -3472,50 +3560,192 @@
     sendEvent('video-request');
     showCallBar(CS.videoRequestSent, 'active');
   }
-  function flipCamera() {
-    if (callState.kind !== 'video' || callState.sharing) return;
-    var next = callState.facing === 'environment' ? 'user' : 'environment';
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    var constraints = videoConstraints();
-    constraints.facingMode = { exact: next };
-    navigator.mediaDevices.getUserMedia({ audio: false, video: constraints })
-      .catch(function () {
-        // Single-camera device: try the plain preference form.
-        var loose = videoConstraints();
-        loose.facingMode = next;
-        return navigator.mediaDevices.getUserMedia(
-          { audio: false, video: loose });
-      })
-      .then(function (camStream) {
-        var track = camStream.getVideoTracks()[0];
-        if (!track) return;
-        callState.facing = next;
-        var old = callState.stream
-          ? callState.stream.getVideoTracks()[0] : null;
-        if (callState.stream) {
-          if (old) callState.stream.removeTrack(old);
-          callState.stream.addTrack(track);
-        }
-        if (old) old.stop();
-        var sender = videoSender();
-        var outgoing = callState.effect !== 'none'
-          ? effectTrack() : track;
-        if (sender && sender.replaceTrack && outgoing) {
-          sender.replaceTrack(outgoing).catch(function () {});
-        }
-        var local = callEl('glc-call-local');
-        if (local) {
-          local.srcObject = callState.stream;
-          if (local.style) {
-            local.style.transform = next === 'user' ? 'scaleX(-1)' : '';
-          }
-          playEl(local);
-        }
-        renderExtraCallUi(uiPhase(callState.lastMode));
-      })
-      .catch(function () {
-        showCallBar(CS.noSecondCamera, 'active');
+  // ---- flip camera (front, never in the sheet) ----
+  // Phone: toggle facingMode user/environment. Desktop (no
+  // facingMode, several webcams): cycle videoinput devices and
+  // remember the pick. The sender track is replaced in place
+  // (replaceTrack, no renegotiation); an active effect pipeline
+  // is rebuilt on the new camera so blur/filters keep working.
+  function nextFacing(facing) {
+    return facing === 'environment' ? 'user' : 'environment';
+  }
+  function mirrorTransform(facing) {
+    // Only the front camera preview is mirrored; the back
+    // camera must read correctly. 'none', not '': clearing the
+    // inline style would let the stylesheet mirror it again.
+    return facing === 'environment' ? 'none' : 'scaleX(-1)';
+  }
+  function cycleDeviceId(devices, currentId) {
+    var ids = [];
+    (devices || []).forEach(function (d) {
+      if (d && d.kind === 'videoinput' && d.deviceId
+        && ids.indexOf(d.deviceId) < 0) ids.push(d.deviceId);
+    });
+    if (ids.length < 2) return null;
+    var idx = ids.indexOf(currentId);
+    return ids[(idx + 1) % ids.length];
+  }
+  function trackSettings(track) {
+    try {
+      return (track && track.getSettings && track.getSettings()) || {};
+    } catch (e) { return {}; }
+  }
+  function syncFacingFromTrack(track) {
+    var facing = trackSettings(track).facingMode;
+    if (facing === 'user' || facing === 'environment') {
+      callState.facing = facing;
+    }
+  }
+  function applyLocalMirror() {
+    var local = callEl('glc-call-local');
+    if (local && local.style) {
+      local.style.transform = mirrorTransform(callState.facing);
+    }
+  }
+  function flipNotice(text) {
+    var prevText = callState.lastStatusText;
+    var prevMode = callState.lastMode;
+    var mode = callState.phase === 'ringing-in' ? 'incoming' : 'active';
+    showCallBar(text, mode);
+    setTimeout(function () {
+      if (callState.lastStatusText === text
+        && callState.phase !== 'idle') {
+        showCallBar(prevText || currentStatusText(), prevMode || mode);
+      }
+    }, 3500);
+  }
+  // Try, in order: exact facingMode (phones), next videoinput
+  // device (desktop webcams), then a loose facingMode request
+  // that is only accepted if it really is a different camera —
+  // a single-camera device gets an honest message, never a
+  // fake flip that keeps showing the same lens.
+  function acquireFlipTrack(next, currentTrack) {
+    var md = navigator.mediaDevices;
+    var current = trackSettings(currentTrack);
+    var attempts = [];
+    function facingAttempt(exact) {
+      return function () {
+        var c = videoConstraints();
+        delete c.deviceId;
+        c.facingMode = exact ? { exact: next } : next;
+        return md.getUserMedia({ audio: false, video: c })
+          .then(function (stream) {
+            var track = stream.getVideoTracks()[0];
+            if (!track) throw { name: 'NotFoundError' };
+            var got = trackSettings(track);
+            if (!exact && current.deviceId && got.deviceId
+              && got.deviceId === current.deviceId
+              && got.facingMode !== next) {
+              track.stop();
+              throw { name: 'OverconstrainedError' };
+            }
+            return { stream: stream, track: track, via: 'facing' };
+          });
+      };
+    }
+    function deviceAttempt() {
+      if (!md.enumerateDevices) {
+        return Promise.reject({ name: 'NotFoundError' });
+      }
+      return md.enumerateDevices().then(function (devices) {
+        var id = cycleDeviceId(devices,
+          current.deviceId || callState.cameraDeviceId || '');
+        if (!id) throw { name: 'NotFoundError' };
+        var c = videoConstraints();
+        delete c.facingMode;
+        c.deviceId = { exact: id };
+        return md.getUserMedia({ audio: false, video: c })
+          .then(function (stream) {
+            var track = stream.getVideoTracks()[0];
+            if (!track) throw { name: 'NotFoundError' };
+            return { stream: stream, track: track, via: 'device' };
+          });
       });
+    }
+    if (current.facingMode || !md.enumerateDevices) {
+      attempts.push(facingAttempt(true));
+    }
+    attempts.push(deviceAttempt);
+    if (!current.facingMode && md.enumerateDevices) {
+      attempts.push(facingAttempt(true));
+    }
+    attempts.push(facingAttempt(false));
+    var chain = Promise.reject({ name: 'NotFoundError' });
+    attempts.forEach(function (attempt) {
+      chain = chain.catch(function () { return attempt(); });
+    });
+    return chain;
+  }
+  function flipCamera() {
+    if (callState.sharing || callState.flipBusy) return;
+    if (!navigator.mediaDevices
+      || !navigator.mediaDevices.getUserMedia) return;
+    var incoming = callState.phase === 'ringing-in';
+    var stream = incoming ? callState.previewStream : callState.stream;
+    var old = stream ? stream.getVideoTracks()[0] : null;
+    if (!old) {
+      // No live camera yet (incoming preview off, or outgoing
+      // still connecting): flip just chooses which camera the
+      // call starts with.
+      if (callState.kind !== 'video') return;
+      callState.facing = nextFacing(callState.facing);
+      callState.cameraDeviceId = '';
+      savePref('cameraDeviceId', '');
+      applyLocalMirror();
+      renderExtraCallUi(uiPhase(callState.lastMode));
+      return;
+    }
+    if (!incoming && callState.kind !== 'video') return;
+    var next = nextFacing(callState.facing);
+    callState.flipBusy = true;
+    renderExtraCallUi(uiPhase(callState.lastMode));
+    acquireFlipTrack(next, old).then(function (got) {
+      var track = got.track;
+      var settings = trackSettings(track);
+      track.enabled = old.enabled;
+      if (settings.facingMode === 'user'
+        || settings.facingMode === 'environment') {
+        callState.facing = settings.facingMode;
+      } else if (got.via === 'facing') {
+        callState.facing = next;
+      }
+      if (got.via === 'device' && settings.deviceId) {
+        callState.cameraDeviceId = settings.deviceId;
+        savePref('cameraDeviceId', settings.deviceId);
+      } else {
+        callState.cameraDeviceId = '';
+        savePref('cameraDeviceId', '');
+      }
+      stream.removeTrack(old);
+      stream.addTrack(track);
+      old.stop();
+      if (!incoming) {
+        if (callState.effect !== 'none') {
+          // Rebuild the effect pipeline on the NEW camera —
+          // the old canvas stream was fed by the stopped track.
+          applyEffect(callState.effect);
+        } else {
+          var sender = videoSender();
+          if (sender && sender.replaceTrack) {
+            sender.replaceTrack(track).catch(function () {});
+          }
+        }
+      }
+      var local = callEl('glc-call-local');
+      if (local) {
+        local.srcObject = stream;
+        applyLocalMirror();
+        playEl(local);
+      }
+    }).catch(function (err) {
+      var name = err && err.name;
+      flipNotice(name === 'NotAllowedError' || name === 'SecurityError'
+        || name === 'NotReadableError' || name === 'AbortError'
+        ? mediaErrorText(err) : CS.noSecondCamera);
+    }).then(function () {
+      callState.flipBusy = false;
+      renderExtraCallUi(uiPhase(callState.lastMode));
+    });
   }
   // ---- effects (honest canvas approximation) ----
   // No ML person-segmentation without a dependency, so blur /
@@ -3953,9 +4183,11 @@
       callState.previewStream = stream;
       var local = callEl('glc-call-local');
       if (local && stream.getVideoTracks().length) {
+        syncFacingFromTrack(stream.getVideoTracks()[0]);
         local.srcObject = stream;
         local.muted = true;
         local.hidden = false;
+        applyLocalMirror();
         var barOn = callEl('glc-call-bar');
         if (barOn && barOn.classList) {
           barOn.classList.add('has-local-video');
@@ -3988,10 +4220,8 @@
       if (callCfg.onMessage) callCfg.onMessage();
     });
     on('glc-call-x-switch', requestVideoSwitch);
-    on('glc-call-x-flip', function () {
-      closeSheet(); flipCamera();
-      renderExtraCallUi(uiPhase(callState.lastMode));
-    });
+    on('glc-call-x-flip', function () { flipCamera(); });
+    on('glc-call-x-preflip', function () { flipCamera(); });
     on('glc-call-x-effects', function () {
       callState.moreOpen = true;
       callState.peopleOpen = false;
