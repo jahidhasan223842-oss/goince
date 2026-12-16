@@ -657,6 +657,50 @@
     .glc-call-pill { left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); justify-content: space-between; }
     .glc-call-pill-btn { min-height: 46px; }
   }
+  /* Mobile: Flip camera + Minimize big and clear (owner
+     request) — promoted above the other bar buttons with a
+     60px+ ringed icon and a bold two-line label, always in
+     front (never in the sheet). The other buttons shrink a
+     little so the full 6-button video bar (minimize / speaker
+     / camera / flip / mute / end) still fits 360px with no
+     overlap: 60+48+48+60+48+60 + 5x2 gaps + 6+6 padding
+     = 346px. Incoming keeps the big 70px Accept/Reject. */
+  @media (max-width: 640px) {
+    .glc-call-controls { gap: 2px; padding-left: 6px; padding-right: 6px; }
+    #glc-call-bar .glc-call-btn { min-width: 48px; padding: 2px 0; }
+    #glc-call-bar .glc-call-btn .glc-call-ico { width: 48px; height: 48px; }
+    #glc-call-bar .glc-call-accept .glc-call-ico,
+    #glc-call-bar .glc-call-danger .glc-call-ico { width: 60px; height: 60px; }
+    #glc-call-bar[data-phase="incoming"] .glc-call-accept .glc-call-ico,
+    #glc-call-bar[data-phase="incoming"] .glc-call-danger .glc-call-ico { width: 70px; height: 70px; }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip,
+    #glc-call-bar .glc-call-controls #glc-call-minimize { min-width: 62px; min-height: 96px; }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-ico,
+    #glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-ico { width: 60px; height: 60px; background: rgba(255, 255, 255, .24); border: 1.5px solid rgba(255, 255, 255, .6); box-shadow: 0 10px 26px rgba(0, 0, 0, .5); }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-ico svg,
+    #glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-ico svg { width: 28px; height: 28px; }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-btn-label,
+    #glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-btn-label { font-size: 12.5px; font-weight: 700; color: #fff; white-space: normal; overflow: visible; text-overflow: clip; max-width: 62px; line-height: 1.25; }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip.is-on .glc-call-ico { background: #fff; color: #111b21; }
+    .glc-call-stage { padding-top: calc(80px + env(safe-area-inset-top)); }
+    #glc-call-bar.has-remote-video .glc-call-head { padding-top: calc(80px + env(safe-area-inset-top)); }
+    #glc-call-bar.has-local-video .glc-call-selfwrap { bottom: 138px; }
+    #glc-call-bar.glc-call-pin-self.has-remote-video .glc-call-remote { bottom: 138px; }
+  }
+  @media (min-width: 390px) and (max-width: 640px) {
+    #glc-call-bar .glc-call-btn { min-width: 52px; }
+    #glc-call-bar .glc-call-btn .glc-call-ico { width: 52px; height: 52px; }
+    #glc-call-bar .glc-call-accept .glc-call-ico,
+    #glc-call-bar .glc-call-danger .glc-call-ico { width: 64px; height: 64px; }
+    #glc-call-bar[data-phase="incoming"] .glc-call-accept .glc-call-ico,
+    #glc-call-bar[data-phase="incoming"] .glc-call-danger .glc-call-ico { width: 72px; height: 72px; }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip,
+    #glc-call-bar .glc-call-controls #glc-call-minimize { min-width: 66px; }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-ico,
+    #glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-ico { width: 64px; height: 64px; }
+    #glc-call-bar .glc-call-controls #glc-call-x-flip .glc-call-btn-label,
+    #glc-call-bar .glc-call-controls #glc-call-minimize .glc-call-btn-label { font-size: 13px; max-width: 66px; }
+  }
   /* Tablet / small desktop: card a little wider for video. */
   @media (min-width: 768px) and (max-width: 1100px) {
     .glc-call-card { width: min(540px, calc(100vw - 64px)); }

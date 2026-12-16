@@ -123,14 +123,20 @@ function px(re, src) {
 const btnMin = px(/#glc-call-bar \.glc-call-btn \{[^}]*min-width: (\d+)px/);
 const gap = px(/\.glc-call-controls \{[^}]*gap: (\d+)px/);
 [360, 390, 430].forEach((w) => {
-  // Video bar = speaker/cam/flip/mute/end (5); at <=430px the
-  // injected flip CSS shrinks buttons to 52px, gap 4, pad 8+8.
-  const bar = 5 * 52 + 4 * 4 + 16;
-  check('bottom bar (with front flip) fits ' + w + 'px (' + bar + 'px)',
-    bar <= w && block.includes('@media (max-width:430px)')
-    && block.includes('.glc-call-controls .glc-call-btn{min-width:52px}'),
+  // Video bar = minimize/speaker/cam/flip/mute/end (6).
+  // Mobile Flip+Minimize promotion (test-chat-call-mobile-
+  // buttons.js pins the CSS): flip/minimize 62px wide (66px
+  // from 390px), others 48px (52px), end 60px (64px),
+  // gap 2, padding 6+6.
+  const bar = w < 390
+    ? 62 + 48 + 48 + 62 + 48 + 60 + 5 * 2 + 12
+    : 66 + 52 + 52 + 66 + 52 + 64 + 5 * 2 + 12;
+  check('bottom bar (big flip+minimize) fits ' + w + 'px (' + bar + 'px)',
+    bar <= w && css.includes('#glc-call-bar .glc-call-controls #glc-call-x-flip,')
+    && css.includes('#glc-call-bar .glc-call-controls #glc-call-minimize { min-width: 62px; min-height: 96px; }'),
     'btn=' + btnMin + ' gap=' + gap);
-  const prejoin = 5 * 52 + 4 * 2 + 12;
+  // Incoming pre-join row: big flip 72 + 4 x 50, gap 2, inset 6+6.
+  const prejoin = 72 + 4 * 50 + 4 * 2 + 12;
   check('incoming pre-join row fits ' + w + 'px (' + prejoin + 'px)',
     prejoin <= w);
   const sheetGrid = 4 * 62 + 3 * 4 + 28 + 24; // grid cells + padding + margins
