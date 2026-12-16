@@ -502,6 +502,21 @@ check('settings UI: all WhatsApp toggles present',
     });
     check('call: owner accepts', res.json && res.json.ok
       && res.json.call.status === 'accepted');
+    // REGRESSION (fix/chat-call-mobile-clean): 'resume' must be
+    // accepted by the REAL server after accept - it was missing
+    // from CALL_SIGNAL_TYPES, so every navigation/refresh
+    // auto-resume was refused and the call died. The mock-hub
+    // suite allowed it, which is why this slipped through.
+    res = await customer.postJson('/api/conversations/' + ID_A + '/call/signal', {
+      type: 'resume',
+    });
+    check('resume: accepted by real server after accept (navigation auto-resume)',
+      res.json && res.json.ok, JSON.stringify(res.json));
+    res = await owner.get('/admin/conversations/1/call/poll?since=0');
+    check('resume: relayed to the other side (shows Reconnecting, not ended)',
+      res.json && res.json.ok
+      && (res.json.signals || []).some((x) => x.type === 'resume')
+      && res.json.call && res.json.call.status === 'accepted');
     res = await customer.postJson('/api/conversations/' + ID_A + '/call/signal', {
       type: 'event', payload: { name: 'reaction', emoji: '💣' },
     });
