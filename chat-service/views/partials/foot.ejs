@@ -20,10 +20,30 @@
   // data-chat-shell are skipped, they are already running), clean
   // up the old page's timers/listeners, push the URL so Back works.
   // Anything unexpected falls back to a normal full navigation.
+  //
+  // Blur/freeze fix (owner screenshot: Active from History left
+  // the whole console blurred/dimmed and stuck): the loading
+  // state used to be opacity:.55 + pointer-events:none on
+  // #chat-main, cleared only on the happy path, with NO fetch
+  // timeout — a slow/hung shared-hosting response (the full page,
+  // ~220KB of inline CSS included) froze the console behind the
+  // dim indefinitely. Now: loading is a thin progress bar (head
+  // CSS, never dims or blocks clicks), the clicked tab highlights
+  // instantly (optimistic), repeat Active/History toggles reuse a
+  // short-lived cached list (the inbox poll refreshes it at once
+  // after the swap), the fetch times out and falls back to full
+  // navigation, and aria-busy/is-partial-loading are cleared on
+  // EVERY terminal path — success, error, timeout, fallback,
+  // same-tab click, rapid clicks, bfcache restore.
   (function () {
     var main = document.getElementById('chat-main');
     if (!main || !window.fetch || !window.DOMParser || !window.history || !history.pushState) return;
     var navToken = 0;
+    var loadingToken = 0;
+    var activeAbort = null;
+    var activeTimer = null;
+    var listCache = {}; // url.href -> { html, at } (inbox lists only)
+    var LIST_CACHE_MS = 20000;
     function isInboxSurface() {
       return !!main.querySelector('.chat-inbox-page, .chat-inbox');
     }
@@ -43,6 +63,32 @@
       var input = document.getElementById('chat-reply-input');
       return !!(input && input.value && input.value.trim());
     }
+    function setLoading(token) {
+      loadingToken = token;
+      main.setAttribute('aria-busy', 'true');
+      main.classList.add('is-partial-loading');
+    }
+    // Clear the loading state. A stale (superseded) navigation
+    // must never clear a newer one's indicator; with no token it
+    // force-clears (same-tab click, bfcache restore).
+    function clearLoading(token) {
+      if (token && token !== loadingToken) return;
+      loadingToken = 0;
+      main.removeAttribute('aria-busy');
+      main.classList.remove('is-partial-loading');
+    }
+    function stopInFlight() {
+      if (activeTimer) { clearTimeout(activeTimer); activeTimer = null; }
+      if (activeAbort) {
+        try { activeAbort.abort(); } catch (e) {}
+        activeAbort = null;
+      }
+    }
+    function cancelInFlight() {
+      navToken++;
+      stopInFlight();
+      clearLoading();
+    }
     function markSelected(url) {
       var m = url.pathname.match(/^\/admin\/conversations\/(\d+)$/);
       main.querySelectorAll('.chat-conv-list a').forEach(function (a) {
@@ -51,59 +97,151 @@
         if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
       });
     }
+    // Instant tab switch: highlight Active/History (and the
+    // Chats/All/Trash/Spam view row) the moment it is clicked,
+    // before any network round-trip — the old list stays fully
+    // readable underneath until the new one swaps in.
+    function markTabs(url) {
+      var status = url.searchParams.get('status');
+      if (url.pathname === '/admin' && !status) status = 'open';
+      if (status === 'resolved') status = 'closed';
+      if (status) {
+        main.querySelectorAll('[data-filter-tab]').forEach(function (a) {
+          var on = a.getAttribute('data-filter-tab') === status;
+          a.classList.toggle('is-context', on);
+          if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+        });
+      }
+      if (url.pathname === '/admin') {
+        var view = url.searchParams.get('view') || 'chats';
+        main.querySelectorAll('.chat-view-row a').forEach(function (a) {
+          var href = a.getAttribute('href') || '';
+          var on = href === '/admin?view=' + view;
+          if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        });
+      }
+    }
+    function swapHtml(html, url, push, token) {
+      try {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        // Server fragment (X-Chat-Partial) or a full page from an
+        // older deploy — both swap the same way.
+        var fragment = doc.querySelector('[data-chat-partial="1"]');
+        var next = fragment || doc.getElementById('chat-main');
+        if (!next || !next.querySelector('.chat-inbox-page, .chat-inbox')) throw new Error('partial-unavailable');
+        // A thread URL must really contain a thread, an inbox
+        // URL the list — anything else (error page, redirect
+        // landing) falls back to full navigation.
+        if (/^\/admin\/conversations\/\d+$/.test(url.pathname) && !next.querySelector('#chat-box')) throw new Error('partial-unavailable');
+        if (url.pathname === '/admin' && !next.querySelector('#chat-conv-list, .chat-empty, #chat-empty-state')) throw new Error('partial-unavailable');
+        var scripts = [];
+        next.querySelectorAll('script').forEach(function (s) {
+          if (!s.hasAttribute('data-chat-shell') && s.textContent.trim()) scripts.push(s.textContent);
+          s.remove();
+        });
+        // A throwing cleanup must not strand the swap (it used to
+        // fall into the catch with the dim still on).
+        try { if (window.__chatPageCleanup) window.__chatPageCleanup(); } catch (e) {}
+        main.innerHTML = next.innerHTML;
+        var title = fragment ? fragment.getAttribute('data-title') : doc.title;
+        if (title) document.title = title;
+        var crumbText = fragment ? fragment.getAttribute('data-crumb') : null;
+        if (!fragment) {
+          var crumb = doc.querySelector('.admin-breadcrumb [aria-current="page"]');
+          crumbText = crumb ? crumb.textContent : null;
+        }
+        var liveCrumb = document.querySelector('.admin-breadcrumb [aria-current="page"]');
+        if (crumbText && liveCrumb) liveCrumb.textContent = crumbText;
+        if (push) {
+          try { history.replaceState({ chatPartial: 1, scrollY: window.scrollY || 0 }, '', window.location.href); } catch (e) {}
+          history.pushState({ chatPartial: 1 }, '', url.href);
+        }
+        markSelected(url);
+        scripts.forEach(function (code) {
+          try {
+            var s = document.createElement('script');
+            s.textContent = code;
+            main.appendChild(s);
+            s.remove();
+          } catch (e) { /* one bad page script never blocks the rest */ }
+        });
+        try { if (window.ChatLiveTime) window.ChatLiveTime.tick(); } catch (e) {}
+        // New surface starts at the top (mobile thread opened
+        // mid-page before); Back restores the saved position.
+        var savedY = (!push && window.__chatPartialScrollY) || 0;
+        window.__chatPartialScrollY = 0;
+        try { window.scrollTo(0, savedY); } catch (e) {}
+      } finally {
+        // Success or throw: the loading state ALWAYS clears here.
+        clearLoading(token);
+      }
+    }
+    function fallback(url, token) {
+      if (token !== navToken) return;
+      // Clear BEFORE navigating: if the full navigation is slow
+      // (or never happens), the console is usable, not dimmed,
+      // and a bfcache restore cannot resurrect the stuck state.
+      clearLoading(token);
+      navToken++; // a late fetch resolution must not swap now
+      stopInFlight();
+      try { markTabs(new URL(window.location.href)); } catch (e) {}
+      window.location.href = url.href;
+    }
     function load(url, push) {
       var token = ++navToken;
-      main.setAttribute('aria-busy', 'true');
-      main.classList.add('is-partial-loading');
-      return fetch(url.href, { credentials: 'same-origin', headers: { 'X-Chat-Partial': '1' } })
+      stopInFlight(); // rapid clicks: abort the superseded fetch
+      markTabs(url);
+      markSelected(url);
+      // Repeat Active/History (or view) toggles swap instantly
+      // from cache; the swapped-in inbox script polls at once,
+      // so counts/rows correct themselves immediately. Thread
+      // pages are never cached (messages must be fresh).
+      var cached = url.pathname === '/admin' ? listCache[url.href] : null;
+      if (cached && Date.now() - cached.at < LIST_CACHE_MS) {
+        setLoading(token);
+        // Defer one tick so the optimistic tab highlight paints
+        // before the (synchronous) DOM swap.
+        setTimeout(function () {
+          if (token !== navToken) return;
+          try { swapHtml(cached.html, url, push, token); }
+          catch (e) { fallback(url, token); }
+        }, 0);
+        return Promise.resolve();
+      }
+      setLoading(token);
+      var controller = null;
+      try { controller = window.AbortController ? new AbortController() : null; } catch (e) {}
+      activeAbort = controller;
+      var timeoutMs = Number(window.__chatPartialTimeoutMs) > 0
+        ? Number(window.__chatPartialTimeoutMs) : 7000;
+      activeTimer = setTimeout(function () {
+        // Hung fetch: clear the loading state immediately and
+        // hand over to a normal full navigation.
+        if (token === navToken) fallback(url, token);
+      }, timeoutMs);
+      var opts = {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'X-Chat-Partial': '1' },
+      };
+      if (controller) opts.signal = controller.signal;
+      return fetch(url.href, opts)
         .then(function (r) {
           if (!r.ok || /\/admin\/login/.test(r.url || '')) throw new Error('partial-unavailable');
           return r.text();
         })
         .then(function (html) {
-          if (token !== navToken) return;
-          var doc = new DOMParser().parseFromString(html, 'text/html');
-          var next = doc.getElementById('chat-main');
-          if (!next || !next.querySelector('.chat-inbox-page, .chat-inbox')) throw new Error('partial-unavailable');
-          // A thread URL must really contain a thread, an inbox
-          // URL the list — anything else (error page, redirect
-          // landing) falls back to full navigation.
-          if (/^\/admin\/conversations\/\d+$/.test(url.pathname) && !next.querySelector('#chat-box')) throw new Error('partial-unavailable');
-          if (url.pathname === '/admin' && !next.querySelector('#chat-conv-list, .chat-empty, #chat-empty-state')) throw new Error('partial-unavailable');
-          var scripts = [];
-          next.querySelectorAll('script').forEach(function (s) {
-            if (!s.hasAttribute('data-chat-shell') && s.textContent.trim()) scripts.push(s.textContent);
-            s.remove();
-          });
-          if (window.__chatPageCleanup) window.__chatPageCleanup();
-          main.innerHTML = next.innerHTML;
-          if (doc.title) document.title = doc.title;
-          var crumb = doc.querySelector('.admin-breadcrumb [aria-current="page"]');
-          var liveCrumb = document.querySelector('.admin-breadcrumb [aria-current="page"]');
-          if (crumb && liveCrumb) liveCrumb.textContent = crumb.textContent;
-          if (push) {
-            try { history.replaceState({ chatPartial: 1, scrollY: window.scrollY || 0 }, '', window.location.href); } catch (e) {}
-            history.pushState({ chatPartial: 1 }, '', url.href);
+          if (token !== navToken) return; // superseded / timed out
+          if (activeTimer) { clearTimeout(activeTimer); activeTimer = null; }
+          if (url.pathname === '/admin') {
+            listCache[url.href] = { html: html, at: Date.now() };
           }
-          markSelected(url);
-          scripts.forEach(function (code) {
-            var s = document.createElement('script');
-            s.textContent = code;
-            main.appendChild(s);
-            s.remove();
-          });
-          main.removeAttribute('aria-busy');
-          main.classList.remove('is-partial-loading');
-          if (window.ChatLiveTime) window.ChatLiveTime.tick();
-          // New surface starts at the top (mobile thread opened
-          // mid-page before); Back restores the saved position.
-          var savedY = (!push && window.__chatPartialScrollY) || 0;
-          window.__chatPartialScrollY = 0;
-          window.scrollTo(0, savedY);
+          swapHtml(html, url, push, token);
         })
         .catch(function () {
-          if (token !== navToken) return;
-          window.location.href = url.href;
+          if (token !== navToken) return; // superseded / timed out
+          if (activeTimer) { clearTimeout(activeTimer); activeTimer = null; }
+          fallback(url, token);
         });
     }
     document.addEventListener('click', function (e) {
@@ -116,7 +254,15 @@
       if (!targetOk(url)) return;
       // Hash-only links are in-page anchors, never a page swap.
       if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
-      if (url.href === window.location.href) { e.preventDefault(); return; }
+      if (url.href === window.location.href) {
+        // Same-tab click: cancel any in-flight swap and clear
+        // any stuck loading state instead of doing nothing.
+        e.preventDefault();
+        cancelInFlight();
+        lastPath = url.pathname; lastSearch = url.search;
+        markTabs(url);
+        return;
+      }
       if (draftUnsent() && !window.confirm('You have an unsent reply. Leave this chat and lose it?')) {
         e.preventDefault(); return;
       }
@@ -127,7 +273,6 @@
         return; // full navigation, as before
       }
       e.preventDefault();
-      markSelected(url);
       lastPath = url.pathname; lastSearch = url.search;
       load(url, true);
     });
@@ -138,7 +283,11 @@
       lastPath = url.pathname; lastSearch = url.search;
       window.__chatPartialScrollY = (ev.state && ev.state.scrollY) || 0;
       if (targetOk(url)) load(url, false);
-      else window.location.reload();
+      else { clearLoading(); window.location.reload(); }
+    });
+    // Back/forward cache restore: never resurrect a loading dim.
+    window.addEventListener('pageshow', function (ev) {
+      if (ev && ev.persisted) cancelInFlight();
     });
     var lastPath = window.location.pathname, lastSearch = window.location.search;
     try { history.replaceState({ chatPartial: 1 }, '', window.location.href); } catch (e) {}
