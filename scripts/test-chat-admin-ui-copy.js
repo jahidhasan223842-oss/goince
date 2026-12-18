@@ -88,14 +88,14 @@ check('profile menu has no Settings/Security/Branding links (owner request)',
   && profileMenuHtml.includes('👤 My Profile')
   && profileMenuHtml.includes('Go away')
   && profileMenuHtml.includes('🚪 Logout'));
-check('menubar groups are Chats / Manage / Settings like admin groups',
-  ['>Chats ', '>Manage ', '>Settings</a>'].every((g) => ownerHtml.includes(g))
+check('menubar groups are Manage / Settings (simplify: no duplicate Chats dropdown)',
+  ['>Manage ', '>Settings</a>'].every((g) => ownerHtml.includes(g)) && !ownerHtml.includes('>Chats ')
   && adminHeader.includes('admin-topnav-btn'));
 const topnavHtml = ownerHtml.slice(ownerHtml.indexOf('<nav class="admin-topnav"'),
   ownerHtml.indexOf('<div class="admin-topbar-right">'));
-check('menubar: only Inbox/Chats/Manage/Settings on the bar (no overlap row)',
+check('menubar: only Inbox/Manage/Settings on the bar (no overlap row)',
   (topnavHtml.match(/admin-topnav-link/g) || []).length === 2
-  && (topnavHtml.match(/data-topnav-btn/g) || []).length === 2
+  && (topnavHtml.match(/data-topnav-btn/g) || []).length === 1
   && topnavHtml.includes('>🏠 Inbox</a>') && topnavHtml.includes('>Settings</a>'));
 check('menubar: secondary pages inside Manage dropdown, still reachable',
   ['/admin/tickets','/admin/contacts','/admin/visitors','/admin/pipeline',
@@ -108,8 +108,8 @@ check('menubar: no-overlap CSS (brand truncates, menu scrolls, narrow hides)',
   && headSrc.includes('@media (max-width: 1400px)'));
 // feat/chat-advanced declutter: Agents/Saved replies/FAQ live in
 // Settings only, no longer duplicated in the Manage menu.
-check('slim menubar links: Active/History/Waiting + Stats + Chat Settings (no Settings duplicates)',
-  ['Active chats', 'History', 'Waiting to join', 'Stats', 'Chat Settings']
+check('slim menubar links: Waiting (bell) + Stats (Manage More) + Chat Settings (no duplicates)',
+  ['Waiting to join', 'Stats', 'Chat Settings']
     .every((label) => ownerHtml.includes(label))
   && !ownerHtml.includes('Saved replies'));
 
@@ -170,7 +170,7 @@ const groupBtn = doc.querySelector('.admin-nav-group-btn');
 groupBtn.click();
 check('drawer group collapses and is remembered',
   doc.querySelector('.admin-nav-items').classList.contains('collapsed')
-  && (dom.window.localStorage.getItem('goince-admin-nav') || '').includes('chats'));
+  && (dom.window.localStorage.getItem('goince-admin-nav') || '').includes('manage'));
 dom.window.close();
 
 // --- agent (no photo): initial avatar + Agent role + Go online ---

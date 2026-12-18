@@ -413,7 +413,7 @@ function capFieldValue(html, name) {
     && !headEjs.includes('assign=mine'));
   check('settings nav lists every section inside the page (tawk.to style)',
     ['general', 'chat-widget', 'auto-reply', 'departments', 'triggers',
-     'shortcuts', 'knowledge-base', 'faq', 'tickets', 'contacts', 'agents',
+     'shortcuts', 'knowledge-base', 'faq', 'tickets', 'agents',
      'sounds', 'security', 'branding']
       .every((k) => settingsEjs.includes(`data-settings-nav="${k}"`))
     && settingsEjs.includes('data-panels="messages,hours,inactivity,retention,email,delivery"'));
@@ -503,7 +503,7 @@ function capFieldValue(html, name) {
         && shellPage.text.includes('id="admin-sidebar"')
         && shellPage.text.includes('admin-breadcrumb')
         && shellPage.text.includes('admin-profile-menu')
-        && shellPage.text.includes('Active chats')
+        && shellPage.text.includes('Waiting to join')
         && (label === 'settings' || !shellPage.text.includes('Saved replies'))
         && shellPage.text.includes('Chat Settings'));
     }
@@ -528,12 +528,13 @@ function capFieldValue(html, name) {
     const visiblePanels = () => [...doc.querySelectorAll('[data-settings-panel]')]
       .filter((p) => !p.hidden).map((p) => p.getAttribute('data-settings-panel'));
     check('sections dom: no tab pills in page', !doc.querySelector('[data-settings-tab]'));
-    check('sections dom: left nav visible, General section open on load',
-      visiblePanels().length > 0
-      && visiblePanels().every((n) => ['messages', 'hours', 'inactivity', 'retention', 'email', 'delivery'].includes(n))
+    check('sections dom: card grid landing on load (8 essential cards, no section open)',
+      visiblePanels().length === 0
       && !!doc.getElementById('settings-nav')
-      && doc.querySelectorAll("[data-settings-nav]").length === 28
-      && doc.querySelector('[data-settings-nav="general"]').classList.contains('is-active'),
+      && doc.querySelectorAll("[data-settings-nav]").length === 26
+      && doc.querySelectorAll('#settings-essential-cards [data-essential="1"]').length === 8
+      && doc.getElementById('settings-advanced').hidden === true
+      && doc.getElementById('settings-back').hidden === true,
       visiblePanels().join(','));
     dom.window.location.hash = '#messages';
     dom.window.dispatchEvent(new dom.window.Event('hashchange'));

@@ -673,7 +673,7 @@ const chatSchema = require('../chat-service/lib/schema');
     res = await owner.get('/admin/settings');
     check('settings nav: tawk-style sections + departments toggle off',
       ['general', 'chat-widget', 'departments', 'triggers', 'shortcuts',
-       'knowledge-base', 'tickets', 'contacts', 'agents', 'sounds',
+       'knowledge-base', 'tickets', 'agents', 'sounds',
        'security', 'branding'].every((k) => res.text.includes('data-settings-nav="' + k + '"'))
       && res.text.includes('name="departments_enabled"')
       && !res.text.includes('name="departments_enabled" value="1" checked')

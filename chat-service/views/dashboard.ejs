@@ -9,12 +9,6 @@
 %>
 <style>
   .dash-wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
-  .dash-quick { display: flex; flex-wrap: wrap; gap: 10px; }
-  .dash-quick a { flex: 1 1 150px; text-align: center; padding: 12px 10px; border-radius: 12px; font-weight: 700; font-size: 14px; color: #fff; text-decoration: none; box-shadow: var(--admin-elev); transition: transform .18s ease; }
-  .dash-quick a:hover { transform: translateY(-2px); }
-  .dash-quick .qa-inbox { background: #1f6feb; } .dash-quick .qa-multi { background: #7c3aed; }
-  .dash-quick .qa-tickets { background: #d97706; } .dash-quick .qa-reports { background: #0d9488; }
-  .dash-quick .qa-search { background: #475569; } .dash-quick .qa-settings { background: #be185d; }
   .dash-attention { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--gold); border-radius: 12px; box-shadow: var(--admin-elev); padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; font-size: 14px; }
   .dash-attention strong { color: var(--text-strong); }
   .dash-attention a { font-weight: 700; }
@@ -65,7 +59,6 @@
   @media (max-width: 640px) {
     .dash-kpi-value { font-size: 24px; }
     .dash-panel { padding: 14px; }
-    .dash-quick a { flex-basis: calc(50% - 5px); }
   }
 </style>
 
@@ -74,20 +67,10 @@
     <h1>Dashboard Overview</h1>
     <p>Live chat at a glance — waiting customers, response time and agent activity (Asia/Dhaka).</p>
   </div>
-  <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">Open inbox</a>
 </div>
 
 <div class="chat-scroll">
 <div class="dash-wrap">
-
-  <section class="dash-quick" aria-label="Quick actions">
-    <a class="qa-inbox" href="/admin">💬 Inbox</a>
-    <a class="qa-multi" href="/admin/multi">🗂️ Multi-chat</a>
-    <a class="qa-tickets" href="/admin/tickets">🎫 Tickets<% if (ticketsOpen) { %> (<%= ticketsOpen %>)<% } %></a>
-    <a class="qa-reports" href="/admin/reports">📊 Reports</a>
-    <a class="qa-search" href="/admin/search">🔍 Search</a>
-    <a class="qa-settings" href="/admin/settings">⚙️ Settings</a>
-  </section>
 
   <section class="dash-attention" aria-label="Needs attention">
     <strong>Needs attention</strong>
@@ -195,7 +178,6 @@
     <section class="dash-panel" aria-label="Recent chats">
       <div class="dash-panel-head">
         <div><h2>Recent chats</h2><p>Latest activity first</p></div>
-        <a href="/admin">View all →</a>
       </div>
       <% if (!dash.recent.length) { %><div class="dash-empty">No chats yet. Customer chats from the website will appear here.</div><% } %>
       <% dash.recent.forEach(function (c) { %>
@@ -232,7 +214,7 @@
     <section class="dash-panel" aria-label="Agents">
       <div class="dash-panel-head">
         <div><h2>Agents</h2><p>Who is around right now</p></div>
-        <% if (isOwner) { %><a href="/admin/settings">Manage →</a><% } %>
+        <% if (isOwner) { %><a href="/admin/settings#agents">Manage →</a><% } %>
       </div>
       <% if (!dash.agents.length) { %><div class="dash-empty">No agent accounts yet.</div><% } %>
       <% dash.agents.forEach(function (a) { %>
