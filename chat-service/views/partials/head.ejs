@@ -1999,7 +1999,15 @@
       #070d1f;
   }
   .admin-content, .chat-shell { background: transparent; }
-  #chat-main.is-partial-loading { opacity: .55; pointer-events: none; transition: opacity .12s ease; }
+  /* Partial-nav loading is a thin progress bar only — NEVER a
+     dim/blur over the whole console and never pointer-events:none
+     (owner screenshot: Active-from-History left the console
+     blurred and frozen behind opacity:.55 + pointer-events:none
+     while the fetch hung). The old list stays readable and every
+     tab stays clickable while the next surface loads. */
+  #chat-main.is-partial-loading::before { content: ""; position: fixed; top: 0; left: 0; height: 3px; width: 40%; z-index: 999; pointer-events: none; background: var(--mn-grad-bright); border-radius: 0 3px 3px 0; animation: chat-partial-progress 1s ease-in-out infinite alternate; }
+  @keyframes chat-partial-progress { from { transform: translateX(-60%); } to { transform: translateX(220%); } }
+  @media (prefers-reduced-motion: reduce) { #chat-main.is-partial-loading::before { animation: none; width: 100%; } }
   a { color: #0e7490; }
   html[data-theme="dark"] a { color: #67e8f9; }
   :focus-visible { outline-color: #8b5cf6; }

@@ -118,6 +118,46 @@ function configFromEnv() {
   };
 }
 
+// Partial-navigation fragment (fix/chat-partial-nav-blur): the
+// console's no-reload inbox swap used to download the WHOLE page
+// (head.ejs alone is ~220KB of inline CSS) and throw everything
+// except #chat-main away — on shared hosting that made an
+// Active/History tab click feel frozen behind the loading dim.
+// When the client sends X-Chat-Partial: 1, answer with only the
+// #chat-main inner HTML wrapped in a marker div carrying the page
+// title + breadcrumb, so the swap parses a few KB instead. Any
+// extraction doubt falls back to the full page (the client accepts
+// both), and Vary/no-store stop a cache serving one form for the
+// other.
+function chatPartialFragment(html) {
+  const src = String(html || '');
+  const mainAt = src.indexOf('id="chat-main"');
+  if (mainAt < 0) return null;
+  const openEnd = src.indexOf('>', mainAt);
+  const closeAt = src.lastIndexOf('</main>');
+  if (openEnd < 0 || closeAt <= openEnd) return null;
+  const title = (src.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+  const crumb = (src.match(/admin-breadcrumb[\s\S]*?aria-current="page"[^>]*>([^<]*)</) || [])[1] || '';
+  const attr = (v) => String(v).replace(/"/g, '&quot;');
+  return '<div data-chat-partial="1" data-title="' + attr(title)
+    + '" data-crumb="' + attr(crumb) + '">'
+    + src.slice(openEnd + 1, closeAt) + '</div>';
+}
+function renderChatPage(req, res, view, locals) {
+  res.vary('X-Chat-Partial');
+  res.set('Cache-Control', 'private, no-store');
+  if (req.headers['x-chat-partial'] !== '1') return res.render(view, locals);
+  return res.render(view, locals, (err, html) => {
+    if (err) {
+      console.error('Chat service: partial render error:', err);
+      return res.status(500).send('Could not load this page. Please try again.');
+    }
+    const fragment = chatPartialFragment(html);
+    res.type('html');
+    return res.send(fragment || html);
+  });
+}
+
 // createApp(chatDb, options): chatDb is this service's OWN database
 // (chat_conversations / chat_messages). options.shopDb is the pool
 // the admin login reads the SHOP admins + roles tables from; when the
@@ -5735,7 +5775,7 @@ function createApp(db, options) {
         decorateCustomerIdentity(c);
         c.joinedAvatarUrl = (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null;
       });
-      res.render('conversations', {
+      renderChatPage(req, res, 'conversations', {
         departments: await listDepartments(false),
         conversations, filter, openCount, unreadCount, totalCount: all.length,
         agentsPanel: agentsPanel(identity),
@@ -5974,7 +6014,7 @@ function createApp(db, options) {
       const identity = currentIdentity(req);
       // Opening the thread acknowledges a transfer to me (ring off).
       const transferAcked = await ackTransferPending(conversation, identity);
-      res.render('conversation', {
+      renderChatPage(req, res, 'conversation', {
         departments: await listDepartments(false),
         conversationTicket: await openTicketForConversation(conversation.id),
         transferAcked,
@@ -12335,4 +12375,4 @@ if (process.env.NODE_ENV !== 'test') {
   });
 }
 
-module.exports = { createApp, getServer: () => chatServer, DEFAULT_ALLOWED_ORIGINS, allowedOriginsFromEnv };
+module.exports = { createApp, chatPartialFragment, renderChatPage, getServer: () => chatServer, DEFAULT_ALLOWED_ORIGINS, allowedOriginsFromEnv };
