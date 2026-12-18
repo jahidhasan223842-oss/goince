@@ -130,6 +130,22 @@
       buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে…',
       buyFailed: 'অর্ডার করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
       buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01…) ও সম্পূর্ণ ঠিকানা দিন।',
+      buyIntro: 'Cash on Delivery — pay when you receive the product.',
+      buyName: 'Your name', buyPhone: 'Mobile number (01…)',
+      buyAddress: 'Full address (house/road, area, district)',
+      buyZone: 'Delivery area', buyInside: 'Inside Dhaka',
+      buyOutside: 'Outside Dhaka', buyQty: 'Quantity',
+      callbackBtn: '📞 Request a callback',
+      callbackIntro: 'Give your mobile number — we will call you.',
+      callbackName: 'Your name', callbackPhone: 'Mobile number (01…)',
+      callbackWhen: 'When should we call?',
+      callbackAsap: 'As soon as possible',
+      callbackMorning: 'Morning (9am–12pm)',
+      callbackAfternoon: 'Afternoon (12pm–5pm)',
+      callbackEvening: 'Evening (5pm–10pm)',
+      callbackNote: 'What is it about? (optional)',
+      callbackSend: 'Send callback request',
+      csatReasonsLabel: 'Choose a reason',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -221,6 +237,22 @@
       buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে…',
       buyFailed: 'অর্ডার করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
       buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01…) ও সম্পূর্ণ ঠিকানা দিন।',
+      buyIntro: 'ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দেবেন।',
+      buyName: 'আপনার নাম', buyPhone: 'মোবাইল নম্বর (01…)',
+      buyAddress: 'সম্পূর্ণ ঠিকানা (বাসা/রোড, এলাকা, জেলা)',
+      buyZone: 'ডেলিভারি এলাকা', buyInside: 'ঢাকার ভিতরে',
+      buyOutside: 'ঢাকার বাইরে', buyQty: 'পরিমাণ',
+      callbackBtn: '📞 কলব্যাক অনুরোধ করুন',
+      callbackIntro: 'আপনার মোবাইল নম্বর দিন — আমরা আপনাকে ফোন করব।',
+      callbackName: 'আপনার নাম', callbackPhone: 'মোবাইল নম্বর (01…)',
+      callbackWhen: 'কখন ফোন করব',
+      callbackAsap: 'যত তাড়াতাড়ি সম্ভব',
+      callbackMorning: 'সকাল (৯টা–১২টা)',
+      callbackAfternoon: 'দুপুর (১২টা–৫টা)',
+      callbackEvening: 'সন্ধ্যা (৫টা–১০টা)',
+      callbackNote: 'কী বিষয়ে? (ঐচ্ছিক)',
+      callbackSend: 'কলব্যাক পাঠান',
+      csatReasonsLabel: 'কারণ বেছে নিন',
     },
   };
   var lang = 'en';
@@ -793,7 +825,7 @@
         buy.addEventListener('click', function () { openBuyForm(card); });
         actions.appendChild(buy);
       }
-      if (card.url) {
+      if (card.url && /^(https?:\/\/|\/)/i.test(String(card.url))) {
         var view = document.createElement('a');
         view.className = 'glc-card-view';
         view.href = card.url;
@@ -1388,6 +1420,56 @@
     setAttr('glc-lightbox-close', 'aria-label', 'closePhoto');
     var lightboxImgEl = document.getElementById('glc-lightbox-img');
     if (lightboxImgEl) lightboxImgEl.alt = t('chatPhoto');
+    // Order-from-chat + callback forms: these used to stay in
+    // Bangla even when the owner set the widget language to
+    // English (mixed-language panel). Every label follows t() now;
+    // Bangla mode keeps the exact previous wording.
+    setText('glc-buy-intro', 'buyIntro');
+    setAttr('glc-buy-customer', 'placeholder', 'buyName');
+    setAttr('glc-buy-customer', 'aria-label', 'buyName');
+    setAttr('glc-buy-phone', 'placeholder', 'buyPhone');
+    setAttr('glc-buy-phone', 'aria-label', 'buyPhone');
+    setAttr('glc-buy-address', 'placeholder', 'buyAddress');
+    setAttr('glc-buy-address', 'aria-label', 'buyAddress');
+    setText('glc-buy-zone-label', 'buyZone');
+    setText('glc-buy-qty-label', 'buyQty');
+    setAttr('glc-buy-close', 'aria-label', 'cancel');
+    setText('glc-buy-cancel', 'cancel');
+    var zoneEl = document.getElementById('glc-buy-zone');
+    if (zoneEl && zoneEl.options && zoneEl.options.length >= 2) {
+      zoneEl.options[0].textContent = t('buyInside');
+      zoneEl.options[1].textContent = t('buyOutside');
+    }
+    setText('glc-callback-btn', 'callbackBtn');
+    setText('glc-queue-callback', 'callbackBtn');
+    setText('glc-callback-intro', 'callbackIntro');
+    setAttr('glc-callback-name', 'placeholder', 'callbackName');
+    setAttr('glc-callback-name', 'aria-label', 'callbackName');
+    setAttr('glc-callback-phone', 'placeholder', 'callbackPhone');
+    setAttr('glc-callback-phone', 'aria-label', 'callbackPhone');
+    setAttr('glc-callback-time', 'aria-label', 'callbackWhen');
+    setAttr('glc-callback-note', 'placeholder', 'callbackNote');
+    setAttr('glc-callback-note', 'aria-label', 'callbackNote');
+    setText('glc-callback-send', 'callbackSend');
+    setText('glc-callback-cancel', 'cancel');
+    var timeEl = document.getElementById('glc-callback-time');
+    if (timeEl && timeEl.options && timeEl.options.length >= 4) {
+      timeEl.options[0].textContent = t('callbackAsap');
+      timeEl.options[1].textContent = t('callbackMorning');
+      timeEl.options[2].textContent = t('callbackAfternoon');
+      timeEl.options[3].textContent = t('callbackEvening');
+    }
+    setAttr('glc-csat-reasons', 'aria-label', 'csatReasonsLabel');
+    setAttr('glc-csat-comment', 'placeholder', 'csatComment');
+    setAttr('glc-csat-comment', 'aria-label', 'csatComment');
+    setText('glc-csat-send', 'csatSend');
+    setText('glc-attach-cancel', 'removeAttachment');
+    setText('glc-attach-send', 'sendAttachment');
+    setAttr('glc-profile-name', 'aria-label', 'name');
+    setAttr('glc-profile-phone', 'aria-label', 'phone');
+    setAttr('glc-profile-email', 'aria-label', 'email');
+    setAttr('glc-order-number', 'aria-label', 'orderNumber');
+    setAttr('glc-order-phone', 'aria-label', 'phone');
   }
   function applyPreChatFields() {
     if (!contentCfg) return;
@@ -3620,7 +3702,7 @@
         body: '{}',
       }).then(function (r) { return r.json(); })
         .then(function (data) {
-          if (data && data.ok && data.url) window.open(data.url, '_blank');
+          if (data && data.ok && data.url) window.open(data.url, '_blank', 'noopener');
         }).catch(function () {});
     },
     onRingStop: stopCallRing,
@@ -6036,7 +6118,7 @@
               + (data.roomInvite.title || ''),
               [{ label: CS.joinGroup, onClick: function () {
                 window.open((callCfg.roomBase || '') + '/call/'
-                  + data.roomInvite.code, '_blank');
+                  + data.roomInvite.code, '_blank', 'noopener');
               } }]);
             var inviteBar = callEl('glc-call-bar');
             if (inviteBar) {
@@ -7413,7 +7495,7 @@
         { label: CS.holdAndAnswer, onClick: function () {
           if (!callState.onHold) toggleHold();
           window.open('/admin/conversations/' + waiting.conversationId,
-            '_blank');
+            '_blank', 'noopener');
         } },
         { label: CS.endAndAnswer, onClick: function () {
           endCall('end');

@@ -62,8 +62,8 @@ check('head: color-scheme + favicon + skip link + main id',
 check('head: Midnight Neon kept (gradient + card settings untouched)',
   head.includes('--mn-grad: linear-gradient(90deg, #0891b2, #7c3aed, #db2777)')
   && read('chat-service/views/settings.ejs').includes('chat-settings-cards'));
-check('head: light faint + link contrast fixed (#55628c / #0e7490)',
-  head.includes('--muted: #4c5680; --faint: #55628c;')
+check('head: light faint + link contrast fixed (#64748b / #0e7490)',
+  head.includes('--muted: #475569; --faint: #64748b;')
   && head.includes('a { color: #0e7490; }'));
 check('head: print stylesheet hides chrome, expands thread',
   head.includes('@media print')

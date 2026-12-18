@@ -31,7 +31,7 @@
   .dash-panel-head h2 { font-size: 16px; margin: 0; color: var(--text-strong); }
   .dash-panel-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
   .dash-range { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
-  .dash-range a { padding: 5px 14px; font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: none; }
+  .dash-range a { padding: 10px 16px; min-height: 40px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: none; }
   .dash-range a[aria-current="true"] { background: var(--accent); color: #fff; }
   .dash-chart { width: 100%; height: auto; display: block; }
   .dash-chart .bar { fill: var(--accent); }
@@ -82,32 +82,32 @@
 
   <section class="dash-kpis" aria-label="Chat metrics">
     <article class="dash-kpi k-waiting">
-      <div class="dash-kpi-top"><span class="dash-kpi-label">Waiting for agent</span><span class="dash-kpi-icon">⏳</span></div>
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Waiting for agent</span><span class="dash-kpi-icon" aria-hidden="true">⏳</span></div>
       <strong class="dash-kpi-value"><%= k.waiting %></strong>
       <span class="dash-kpi-foot"><%= k.waiting ? 'Longest wait ' + waitLabel(dash.waiting[0].waitMinutes) : 'Nobody is waiting' %></span>
     </article>
     <article class="dash-kpi k-open">
-      <div class="dash-kpi-top"><span class="dash-kpi-label">Open chats</span><span class="dash-kpi-icon">💬</span></div>
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Open chats</span><span class="dash-kpi-icon" aria-hidden="true">💬</span></div>
       <strong class="dash-kpi-value"><%= k.open %></strong>
       <span class="dash-kpi-foot"><%= k.unread %> unread · <%= k.resolvedToday %> closed today</span>
     </article>
     <article class="dash-kpi k-today">
-      <div class="dash-kpi-top"><span class="dash-kpi-label">Chats today</span><span class="dash-kpi-icon">📅</span></div>
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Chats today</span><span class="dash-kpi-icon" aria-hidden="true">📅</span></div>
       <strong class="dash-kpi-value"><%= k.todayChats %></strong>
       <span class="dash-kpi-foot"><% if (k.todayTrendPct === null) { %>Yesterday: <%= k.yesterdayChats %> (no trend yet)<% } else { %><span class="<%= k.todayTrendPct >= 0 ? 'trend-up' : 'trend-down' %>"><%= k.todayTrendPct > 0 ? '↑' : k.todayTrendPct < 0 ? '↓' : '→' %> <%= Math.abs(k.todayTrendPct) %>%</span> vs yesterday (<%= k.yesterdayChats %>)<% } %></span>
     </article>
     <article class="dash-kpi k-response">
-      <div class="dash-kpi-top"><span class="dash-kpi-label">First response</span><span class="dash-kpi-icon">⚡</span></div>
+      <div class="dash-kpi-top"><span class="dash-kpi-label">First response</span><span class="dash-kpi-icon" aria-hidden="true">⚡</span></div>
       <strong class="dash-kpi-value"><%= k.firstResponseMedianSeconds === null ? '—' : formatDuration(k.firstResponseMedianSeconds) %></strong>
       <span class="dash-kpi-foot"><%= k.firstResponseCount ? 'Median, last 7 days (' + k.firstResponseCount + ' chats)' : 'No agent replies in the last 7 days yet' %></span>
     </article>
     <article class="dash-kpi k-csat">
-      <div class="dash-kpi-top"><span class="dash-kpi-label">Satisfaction</span><span class="dash-kpi-icon">⭐</span></div>
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Satisfaction</span><span class="dash-kpi-icon" aria-hidden="true">⭐</span></div>
       <strong class="dash-kpi-value"><%= k.csatPercent === null ? '—' : k.csatPercent + '%' %></strong>
       <span class="dash-kpi-foot"><%= (k.csatUp + k.csatDown) ? '👍 ' + k.csatUp + ' · 👎 ' + k.csatDown + ' (last 30 days)' : 'No ratings in the last 30 days yet' %></span>
     </article>
     <article class="dash-kpi k-agents">
-      <div class="dash-kpi-top"><span class="dash-kpi-label">Agents online</span><span class="dash-kpi-icon">👥</span></div>
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Agents online</span><span class="dash-kpi-icon" aria-hidden="true">👥</span></div>
       <strong class="dash-kpi-value"><%= k.agentsOnline %><span style="font-size:16px;color:var(--muted);"> / <%= k.agentsTotal %></span></strong>
       <span class="dash-kpi-foot"><%= k.agentsAway %> away · widget is <%= presenceOnline ? 'online' : 'offline' %></span>
     </article>
@@ -201,10 +201,10 @@
       <% dash.leaderboard.forEach(function (a, i) { %>
       <div class="dash-row">
         <span class="dash-rank <%= i === 0 ? 'first' : '' %>"><%= i + 1 %></span>
-        <span class="dash-dot <%= a.status %>" title="<%= a.status %>"></span>
+        <span class="dash-dot <%= a.status %>" title="<%= String(a.status || '').replace(/^./, function (c) { return c.toUpperCase(); }) %>"></span>
         <div class="dash-row-main">
           <strong><%= a.name %></strong>
-          <span><%= a.chats %> chat<%= a.chats === 1 ? '' : 's' %> · <%= a.status %></span>
+          <span><%= a.chats %> chat<%= a.chats === 1 ? '' : 's' %> · <%= String(a.status || '').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
         </div>
         <span class="dash-badge"><%= a.replies %> repl<%= a.replies === 1 ? 'y' : 'ies' %></span>
       </div>
@@ -222,10 +222,10 @@
         <span class="dash-avatar" aria-hidden="true"><%= (a.name || 'A').trim().charAt(0).toUpperCase() %></span>
         <div class="dash-row-main">
           <strong><%= a.name %><% if (a.isYou) { %> (you)<% } %></strong>
-          <span><%= a.role || 'agent' %></span>
+          <span><%= String(a.role || 'agent').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
         </div>
         <span class="dash-dot <%= a.status %>"></span>
-        <span class="dash-badge <%= a.status === 'offline' ? 'is-closed' : '' %>"><%= a.status %></span>
+        <span class="dash-badge <%= a.status === 'offline' ? 'is-closed' : '' %>"><%= String(a.status || '').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
       </div>
       <% }) %>
     </section>

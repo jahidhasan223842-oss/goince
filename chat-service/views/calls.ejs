@@ -32,9 +32,9 @@
       <thead><tr><th scope="col">Call</th><th scope="col">Type</th><th scope="col">When</th><th scope="col">Status</th><th scope="col">People</th><th scope="col">Link</th><th scope="col"><span class="chat-sr-only">Actions</span></th></tr></thead>
       <tbody><% rooms.forEach(function (r) { %><tr>
         <td><%= r.title || 'Call' %><% if (r.hostName) { %><br><small>Host: <%= r.hostName %></small><% } %></td>
-        <td><%= r.kind %></td>
+        <td><%= String(r.kind || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></td>
         <td><%= r.scheduledAt ? new Date(r.scheduledAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—' %></td>
-        <td><span class="chat-pill"><%= r.status %></span></td>
+        <td><span class="chat-pill"><%= String(r.status || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span></td>
         <td><%= r.joinedCount %> in<% if (r.waitingCount) { %> · <%= r.waitingCount %> waiting<% } %></td>
         <td><input type="text" readonly value="<%= r.url %>" size="28" aria-label="Call link" onclick="this.select()"></td>
         <td style="white-space:nowrap;">
@@ -100,7 +100,7 @@
     el.appendChild(span);
     el.appendChild(copy);
     el.appendChild(join);
-    if (openIt) window.open('/call/' + data.room.code, '_blank');
+    if (openIt) window.open('/call/' + data.room.code, '_blank', 'noopener');
   }
   document.getElementById('calls-new-link').addEventListener('click', function () {
     post('/admin/calls/rooms', { kind: 'link', title: 'Call link', video: true, waitingRoom: true })

@@ -20,9 +20,9 @@
   <section>
     <% items.forEach(function (f) { %>
     <div class="chat-agent-row">
-      <div class="chat-agent-head"><span class="chat-pill chat-pill-department"><%= f.kind %></span>
+      <div class="chat-agent-head"><span class="chat-pill chat-pill-department"><%= String(f.kind || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
         <strong><%= f.title %></strong>
-        <span class="chat-pill chat-pill-open"><%= f.status %></span>
+        <span class="chat-pill chat-pill-open"><%= String(f.status || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
         <span class="hint">▲ <%= f.votes %> · <%= f.author_name || 'Guest' %><%= f.published ? '' : ' · hidden' %></span>
       </div>
       <% if (f.body) { %><p class="hint"><%= f.body %></p><% } %>

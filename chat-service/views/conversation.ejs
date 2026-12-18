@@ -42,7 +42,7 @@
         body: JSON.stringify({ _csrf: '<%= csrfToken %>' }),
       }).then(function (r) { return r.json(); })
         .then(function (data) {
-          if (data && data.ok && data.url) window.open(data.url, '_blank');
+          if (data && data.ok && data.url) window.open(data.url, '_blank', 'noopener');
         }).catch(function () {});
     },
   };
@@ -2436,7 +2436,7 @@
               + (data.roomInvite.title || ''),
               [{ label: CS.joinGroup, onClick: function () {
                 window.open((callCfg.roomBase || '') + '/call/'
-                  + data.roomInvite.code, '_blank');
+                  + data.roomInvite.code, '_blank', 'noopener');
               } }]);
             var inviteBar = callEl('glc-call-bar');
             if (inviteBar) {
@@ -3813,7 +3813,7 @@
         { label: CS.holdAndAnswer, onClick: function () {
           if (!callState.onHold) toggleHold();
           window.open('/admin/conversations/' + waiting.conversationId,
-            '_blank');
+            '_blank', 'noopener');
         } },
         { label: CS.endAndAnswer, onClick: function () {
           endCall('end');
@@ -4897,7 +4897,7 @@
 
   <section class="chat-thread" aria-label="Conversation">
     <div class="chat-thread-head">
-      <a class="chat-back" href="/admin">&larr; All</a>
+      <a class="chat-back" href="/admin">&larr; Inbox</a>
       <% if (conversation.customerPhotoUrl) { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag" id="chat-customer-avatar-head" data-customer-avatar title="<%= conversation.country || '' %>" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
       <div class="chat-thread-who">
         <h2 title="<%= conversation.customer_name || 'Guest' %>"><span id="chat-customer-name-head"><%= conversation.customer_name || 'Guest' %></span><span class="chat-in-badge<%= isClosed ? ' is-closed' : '' %>" id="chat-in-badge"><%= isClosed ? 'Closed' : 'Open' %></span><% if (Number(conversation.csat_rating) === 1) { %> <span class="chat-csat-badge" title="Customer rated this chat helpful">👍 Happy</span><% } else if (Number(conversation.csat_rating) === -1) { %> <span class="chat-csat-badge" title="Customer rated this chat not helpful">👎 Not happy</span><% } %></h2>
@@ -5046,7 +5046,7 @@
           <% if (m.sender === 'bot') { %><span class="chat-avatar chat-bot-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'অটো রিপ্লাই' %>" aria-hidden="true">🤖</span><% } else if (m.sender === 'admin') { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'You' %>" aria-hidden="true"><% if (_agentAvatar) { %><img src="<%= _agentAvatar %>" alt=""><% } else { %><%= (m.sender_name || 'Y').trim().charAt(0).toUpperCase() %><% } %></span><% } else if (conversation.customerPhotoUrl) { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'G').trim().charAt(0).toUpperCase() %></span><% } %>
           <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'bot' ? 'chat-bot-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
             <% if (!grouped || m.sender === 'bot') { %><span class="chat-sender"<% if (m.sender === 'customer') { %> data-customer-sender<% } %>><%= m.sender === 'admin' ? (m.sender_name || 'You') : m.sender === 'bot' ? (m.sender_name || 'অটো রিপ্লাই') : (conversation.customer_name || 'Guest') %></span><% } %>
-<span class="chat-text"><%= m.message %></span><% if (m.meta && m.meta.cards && m.meta.cards.length) { %><span class="chat-cards"><% m.meta.cards.forEach(function (card) { %><span class="chat-card-item"><% if (card.imageUrl) { %><img src="<%= card.imageUrl %>" alt="" loading="lazy"><% } %><span class="chat-card-main"><strong><%= card.name %></strong><span class="chat-card-price">৳<%= Number(card.price).toLocaleString('en-IN') %><% if (card.freeDelivery) { %> · Free delivery<% } %><% if (card.stock !== null && card.stock !== undefined && Number(card.stock) <= 0) { %> · Out of stock<% } %></span><a href="<%= card.url %>" target="_blank" rel="noopener">View product →</a></span></span><% }) %></span><% } %><% if (m.meta && m.meta.order) { %><span class="chat-order-confirm">🛒 Order #<%= m.meta.order.id %> · <%= m.meta.order.productName %> × <%= m.meta.order.quantity %> · ৳<%= Number(m.meta.order.total || 0).toLocaleString('en-IN') %> · <%= m.meta.order.status %></span><% } %><% if (m.attachment_name) { %>
+<span class="chat-text"><%= m.message %></span><% if (m.meta && m.meta.cards && m.meta.cards.length) { %><span class="chat-cards"><% m.meta.cards.forEach(function (card) { %><span class="chat-card-item"><% if (card.imageUrl) { %><img src="<%= card.imageUrl %>" alt="" loading="lazy"><% } %><span class="chat-card-main"><strong><%= card.name %></strong><span class="chat-card-price">৳<%= Number(card.price).toLocaleString('en-IN') %><% if (card.freeDelivery) { %> · Free delivery<% } %><% if (card.stock !== null && card.stock !== undefined && Number(card.stock) <= 0) { %> · Out of stock<% } %></span><% if (/^(https?:\/\/|\/)/i.test(String(card.url || ''))) { %><a href="<%= card.url %>" target="_blank" rel="noopener">View product →</a><% } %></span></span><% }) %></span><% } %><% if (m.meta && m.meta.order) { %><span class="chat-order-confirm">🛒 Order #<%= m.meta.order.id %> · <%= m.meta.order.productName %> × <%= m.meta.order.quantity %> · ৳<%= Number(m.meta.order.total || 0).toLocaleString('en-IN') %> · <%= m.meta.order.status %></span><% } %><% if (m.attachment_name) { %>
               <% if (String(m.attachment_type || '').startsWith('image/')) { %>
               <span class="chat-attachment"><img src="/uploads/<%= m.attachment_name %>" alt="<%= m.attachment_original || 'Photo' %>" data-lightbox loading="lazy"></span>
               <% } else if (String(m.attachment_type || '').startsWith('video/')) { %>
@@ -5078,7 +5078,7 @@
       <div class="chat-notice chat-notice-info" id="chat-join-notice" hidden></div>
       <div class="chat-composer-tabs" role="tablist" aria-label="Composer mode">
         <button type="button" class="chat-composer-tab" id="chat-tab-message" role="tab" aria-selected="true">Message</button>
-        <button type="button" class="chat-composer-tab is-whisper" id="chat-note-toggle" role="tab" aria-selected="false" aria-pressed="false"<%= _housekeepingLocked ? ' disabled' : '' %> title="Whisper — internal note, the customer never sees it">Whisper</button>
+        <button type="button" class="chat-composer-tab is-whisper" id="chat-note-toggle" role="tab" aria-selected="false"<%= _housekeepingLocked ? ' disabled' : '' %> title="Whisper — internal note, the customer never sees it">Whisper</button>
         <button type="button" class="chat-composer-tab" id="chat-tab-guide" role="tab" aria-selected="false" title="Owner guide notes for agents">Guide</button>
       </div>
       <div class="chat-guide-panel" id="chat-guide-panel" hidden><%= typeof guideNotes !== 'undefined' && guideNotes ? guideNotes : 'No guide notes yet. The owner can write them in Settings → Guide notes.' %></div>
@@ -5161,7 +5161,7 @@
     </div>
     <% customTabs.forEach(function (tab) { %>
     <div data-custom-panel="<%= tab.id %>" hidden>
-      <% if (tab.kind === 'url' && tab.url) { %><iframe src="<%= tab.url %>" sandbox="allow-scripts allow-same-origin allow-forms" style="width:100%;height:320px;border:1px solid var(--border);border-radius:10px;" title="<%= tab.name %>"></iframe>
+      <% if (tab.kind === 'url' && tab.url) { %><iframe src="<%= tab.url %>" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:320px;border:1px solid var(--border);border-radius:10px;" title="<%= tab.name %>"></iframe>
       <% } else if (tab.kind === 'chat') { %><p><a href="/admin/agent-groups">Open agent group chats</a> · <a href="/admin/agent-chat">Direct messages</a></p>
       <% } else if (tab.kind === 'kb') { %><p><a href="/help" target="_blank" rel="noopener">Open Knowledge Base</a></p>
       <% } else if (tab.kind === 'shortcuts') { %><p class="hint">Shortcuts are in the composer shortcut picker and Settings → Shortcuts.</p>
@@ -5184,7 +5184,7 @@
     <h4>Visitor Details</h4>
     <div role="tablist" aria-label="Visitor details" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
       <% ['About','Social Media','More Info','Notes','History'].forEach(function (tab, i) { %>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-visitor-tab="<%= tab %>" aria-selected="<%= i === 0 ? 'true' : 'false' %>"><%= tab %></button>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-visitor-tab="<%= tab %>" role="tab" aria-selected="<%= i === 0 ? 'true' : 'false' %>"><%= tab %></button>
       <% }) %>
     </div>
     <div data-visitor-panel="About">
@@ -5200,7 +5200,7 @@
     <div data-visitor-panel="Social Media" hidden>
       <% var socialKeys = ['facebook','instagram','twitter','linkedin','youtube','tiktok']; var shownSocial = false; %>
       <% if (typeof contactAttributes !== 'undefined') { socialKeys.forEach(function (k) { if (contactAttributes[k]) { shownSocial = true; %>
-      <div class="chat-fact"><span><%= k %></span><span><a href="<%= contactAttributes[k] %>" target="_blank" rel="noopener noreferrer"><%= contactAttributes[k] %></a></span></div>
+      <div class="chat-fact"><span><%= k %></span><span><% if (/^https?:\/\//i.test(String(contactAttributes[k]))) { %><a href="<%= contactAttributes[k] %>" target="_blank" rel="noopener noreferrer"><%= contactAttributes[k] %></a><% } else { %><%= contactAttributes[k] %><% } %></span></div>
       <% } }) } %>
       <% if (!shownSocial) { %><p style="color:var(--muted);font-size:13px;margin:0;">No social links saved. Add them as custom attributes on the contact page.</p><% } %>
     </div>
@@ -5550,7 +5550,7 @@
             + '<span class="chat-card-price">৳' + Number(card.price).toLocaleString('en-IN')
             + (card.freeDelivery ? ' · Free delivery' : '')
             + (card.stock !== null && card.stock !== undefined && Number(card.stock) <= 0 ? ' · Out of stock' : '')
-            + '</span><a href="' + escapeHtml(card.url) + '" target="_blank" rel="noopener">View product →</a></span></span>';
+            + '</span>' + (/^(https?:\/\/|\/)/i.test(String(card.url || '')) ? '<a href="' + escapeHtml(card.url) + '" target="_blank" rel="noopener">View product →</a>' : '') + '</span></span>';
         }).join('') + '</span>';
       }
       if (m.meta && m.meta.order) {

@@ -4,9 +4,10 @@
 <div class="chat-page-head">
   <div>
     <h1>Chat Stats</h1>
-    <p>Real numbers from your live chat, last <%= days %> days (Asia/Dhaka dates).</p>
+    <p>Real numbers from your live chat, last <%= days %> days (Asia/Dhaka dates). For date ranges, agent/tag filters and CSV, use <a href="/admin/reports">Reports</a>.</p>
   </div>
   <div class="chat-filter" role="group" aria-label="Stats period">
+    <a href="/admin/stats?days=7" class="chat-tab" <%= days === 7 ? 'aria-current="true"' : '' %>>7 days</a>
     <a href="/admin/stats?days=14" class="chat-tab" <%= days === 14 ? 'aria-current="true"' : '' %>>14 days</a>
     <a href="/admin/stats?days=30" class="chat-tab" <%= days === 30 ? 'aria-current="true"' : '' %>>30 days</a>
   </div>

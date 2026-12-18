@@ -1,4 +1,4 @@
-<script>
+<script data-chat-shell="1">
 (function () {
   // Alert sounds, shared by every console page:
   //   - NEW CHAT RING: plays CONTINUOUSLY (looped back-to-back,
@@ -877,4 +877,5 @@
   tickLiveTimes();
   setInterval(tickLiveTimes, 1000);
 })();
+  if (window.__chatShellPhase) window.__chatShellPhase(false);
 </script>

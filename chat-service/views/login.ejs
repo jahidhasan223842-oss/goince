@@ -6,7 +6,7 @@
     <% const _brand = (typeof brand !== 'undefined' && brand) ? brand : { name: 'Goince Live Chat', logoUrl: null }; %>
     <% const _step2 = (typeof step !== 'undefined' && step === 'two-factor'); %>
     <% if (_brand.logoUrl) { %><img class="admin-login-logo-img" src="<%= _brand.logoUrl %>" alt="<%= _brand.name %> logo"><% } else { %><span class="admin-login-shield" aria-hidden="true"><%= _step2 ? '🔐' : '💬' %></span><% } %>
-    <h2><%= _brand.name %></h2>
+    <h1><%= _brand.name %></h1>
     <% if (_step2) { %>
     <p class="admin-login-subtitle">Step 2 of 2 — enter the code from your authenticator app</p>
     <% } else { %>
@@ -14,7 +14,7 @@
     <% } %>
     <% if (error) { %><div class="chat-error" role="alert"><%= error %></div><% } %>
     <% if (typeof lockoutSeconds !== 'undefined' && lockoutSeconds > 0) { %>
-      <div class="chat-lockout" id="chat-lockout" data-seconds="<%= lockoutSeconds %>">
+      <div class="chat-lockout" id="chat-lockout" data-seconds="<%= lockoutSeconds %>" role="status">
         <%= (typeof lockoutKind !== 'undefined' && lockoutKind === 'code') ? 'Too many wrong codes.' : 'Too many wrong passwords.' %> You can try again in <strong id="chat-lockout-count">0:00</strong>.
       </div>
     <% } %>
@@ -37,7 +37,7 @@
       <button type="submit" class="chat-btn" id="chat-login-submit">Verify &amp; sign in</button>
     </form>
     <p class="admin-login-footer" style="margin-top:14px;">
-      <a href="#" id="chat-2fa-backup-link">Use a backup code instead</a><br>
+      <button type="button" class="chat-link-btn" id="chat-2fa-backup-link">Use a backup code instead</button><br>
       After 5 wrong codes, sign-in is locked for 10 minutes.
     </p>
     <form method="POST" action="/admin/login/two-factor/cancel" style="text-align:center;margin-top:8px;">
@@ -48,12 +48,12 @@
     <form method="POST" action="/admin/login" id="chat-login-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label class="chat-field">Email
-        <input type="email" name="email" required autocomplete="username" autofocus>
+        <input type="email" name="email" required autocomplete="username" maxlength="254" autofocus>
       </label>
       <label class="chat-field">Password
         <span class="chat-field-row">
           <input type="password" name="password" id="chat-login-password" required autocomplete="current-password">
-          <button type="button" class="chat-show-pass" id="chat-show-pass">Show</button>
+          <button type="button" class="chat-show-pass" id="chat-show-pass" aria-pressed="false" aria-controls="chat-login-password">Show</button>
         </span>
       </label>
       <button type="submit" class="chat-btn" id="chat-login-submit">Sign in</button>
@@ -75,6 +75,7 @@
       var show = pass.type === 'password';
       pass.type = show ? 'text' : 'password';
       toggle.textContent = show ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
       pass.focus();
     });
   }

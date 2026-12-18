@@ -131,6 +131,7 @@ function createApp(db, options) {
     : require('./lib/shop-db');
   const allowedOrigins = opts.allowedOrigins || DEFAULT_ALLOWED_ORIGINS;
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.set('views', path.join(__dirname, 'views'));
   app.set('view engine', 'ejs');
@@ -166,6 +167,20 @@ function createApp(db, options) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    // HSTS only once the request actually arrived over HTTPS
+    // (directly or via the host proxy), so local/http testing and
+    // any plain-http preview are never pinned to a broken scheme.
+    if (req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    // Console + admin API responses carry customer data: never let
+    // a browser/shared cache keep them (back button after logout on
+    // a shared computer must not resurrect the inbox). Static PWA
+    // icons and uploaded media set their own cache headers later.
+    if (req.path === '/admin' || req.path.startsWith('/admin/')
+      || req.path.startsWith('/api/admin/')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
     // CSP (fix/chat-call-audit): the console had none. Inline
     // script/style stay allowed (EJS views use them everywhere);
     // media-src blob: + connect-src 'self' are what the WebRTC
@@ -182,6 +197,10 @@ function createApp(db, options) {
       "media-src 'self' blob: https:",
       "connect-src 'self' https://goince.com https://www.goince.com",
       "frame-ancestors 'none'",
+      // Owner-configured custom URL tabs embed an https page in
+      // the thread panel; without frame-src the default-src 'self'
+      // silently blocked every external tab.
+      "frame-src 'self' https:",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -12158,7 +12177,7 @@ function createApp(db, options) {
   // Asia/Dhaka dates. 14 or 30 days.
   app.get('/admin/stats', requireAdminUi, async (req, res) => {
     try {
-      const days = req.query.days === '14' ? 14 : 30;
+      const days = req.query.days === '7' ? 7 : req.query.days === '14' ? 14 : 30;
       let conversations = [];
       let messages = [];
       try {

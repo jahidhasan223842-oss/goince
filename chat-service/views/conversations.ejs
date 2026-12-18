@@ -98,22 +98,34 @@
     <% if (filter.assign === 'mine') { %><p class="chat-section-label">My chats &middot; <%= typeof mineCount !== 'undefined' ? mineCount : 0 %> &middot; Joined by you</p><% } %>
     <div class="chat-bulk-bar" id="chat-bulk-bar" hidden style="margin:0 14px 10px;">
       <span id="chat-bulk-count">0 selected</span>
+      <% /* Only the actions that make sense in this view — the bar
+           used to show all eight everywhere (Restore + Purge in the
+           normal inbox, Close + Tag in Trash). */ %>
+      <% const _bulkView = filter.view || 'chats'; %>
+      <% if (_bulkView !== 'trash' && _bulkView !== 'spam') { %>
       <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-bulk-close">Close selected</button>
       <input type="text" id="chat-bulk-tag" placeholder="Tag to add, e.g. vip" aria-label="Tag to add to selected chats">
       <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-bulk-tag-btn">Add tag</button>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="delete">Delete (Trash)</button>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="restore">Restore</button>
       <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="spam">Mark spam</button>
+      <% } %>
+      <% if (_bulkView === 'spam') { %>
       <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="unspam">Not spam</button>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="export">Export</button>
+      <% } %>
+      <% if (_bulkView !== 'trash') { %>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="delete">Delete (Trash)</button>
+      <% } %>
+      <% if (_bulkView === 'trash') { %>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="restore">Restore</button>
       <button type="button" class="chat-btn chat-btn-danger chat-btn-sm" data-bulk-action="purge">Purge (owner)</button>
+      <% } %>
+      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-bulk-action="export">Export</button>
       <span class="chat-bulk-note">Only chats you joined (or, for the owner, any chat) are changed — others are skipped and counted.</span>
       <span id="chat-bulk-result" role="status"></span>
     </div>
 
   <% if (!conversations || conversations.length === 0) { %>
     <div class="chat-empty" id="chat-empty-state">
-      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
       <h2><%= filter.status === 'closed' ? 'No chats in History yet' : (filter.unreadOnly ? 'No unread conversations' : 'No conversations yet') %></h2>
       <p><%= filter.status === 'closed' ? 'Chats closed by you or by the customer will be listed here. You can read them again or reopen them.' : (filter.unreadOnly ? 'All caught up — no unread customer messages.' : 'New customer messages will appear here as soon as a visitor writes in.') %></p>
     </div>
@@ -222,7 +234,8 @@
         '<label class="chat-bulk-check"><input type="checkbox" data-bulk-id="' + c.id + '"'
         + (bulkSelected[c.id] ? ' checked' : '')
         + ' aria-label="Select chat with ' + escapeHtml(name) + '"></label>' +
-        '<a href="/admin/conversations/' + c.id + '?status=' + (closed ? 'closed' : 'open') + '">' +
+        '<a href="/admin/conversations/' + c.id + '?status=' + (closed ? 'closed' : 'open') + '"' +
+        (window.location.pathname === '/admin/conversations/' + c.id ? ' class="is-active" aria-current="true"' : '') + '>' +
         (c.customerPhotoUrl
           ? '<span class="chat-avatar" aria-hidden="true"><img src="' + escapeHtml(c.customerPhotoUrl) + '" alt="">'
           : c.flag
@@ -267,7 +280,13 @@
       var ids = Object.keys(bulkSelected).filter(function (k) { return bulkSelected[k]; })
         .map(function (k) { return Number(k); });
       if (!ids.length) return;
-      if (action === 'close' && !window.confirm('Close ' + ids.length + ' selected chat' + (ids.length === 1 ? '' : 's') + '? Chats you have not joined will be skipped.')) return;
+      var confirmText = {
+        close: 'Close ' + ids.length + ' selected chat' + (ids.length === 1 ? '' : 's') + '? Chats you have not joined will be skipped.',
+        delete: 'Move ' + ids.length + ' selected chat' + (ids.length === 1 ? '' : 's') + ' to Trash?',
+        spam: 'Mark ' + ids.length + ' selected chat' + (ids.length === 1 ? '' : 's') + ' as spam?',
+        purge: 'Permanently delete ' + ids.length + ' selected chat' + (ids.length === 1 ? '' : 's') + '? This cannot be undone.'
+      }[action];
+      if (confirmText && !window.confirm(confirmText)) return;
       var tagEl = document.getElementById('chat-bulk-tag');
       var resultEl = document.getElementById('chat-bulk-result');
       fetch('/admin/conversations/bulk', {

@@ -1,6 +1,7 @@
 </main>
 <% if (typeof adminEmail !== 'undefined' && adminEmail) { %></div></div><% } %>
-<script>
+<script data-chat-shell="1">
+  if (window.__chatShellPhase) window.__chatShellPhase(true);
   // Small menus (⋯ exports) close on outside click / Escape.
   document.addEventListener('click', function (e) {
     document.querySelectorAll('details.chat-menu[open], details.chat-options-menu[open]').forEach(function (d) {
@@ -11,6 +12,106 @@
     if (e.key !== 'Escape') return;
     document.querySelectorAll('details.chat-menu[open], details.chat-options-menu[open]').forEach(function (d) { d.removeAttribute('open'); });
   });
+
+  // Open a conversation WITHOUT reloading the whole console
+  // (owner report: every row click reloaded the page). Only the
+  // inbox <-> thread surfaces swap: fetch the target page, replace
+  // #chat-main, re-run its page scripts (shell scripts marked
+  // data-chat-shell are skipped, they are already running), clean
+  // up the old page's timers/listeners, push the URL so Back works.
+  // Anything unexpected falls back to a normal full navigation.
+  (function () {
+    var main = document.getElementById('chat-main');
+    if (!main || !window.fetch || !window.DOMParser || !window.history || !history.pushState) return;
+    var navToken = 0;
+    function isInboxSurface() {
+      return !!main.querySelector('.chat-inbox-page, .chat-inbox');
+    }
+    function targetOk(url) {
+      return url.origin === window.location.origin
+        && (url.pathname === '/admin' || /^\/admin\/conversations\/\d+$/.test(url.pathname));
+    }
+    function callActive() {
+      var s = window.callState;
+      return !!(s && (s.pc || s.ui === 'connected' || s.ui === 'connecting' || s.ui === 'ringing'));
+    }
+    function markSelected(url) {
+      var m = url.pathname.match(/^\/admin\/conversations\/(\d+)$/);
+      main.querySelectorAll('.chat-conv-list a').forEach(function (a) {
+        var on = !!m && a.getAttribute('href') && a.getAttribute('href').indexOf('/admin/conversations/' + m[1] + '?') === 0;
+        a.classList.toggle('is-active', on);
+        if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      });
+    }
+    function load(url, push) {
+      var token = ++navToken;
+      main.setAttribute('aria-busy', 'true');
+      main.classList.add('is-partial-loading');
+      return fetch(url.href, { credentials: 'same-origin', headers: { 'X-Chat-Partial': '1' } })
+        .then(function (r) {
+          if (!r.ok || /\/admin\/login/.test(r.url || '')) throw new Error('partial-unavailable');
+          return r.text();
+        })
+        .then(function (html) {
+          if (token !== navToken) return;
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var next = doc.getElementById('chat-main');
+          if (!next || !next.querySelector('.chat-inbox-page, .chat-inbox')) throw new Error('partial-unavailable');
+          var scripts = [];
+          next.querySelectorAll('script').forEach(function (s) {
+            if (!s.hasAttribute('data-chat-shell') && s.textContent.trim()) scripts.push(s.textContent);
+            s.remove();
+          });
+          if (window.__chatPageCleanup) window.__chatPageCleanup();
+          main.innerHTML = next.innerHTML;
+          if (doc.title) document.title = doc.title;
+          var crumb = doc.querySelector('.admin-breadcrumb [aria-current="page"]');
+          var liveCrumb = document.querySelector('.admin-breadcrumb [aria-current="page"]');
+          if (crumb && liveCrumb) liveCrumb.textContent = crumb.textContent;
+          if (push) history.pushState({ chatPartial: 1 }, '', url.href);
+          markSelected(url);
+          scripts.forEach(function (code) {
+            var s = document.createElement('script');
+            s.textContent = code;
+            main.appendChild(s);
+            s.remove();
+          });
+          main.removeAttribute('aria-busy');
+          main.classList.remove('is-partial-loading');
+          if (window.ChatLiveTime) window.ChatLiveTime.tick();
+        })
+        .catch(function () {
+          if (token !== navToken) return;
+          window.location.href = url.href;
+        });
+    }
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      if (!isInboxSurface()) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), window.location.href); } catch (err) { return; }
+      if (!targetOk(url)) return;
+      if (url.href === window.location.href) { e.preventDefault(); return; }
+      if (callActive()) {
+        if (!window.confirm('A call is in progress. Leaving this chat will end it. Continue?')) {
+          e.preventDefault();
+        }
+        return; // full navigation, as before
+      }
+      e.preventDefault();
+      markSelected(url);
+      load(url, true);
+    });
+    window.addEventListener('popstate', function () {
+      if (!isInboxSurface()) return;
+      var url = new URL(window.location.href);
+      if (targetOk(url)) load(url, false);
+    });
+    try { history.replaceState({ chatPartial: 1 }, '', window.location.href); } catch (e) {}
+  })();
+  if (window.__chatShellPhase) window.__chatShellPhase(false);
 </script>
 </body>
 </html>

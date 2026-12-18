@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
 <title><%= room.title || 'Call' %> · <%= brand.name %></title>
 <style>
   /* Call room (feat/chat-call-design): same WhatsApp-quality
@@ -124,13 +126,13 @@
     </div>
   </div>
   <div class="row">
-    <button type="button" class="btn ghost" id="lang-toggle">English</button>
+    <button type="button" class="btn ghost" id="lang-toggle" aria-label="Switch language / ভাষা বদলান">English</button>
     <button type="button" class="btn ghost" id="copy-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <span data-i18n="copyLink">লিংক কপি করুন</span></button>
   </div>
 </header>
 <main class="room-main">
-  <% if (gateError) { %><div class="banner"><%= gateError %></div><% } %>
-  <div class="banner" id="room-banner" hidden></div>
+  <% if (gateError) { %><div class="banner" role="alert"><%= gateError %></div><% } %>
+  <div class="banner" id="room-banner" role="status" hidden></div>
 
   <section class="card" id="join-card">
     <h2 data-i18n="joinTitle">কলে যোগ দিন</h2>
@@ -144,8 +146,8 @@
       <button type="button" class="cbtn" id="pre-cam"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><span data-i18n="camera">ক্যামেরা</span></button>
       <button type="button" class="cbtn" id="pre-flip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span class="flip-label" data-i18n="flip">ক্যামেরা ঘোরান</span></button>
       <button type="button" class="btn" id="join-btn"><span data-i18n="join">যোগ দিন</span></button>
-      <% if (isAdmin) { %><button type="button" class="btn" id="join-host-btn">Host হিসেবে যোগ দিন / Join as host</button><% } %>
-      <% if (room.scheduledAt) { %><a class="btn ghost" href="/call/<%= room.code %>.ics">.ics</a><% } %>
+      <% if (isAdmin) { %><button type="button" class="btn" id="join-host-btn"><span data-i18n="joinHost">হোস্ট হিসেবে যোগ দিন</span></button><% } %>
+      <% if (room.scheduledAt) { %><a class="btn ghost" href="/call/<%= room.code %>.ics"><span data-i18n="addCalendar">ক্যালেন্ডারে যোগ করুন (.ics)</span></a><% } %>
     </div>
     <p class="hint" data-i18n="waitingNote">হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।</p>
   </section>
@@ -169,7 +171,7 @@
       <p class="hint" data-i18n="inviteNote">এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।</p>
       <div class="row" id="invite-agent-row" hidden style="margin-top:10px;">
         <select id="invite-agent-select" aria-label="Invite agent" style="flex:1;min-width:min(200px,100%);padding:10px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;"></select>
-        <button type="button" class="btn ghost" id="invite-agent-btn">Agent-কে আমন্ত্রণ / Invite agent</button>
+        <button type="button" class="btn ghost" id="invite-agent-btn"><span data-i18n="inviteAgent">এজেন্টকে আমন্ত্রণ জানান</span></button>
       </div>
     </div>
     <div class="card" id="chat-card" hidden>
@@ -185,19 +187,19 @@
         <select id="output-select"></select></label>
       <label class="field"><span data-i18n="effects">ইফেক্ট</span>
         <select id="effect-select">
-          <option value="none">None</option>
-          <option value="blur">Background blur</option>
-          <option value="warm">Warm</option>
-          <option value="mono">Mono</option>
-          <option value="vivid">Vivid</option>
-          <option value="low-light">Low-light</option>
-          <option value="touch-up">Touch-up</option>
+          <option value="none" data-i18n="effectNone">কোনোটিই নয়</option>
+          <option value="blur" data-i18n="effectBlur">ব্যাকগ্রাউন্ড ব্লার</option>
+          <option value="warm" data-i18n="effectWarm">উষ্ণ</option>
+          <option value="mono" data-i18n="effectMono">মনো</option>
+          <option value="vivid" data-i18n="effectVivid">উজ্জ্বল</option>
+          <option value="low-light" data-i18n="effectLowLight">কম আলো</option>
+          <option value="touch-up" data-i18n="effectTouchUp">টাচ-আপ</option>
         </select></label>
       <p class="hint" data-i18n="effectsNote">ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।</p>
       <label class="field"><span data-i18n="view">ভিউ</span>
         <select id="view-select">
-          <option value="grid">Grid</option>
-          <option value="speaker">Speaker</option>
+          <option value="grid" data-i18n="viewGrid">গ্রিড</option>
+          <option value="speaker" data-i18n="viewSpeaker">স্পিকার</option>
         </select></label>
     </div>
     <div class="row" id="react-row" hidden style="justify-content:center;margin:10px 0;"></div>
@@ -220,7 +222,7 @@
   <button type="button" class="cbtn" id="ctl-hand"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11m0-5.5v-2a1.5 1.5 0 0 0-3 0V11m0-7.5a1.5 1.5 0 0 0-3 0V12m6-1a1.5 1.5 0 0 1 3 0v3c0 4-2.5 7-6.5 7S6 18.5 4.6 15l-1.7-4.2c-.3-.8.8-1.5 1.5-.9L6 11.5V6a1.5 1.5 0 0 1 3 0"/></svg></span><span data-i18n="hand">হাত তুলুন</span></button>
   <button type="button" class="cbtn" id="ctl-chat"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span><span data-i18n="inCallChat">কলের চ্যাট</span></button>
   <button type="button" class="cbtn" id="ctl-people"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span data-i18n="participants">অংশগ্রহণকারী</span></button>
-  <button type="button" class="cbtn" id="ctl-pip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></span><span>PiP</span></button>
+  <button type="button" class="cbtn" id="ctl-pip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></span><span data-i18n="pip">ছোট প্লেয়ার</span></button>
   <button type="button" class="cbtn end stop" id="ctl-end" hidden><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none"/></svg></span><span data-i18n="endForAll">সবার জন্য শেষ</span></button>
   </div>
 </div>
@@ -239,8 +241,8 @@
   var IS_ADMIN = <%= isAdmin ? 'true' : 'false' %>;
   var CSRF = <%- JSON.stringify(csrfToken || '').replace(/</g, '\\u003c') %>;
   var STRINGS = {
-    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', noSecondCamera: 'এই ডিভাইসে দ্বিতীয় ক্যামেরা পাওয়া যায়নি।', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', scheduled: 'নির্ধারিত সময়', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।', reconnecting: 'আবার সংযোগ হচ্ছে…', honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কলে নিজে থেকে ফিরে যাবেন।' },
-    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', noSecondCamera: 'No second camera found on this device.', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', scheduled: 'Scheduled for', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.', reconnecting: 'Reconnecting…', honestNote: 'If your phone closes the browser, sound pauses — reopen this page and you return to the same call automatically.' }
+    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', noSecondCamera: 'এই ডিভাইসে দ্বিতীয় ক্যামেরা পাওয়া যায়নি।', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', scheduled: 'নির্ধারিত সময়', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।', reconnecting: 'আবার সংযোগ হচ্ছে…', honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কলে নিজে থেকে ফিরে যাবেন।', joinHost: 'হোস্ট হিসেবে যোগ দিন', addCalendar: 'ক্যালেন্ডারে যোগ করুন (.ics)', inviteAgent: 'এজেন্টকে আমন্ত্রণ জানান', pip: 'ছোট প্লেয়ার', effectNone: 'কোনোটিই নয়', effectBlur: 'ব্যাকগ্রাউন্ড ব্লার', effectWarm: 'উষ্ণ', effectMono: 'মনো', effectVivid: 'উজ্জ্বল', effectLowLight: 'কম আলো', effectTouchUp: 'টাচ-আপ', viewGrid: 'গ্রিড', viewSpeaker: 'স্পিকার' },
+    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', noSecondCamera: 'No second camera found on this device.', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', scheduled: 'Scheduled for', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.', reconnecting: 'Reconnecting…', honestNote: 'If your phone closes the browser, sound pauses — reopen this page and you return to the same call automatically.', joinHost: 'Join as host', addCalendar: 'Add to calendar (.ics)', inviteAgent: 'Invite agent', pip: 'Mini player', effectNone: 'None', effectBlur: 'Background blur', effectWarm: 'Warm', effectMono: 'Mono', effectVivid: 'Vivid', effectLowLight: 'Low-light', effectTouchUp: 'Touch-up', viewGrid: 'Grid', viewSpeaker: 'Speaker' }
   };
   var lang = 'bn';
   function t(key) { return STRINGS[lang][key] || key; }
