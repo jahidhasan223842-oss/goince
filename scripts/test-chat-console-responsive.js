@@ -137,8 +137,14 @@ check('phone top bar compacts so 390px fits without overflow',
   && rule(/\.admin-sidebar \{ width: min\(252px, 86vw\);/));
 check('visible focus states on header/composer controls',
   rule(/\.chat-btn:focus-visible, summary\.chat-btn:focus-visible, \.chat-tool-btn:focus-visible,/));
+// Scoped to before the Midnight Neon layer
+// (feat/chat-console-midnight-neon), which intentionally
+// brings its own navy/gradient palette after this layer.
+const preNeonCss = css.slice(0,
+  css.indexOf('MIDNIGHT NEON PREMIUM') === -1
+    ? undefined : css.indexOf('MIDNIGHT NEON PREMIUM'));
 check('both themes keep admin-copy surfaces (layer uses theme vars only)',
-  !/#[0-9a-f]{6}/i.test(css.replace(/#76a5ff/g, ''))
+  !/#[0-9a-f]{6}/i.test(preNeonCss.replace(/#76a5ff/g, ''))
   && head.includes('--surface: #f7f9fb') && head.includes('--bg: #0b1120'));
 
 // --- jsdom: render the real shell + real header markup ---
