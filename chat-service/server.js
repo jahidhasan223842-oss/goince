@@ -65,7 +65,6 @@ const chatTurn = require('./lib/chat-turn');
 const chatCalls = require('./lib/chat-calls');
 const tawk = require('./lib/chat-tawk');
 const improvements = require('./lib/chat-improvements');
-const chatSales = require('./lib/chat-sales');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
 
@@ -1504,7 +1503,16 @@ function createApp(db, options) {
     return configCache;
   }
   async function updateConfig(patch) {
-    const cfg = chatConfig.sanitizeConfig({ ...(await getConfig(true)), ...patch });
+    // A patch key with value undefined means "not in this form" —
+    // it must never overwrite the saved value (sanitizeConfig
+    // would otherwise fall back to the factory default). This
+    // protects every partial save (e.g. the suggested-messages
+    // mini-form) from resetting unrelated settings.
+    const cleanPatch = {};
+    for (const [key, value] of Object.entries(patch || {})) {
+      if (value !== undefined) cleanPatch[key] = value;
+    }
+    const cfg = chatConfig.sanitizeConfig({ ...(await getConfig(true)), ...cleanPatch });
     await chatConfig.saveConfig(db, cfg);
     configCache = cfg; configLoadedAt = Date.now();
     return cfg;
@@ -2527,15 +2535,6 @@ function createApp(db, options) {
     } catch (e) {
       return { ok: false, status: 502, code: 'shop-unreachable', error: 'The order could not be placed right now. Please try again in a moment.' };
     } finally { clearTimeout(timer); }
-  }
-  // Sales attribution rows (dashboard + reports). Best-effort: a DB
-  // without chat_orders yet reads as no chat orders, never an error.
-  async function listChatOrders() {
-    try {
-      const [rows] = await db.query(
-        'SELECT id, conversation_id, shop_order_id, product_id, product_name, quantity, subtotal, delivery_charge, total, status, created_at FROM chat_orders ORDER BY id DESC LIMIT 5000');
-      return rows || [];
-    } catch (e) { return []; }
   }
   async function updateBotState(conversation, fields) {
     Object.assign(conversation, fields);
@@ -5114,9 +5113,11 @@ function createApp(db, options) {
   // Place a COD order from chat (feat/chat-advanced). The widget
   // form posts here; validation + rate limits run here AND on the
   // shop. On success: confirmation message with order card in the
-  // thread (customer + agent both see it), conversation stamped
-  // for the inbox badge, chat_orders attribution row, and the
-  // customer's name/phone remembered like the profile form.
+  // thread (customer + agent both see it), the conversation is
+  // stamped for the inbox badge + thread order panel, and the
+  // customer's name/phone is remembered like the profile form.
+  // (No sales accounting/report — owner removed it as clutter;
+  // the shop order itself is the record.)
   app.post('/api/conversations/:identifier/order', async (req, res) => {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
@@ -5194,16 +5195,6 @@ function createApp(db, options) {
         });
       } catch (e) { /* order already placed */ }
       if (!result.duplicate) {
-        try {
-          await db.query(
-            `INSERT INTO chat_orders (conversation_id, shop_order_id, product_id, product_name,
-               quantity, subtotal, delivery_charge, total, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [conversation.id, order.id, order.productId || productId,
-              order.productName || '', order.quantity || quantity,
-              order.subtotal || 0, order.deliveryCharge || 0, order.total || 0,
-              order.status || 'Pending']);
-        } catch (e) { /* attribution is best-effort; order is real */ }
         try {
           await db.query(
             `UPDATE chat_conversations
@@ -7854,17 +7845,11 @@ function createApp(db, options) {
       const [rows] = await db.query('SELECT article_id, kind, created_at FROM chat_kb_events ORDER BY id DESC LIMIT 20000');
       kbEvents = (rows || []).filter((e) => inRange(e.created_at));
     } catch (e) { kbEvents = []; }
-    const chatOrders = await listChatOrders();
     return {
       preset, from: new Date(from).toISOString().slice(0, 10),
       to: new Date(to).toISOString().slice(0, 10), agent, tag,
       report: tawk.buildReport({ conversations: convs, messages, tickets, kbEvents }),
       csatReasons: improvements.csatReasonCounts(convs),
-      // Chat sales (feat/chat-advanced): orders placed from chat
-      // in this range + conversion against chats in the range.
-      sales: chatSales.salesSummary({
-        orders: chatOrders, conversations: convs, fromMs: from, toMs: to,
-      }),
     };
   }
   app.get('/admin/reports', requireAdminUi, async (req, res) => {
@@ -7880,10 +7865,6 @@ function createApp(db, options) {
           ['avg_first_response_minutes', r.avgFirstResponseMinutes == null ? '' : r.avgFirstResponseMinutes],
           ['tickets_new', r.ticketsNew], ['tickets_solved', r.ticketsSolved],
           ['kb_views', r.kbViews], ['kb_searches', r.kbSearches],
-          ['chat_orders', data.sales.orders],
-          ['chat_order_revenue', data.sales.revenue],
-          ['chat_order_average', data.sales.averageOrder == null ? '' : data.sales.averageOrder],
-          ['chat_conversion_percent', data.sales.conversionPercent == null ? '' : data.sales.conversionPercent],
           ['csat_comments', data.csatReasons.withComment],
           ...data.csatReasons.reasons.map((x) => ['csat_reason_' + x.key, x.count]),
           ...Object.entries(r.byDay).sort().map(([day, n]) => ['chats_' + day, n]),
@@ -9334,17 +9315,8 @@ function createApp(db, options) {
         const [rows] = await db.query('SELECT status FROM chat_tickets');
         ticketsOpen = (rows || []).filter((t) => !['solved', 'closed'].includes(t.status)).length;
       } catch (e) { ticketsOpen = 0; }
-      const chatOrders = await listChatOrders();
-      const sales = chatSales.salesSummary({
-        orders: chatOrders, conversations: all,
-        fromMs: Date.now() - days * 86400000, toMs: Date.now(),
-      });
-      const salesToday = chatSales.salesSummary({
-        orders: chatOrders, conversations: all,
-        fromMs: Date.now() - 86400000, toMs: Date.now(),
-      });
       res.render('dashboard', {
-        dash, days, ticketsOpen, sales, salesToday,
+        dash, days, ticketsOpen,
         formatDuration: phase2.formatDuration,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
@@ -10864,7 +10836,15 @@ function createApp(db, options) {
         };
       }
       const identity = currentIdentity(req);
-      const patch = {
+      // Base sections (greeting, hours, feature toggles, email,
+      // retention, ...) are patched ONLY when the post is the main
+      // Settings form (main_settings_present marker) or a legacy
+      // form carrying the greeting field. Before this gate, the
+      // suggested-messages mini-form — which posts here with only
+      // its own field — silently reset the greeting, operating
+      // hours, every base toggle and the alert email to defaults.
+      const isMainSettingsForm = body.main_settings_present === '1';
+      const patch = (isMainSettingsForm || body.greeting !== undefined) ? {
         greeting: body.greeting,
         awayMessage: body.away_message,
         expectedReply: body.expected_reply,
@@ -10908,7 +10888,43 @@ function createApp(db, options) {
             : undefined),
         firstResponseTargetMinutes: body.first_response_target_minutes,
         guideNotes: body.guide_notes,
-      };
+      } : {};
+      if (!isMainSettingsForm && body.greeting !== undefined) {
+        // Legacy/partial form: patch only fields actually sent, so
+        // an absent checkbox/text field keeps its saved value
+        // instead of reading as "off"/blank. (The main form sends
+        // every field, hidden sections included, so absence there
+        // really means an unticked checkbox.)
+        const baseFields = [
+          ['greeting', 'greeting'], ['awayMessage', 'away_message'],
+          ['expectedReply', 'expected_reply'], ['quickChips', 'quick_chips'],
+          ['widgetLanguage', 'widget_language'], ['linkFilter', 'link_filter'],
+          ['proactiveEnabled', 'proactive_enabled'],
+          ['proactiveMessage', 'proactive_message'],
+          ['proactiveProductMessage', 'proactive_product_message'],
+          ['proactiveDelaySeconds', 'proactive_delay_seconds'],
+          ['faqEnabled', 'faq_enabled'], ['csatEnabled', 'csat_enabled'],
+          ['uploadsEnabled', 'uploads_enabled'], ['uploadMaxMb', 'upload_max_mb'],
+          ['orderLookupEnabled', 'order_lookup_enabled'],
+          ['typingPreviewEnabled', 'typing_preview_enabled'],
+          ['awayAlertEnabled', 'away_alert_enabled'],
+          ['alertEmail', 'alert_email'],
+          ['transcriptEnabled', 'transcript_enabled'],
+          ['videoUploadEnabled', 'video_upload_enabled'],
+          ['videoMaxMb', 'video_max_mb'], ['audioMaxMb', 'audio_max_mb'],
+          ['fileMaxMb', 'file_max_mb'], ['retentionDays', 'retention_days'],
+          ['holidayDates', 'holiday_dates'], ['holidayMessage', 'holiday_message'],
+          ['greetingProduct', 'greeting_product'], ['greetingCart', 'greeting_cart'],
+          ['greetingCheckout', 'greeting_checkout'],
+          ['firstResponseTargetMinutes', 'first_response_target_minutes'],
+          ['guideNotes', 'guide_notes'],
+        ];
+        for (const [key, field] of baseFields) {
+          if (body[field] === undefined) delete patch[key];
+        }
+        if (!chatConfig.DAYS.some((d) => body['hours_' + d + '_open'] !== undefined
+          || body['hours_' + d + '_close'] !== undefined)) delete patch.hours;
+      }
       // Auto-close scope: only patched when the form carries the
       // select, so an older form/test post can never silently
       // reset the owner's scope choice back to the default.
@@ -11080,8 +11096,10 @@ function createApp(db, options) {
       // A changed TURN key/token/toggle forgets the cached
       // credential + status, so Settings never claims the old key.
       if (turnChanged) turnClient.clearCache();
-      // Turning the live preview off forgets every draft at once.
-      if (!patch.typingPreviewEnabled) {
+      // Turning the live preview off forgets every draft at once
+      // (only when this save actually turned it off — a partial
+      // save that never mentions it must not clear drafts).
+      if (patch.typingPreviewEnabled === false) {
         customerDraftByConversation.clear();
         draftRateByConversation.clear();
       }

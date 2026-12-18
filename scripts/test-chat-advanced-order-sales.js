@@ -1,6 +1,8 @@
-// Advanced live chat (feat/chat-advanced-order-sales): order from
-// chat (COD), smarter Bangla/Banglish auto-reply with product
-// cards, chat sales attribution, follow-up reminders, declutter.
+// Advanced live chat: order from chat (COD), smarter
+// Bangla/Banglish auto-reply with product cards, follow-up
+// reminders, declutter. Chat sales accounting/report was removed
+// by the owner (fix/chat-consolefix) — order-from-chat stays, and
+// these checks prove no sales KPI/report/CSV/attribution remains.
 // Run:  node scripts/test-chat-advanced-order-sales.js
 'use strict';
 process.env.NODE_ENV = 'test';
@@ -404,7 +406,6 @@ async function shopFetchStub(url, opts) {
 }
 const engine = require('../chat-service/lib/chat-auto-reply');
 const chatConfig = require('../chat-service/lib/chat-config');
-const chatSales = require('../chat-service/lib/chat-sales');
 const chatSchema = require('../chat-service/lib/schema');
 const shopApi = require('../lib/chat-shop-api');
 
@@ -460,29 +461,18 @@ const shopApi = require('../lib/chat-shop-api');
     cfg2.chatOrderEnabled === false && cfg2.followUpDelayMinutes === 3
     && cfg2.followUpBrowseDelaySeconds === 10 && cfg2.followUpMessage.length > 5);
 
-  // ---- sales summary ----
-  const now = Date.now();
-  const sales = chatSales.salesSummary({
-    orders: [
-      { shop_order_id: 1, conversation_id: 1, product_name: 'Watch', quantity: 1, total: 1250, created_at: new Date(now - 3600e3) },
-      { shop_order_id: 2, conversation_id: 1, product_name: 'Watch', quantity: 2, total: 2500, created_at: new Date(now - 7200e3) },
-      { shop_order_id: 3, conversation_id: 2, product_name: 'Shoes', quantity: 1, total: 1510, created_at: new Date(now - 40 * 86400e3) },
-    ],
-    conversations: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, created_at: new Date(now - 3600e3) })),
-    fromMs: now - 7 * 86400e3, toMs: now,
-  });
-  check('sales summary orders/revenue/conversion/top',
-    sales.orders === 2 && sales.revenue === 3750 && sales.orderingChats === 1
-    && sales.conversionPercent === 10 && sales.topProducts[0].name === 'Watch'
-    && sales.averageOrder === 1875);
-  check('sales summary empty is safe',
-    chatSales.salesSummary({ orders: [], conversations: [] }).conversionPercent === null);
+  // ---- sales accounting removed (owner: unnecessary clutter) ----
+  check('sales accounting gone: no lib, no dashboard KPI, no reports rows',
+    !fs.existsSync(path.join(__dirname, '..', 'chat-service/lib/chat-sales.js'))
+    && !read('chat-service/server.js').includes('chat-sales')
+    && !read('chat-service/views/dashboard.ejs').includes('Chat orders')
+    && !read('chat-service/views/reports.ejs').includes('Orders from chat'));
 
   // ---- schema ----
   const schemaText = read('chat-service/lib/schema.js');
-  check('schema: meta_json + chat_orders + order stamp + followup (probe ADD COLUMN)',
+  check('schema: meta_json + order stamp + followup, no sales table (probe ADD COLUMN)',
     schemaText.includes('ADD COLUMN IF NOT EXISTS meta_json')
-    && schemaText.includes('CREATE TABLE IF NOT EXISTS chat_orders')
+    && !schemaText.includes('chat_orders')
     && schemaText.includes('last_chat_order_id')
     && schemaText.includes('followup_sent_at')
     && typeof chatSchema.ensureChatSchema === 'function');
@@ -585,9 +575,8 @@ const shopApi = require('../lib/chat-shop-api');
       r.status === 200 && r.json.ok && r.json.order.total === 1510
       && r.json.message.message.includes('অর্ডার সম্পন্ন')
       && r.json.message.meta.order.id === r.json.order.id, r.status + ' ' + r.text.slice(0, 300));
-    check('chat: attribution row + conversation stamp + unread',
-      db.state.chatOrders.length === 1
-      && db.state.chatOrders[0].shop_order_id === r.json.order.id
+    check('chat: no sales attribution row, conversation stamp + unread kept',
+      db.state.chatOrders.length === 0
       && db.state.conversations[0].last_chat_order_id === r.json.order.id
       && db.state.conversations[0].unread_admin >= 1);
     const firstOrderId = r.json.order.id;
@@ -596,9 +585,9 @@ const shopApi = require('../lib/chat-shop-api');
       address: 'House 5, Dhanmondi, Dhaka', deliveryZone: 'inside_dhaka',
       idempotencyKey: 'chat-adv-key-0001',
     });
-    check('chat: duplicate submit returns same order, no second attribution',
+    check('chat: duplicate submit returns same order, no second order',
       r.status === 200 && r.json.duplicate === true && r.json.order.id === firstOrderId
-      && db.state.chatOrders.length === 1 && shopOrders.length === 1);
+      && db.state.chatOrders.length === 0 && shopOrders.length === 1);
     r = await cust.postJson(`/api/conversations/${id}/order`, {
       productId: 9, quantity: 1, customerName: 'Rahim', phone: '999',
       address: 'House 5, Dhanmondi, Dhaka', deliveryZone: 'inside_dhaka',
@@ -610,7 +599,7 @@ const shopApi = require('../lib/chat-shop-api');
       address: 'House 5, Dhanmondi, Dhaka', deliveryZone: 'inside_dhaka',
       idempotencyKey: 'chat-adv-key-0003',
     });
-    check('chat: out-of-stock refused honestly', r.status === 409 && db.state.chatOrders.length === 1);
+    check('chat: out-of-stock refused honestly', r.status === 409 && shopOrders.length === 1);
 
     // follow-up sweep: human requested, unjoined, old enough
     const conv = db.state.conversations[0];
@@ -629,18 +618,26 @@ const shopApi = require('../lib/chat-shop-api');
     check('follow-up: joined chat gets none', (await app.chatFollowUpRun(new Date())).sent === 0);
     conv.joined_agent_key = null;
 
-    // console: login, dashboard + reports show sales, thread shows card
+    // console: login, dashboard + reports have NO sales accounting,
+    // thread still shows the order card/panel
     const hash = await bcrypt.hash('advanced-pass-1', 4);
     db.state.agents.push({ id: 1, email: 'owner@goince.com', password: hash,
       name: 'Owner', is_active: 1, is_owner: 1, shop_managed: 0, created_at: new Date() });
     const admin = makeClient();
     await admin.login('owner@goince.com', 'advanced-pass-1');
     r = await admin.get('/admin/dashboard');
-    check('console dashboard shows chat orders card',
-      r.status === 200 && r.text.includes('Chat orders') && r.text.includes('ordered value'));
+    check('console dashboard has no chat orders/sales KPI',
+      r.status === 200 && !r.text.includes('Chat orders')
+      && !r.text.includes('ordered value') && r.text.includes('Waiting for agent'));
     r = await admin.get('/admin/reports');
-    check('console reports show chat sales numbers',
-      r.status === 200 && r.text.includes('Orders from chat'));
+    check('console reports have no chat sales section',
+      r.status === 200 && !r.text.includes('Orders from chat')
+      && !r.text.includes('Chat order value') && r.text.includes('Summary'));
+    r = await admin.get('/admin/reports?format=csv');
+    check('console reports CSV has no sales rows',
+      r.status === 200 && !r.text.includes('chat_orders')
+      && !r.text.includes('chat_order_revenue')
+      && !r.text.includes('chat_conversion') && r.text.includes('chats'));
     r = await admin.get(`/admin/conversations/${conv.id}`);
     check('console thread shows product card + ordered-from-chat panel',
       r.status === 200 && r.text.includes('chat-card-item')

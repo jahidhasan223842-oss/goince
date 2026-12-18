@@ -698,8 +698,9 @@ const chatConfig = require('../chat-service/lib/chat-config');
     chatConfig.sanitizeConfig({}).propertyActive === true
     && chatConfig.sanitizeConfig({}).propertyTimezone === 'Asia/Dhaka');
   const settingsEjs = read('chat-service/views/settings.ejs');
-  check('settings audit: tawk Administration groups',
-    ['Overview', 'Channels', 'Settings', 'User Management', 'Integrations',
+  check('settings audit: grouped sections (everyday first, advanced last; all tawk sections kept)',
+    ['Everyday', 'Customers &amp; team', 'Chat widget', 'Advanced',
+      'Overview', 'Channels', 'Integrations',
       'Add-ons', 'Property Members', 'Mail Notifications', 'Ban List',
       'Ticket Forwarding Email', 'Widget live preview', 'Live preview',
       'Suggested messages'].every((k) => settingsEjs.includes(k)));
