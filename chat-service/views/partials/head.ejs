@@ -11,54 +11,142 @@
 <link rel="icon" type="image/png" href="/pwa/icon-192.png">
 <link rel="apple-touch-icon" href="/pwa/icon-192.png">
 <script>
-  // Partial-navigation registry (fix/chat-atoz-audit): timers and
-  // document/window listeners created by PAGE scripts (inbox/thread)
-  // are tracked so opening a conversation can swap the main pane
-  // without a full reload and without the old page's pollers or
-  // shortcuts leaking into the new one. Shell scripts (this head,
-  // alerts-script, foot) run in "shell phase" and are never tracked.
+  // Partial-navigation registry (fix/chat-atoz-audit, hardened
+  // after the owner's no-reload report): every timer, listener,
+  // fetch and BroadcastChannel remembers whether SHELL code
+  // (menubar/alerts/foot — lives for the whole session) or PAGE
+  // code (inbox/thread — replaced on partial navigation) created
+  // it, and which page generation it belongs to. Opening a
+  // conversation bumps the generation and cleans the old page up:
+  // its timers/listeners are removed, its channels closed, its
+  // in-flight fetch callbacks and late timer callbacks never run
+  // (no duplicate poll chains, no double sounds, no stale chat
+  // writing into the new page), while shell timers created from
+  // async shell callbacks (ring, message sound, title flash)
+  // keep running — before this, they were mis-tracked as page
+  // timers and killed by the first partial swap.
   (function () {
     if (window.__chatPageRegistry) return;
-    var reg = { shell: true, timers: {}, listeners: [] };
+    var reg = { context: 'shell', generation: 0, timers: {}, listeners: [], channels: [], cleanups: [] };
     window.__chatPageRegistry = reg;
-    window.__chatShellPhase = function (on) { reg.shell = !!on; };
+    window.__chatShellPhase = function (on) { reg.context = on ? 'shell' : 'page'; };
+    window.__chatPageGeneration = function () { return reg.generation; };
+    window.__chatPageOnCleanup = function (fn) {
+      if (typeof fn === 'function' && reg.context === 'page') reg.cleanups.push(fn);
+    };
+    function stale(ctx, gen) { return ctx === 'page' && gen !== reg.generation; }
+    function runIn(ctx, fn, thisArg, args) {
+      var prev = reg.context;
+      reg.context = ctx;
+      try { return fn.apply(thisArg, args); } finally { reg.context = prev; }
+    }
     var si = window.setInterval, st = window.setTimeout;
     var ci = window.clearInterval, ct = window.clearTimeout;
-    window.setInterval = function () {
-      var id = si.apply(window, arguments);
-      if (!reg.shell) reg.timers[id] = 1;
-      return id;
-    };
-    window.setTimeout = function () {
-      var id = st.apply(window, arguments);
-      if (!reg.shell) reg.timers[id] = 1;
-      return id;
-    };
+    function wrapTimer(orig) {
+      return function (fn, delay) {
+        var ctx = reg.context, gen = reg.generation;
+        var args = Array.prototype.slice.call(arguments, 2);
+        var id;
+        if (typeof fn !== 'function') {
+          id = orig.apply(window, arguments);
+        } else {
+          id = orig.call(window, function () {
+            if (stale(ctx, gen)) return;
+            runIn(ctx, fn, window, args);
+          }, delay);
+        }
+        if (ctx === 'page') reg.timers[id] = 1;
+        return id;
+      };
+    }
+    window.setInterval = wrapTimer(si);
+    window.setTimeout = wrapTimer(st);
     window.clearInterval = function (id) { delete reg.timers[id]; return ci.call(window, id); };
     window.clearTimeout = function (id) { delete reg.timers[id]; return ct.call(window, id); };
     if (window.EventTarget && EventTarget.prototype.addEventListener) {
       var add = EventTarget.prototype.addEventListener;
       var remove = EventTarget.prototype.removeEventListener;
       EventTarget.prototype.addEventListener = function (type, fn, opts) {
-        if (!reg.shell && (this === document || this === window) && fn) {
-          reg.listeners.push({ target: this, type: type, fn: fn, opts: opts });
-        }
-        return add.call(this, type, fn, opts);
+        if (!fn || typeof fn !== 'function') return add.call(this, type, fn, opts);
+        var ctx = reg.context, gen = reg.generation, target = this;
+        var wrapped = function (ev) {
+          if (stale(ctx, gen)) return;
+          return runIn(ctx, fn, target, [ev]);
+        };
+        if (ctx === 'page') reg.listeners.push({ target: target, type: type, fn: fn, wrapped: wrapped, opts: opts });
+        else reg.shellListeners = (reg.shellListeners || []).concat([{ target: target, type: type, fn: fn, wrapped: wrapped, opts: opts }]);
+        return add.call(this, type, wrapped, opts);
       };
       EventTarget.prototype.removeEventListener = function (type, fn, opts) {
-        reg.listeners = reg.listeners.filter(function (l) {
-          return !(l.target === this && l.type === type && l.fn === fn);
-        }.bind(this));
-        return remove.call(this, type, fn, opts);
+        var target = this, found = null;
+        [reg.listeners, reg.shellListeners || []].forEach(function (list) {
+          for (var i = list.length - 1; i >= 0; i--) {
+            if (list[i].target === target && list[i].type === type && list[i].fn === fn) {
+              found = list[i]; list.splice(i, 1);
+            }
+          }
+        });
+        return remove.call(this, type, found ? found.wrapped : fn, opts);
       };
     }
+    if (window.fetch) {
+      var origFetch = window.fetch;
+      var wrapPromise = function (p, gen) {
+        if (!p || typeof p.then !== 'function') return p;
+        var origThen = p.then.bind(p);
+        p.then = function (onOk, onErr) {
+          var wrapCb = function (cb) {
+            if (typeof cb !== 'function') return cb;
+            return function (v) {
+              if (gen !== reg.generation) return undefined;
+              return runIn('page', cb, undefined, [v]);
+            };
+          };
+          return wrapPromise(origThen(wrapCb(onOk), wrapCb(onErr)), gen);
+        };
+        if (typeof p.catch === 'function') {
+          p.catch = function (onErr) { return p.then(undefined, onErr); };
+        }
+        if (typeof p.finally === 'function') {
+          var origFinally = p.finally.bind(p);
+          p.finally = function (cb) {
+            return wrapPromise(origFinally(function () {
+              if (gen === reg.generation && typeof cb === 'function') runIn('page', cb, undefined, []);
+            }), gen);
+          };
+        }
+        return p;
+      };
+      window.fetch = function () {
+        var ctx = reg.context, gen = reg.generation;
+        var p = origFetch.apply(window, arguments);
+        return ctx === 'page' ? wrapPromise(p, gen) : p;
+      };
+    }
+    if (window.BroadcastChannel) {
+      var OrigChannel = window.BroadcastChannel;
+      window.BroadcastChannel = function (name) {
+        var ch = new OrigChannel(name);
+        if (reg.context === 'page') reg.channels.push(ch);
+        return ch;
+      };
+      window.BroadcastChannel.prototype = OrigChannel.prototype;
+    }
     window.__chatPageCleanup = function () {
+      reg.generation++;
+      var cleanups = reg.cleanups; reg.cleanups = [];
+      cleanups.forEach(function (fn) { try { fn(); } catch (e) {} });
       Object.keys(reg.timers).forEach(function (id) { ci.call(window, id); ct.call(window, id); });
       reg.timers = {};
-      reg.listeners.forEach(function (l) {
-        try { l.target.removeEventListener(l.type, l.fn, l.opts); } catch (e) {}
-      });
+      if (window.EventTarget && EventTarget.prototype.removeEventListener) {
+        var remove = EventTarget.prototype.removeEventListener;
+        reg.listeners.forEach(function (l) {
+          try { remove.call(l.target, l.type, l.wrapped, l.opts); } catch (e) {}
+        });
+      }
       reg.listeners = [];
+      reg.channels.forEach(function (ch) { try { ch.close(); } catch (e) {} });
+      reg.channels = [];
     };
   })();
   // Theme copied from the shop admin panel (admin-header.ejs):
@@ -1835,9 +1923,10 @@
      stylesheet and is untouched.
      ========================================================= */
   :root {
-    --mn-grad: linear-gradient(90deg, #0891b2, #7c3aed, #db2777);
-    --mn-grad-bright: linear-gradient(90deg, #06b6d4, #8b5cf6, #ec4899);
-    --mn-grad-bubble: linear-gradient(135deg, #0891b2, #7c3aed);
+    /* Darkened stops: white text on every stop is >= 4.5:1. */
+    --mn-grad: linear-gradient(90deg, #0e7490, #6d28d9, #be185d);
+    --mn-grad-bright: linear-gradient(90deg, #0e7490, #7c3aed, #db2777);
+    --mn-grad-bubble: linear-gradient(135deg, #0e7490, #6d28d9);
     --mn-glow: 0 12px 32px rgba(124, 58, 237, .28);
     --admin-bg: #f4f6f9; --bg: #f4f6f9;
     --surface: #ffffff; --surface-2: #f1f5f9;
@@ -2238,7 +2327,7 @@
   .chat-ticket-table th { color: var(--muted); }
   .chat-ticket-table th, .chat-ticket-table td { border-bottom: 1px solid var(--border); }
   .chat-ticket-table tbody tr:hover { background: var(--table-hover); }
-  .chat-bar { background: linear-gradient(180deg, #06b6d4, #8b5cf6, #ec4899); border-radius: 6px 6px 0 0; box-shadow: none; }
+  .chat-bar { background: linear-gradient(180deg, #0e7490, #6d28d9, #be185d); border-radius: 6px 6px 0 0; box-shadow: none; }
   .chat-pagination a { border-radius: 999px; }
 
   /* --- dashboard (inline page styles lose to these) --- */
@@ -2520,7 +2609,7 @@
      Manage lights only when one of its pages is current, and
      pages with no menubar item (Search, Keyboard shortcuts,
      Accept invite) highlight nothing. */ %>
-<% const _manageTitles = ['Dashboard','Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats','Calls','Multi-chat','Search']; %>
+<% const _manageTitles = ['Dashboard','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats','Calls','Multi-chat','Search']; %>
 <% const _section = _t === 'Inbox' ? 'Inbox'
   : _t === 'Chat Settings' ? 'Settings'
   : _t === 'My Profile' ? 'Profile'
@@ -2554,7 +2643,6 @@
     { href: '/admin/activities', label: '✅ Tasks', titles: ['Activities', 'Tasks'], more: true },
     { href: '/admin/bookings', label: '📅 Bookings', titles: ['Bookings'], more: true },
     { href: '/admin/feedback', label: '💡 Feedback', titles: ['Feedback'], more: true },
-    { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'], more: true },
     { href: '/admin/multi', label: '🗂️ Multi-chat', titles: ['Multi-chat'], more: true },
     { href: '/admin/search', label: '🔍 Search', titles: ['Search'], more: true },
     /* Agents / Saved replies / FAQ live in Settings (one place). */
@@ -2620,15 +2708,19 @@
         <% } %>
       </nav>
       <div class="admin-topbar-right">
-        <span class="chat-top-pill chat-presence-pill<%= _online ? '' : ' is-away' %>" title="<%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? 'You set yourself Away' : 'Presence follows operating hours and console activity' %>"><span class="chat-online-dot"></span><%= _online ? 'Online' : 'Away' %></span>
         <button type="button" class="chat-top-pill chat-alert-toggle" id="chat-alert-toggle" aria-pressed="false" title="New-chat ring and message sounds. Choose sounds in Settings.">Sound: Off</button>
+        <% /* One search box per surface: Inbox, the chat thread,
+             Settings and Search already have their own, so the
+             top-bar conversation search only shows elsewhere. */ %>
+        <% if (_t !== 'Inbox' && _t !== 'Chat Settings' && _t !== 'Search' && _t.indexOf('Chat with ') !== 0) { %>
         <div class="admin-topbar-dropdown">
-          <button type="button" class="admin-topbar-search-btn" id="admin-topbar-search-btn" aria-label="Search" aria-expanded="false">🔍</button>
+          <button type="button" class="admin-topbar-search-btn" id="admin-topbar-search-btn" aria-label="Search conversations" aria-expanded="false">🔍</button>
           <form class="admin-topbar-search" id="admin-topbar-search" method="GET" action="/admin" role="search">
             <input type="search" name="q" placeholder="Search conversations…" aria-label="Search conversations">
-            <button type="submit" aria-label="Search">🔍</button>
+            <button type="submit" aria-label="Search conversations">🔍</button>
           </form>
         </div>
+        <% } %>
         <div class="admin-topbar-dropdown">
           <button type="button" class="admin-bell-btn" id="admin-bell-btn" data-dropdown-btn aria-label="Notifications" aria-expanded="false">🔔<% if (_unread) { %> <span class="admin-bell-badge"><%= _unread %></span><% } %></button>
           <div class="admin-dropdown-menu admin-bell-menu" id="admin-bell-menu" role="menu" aria-label="Notifications">
@@ -2648,14 +2740,13 @@
                 <span class="admin-profile-menu-name"><%= _name %></span>
                 <span class="admin-profile-menu-email"><%= adminEmail %></span>
                 <span class="admin-profile-role-badge"><%= _role %></span>
-                <span class="chat-presence-line"><span class="chat-online-dot"></span><%= _online ? 'Online' : 'Away' %></span>
               </span>
             </div>
             <a class="admin-profile-menu-link<%= _section === 'Profile' ? ' is-active' : '' %>" href="/admin/profile"<%- _section === 'Profile' ? ' aria-current="page"' : '' %>>👤 My Profile</a>
             <button type="button" class="admin-profile-menu-link" id="chat-pwa-install" hidden>📲 Install chat app</button>
             <form method="POST" action="/admin/presence">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" class="admin-profile-menu-link" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? '🟢 Go online' : '🌙 Go away' %></button>
+              <button type="submit" class="admin-profile-menu-link" title="Your presence: <%= _online ? 'Online' : 'Away' %>. Tap to change."><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? '🟢 Go online (you are Away)' : '🌙 Go away (you are Online)' %></button>
             </form>
             <div class="admin-profile-menu-divider" role="separator"></div>
             <form method="POST" action="/admin/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="admin-profile-menu-link admin-profile-menu-logout">🚪 Logout</button></form>

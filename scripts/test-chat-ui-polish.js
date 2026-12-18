@@ -40,9 +40,9 @@ check('console: pre-wrap only on .chat-text', /\.chat-text \{ display: block; wh
 check('console: message wrapped in chat-text (server + JS render)', (consoleView.match(/chat-text/g) || []).length >= 3);
 check('console: bubble not stretched in row', consoleCss.includes('.chat-msg-row .chat-bubble { flex: 0 1 auto; min-width: 0; }') && !/\.chat-bubble \{[^}]*height: 100%/.test(consoleCss));
 check('widget: bubble white-space normal, pre-wrap on glc-text', /\.glc-bubble \{ white-space: normal; height: auto/.test(widgetCss) && /\.glc-bubble \.glc-text \{ display: block; white-space: pre-wrap/.test(widgetCss));
-check('widget neon gradient kept; console own bubble is admin blue/gold', widgetCss.includes('linear-gradient(130deg, #06b6d4 0%, #3b82f6 34%, #8b5cf6 70%, #d946ef 100%)') && consoleCss.includes('.chat-admin-bubble { background: var(--admin-blue)') && !consoleCss.includes('--neon-grad'));
+check('widget neon gradient kept; console own bubble is admin blue/gold', widgetCss.includes('linear-gradient(130deg, #0e7490 0%, #2563eb 34%, #6d28d9 70%, #a21caf 100%)') && consoleCss.includes('.chat-admin-bubble { background: var(--admin-blue)') && !consoleCss.includes('--neon-grad'));
 check('neon: widget deep-space panel + neon border/glow', widgetCss.includes('--glc-bg: #070b16') && /#glc-panel \{[^}]*rgba\(217,70,239/.test(widgetCss) && widgetCss.includes('#glc-toggle { background: var(--glc-neon-grad)'));
-check('neon: widget header cyan-violet-magenta gradient', widgetCss.includes('linear-gradient(115deg, #0891b2 0%, #2563eb 34%, #7c3aed 70%, #c026d3 100%)'));
+check('neon: widget header cyan-violet-magenta gradient', widgetCss.includes('linear-gradient(115deg, #0e7490 0%, #1d4ed8 34%, #6d28d9 70%, #a21caf 100%)'));
 check('admin copy: teal topbar + soft light surface + navy dark bg', consoleCss.includes('--admin-topbar: #0f4c5c') && consoleCss.includes('--surface: #f7f9fb') && consoleCss.includes('--bg: #0b1120'));
 check('admin copy: Active tab + send are admin blue, waiting amber kept', consoleCss.includes('#chat-send-btn { background: var(--admin-blue)') && consoleCss.includes('--waiting-border: #f0a500'));
 check('admin copy: login is the admin login card (392px, gold top edge)', consoleCss.includes('.admin-login-box {') && consoleCss.includes('width: 392px') && consoleCss.includes('border-top: 3px solid var(--accent-gold)'));

@@ -60,7 +60,7 @@ check('head: color-scheme + favicon + skip link + main id',
   && head.includes('class="chat-skip-link" href="#chat-main"')
   && head.includes('<main class="chat-shell admin-content" id="chat-main"'));
 check('head: Midnight Neon kept (gradient + card settings untouched)',
-  head.includes('--mn-grad: linear-gradient(90deg, #0891b2, #7c3aed, #db2777)')
+  head.includes('--mn-grad: linear-gradient(90deg, #0e7490, #6d28d9, #be185d)')
   && read('chat-service/views/settings.ejs').includes('chat-settings-cards'));
 check('head: light faint + link contrast fixed (#64748b / #0e7490)',
   head.includes('--muted: #475569; --faint: #64748b;')
@@ -89,14 +89,15 @@ check('settings: saved/error banners announced (role status/alert)',
   && read('chat-service/views/settings.ejs').includes('role="alert"><%= settingsError %>'));
 check('login error announced (role=alert)',
   read('chat-service/views/login.ejs').includes('class="chat-error" role="alert"'));
-check('settings card icons unique (profiles/overview/automations/behaviour)',
-  ['🪪', '🌐', '🔁', '🎛️'].every((i) => read('chat-service/views/settings.ejs').includes(i)));
+check('settings card icons unique (overview/automations; widget cards merged)',
+  ['🌐', '🔁'].every((i) => read('chat-service/views/settings.ejs').includes(i))
+  && !read('chat-service/views/settings.ejs').includes('data-settings-nav="widget-profiles"'));
 check('status option labels humanised (In progress, Confirmed)',
   read('chat-service/views/admin-feedback.ejs').includes("st.replace(/_/g, ' ')")
   && read('chat-service/views/bookings.ejs').includes('aria-label="Booking status"'));
 
 // ---------- standalone public pages: Midnight Neon + dark ----------
-const GRAD = 'linear-gradient(90deg,#0891b2,#7c3aed,#db2777)';
+const GRAD = 'linear-gradient(90deg,#0e7490,#6d28d9,#be185d)';
 for (const page of ['help', 'help-article', 'feedback', 'direct-chat', 'agent-profile']) {
   const src = read('chat-service/views/' + page + '.ejs');
   check(page + ': Midnight Neon gradient, no old navy/gold/blue',

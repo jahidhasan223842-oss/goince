@@ -650,7 +650,7 @@ const chatSchema = require('../chat-service/lib/schema');
       && settingsPage.text.includes('Colour theme')
       && settingsPage.text.includes('Chat box position')
       && settingsPage.text.includes('Show chat box by country')
-      && settingsPage.text.includes('Attention grabber'));
+      && settingsPage.text.includes('Proactive message'));
 
     // ---------- departments master toggle (default OFF) + settings nav ----------
     db.state.departments.push({ id: 1, name: 'Sales', enabled: 1, sort_order: 0 });
@@ -677,7 +677,7 @@ const chatSchema = require('../chat-service/lib/schema');
        'security', 'branding'].every((k) => res.text.includes('data-settings-nav="' + k + '"'))
       && res.text.includes('name="departments_enabled"')
       && !res.text.includes('name="departments_enabled" value="1" checked')
-      && res.text.includes('Departments are optional and off by default'));
+      && res.text.includes('Optional and off by default'));
     ({ csrf } = await owner.csrf('/admin/settings'));
     res = await owner.postForm('/admin/settings', {
       _csrf: csrf, departments_present: '1', departments_enabled: '1',
@@ -869,14 +869,15 @@ const chatSchema = require('../chat-service/lib/schema');
     });
     check('widget settings: owner save accepted', res.status === 302, res.status + ' ' + res.text.slice(0, 200));
     res = await customer.get('/api/config');
-    check('widget config: theme colour/position/country/attention/language reach widget',
+    check('widget config: theme colour/position/country/proactive/language reach widget',
       res.json.config.widget.themeColor === '#123abc'
       && res.json.config.widget.position === 'left'
       && res.json.config.widget.countryMode === 'only'
       && res.json.config.widget.countries.join(',') === 'BD,IN'
-      && res.json.config.widget.attention.enabled === true
-      && res.json.config.widget.attention.text === 'Need help choosing?'
-      && res.json.config.widget.attention.animation === true
+      && res.json.config.proactive.enabled === true
+      && res.json.config.proactive.message === 'Need help choosing?'
+      && res.json.config.proactive.animation === true
+      && res.json.config.widget.attention.enabled === false
       && res.json.config.widgetLanguage === 'bn',
       JSON.stringify(res.json.config.widget));
     const salesSettingsCsrf = (await sales.csrf('/admin/settings')).csrf;
@@ -890,12 +891,12 @@ const chatSchema = require('../chat-service/lib/schema');
     const widgetJs = read('public/js/live-chat.js');
     const widgetEjs = read('views/partials/live-chat-widget.ejs');
     const styleCss = read('public/css/style.css');
-    check('widget: help link, appearance, country rule, attention, heartbeat',
+    check('widget: help link, appearance, country rule, proactive, heartbeat',
       widgetEjs.includes('glc-help-link')
       && widgetJs.includes('renderHelpLink')
       && widgetJs.includes('applyWidgetAppearance')
       && widgetJs.includes('applyCountryRule')
-      && widgetJs.includes('scheduleAttention')
+      && widgetJs.includes('scheduleProactive')
       && widgetJs.includes('/api/visitors/heartbeat')
       && styleCss.includes('.glc-left')
       && styleCss.includes('.glc-themed')

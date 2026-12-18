@@ -42,9 +42,9 @@ const conversations = read('chat-service/views/conversations.ejs');
 // ---------- Settings: essential visible, advanced collapsed ----------
 const ESSENTIAL = ['general', 'auto-reply', 'calls', 'sounds', 'branding', 'security', 'agents', 'faq'];
 const ADVANCED = ['shortcuts', 'knowledge-base', 'tickets', 'departments', 'ban-list',
-  'chat-widget', 'widget-behavior', 'widget-content', 'widget-profiles', 'overview',
+  'chat-widget', 'overview',
   'triggers', 'automations', 'channels', 'integrations', 'pipeline-booking', 'tabs',
-  'mail-notifications', 'privacy'];
+  'privacy'];
 const navOf = (key) => {
   const m = settings.match(new RegExp('<a class="chat-settings-nav-item"[^>]*data-settings-nav="' + key + '"[^>]*>.*?</a>'));
   return m ? m[0] : '';
@@ -55,9 +55,9 @@ check('settings: exactly the 8 essential sections are marked essential',
 check('settings: essential order is General/Auto reply/Calls/Sounds/Branding/Security/Agents/FAQ',
   ESSENTIAL.map((k) => settings.indexOf('data-settings-nav="' + k + '"'))
     .every((v, i, a) => i === 0 || v > a[i - 1]));
-check('settings: every other section is advanced (18), none deleted',
+check('settings: every other section is advanced (14; widget+mail merged), none deleted',
   ADVANCED.every((k) => navOf(k).includes('data-advanced="1"'))
-  && (settings.match(/data-settings-nav="/g) || []).length === 26);
+  && (settings.match(/data-settings-nav="/g) || []).length === 22);
 check('settings: one collapsed Advanced area, closed by default',
   settings.includes('id="settings-advanced-toggle" aria-expanded="false" aria-controls="settings-advanced"')
   && settings.includes('<div class="chat-settings-advanced chat-settings-cards" id="settings-advanced" hidden>')
@@ -83,10 +83,10 @@ check('settings: all feature panels still present (hidden, not deleted)',
    'tickets', 'departments', 'ban-list', 'widget', 'widget-appearance', 'features',
    'widget-behavior', 'widget-content', 'widget-profiles', 'overview', 'triggers',
    'automations', 'channels', 'integrations', 'pipeline-booking', 'tabs',
-   'mail-notifications', 'privacy']
+   'privacy']
     .every((p) => settings.includes('data-settings-panel="' + p + '"')));
 check('settings: partial-save markers untouched (one form saves only its fields)',
-  ['overview_present', 'privacy_present', 'mail_notifications_present',
+  ['privacy_present', 'mail_notifications_present',
    'auto_assign_present', 'roundup_present']
     .every((f) => settings.includes('name="' + f + '"')));
 check('settings: defaults kept (Departments off, auto-assign manual)',
@@ -186,7 +186,7 @@ check('manage: 6 clear items visible (Dashboard/Tickets/Calls/Agent chat/Contact
 check('manage: rest under one collapsed More, all still reachable',
   manageMenu.includes('<details class="admin-manage-more">')
   && ['/admin/visitors', '/admin/leads', '/admin/pipeline', '/admin/activities',
-      '/admin/bookings', '/admin/feedback', '/admin/stats', '/admin/multi', '/admin/search']
+      '/admin/bookings', '/admin/feedback', '/admin/multi', '/admin/search']
     .every((h) => new RegExp('href="' + h + '"[^>]*data-manage-more-link').test(manageMenu.slice(moreAt))));
 check('manage: no Work/Customers/Grow/Insights subhead clutter',
   !shell.includes('admin-topnav-subhead">') && !shell.includes('admin-nav-subhead">'));
@@ -195,10 +195,10 @@ check('bell: only actionable Waiting + Unread (no duplicate Active chats)',
   && !shell.includes('<strong>Active chats</strong>'));
 {
   const statsShell = ejs.render(head, {
-    title: 'Chat Stats', adminEmail: 'owner@goince.com', isOwner: true,
+    title: 'Visitors', adminEmail: 'owner@goince.com', isOwner: true,
     csrfToken: 'tok', presenceOnline: true,
   }, { filename: path.join(root, 'chat-service/views/partials/head.ejs') });
-  check('manage: More auto-opens on a More page (Stats), Manage highlighted',
+  check('manage: More auto-opens on a More page (Visitors), Manage highlighted',
     statsShell.includes('<details class="admin-manage-more" open>')
     && statsShell.includes('admin-topnav-btn is-active'));
 }
@@ -217,7 +217,7 @@ check('inbox: one Clear only (filter summary), no Clear all duplicate',
 
 // ---------- Premium look kept, both themes, mobile ----------
 check('look: Midnight Neon gradient + advanced/more styles use theme vars',
-  head.includes('--mn-grad: linear-gradient(90deg, #0891b2, #7c3aed, #db2777)')
+  head.includes('--mn-grad: linear-gradient(90deg, #0e7490, #6d28d9, #be185d)')
   && head.includes('.chat-settings-advanced-toggle {')
   && head.includes('.chat-settings-advanced[hidden] { display: none; }')
   && head.includes('.admin-manage-more > summary {')

@@ -1,7 +1,7 @@
 <%- include('partials/head', { title: 'Reports' }) %>
 <%- include('partials/alerts-script') %>
 <div class="chat-page-head">
-  <div><h1>Reports</h1><p>Chat volume, missed chats, satisfaction and more — <%= from %> to <%= to %>. Response-time medians are in <a href="/admin/stats">Stats</a>.</p></div>
+  <div><h1>Reports</h1><p>Chat volume, missed chats, satisfaction, response times and more — <%= from %> to <%= to %>.</p></div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
 <div class="chat-scroll"><div class="chat-settings">
@@ -30,7 +30,7 @@
       </div>
     </form>
   </details>
-    <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&format=csv">Download CSV</a>
+    <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&days=<%= statsDays %>&format=csv">Download CSV</a>
   </div>
   <section>
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📊</span><div><h2>Summary</h2>
@@ -51,8 +51,34 @@
       <% } %>
     </tbody></table>
   </section>
+  <section id="stats">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📈</span><div><h2>Chat stats</h2>
+    <p class="hint">Response times, closing times and ratings — last <%= statsDays %> days (Asia/Dhaka dates).</p></div></div>
+    <div class="chat-filter" role="group" aria-label="Stats period" style="margin-bottom:14px;">
+      <% [7,14,30].forEach(function (d) { %>
+      <a href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&days=<%= d %>#stats" class="chat-tab" <%= statsDays === d ? 'aria-current="true"' : '' %>><%= d %> days</a>
+      <% }) %>
+    </div>
+    <div class="chat-stats-cards">
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= stats.totalChats %></span><span class="chat-stat-label">Chats started (<%= statsDays %> days)</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= stats.resolvedCount %></span><span class="chat-stat-label">Closed</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= formatDuration(stats.firstResponseMedianSeconds) %></span><span class="chat-stat-label">First response (median<% if (stats.firstResponseCount) { %>, <%= stats.firstResponseCount %> chats<% } %>)</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= formatDuration(stats.firstResponseAverageSeconds) %></span><span class="chat-stat-label">First response (average)</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= stats.firstResponseWithinTargetPercent === null || stats.firstResponseWithinTargetPercent === undefined ? 'Not available yet' : stats.firstResponseWithinTargetPercent + '%' %></span><span class="chat-stat-label">First replies within <%= stats.firstResponseTargetMinutes || 5 %> min target (change in Settings)</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= formatDuration(stats.resolutionMedianSeconds) %></span><span class="chat-stat-label">Time to close (median<% if (stats.resolutionCount) { %>, <%= stats.resolutionCount %> chats<% } %>)</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= formatDuration(stats.resolutionAverageSeconds) %></span><span class="chat-stat-label">Time to close (average)</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= stats.unansweredCount || 0 %></span><span class="chat-stat-label">Chats with no agent reply yet</span></div>
+      <div class="chat-stat-card"><span class="chat-stat-value"><%= stats.csatPercent === null ? 'No ratings yet' : stats.csatPercent + '%' %></span><span class="chat-stat-label">Customer satisfaction<% if (stats.csatUp + stats.csatDown) { %> (👍 <%= stats.csatUp %> · 👎 <%= stats.csatDown %>)<% } %></span></div>
+    </div>
+    <% if (typeof csatComments !== 'undefined' && csatComments.length) { %>
+    <h3 class="chat-settings-subhead">Recent rating comments</h3>
+    <% csatComments.forEach(function (c) { %>
+    <p style="margin:0 0 10px;font-size:14px;"><%= c.rating === 1 ? '👍' : '👎' %> <strong><%= c.name %></strong> (chat #<%= c.id %>): <%= c.comment %></p>
+    <% }) %>
+    <% } %>
+  </section>
   <section>
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📈</span><div><h2>Chats per day</h2></div></div>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📅</span><div><h2>Chats per day</h2></div></div>
     <% var days = Object.entries(report.byDay).sort(); var max = Math.max(1, ...days.map(function (d) { return d[1]; })); %>
     <% if (!days.length) { %><p class="hint">No chats in this range.</p><% } %>
     <% days.forEach(function (d) { %>

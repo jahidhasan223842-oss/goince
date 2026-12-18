@@ -3006,6 +3006,20 @@
   } else {
     wireCallButtons();
   }
+  // Partial-navigation teardown: an active call blocks the swap
+  // (foot guard), so here the call is idle — stop ring/vibration,
+  // drop the body-level minimized tile (it would otherwise stay
+  // behind with this page's dead listeners) and release media.
+  if (window.__chatPageOnCleanup) window.__chatPageOnCleanup(function () {
+    try { stopIncomingAlerts(); } catch (e) {}
+    var tile = document.getElementById('glc-call-tile');
+    if (tile && tile.parentNode) tile.parentNode.removeChild(tile);
+    [callState.stream, callState.screenStream, callState.remoteStream].forEach(function (st) {
+      if (st && st.getTracks) st.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    });
+    if (callState.pc) { try { callState.pc.close(); } catch (e) {} callState.pc = null; }
+    if (callState.audioCtx && callState.audioCtx.close) callState.audioCtx.close().catch(function () {});
+  });
   // ==== WhatsApp-style call extras (feat/chat-whatsapp-call) ====
   // Switch voice<->video, camera flip, speaker/output choice,
   // audio-processing + HD quality controls, video effects
@@ -6529,6 +6543,12 @@
     var voiceLevelCtx = null;
     var voiceLevelTimer = null;
     var voicePeak = 0;
+    if (window.__chatPageOnCleanup) window.__chatPageOnCleanup(function () {
+      voiceSendOnStop = false;
+      try { if (voiceRecorder && voiceRecorder.state === 'recording') voiceRecorder.stop(); } catch (e) {}
+      if (voiceStream) voiceStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      stopVoiceLevel();
+    });
     function stopVoiceLevel() {
       if (voiceLevelTimer) clearInterval(voiceLevelTimer);
       voiceLevelTimer = null;

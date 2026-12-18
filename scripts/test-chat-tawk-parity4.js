@@ -830,8 +830,9 @@ const chatSchema = require('../chat-service/lib/schema');
       res.status === 200 && res.text.includes('Sales Agent') && res.text.includes('/chat'));
     res = await owner.get('/admin/settings');
     check('settings: PR4 nav sections',
-      ['automations', 'channels', 'integrations', 'widget-profiles', 'pipeline-booking']
-        .every((k) => res.text.includes('data-settings-nav="' + k + '"')));
+      ['automations', 'channels', 'integrations', 'pipeline-booking']
+        .every((k) => res.text.includes('data-settings-nav="' + k + '"'))
+      && res.text.includes('data-settings-panel="widget-profiles"'));
   } finally {
     server.close();
   }

@@ -32,13 +32,21 @@
         && (url.pathname === '/admin' || /^\/admin\/conversations\/\d+$/.test(url.pathname));
     }
     function callActive() {
+      // callState.phase is the real field (idle|ringing-out|
+      // ringing-in|connecting|connected); the old check read a
+      // non-existent s.ui, so a ringing call could be swapped
+      // away and killed by a row click.
       var s = window.callState;
-      return !!(s && (s.pc || s.ui === 'connected' || s.ui === 'connecting' || s.ui === 'ringing'));
+      return !!(s && (s.pc || (s.phase && s.phase !== 'idle')));
+    }
+    function draftUnsent() {
+      var input = document.getElementById('chat-reply-input');
+      return !!(input && input.value && input.value.trim());
     }
     function markSelected(url) {
       var m = url.pathname.match(/^\/admin\/conversations\/(\d+)$/);
       main.querySelectorAll('.chat-conv-list a').forEach(function (a) {
-        var on = !!m && a.getAttribute('href') && a.getAttribute('href').indexOf('/admin/conversations/' + m[1] + '?') === 0;
+        var href = a.getAttribute('href') || ''; var on = !!m && (href === '/admin/conversations/' + m[1] || href.indexOf('/admin/conversations/' + m[1] + '?') === 0);
         a.classList.toggle('is-active', on);
         if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
       });
@@ -57,6 +65,11 @@
           var doc = new DOMParser().parseFromString(html, 'text/html');
           var next = doc.getElementById('chat-main');
           if (!next || !next.querySelector('.chat-inbox-page, .chat-inbox')) throw new Error('partial-unavailable');
+          // A thread URL must really contain a thread, an inbox
+          // URL the list — anything else (error page, redirect
+          // landing) falls back to full navigation.
+          if (/^\/admin\/conversations\/\d+$/.test(url.pathname) && !next.querySelector('#chat-box')) throw new Error('partial-unavailable');
+          if (url.pathname === '/admin' && !next.querySelector('#chat-conv-list, .chat-empty, #chat-empty-state')) throw new Error('partial-unavailable');
           var scripts = [];
           next.querySelectorAll('script').forEach(function (s) {
             if (!s.hasAttribute('data-chat-shell') && s.textContent.trim()) scripts.push(s.textContent);
@@ -68,7 +81,10 @@
           var crumb = doc.querySelector('.admin-breadcrumb [aria-current="page"]');
           var liveCrumb = document.querySelector('.admin-breadcrumb [aria-current="page"]');
           if (crumb && liveCrumb) liveCrumb.textContent = crumb.textContent;
-          if (push) history.pushState({ chatPartial: 1 }, '', url.href);
+          if (push) {
+            try { history.replaceState({ chatPartial: 1, scrollY: window.scrollY || 0 }, '', window.location.href); } catch (e) {}
+            history.pushState({ chatPartial: 1 }, '', url.href);
+          }
           markSelected(url);
           scripts.forEach(function (code) {
             var s = document.createElement('script');
@@ -79,6 +95,11 @@
           main.removeAttribute('aria-busy');
           main.classList.remove('is-partial-loading');
           if (window.ChatLiveTime) window.ChatLiveTime.tick();
+          // New surface starts at the top (mobile thread opened
+          // mid-page before); Back restores the saved position.
+          var savedY = (!push && window.__chatPartialScrollY) || 0;
+          window.__chatPartialScrollY = 0;
+          window.scrollTo(0, savedY);
         })
         .catch(function () {
           if (token !== navToken) return;
@@ -93,7 +114,12 @@
       var url;
       try { url = new URL(a.getAttribute('href'), window.location.href); } catch (err) { return; }
       if (!targetOk(url)) return;
+      // Hash-only links are in-page anchors, never a page swap.
+      if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
       if (url.href === window.location.href) { e.preventDefault(); return; }
+      if (draftUnsent() && !window.confirm('You have an unsent reply. Leave this chat and lose it?')) {
+        e.preventDefault(); return;
+      }
       if (callActive()) {
         if (!window.confirm('A call is in progress. Leaving this chat will end it. Continue?')) {
           e.preventDefault();
@@ -102,13 +128,19 @@
       }
       e.preventDefault();
       markSelected(url);
+      lastPath = url.pathname; lastSearch = url.search;
       load(url, true);
     });
-    window.addEventListener('popstate', function () {
+    window.addEventListener('popstate', function (ev) {
       if (!isInboxSurface()) return;
       var url = new URL(window.location.href);
+      if (url.pathname === lastPath && url.search === lastSearch) return; // hash-only
+      lastPath = url.pathname; lastSearch = url.search;
+      window.__chatPartialScrollY = (ev.state && ev.state.scrollY) || 0;
       if (targetOk(url)) load(url, false);
+      else window.location.reload();
     });
+    var lastPath = window.location.pathname, lastSearch = window.location.search;
     try { history.replaceState({ chatPartial: 1 }, '', window.location.href); } catch (e) {}
   })();
   if (window.__chatShellPhase) window.__chatShellPhase(false);

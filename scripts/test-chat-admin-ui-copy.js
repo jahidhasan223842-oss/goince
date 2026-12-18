@@ -62,7 +62,7 @@ const ownerHtml = ejs.render(headSrc, {
 }, { filename: path.join(root, 'chat-service/views/partials/head.ejs') })
   + '<p>content</p></main></div></div></body></html>';
 for (const marker of ['<header class="admin-topbar">', 'admin-topnav',
-  'data-topnav-btn', 'admin-topnav-menu', 'id="admin-topbar-search-btn"',
+  'data-topnav-btn', 'admin-topnav-menu',
   'id="admin-bell-btn"', 'admin-bell-badge', 'View Site',
   'class="theme-toggle-btn admin-topbar-theme-btn"', 'onclick="toggleGoinceTheme()"',
   'admin-user-btn', 'admin-profile-menu', 'admin-profile-role-badge',
@@ -108,10 +108,13 @@ check('menubar: no-overlap CSS (brand truncates, menu scrolls, narrow hides)',
   && headSrc.includes('@media (max-width: 1400px)'));
 // feat/chat-advanced declutter: Agents/Saved replies/FAQ live in
 // Settings only, no longer duplicated in the Manage menu.
-check('slim menubar links: Waiting (bell) + Stats (Manage More) + Chat Settings (no duplicates)',
-  ['Waiting to join', 'Stats', 'Chat Settings']
+check('slim menubar links: Waiting (bell) + Reports + Chat Settings, no Stats duplicate',
+  ['Waiting to join', 'Reports', 'Chat Settings']
     .every((label) => ownerHtml.includes(label))
+  && !ownerHtml.includes('/admin/stats')
   && !ownerHtml.includes('Saved replies'));
+check('one search per surface: no top-bar search on Inbox (inbox has its own)',
+  !ownerHtml.includes('id="admin-topbar-search-btn"'));
 
 // --- drive it in a DOM: theme, dropdowns, drawer ---
 const dom = new JSDOM(ownerHtml, {
@@ -154,9 +157,8 @@ doc.body.click();
 check('outside click closes bell menu',
   !doc.getElementById('admin-bell-menu').classList.contains('open'));
 
-doc.getElementById('admin-topbar-search-btn').click();
-check('search icon opens the search panel',
-  doc.getElementById('admin-topbar-search').classList.contains('open'));
+check('search: Inbox shell has no duplicate top-bar search box',
+  !doc.getElementById('admin-topbar-search-btn'));
 
 doc.getElementById('admin-menu-btn').click();
 check('hamburger opens the slate drawer + overlay',

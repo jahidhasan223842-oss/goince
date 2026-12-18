@@ -1046,9 +1046,9 @@ const improvements = require('../chat-service/lib/chat-improvements');
     check('reports CSV: csat reason rows exported',
       res.status === 200 && res.text.includes('csat_reason_fast_reply,1'));
     res = await owner.get('/admin/stats');
-    check('stats: rating reasons section shown',
-      res.status === 200 && res.text.includes('Rating reasons')
-      && res.text.includes('Fast reply'));
+    check('stats merged: old URL redirects, rating reasons in Reports',
+      res.status === 302
+      && String(res.headers.get('location') || '').includes('/admin/reports?days=30#stats'));
 
     // Scheduled follow-up: join gate, create, cancel, send sweep
     let csrfRes = await sales.csrf('/admin/conversations/1');
