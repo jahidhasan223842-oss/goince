@@ -16,6 +16,31 @@ const crypto = require('crypto');
 
 // notes: [frequency Hz, start offset s, duration s, oscillator type]
 const BUILTIN_SOUNDS = [
+  // Premium pleasant set (owner: old client/message sound not
+  // liked) — soft pentatonic WebAudio chimes, gentle attack via
+  // the shared envelope, no audio files. Premium ring/message
+  // are the defaults; every older sound stays selectable.
+  {
+    id: 'premium-ring', name: 'Premium ring (recommended)',
+    notes: [[784, 0, 0.4, 'triangle'], [988, 0.14, 0.4, 'triangle'],
+      [1175, 0.28, 0.45, 'sine'], [1568, 0.44, 0.65, 'sine'],
+      [1175, 0.82, 0.45, 'sine'], [988, 0.98, 0.55, 'triangle']],
+  },
+  {
+    id: 'premium-message', name: 'Premium chime (recommended)',
+    notes: [[659, 0, 0.4, 'triangle'], [1318, 0.02, 0.5, 'sine'],
+      [1760, 0.11, 0.55, 'sine'], [2637, 0.2, 0.7, 'sine']],
+  },
+  {
+    id: 'aurora', name: 'Aurora',
+    notes: [[1046, 0, 0.6, 'sine'], [1318, 0.14, 0.6, 'sine'],
+      [1568, 0.28, 0.7, 'sine'], [2093, 0.44, 0.9, 'sine']],
+  },
+  {
+    id: 'velvet-bell', name: 'Velvet bell',
+    notes: [[880, 0, 0.8, 'triangle'], [1320, 0.04, 0.6, 'sine'],
+      [1760, 0.08, 0.5, 'sine']],
+  },
   {
     id: 'classic-ring', name: 'Classic ring',
     notes: [[1046, 0, 0.16, 'sine'], [1046, 0.22, 0.16, 'sine'], [1318, 0.44, 0.24, 'sine']],
@@ -93,10 +118,10 @@ const BUILTIN_SOUNDS = [
   },
 ];
 const BUILTIN_IDS = BUILTIN_SOUNDS.map((s) => s.id);
-const DEFAULT_RING_SOUND = 'builtin:classic-ring';
-const DEFAULT_MESSAGE_SOUND = 'builtin:pop';
+const DEFAULT_RING_SOUND = 'builtin:premium-ring';
+const DEFAULT_MESSAGE_SOUND = 'builtin:premium-message';
 // New agent message in the customer's widget / message-sent pop.
-const DEFAULT_WIDGET_SOUND = 'builtin:marimba';
+const DEFAULT_WIDGET_SOUND = 'builtin:premium-message';
 const DEFAULT_SENT_SOUND = 'builtin:soft-pop';
 const SOUND_MAX_BYTES = 2 * 1024 * 1024;
 

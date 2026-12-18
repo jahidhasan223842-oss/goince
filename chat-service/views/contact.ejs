@@ -4,7 +4,7 @@
 <div class="chat-page-head">
   <div>
     <h1><%= contact.flag ? contact.flag + ' ' : '' %><%= contact.name %></h1>
-    <p><%= contact.phone || 'No mobile number' %><% if (contact.email) { %> · <%= contact.email %><% } %><% if (contact.country) { %> · <%= contact.country %><% } %> · <%= contact.chats %> chat(s)</p>
+    <p><%= contact.phone || 'No mobile number' %><% if (contact.email) { %> · <%= contact.email %><% } %><% if (contact.country) { %> · <%= contact.country %><% } %> · <%= contact.chats %> chat<%= contact.chats === 1 ? '' : 's' %></p>
   </div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts">&larr; All contacts</a>
 </div>
@@ -115,7 +115,7 @@
     <p class="hint">No chats yet.</p>
     <% } else { %>
     <table class="chat-ticket-table">
-      <thead><tr><th>Chat</th><th>Last message</th><th>Status</th><% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><th>Department</th><% } %><th>Last activity</th></tr></thead>
+      <thead><tr><th scope="col">Chat</th><th scope="col">Last message</th><th scope="col">Status</th><% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><th scope="col">Department</th><% } %><th scope="col">Last activity</th></tr></thead>
       <tbody>
       <% conversations.forEach(function (c) { %>
         <tr>

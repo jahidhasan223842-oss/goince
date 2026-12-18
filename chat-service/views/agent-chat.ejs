@@ -4,7 +4,7 @@
 <div class="chat-page-head">
   <div>
     <h1>Agent chat</h1>
-    <p>Internal messages between agents — customers never see these.<% if (agentUnreadCount) { %> You have <%= agentUnreadCount %> unread message(s).<% } %></p>
+    <p>Internal messages between agents — customers never see these.<% if (agentUnreadCount) { %> You have <%= agentUnreadCount %> unread message<%= agentUnreadCount === 1 ? '' : 's' %>.<% } %></p>
   </div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
@@ -19,7 +19,7 @@
   <% } else { %>
   <section style="overflow-x:auto;">
     <table class="chat-ticket-table">
-      <thead><tr><th>Agent</th><th>Status</th><th>Last message</th><th>Unread</th></tr></thead>
+      <thead><tr><th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last message</th><th scope="col">Unread</th></tr></thead>
       <tbody>
       <% peers.forEach(function (peer) { %>
         <tr>

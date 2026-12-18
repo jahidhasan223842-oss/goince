@@ -3,12 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
+<script>
+  (function () {
+    var stored = null;
+    try { stored = localStorage.getItem('goince-theme'); } catch (e) {}
+    document.documentElement.setAttribute('data-theme', stored === 'dark' ? 'dark' : 'light');
+  })();
+</script>
 <title>Chat — <%= brand.widgetName || shopName %></title>
 <style>
-  :root { --bg:#f7f9fb; --surface:#fff; --border:#dde3ea; --text:#1a1a2e; --muted:#5d7180; --accent:#2563eb; --gold:#f0a500; }
+  :root { --bg:#e7ebfb; --surface:rgba(255,255,255,.92); --border:#c7d1f2; --text:#161e42; --muted:#4c5680; --accent:#7c3aed; --gold:#7c3aed; --bubble:#e2e9fc; }
+  html[data-theme="dark"] { --bg:#070d1f; --surface:#131e42; --border:#22336b; --text:#eef2ff; --muted:#a7b3dd; --accent:#8b5cf6; --bubble:#1c2b66; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif; background:var(--bg); color:var(--text); }
-  .dc-top { background:#1a1a2e; color:#fff; border-bottom:3px solid var(--gold); padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left)); display:flex; align-items:center; gap:12px; }
+  .dc-top { background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777); color:#fff; padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left)); display:flex; align-items:center; gap:12px; }
   .dc-top img { flex:none; } .dc-top div { min-width:0; } .dc-top b, .dc-top span { overflow-wrap:anywhere; }
   .dc-top img { width:36px; height:36px; border-radius:9px; object-fit:contain; background:#fff; }
   .dc-top b { font-size:18px; } .dc-top span { color:#cbd5e1; font-size:13px; display:block; }
@@ -16,11 +26,11 @@
   .dc-card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; }
   .dc-msgs { display:grid; gap:8px; max-height:50dvh; overflow-y:auto; overscroll-behavior:contain; margin:14px 0; }
   .dc-msg { padding:9px 12px; border-radius:12px; max-width:88%; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .dc-customer { background:var(--accent); color:#fff; justify-self:end; }
-  .dc-admin, .dc-bot { background:#eef2f7; justify-self:start; }
+  .dc-customer { background:linear-gradient(135deg,#0891b2,#7c3aed); color:#fff; justify-self:end; }
+  .dc-admin, .dc-bot { background:var(--bubble); color:var(--text); justify-self:start; }
   .dc-system { color:var(--muted); font-size:13px; justify-self:center; }
-  input, textarea { width:100%; min-width:0; min-height:48px; padding:11px 12px; border:1px solid var(--border); border-radius:9px; margin:0 0 10px; font:inherit; font-size:16px; }
-  button { background:var(--accent); color:#fff; border:0; border-radius:9px; padding:11px 18px; min-height:48px; font:inherit; font-weight:600; cursor:pointer; touch-action:manipulation; }
+  input, textarea { width:100%; min-width:0; min-height:48px; padding:11px 12px; border:1px solid var(--border); border-radius:9px; margin:0 0 10px; font:inherit; font-size:16px; background:var(--surface); color:var(--text); box-sizing:border-box; }
+  button { background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777); color:#fff; border:0; border-radius:9px; padding:11px 18px; min-height:48px; font:inherit; font-weight:600; cursor:pointer; touch-action:manipulation; }
   .hint { color:var(--muted); font-size:13px; }
 </style>
 </head>
@@ -33,14 +43,14 @@
 <main class="dc-wrap"><div class="dc-card">
   <p class="hint">Share this page link anywhere — customers can chat with you here without visiting the website.</p>
   <div id="dc-start">
-    <input id="dc-name" type="text" placeholder="Your name" maxlength="80" autocomplete="name">
-    <input id="dc-phone" type="tel" placeholder="Mobile number (01...)" maxlength="20" autocomplete="tel">
+    <input id="dc-name" type="text" placeholder="Your name" aria-label="Your name" maxlength="80" autocomplete="name">
+    <input id="dc-phone" type="tel" placeholder="Mobile number (01…)" aria-label="Mobile number" maxlength="20" autocomplete="tel">
     <% if (consentEnabled) { %><label class="hint"><input type="checkbox" id="dc-consent" style="width:auto;"> <%= consentText %></label><% } %>
   </div>
   <div class="dc-msgs" id="dc-msgs" aria-live="polite"></div>
-  <textarea id="dc-input" rows="2" placeholder="Write your message…"></textarea>
+  <textarea id="dc-input" rows="2" placeholder="Write your message…" aria-label="Write your message"></textarea>
   <button type="button" id="dc-send">Send message</button>
-  <p class="hint" id="dc-status"></p>
+  <p class="hint" id="dc-status" role="status"></p>
 </div></main>
 <script>
 (function () {

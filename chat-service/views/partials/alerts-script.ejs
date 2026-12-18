@@ -37,13 +37,16 @@
   var agentUnreadSeen = null;
   var uploadAudio = {};
   var currentUpload = null;
+  var previewNodes = [];
+  var previewUpload = null;
+  var previewTimer = null;
 
   function render() {
     if (!btn) return;
     btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     if (!enabled) btn.textContent = 'Sound: Off';
     else if (cfg && cfg.soundsEnabled === false) btn.textContent = 'Sound: Off in Settings';
-    else if (!cfg) btn.textContent = 'Sound: Loading...';
+    else if (!cfg) btn.textContent = 'Sound: Loading…'
     else if (!audioReady) btn.textContent = 'Sound: Tap to enable';
     else btn.textContent = ringing ? 'Sound: Ringing' : 'Sound: On';
     btn.title = 'New-chat ring and message sounds. Choose sounds in Settings.';
@@ -114,7 +117,8 @@
         gain.gain.exponentialRampToValueAtTime(0.001, start + note[2]);
         osc.connect(gain); gain.connect(audioCtx.destination);
         osc.start(start); osc.stop(start + note[2] + 0.05);
-        if (track) ringNodes.push({ osc: osc, gain: gain });
+        if (track === true) ringNodes.push({ osc: osc, gain: gain });
+        else if (track === 'preview') previewNodes.push({ osc: osc, gain: gain });
       } catch (e) { /* audio unavailable */ }
     });
   }
@@ -152,13 +156,72 @@
       return true;
     } catch (e) { return false; }
   }
-  function playSelection(selection) {
-    if (!selection || selection === 'none') return;
+  function playSelection(selection, preview) {
+    if (!selection || selection === 'none') return 0;
     if (selection.indexOf('upload:') === 0) {
-      if (playUpload(selection)) return;
-      selection = 'builtin:pop';
+      if (playUpload(selection)) {
+        if (preview) previewUpload = currentUpload;
+        return 0; // uploaded length unknown; Stop ends it
+      }
+      selection = 'builtin:premium-message';
     }
-    playBuiltin(builtinById(selection.replace('builtin:', '')) || builtinById('pop'));
+    var sound = builtinById(selection.replace('builtin:', ''))
+      || builtinById('premium-message');
+    playBuiltin(sound, undefined, preview ? 'preview' : undefined);
+    var end = 0;
+    ((sound && sound.notes) || []).forEach(function (n) {
+      end = Math.max(end, (n[1] || 0) + (n[2] || 0));
+    });
+    return Math.round(end * 1000);
+  }
+  // Preview (Settings > Sounds / Calls): one at a time, Stop
+  // silences it this moment (re-click, changing the picker, or
+  // starting another preview).
+  function stopPreview() {
+    if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+    previewNodes.forEach(function (n) {
+      try { n.gain.disconnect(); } catch (e) { /* ignore */ }
+      try { n.osc.stop(); } catch (e) { /* ignore */ }
+    });
+    previewNodes = [];
+    if (previewUpload) {
+      try { previewUpload.pause(); } catch (e) { /* ignore */ }
+      if (currentUpload === previewUpload) currentUpload = null;
+      previewUpload = null;
+    }
+  }
+  // Call ringtone patterns (mirror of the call client): premium
+  // and aurora are the pleasant WebAudio defaults, classic/soft/
+  // chime kept. Preview loops like a real incoming call until
+  // stopped.
+  var RINGTONE_PATTERNS = {
+    premium: [[784, 0, .4], [988, .14, .4], [1175, .28, .45], [1568, .44, .65], [1175, .82, .45], [988, .98, .55]],
+    aurora: [[1046, 0, .6], [1318, .14, .6], [1568, .28, .7], [2093, .44, .9]],
+    soft: [[659, 0, .35], [523, .4, .35]],
+    chime: [[880, 0, .25], [1175, .28, .25], [1568, .56, .4]],
+    classic: [[440, 0, .4], [440, .5, .4]],
+  };
+  function playRingtonePattern(kind) {
+    var notes = RINGTONE_PATTERNS[kind];
+    if (!notes || !audioCtx) return 0;
+    var end = 0;
+    notes.forEach(function (n) {
+      end = Math.max(end, n[1] + n[2]);
+      try {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.frequency.value = n[0];
+        osc.type = kind === 'classic' ? 'sine' : 'triangle';
+        var start = audioCtx.currentTime + n[1];
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(kind === 'soft' ? 0.08 : 0.16, start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + n[2]);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + n[2] + 0.05);
+        previewNodes.push({ osc: osc, gain: gain });
+      } catch (e) { /* audio unavailable */ }
+    });
+    return Math.round(end * 1000);
   }
   function canPlay() {
     return enabled && audioReady && cfg && cfg.soundsEnabled !== false;
@@ -250,7 +313,7 @@
       return;
     }
     var sound = builtinById(String(selection || '').replace('builtin:', ''))
-      || builtinById('pop');
+      || builtinById('premium-message');
     if (!sound || !audioCtx) { ringing = false; render(); return; }
     // Continuous loop: schedule cycles back-to-back with a short
     // lookahead so there is never a long silence between rings.
@@ -706,11 +769,26 @@
     sent: function () { if (canPlay()) playSelection(cfg.sentSound); },
     notify: notify,
     preview: function (selection) {
+      stopPreview();
       var ready = cfg ? Promise.resolve() : loadConfig();
       return ready.then(function () { return ensureAudio(); }).then(function () {
-        if (audioCtx) playSelection(selection);
+        return audioCtx ? playSelection(selection, true) : 0;
       });
     },
+    previewRingtone: function (kind) {
+      stopPreview();
+      if (!kind || kind === 'none') return Promise.resolve(0);
+      return ensureAudio().then(function () {
+        if (!audioCtx) return 0;
+        var ms = playRingtonePattern(kind);
+        // Loop like a ringing call until Stop / change.
+        previewTimer = setInterval(function () {
+          playRingtonePattern(kind);
+        }, Math.max(1200, ms + 450));
+        return ms;
+      });
+    },
+    stopPreview: stopPreview,
     refresh: poll,
     // Join success stops the ring THIS moment (not at the next
     // poll); refresh() right after restarts it only if another

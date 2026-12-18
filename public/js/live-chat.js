@@ -44,9 +44,9 @@
   var STRINGS = {
     en: {
       online: 'Online — ', away: 'Away right now — leave a message and we will get back to you',
-      start: 'Start chat', placeholder: 'Type your message...', seen: 'Seen ',
+      start: 'Start chat', placeholder: 'Type your message…', seen: 'Seen ',
       profile: 'So we can help faster, may we have your name and mobile number? (Optional)',
-      name: 'Your name', phone: 'Mobile number (01...)', email: 'Email (optional)',
+      name: 'Your name', phone: 'Mobile number (01…)', email: 'Email (optional)',
       save: 'Save', skip: 'Skip',
       couldNotSend: 'Could not send. Please check your connection and try again.',
       unavailable: 'Chat is unavailable right now. Please try again later or message us on WhatsApp.',
@@ -54,14 +54,14 @@
       talkToUs: 'Talk to us',
       csat: 'Was this chat helpful?',
       csatThanks: 'Thank you for your feedback!',
-      orderChecking: 'Checking your order...',
+      orderChecking: 'Checking your order…',
       orderGeneric: 'We could not find an order with that number and phone. Please check both and try again.',
       fileTooLarge: 'That file is too large.',
       fileType: 'Only photos (JPG, PNG, GIF, WebP), videos (MP4, WebM) and PDF files can be sent.',
       movType: 'MOV videos cannot be played in chat. Please send the video as MP4 or WebM instead.',
       videoTooLarge: 'That video is too large.',
-      sendingFile: 'Sending file...',
-      sendingVideo: 'Sending video...',
+      sendingFile: 'Sending file…',
+      sendingVideo: 'Sending video…',
       faqTitle: 'Frequently asked questions',
       helpCentre: '📚 Help centre — search articles',
       previousChats: 'Previous conversations',
@@ -100,44 +100,44 @@
       recording: 'Recording…', sendVoice: 'Send voice note',
       micDenied: 'Microphone access was denied. Please allow the microphone for this site, then try again.',
       micUnsupported: 'Voice recording is not supported in this browser. Please type your message instead.',
-      sendingVoice: 'Sending voice note...',
+      sendingVoice: 'Sending voice note…',
       stopRecording: 'Stop recording',
       agoSeconds: 's ago', agoMinutes: 'm ago',
       noSound: 'No sound detected — please check your microphone, then record again.',
       autoReply: 'অটো রিপ্লাই',
       humanSupport: 'মানব সাপোর্ট',
-      connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে...',
+      connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে…',
       humanRequested: 'মানব সাপোর্ট চাওয়া হয়েছে — একজন এজেন্ট শীঘ্রই এই চ্যাটে যোগ দেবেন।',
       humanFailed: 'মানব সাপোর্ট চাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
       bookAppointment: '📅 Book an appointment',
       book: 'Book',
       booked: '✅ Booked! We will confirm soon.',
       bookFailed: 'Could not book. Please try again.',
-      bookNeedDetails: 'Please choose a date and give your name and a valid mobile number (01...).',
-      bookingSending: 'Booking...',
+      bookNeedDetails: 'Please choose a date and give your name and a valid mobile number (01…).',
+      bookingSending: 'Booking…',
       queuePosition: 'আপনি সারিতে {position} নম্বরে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
       queueNext: 'আপনি সারির সামনে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
       callbackDone: 'ধন্যবাদ! আপনার কলব্যাক অনুরোধ পেয়েছি — আমরা ফোন করব।',
       callbackAlready: 'আপনার কলব্যাক অনুরোধ আগেই পেয়েছি — আমরা ফোন করব।',
-      callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01...) দিয়ে আবার চেষ্টা করুন।',
-      callbackSending: 'পাঠানো হচ্ছে...',
+      callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01…) দিয়ে আবার চেষ্টা করুন।',
+      callbackSending: 'পাঠানো হচ্ছে…',
       newMessage: 'নতুন বার্তা',
       notifyEnable: 'নোটিফিকেশন চালু করুন',
       notifyOn: 'নোটিফিকেশন চালু আছে',
       notifyBlocked: 'ব্রাউজারে নোটিফিকেশন বন্ধ আছে',
       buyNow: '🛒 অর্ডার করুন', viewProduct: 'পণ্য দেখুন',
       buyOutOfStock: 'স্টকে নেই', buyFreeDelivery: 'ফ্রি ডেলিভারি',
-      buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে...',
+      buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে…',
       buyFailed: 'অর্ডার করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
-      buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01...) ও সম্পূর্ণ ঠিকানা দিন।',
+      buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01…) ও সম্পূর্ণ ঠিকানা দিন।',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
     bn: {
       online: 'অনলাইন — ', away: 'এখন আমরা নেই — বার্তা রেখে যান, আমরা যত তাড়াতাড়ি সম্ভব উত্তর দেব',
-      start: 'চ্যাট শুরু করুন', placeholder: 'আপনার বার্তা লিখুন...', seen: 'দেখা হয়েছে ',
+      start: 'চ্যাট শুরু করুন', placeholder: 'আপনার বার্তা লিখুন…', seen: 'দেখা হয়েছে ',
       profile: 'দ্রুত সাহায্য করতে আপনার নাম ও মোবাইল নম্বর দেবেন কি? (ঐচ্ছিক)',
-      name: 'আপনার নাম', phone: 'মোবাইল নম্বর (01...)', email: 'ইমেইল (ঐচ্ছিক)',
+      name: 'আপনার নাম', phone: 'মোবাইল নম্বর (01…)', email: 'ইমেইল (ঐচ্ছিক)',
       save: 'সেভ করুন', skip: 'বাদ দিন',
       couldNotSend: 'পাঠানো যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
       unavailable: 'এখন চ্যাট পাওয়া যাচ্ছে না। অনুগ্রহ করে পরে আবার চেষ্টা করুন অথবা WhatsApp-এ বার্তা পাঠান।',
@@ -145,14 +145,14 @@
       talkToUs: 'আমাদের সাথে কথা বলুন',
       csat: 'এই চ্যাটটি কি সহায়ক ছিল?',
       csatThanks: 'আপনার মতামতের জন্য ধন্যবাদ!',
-      orderChecking: 'আপনার অর্ডার পরীক্ষা করা হচ্ছে...',
+      orderChecking: 'আপনার অর্ডার পরীক্ষা করা হচ্ছে…',
       orderGeneric: 'ওই নম্বর ও মোবাইল নম্বরে কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে দুটোই পরীক্ষা করে আবার চেষ্টা করুন।',
       fileTooLarge: 'ফাইলটি অনেক বড়।',
       fileType: 'শুধু ছবি (JPG, PNG, GIF, WebP), ভিডিও (MP4, WebM) ও PDF ফাইল পাঠানো যাবে।',
       movType: 'MOV ভিডিও চ্যাটে চালানো যায় না। অনুগ্রহ করে ভিডিওটি MP4 বা WebM হিসেবে পাঠান।',
       videoTooLarge: 'ভিডিওটি অনেক বড়।',
-      sendingFile: 'ফাইল পাঠানো হচ্ছে...',
-      sendingVideo: 'ভিডিও পাঠানো হচ্ছে...',
+      sendingFile: 'ফাইল পাঠানো হচ্ছে…',
+      sendingVideo: 'ভিডিও পাঠানো হচ্ছে…',
       faqTitle: 'সাধারণ জিজ্ঞাসা',
       helpCentre: '📚 হেল্প সেন্টার — আর্টিকেল খুঁজুন',
       previousChats: 'আগের কথোপকথন',
@@ -177,7 +177,7 @@
       thumbsUp: 'ভালো লেগেছে', thumbsDown: 'ভালো লাগেনি',
       closePhoto: 'ছবি বন্ধ করুন', chatPhoto: 'চ্যাটের ছবি',
       photo: 'ছবি', video: 'ভিডিও', pdfFile: 'PDF ফাইল', orderLabel: 'অর্ডার',
-      maximum: 'সর্বোচ্চ', typingLabel: 'টাইপ করছেন...',
+      maximum: 'সর্বোচ্চ', typingLabel: 'টাইপ করছেন…',
       tooLong: 'বার্তাটি অনেক বড় (সর্বোচ্চ 2000 অক্ষর)। অনুগ্রহ করে ছোট করে আবার চেষ্টা করুন।',
       downloadTranscript: 'ট্রান্সক্রিপ্ট ডাউনলোড করুন',
       csatComment: 'আরও কিছু বলুন (ঐচ্ছিক)',
@@ -191,36 +191,36 @@
       recording: 'রেকর্ড হচ্ছে…', sendVoice: 'ভয়েস নোট পাঠান',
       micDenied: 'মাইক্রোফোনের অনুমতি দেওয়া হয়নি। অনুগ্রহ করে এই সাইটের জন্য মাইক্রোফোনের অনুমতি দিয়ে আবার চেষ্টা করুন।',
       micUnsupported: 'এই ব্রাউজারে ভয়েস রেকর্ড করা যাবে না। অনুগ্রহ করে লিখে বার্তা পাঠান।',
-      sendingVoice: 'ভয়েস নোট পাঠানো হচ্ছে...',
+      sendingVoice: 'ভয়েস নোট পাঠানো হচ্ছে…',
       stopRecording: 'রেকর্ড বন্ধ করুন',
       agoSeconds: ' সেকেন্ড আগে', agoMinutes: ' মিনিট আগে',
       noSound: 'কোনো শব্দ পাওয়া যায়নি — অনুগ্রহ করে মাইক্রোফোন পরীক্ষা করে আবার রেকর্ড করুন।',
       autoReply: 'অটো রিপ্লাই',
       humanSupport: 'মানব সাপোর্ট',
-      connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে...',
+      connectingHuman: 'মানব সাপোর্টে যুক্ত করা হচ্ছে…',
       humanRequested: 'মানব সাপোর্ট চাওয়া হয়েছে — একজন এজেন্ট শীঘ্রই এই চ্যাটে যোগ দেবেন।',
       humanFailed: 'মানব সাপোর্ট চাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
       bookAppointment: '📅 অ্যাপয়েন্টমেন্ট বুক করুন',
       book: 'বুক করুন',
       booked: '✅ বুক করা হয়েছে! আমরা শীঘ্রই নিশ্চিত করব।',
       bookFailed: 'বুক করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
-      bookNeedDetails: 'অনুগ্রহ করে তারিখ, আপনার নাম ও সঠিক মোবাইল নম্বর (01...) দিন।',
-      bookingSending: 'বুক করা হচ্ছে...',
+      bookNeedDetails: 'অনুগ্রহ করে তারিখ, আপনার নাম ও সঠিক মোবাইল নম্বর (01…) দিন।',
+      bookingSending: 'বুক করা হচ্ছে…',
       queuePosition: 'আপনি সারিতে {position} নম্বরে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
       queueNext: 'আপনি সারির সামনে আছেন। আনুমানিক অপেক্ষা প্রায় {minutes} মিনিট।',
       callbackDone: 'ধন্যবাদ! আপনার কলব্যাক অনুরোধ পেয়েছি — আমরা ফোন করব।',
       callbackAlready: 'আপনার কলব্যাক অনুরোধ আগেই পেয়েছি — আমরা ফোন করব।',
-      callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01...) দিয়ে আবার চেষ্টা করুন।',
-      callbackSending: 'পাঠানো হচ্ছে...',
+      callbackFailed: 'কলব্যাক অনুরোধ পাঠানো যায়নি। অনুগ্রহ করে সঠিক মোবাইল নম্বর (01…) দিয়ে আবার চেষ্টা করুন।',
+      callbackSending: 'পাঠানো হচ্ছে…',
       newMessage: 'নতুন বার্তা',
       notifyEnable: 'নোটিফিকেশন চালু করুন',
       notifyOn: 'নোটিফিকেশন চালু আছে',
       notifyBlocked: 'ব্রাউজারে নোটিফিকেশন বন্ধ আছে',
       buyNow: '🛒 অর্ডার করুন', viewProduct: 'পণ্য দেখুন',
       buyOutOfStock: 'স্টকে নেই', buyFreeDelivery: 'ফ্রি ডেলিভারি',
-      buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে...',
+      buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে…',
       buyFailed: 'অর্ডার করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
-      buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01...) ও সম্পূর্ণ ঠিকানা দিন।',
+      buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01…) ও সম্পূর্ণ ঠিকানা দিন।',
     },
   };
   var lang = 'en';
@@ -3730,9 +3730,11 @@
       bluetoothHint: 'Bluetooth headset: connect it in your device Bluetooth settings first, then pick it above (where the browser allows choosing). A browser cannot switch a phone earpiece/speaker route directly.',
       volume: 'Volume', videoQuality: 'Video quality',
       qualityAuto: 'Auto', qualityDataSaver: 'Data saver',
-      ringtone: 'Ringtone', ringtone_classic: 'Classic',
+      ringtone: 'Ringtone', ringtone_premium: 'Premium (recommended)',
+      ringtone_aurora: 'Aurora', ringtone_classic: 'Classic',
       ringtone_soft: 'Soft', ringtone_chime: 'Chime',
-      ringtone_none: 'Silent',
+      ringtone_none: 'Silent', ringtone_preview: '▶ Play preview',
+      ringtone_stop: '■ Stop',
       audioProcessing: 'Audio processing',
       noiseSuppression: 'Noise suppression',
       echoCancellation: 'Echo cancellation',
@@ -3820,9 +3822,11 @@
       bluetoothHint: 'ব্লুটুথ হেডসেট: আগে ডিভাইসের ব্লুটুথ সেটিংসে কানেক্ট করুন, তারপর উপরে বেছে নিন (ব্রাউজার অনুমতি দিলে)। ব্রাউজার ফোনের ইয়ারপিস/স্পিকার রুট সরাসরি বদলাতে পারে না।',
       volume: 'শব্দের মাত্রা', videoQuality: 'ভিডিওর মান',
       qualityAuto: 'অটো', qualityDataSaver: 'ডেটা সেভার',
-      ringtone: 'রিংটোন', ringtone_classic: 'ক্লাসিক',
+      ringtone: 'রিংটোন', ringtone_premium: 'প্রিমিয়াম (সুপারিশকৃত)',
+      ringtone_aurora: 'অরোরা', ringtone_classic: 'ক্লাসিক',
       ringtone_soft: 'নরম', ringtone_chime: 'ঘণ্টা',
-      ringtone_none: 'নীরব',
+      ringtone_none: 'নীরব', ringtone_preview: '▶ প্রিভিউ শুনুন',
+      ringtone_stop: '■ বন্ধ করুন',
       audioProcessing: 'অডিও প্রসেসিং',
       noiseSuppression: 'শব্দ দমন (নয়েজ সাপ্রেশন)',
       echoCancellation: 'প্রতিধ্বনি বাতিল (ইকো ক্যানসেলেশন)',
@@ -3842,7 +3846,7 @@
   };
   var CS = CALL_STRINGS[callCfg.lang] || CALL_STRINGS.en;
   var CALL_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
-  var CALL_RINGTONES = ['classic', 'soft', 'chime', 'none'];
+  var CALL_RINGTONES = ['premium', 'aurora', 'classic', 'soft', 'chime', 'none'];
   var CALL_EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset',
     'bg-night', 'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
   // Original line icons (feat/chat-call-design): the call screen
@@ -6635,10 +6639,22 @@
   function ringtoneChoice() {
     var chosen = localPref('ringtone', '');
     if (CALL_RINGTONES.indexOf(chosen) >= 0) return chosen;
-    var dflt = callSetting('ringtone', 'classic');
-    return CALL_RINGTONES.indexOf(dflt) >= 0 ? dflt : 'classic';
+    var dflt = callSetting('ringtone', 'premium');
+    return CALL_RINGTONES.indexOf(dflt) >= 0 ? dflt : 'premium';
   }
-  function playRingtoneOnce(kind) {
+  var ringtonePreviewTimer = null;
+  var ringtonePreviewNodes = [];
+  function stopRingtonePreview() {
+    if (ringtonePreviewTimer) {
+      clearInterval(ringtonePreviewTimer); ringtonePreviewTimer = null;
+    }
+    ringtonePreviewNodes.forEach(function (n) {
+      try { n.gain.disconnect(); } catch (e) { /* ignore */ }
+      try { n.osc.stop(); } catch (e) { /* ignore */ }
+    });
+    ringtonePreviewNodes = [];
+  }
+  function playRingtoneOnce(kind, preview) {
     try {
       var AC = typeof window !== 'undefined'
         && (window.AudioContext || window.webkitAudioContext);
@@ -6646,9 +6662,14 @@
       if (!ringtoneCtx) ringtoneCtx = new AC();
       var ctx = ringtoneCtx;
       if (ctx.resume) ctx.resume().catch(function () {});
-      var notes = kind === 'soft' ? [[659, 0, .35], [523, .4, .35]]
-        : kind === 'chime' ? [[880, 0, .25], [1175, .28, .25], [1568, .56, .4]]
-        : [[440, 0, .4], [440, .5, .4]]; // classic double-ring
+      var notes = kind === 'premium'
+        ? [[784, 0, .4], [988, .14, .4], [1175, .28, .45],
+           [1568, .44, .65], [1175, .82, .45], [988, .98, .55]]
+        : kind === 'aurora'
+          ? [[1046, 0, .6], [1318, .14, .6], [1568, .28, .7], [2093, .44, .9]]
+          : kind === 'soft' ? [[659, 0, .35], [523, .4, .35]]
+            : kind === 'chime' ? [[880, 0, .25], [1175, .28, .25], [1568, .56, .4]]
+              : [[440, 0, .4], [440, .5, .4]]; // classic double-ring
       notes.forEach(function (n) {
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();
@@ -6662,6 +6683,7 @@
         osc.connect(gain); gain.connect(ctx.destination);
         osc.start(ctx.currentTime + n[1]);
         osc.stop(ctx.currentTime + n[1] + n[2] + 0.05);
+        if (preview) ringtonePreviewNodes.push({ osc: osc, gain: gain });
       });
     } catch (e) { /* sound is best-effort; banner still shows */ }
   }
@@ -6689,6 +6711,7 @@
   }
   function stopIncomingAlerts() {
     if (ringtoneTimer) { clearInterval(ringtoneTimer); ringtoneTimer = null; }
+    stopRingtonePreview();
     if (callState.vibrateTimer) {
       clearInterval(callState.vibrateTimer);
       callState.vibrateTimer = null;
@@ -8090,9 +8113,32 @@
       opt.textContent = CS['ringtone_' + opt.value];
     });
     rSel.value = ringtoneChoice();
+    var ringPreviewBtn = document.createElement('button');
+    ringPreviewBtn.type = 'button';
+    ringPreviewBtn.id = 'glc-call-x-ringtone-preview';
+    ringPreviewBtn.textContent = CS.ringtone_preview;
+    ringPreviewBtn.setAttribute('aria-pressed', 'false');
+    ring.appendChild(ringPreviewBtn);
+    var ringPreviewing = false;
+    function setRingPreview(on) {
+      ringPreviewing = on;
+      ringPreviewBtn.textContent = on ? CS.ringtone_stop : CS.ringtone_preview;
+      ringPreviewBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (!on) stopRingtonePreview();
+    }
+    ringPreviewBtn.addEventListener('click', function () {
+      if (ringPreviewing) { setRingPreview(false); return; }
+      if (rSel.value === 'none') return;
+      setRingPreview(true);
+      playRingtoneOnce(rSel.value, true);
+      ringtonePreviewTimer = setInterval(function () {
+        playRingtoneOnce(rSel.value, true);
+      }, 2600);
+    });
     rSel.addEventListener('change', function () {
       savePref('ringtone', rSel.value);
-      if (rSel.value !== 'none') playRingtoneOnce(rSel.value);
+      // Changing the ringtone stops any preview (Play hears the new one).
+      if (ringPreviewing) setRingPreview(false);
     });
     var audio = add('<b></b>');
     audio.querySelector('b').textContent = CS.audioProcessing;

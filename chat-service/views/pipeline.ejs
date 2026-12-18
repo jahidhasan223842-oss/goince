@@ -14,7 +14,7 @@
       <label class="chat-filter-field">Search <input type="search" name="q" value="<%= q %>" placeholder="Deal title…"></label>
       <button type="submit" class="chat-btn chat-btn-sm">Filter</button>
     </form>
-    <p class="hint" style="margin-top:10px;"><% stages.forEach(function (st) { %><span class="chat-pill chat-pill-department"><%= st %>: <%= totals[st] ? totals[st].count : 0 %> deal(s), ৳<%= totals[st] ? totals[st].total : 0 %></span> <% }) %></p>
+    <p class="hint" style="margin-top:10px;"><% stages.forEach(function (st) { %><span class="chat-pill chat-pill-department"><%= st %>: <%= totals[st] ? totals[st].count : 0 %> deal<%= totals[st] && totals[st].count === 1 ? '' : 's' %>, ৳<%= totals[st] ? totals[st].total : 0 %></span> <% }) %></p>
   </section>
   <section>
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💼</span><div><h2>Add deal</h2></div></div>
@@ -30,7 +30,7 @@
   <% stages.forEach(function (st) { var inStage = deals.filter(function (d) { return d.stage === st; }); %>
   <section>
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📌</span><div><h2><%= st %></h2>
-    <p class="hint"><%= inStage.length %> deal(s) · ৳<%= inStage.reduce(function (a, d) { return a + d.value; }, 0) %></p></div></div>
+    <p class="hint"><%= inStage.length %> deal<%= inStage.length === 1 ? '' : 's' %> · ৳<%= inStage.reduce(function (a, d) { return a + d.value; }, 0) %></p></div></div>
     <% if (!inStage.length) { %><p class="hint">No deals in this stage.</p><% } %>
     <% inStage.forEach(function (d) { %>
     <div class="chat-agent-row" draggable="true" data-deal-id="<%= d.id %>">

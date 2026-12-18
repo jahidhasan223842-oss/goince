@@ -163,12 +163,12 @@
       <div class="people" id="people-list"></div>
       <h3 data-i18n="addParticipant">ব্যক্তি যোগ করুন</h3>
       <div class="row">
-        <input type="text" id="invite-link" readonly style="flex:1;min-width:220px;padding:10px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;">
+        <input type="text" id="invite-link" readonly aria-label="Invite link" style="flex:1;min-width:min(220px,100%);padding:10px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;">
         <button type="button" class="btn ghost" id="invite-copy"><span data-i18n="copyLink">লিংক কপি করুন</span></button>
       </div>
       <p class="hint" data-i18n="inviteNote">এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।</p>
       <div class="row" id="invite-agent-row" hidden style="margin-top:10px;">
-        <select id="invite-agent-select" style="flex:1;min-width:200px;padding:10px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;"></select>
+        <select id="invite-agent-select" aria-label="Invite agent" style="flex:1;min-width:min(200px,100%);padding:10px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;"></select>
         <button type="button" class="btn ghost" id="invite-agent-btn">Agent-কে আমন্ত্রণ / Invite agent</button>
       </div>
     </div>
@@ -176,7 +176,7 @@
       <h3 data-i18n="inCallChat">কলের চ্যাট</h3>
       <div class="chatlog" id="chat-log"></div>
       <div class="row">
-        <input type="text" id="chat-input" maxlength="500" style="flex:1;min-width:200px;padding:11px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;">
+        <input type="text" id="chat-input" maxlength="500" aria-label="Call chat message" style="flex:1;min-width:min(200px,100%);padding:11px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;">
         <button type="button" class="btn" id="chat-send"><span data-i18n="send">পাঠান</span></button>
       </div>
     </div>

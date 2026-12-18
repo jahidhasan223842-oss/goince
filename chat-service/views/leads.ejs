@@ -1,7 +1,7 @@
 <%- include('partials/head', { title: 'Leads' }) %>
 <%- include('partials/alerts-script') %>
 <div class="chat-page-head">
-  <div><h1>Leads</h1><p>Customers who left a mobile number or email — <%= leads.length %> lead(s).</p></div>
+  <div><h1>Leads</h1><p>Customers who left a mobile number or email — <%= leads.length %> lead<%= leads.length === 1 ? '' : 's' %>.</p></div>
   <span><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/leads?format=csv">Download CSV</a>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a></span>
 </div>
@@ -9,7 +9,7 @@
   <section style="overflow-x:auto;">
     <% if (!leads.length) { %><p class="hint">No leads yet. When a customer shares a mobile number or email in chat, they appear here.</p><% } else { %>
     <table class="chat-ticket-table">
-      <thead><tr><th>Name</th><th>Mobile</th><th>Email</th><th>Chat</th><th>Status</th><th>Tags</th><th>Last message</th></tr></thead>
+      <thead><tr><th scope="col">Name</th><th scope="col">Mobile</th><th scope="col">Email</th><th scope="col">Chat</th><th scope="col">Status</th><th scope="col">Tags</th><th scope="col">Last message</th></tr></thead>
       <tbody><% leads.forEach(function (l) { %><tr>
         <td><%= l.name %></td><td><%= l.phone || '—' %></td><td><%= l.email || '—' %></td>
         <td><a href="/admin/conversations/<%= l.id %>">Chat #<%= l.id %></a></td>

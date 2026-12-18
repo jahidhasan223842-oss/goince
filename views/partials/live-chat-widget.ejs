@@ -22,8 +22,8 @@
         <span class="glc-online"><span class="glc-dot glc-dot-away" id="glc-dot" aria-hidden="true"></span><span id="glc-presence">Chat with us</span></span>
       </div>
       <div class="glc-header-actions">
-        <button type="button" id="glc-call-voice" class="glc-end-chat glc-header-call" title="Voice call" aria-label="ভয়েস কল"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>কল</span></button>
-        <button type="button" id="glc-call-video" class="glc-end-chat glc-header-call" title="Video call" aria-label="ভিডিও কল"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>ভিডিও</span></button>
+        <button type="button" id="glc-call-voice" class="glc-end-chat glc-header-call" title="ভয়েস কল" aria-label="ভয়েস কল"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>কল</span></button>
+        <button type="button" id="glc-call-video" class="glc-end-chat glc-header-call" title="ভিডিও কল" aria-label="ভিডিও কল"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>ভিডিও</span></button>
         <button type="button" id="glc-notify-btn" class="glc-end-chat glc-notify-btn" title="নোটিফিকেশন চালু করুন" aria-label="নোটিফিকেশন চালু করুন" aria-pressed="false">🔕</button>
         <button type="button" id="glc-end-chat" class="glc-end-chat" hidden>End chat</button>
       </div>
@@ -111,9 +111,9 @@
       </div>
       <div id="glc-profile" class="glc-profile" hidden>
         <p id="glc-profile-text">So we can help faster, may we have your name and mobile number? (Optional)</p>
-        <input type="text" id="glc-profile-name" placeholder="Your name" autocomplete="name" maxlength="80">
-        <input type="tel" id="glc-profile-phone" placeholder="Mobile number (01...)" autocomplete="tel" maxlength="20">
-        <input type="email" id="glc-profile-email" placeholder="Email (optional)" autocomplete="email" maxlength="254">
+        <input type="text" id="glc-profile-name" placeholder="Your name" aria-label="Your name" autocomplete="name" maxlength="80">
+        <input type="tel" id="glc-profile-phone" placeholder="Mobile number (01…)" aria-label="Mobile number" autocomplete="tel" maxlength="20">
+        <input type="email" id="glc-profile-email" placeholder="Email (optional)" aria-label="Email (optional)" autocomplete="email" maxlength="254">
         <div class="glc-profile-btns">
           <button type="button" id="glc-profile-save" class="glc-profile-save">Save</button>
           <button type="button" id="glc-profile-skip" class="glc-profile-skip">Skip</button>
@@ -122,8 +122,8 @@
 
       <div id="glc-order-form" class="glc-order-form" hidden>
         <p id="glc-order-intro">Enter your order number and the mobile number you ordered with.</p>
-        <input type="text" id="glc-order-number" placeholder="Order number (e.g. 1234)" inputmode="numeric" maxlength="20">
-        <input type="tel" id="glc-order-phone" placeholder="Mobile number (01...)" autocomplete="tel" maxlength="20">
+        <input type="text" id="glc-order-number" placeholder="Order number (e.g. 1234)" aria-label="Order number" inputmode="numeric" maxlength="20">
+        <input type="tel" id="glc-order-phone" placeholder="Mobile number (01…)" aria-label="Mobile number" autocomplete="tel" maxlength="20">
         <div class="glc-profile-btns">
           <button type="button" id="glc-order-check" class="glc-profile-save">Check status</button>
           <button type="button" id="glc-order-cancel" class="glc-profile-skip">Cancel</button>
@@ -144,9 +144,9 @@
           <button type="button" id="glc-buy-close" class="glc-buy-close" aria-label="বাতিল">✕</button>
         </div>
         <p id="glc-buy-intro">ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দেবেন।</p>
-        <input type="text" id="glc-buy-customer" placeholder="আপনার নাম" autocomplete="name" maxlength="80">
-        <input type="tel" id="glc-buy-phone" placeholder="মোবাইল নম্বর (01...)" autocomplete="tel" maxlength="20">
-        <textarea id="glc-buy-address" placeholder="সম্পূর্ণ ঠিকানা (বাসা/রোড, এলাকা, জেলা)" autocomplete="street-address" maxlength="500" rows="2"></textarea>
+        <input type="text" id="glc-buy-customer" placeholder="আপনার নাম" aria-label="আপনার নাম" autocomplete="name" maxlength="80">
+        <input type="tel" id="glc-buy-phone" placeholder="মোবাইল নম্বর (01…)" aria-label="মোবাইল নম্বর" autocomplete="tel" maxlength="20">
+        <textarea id="glc-buy-address" placeholder="সম্পূর্ণ ঠিকানা (বাসা/রোড, এলাকা, জেলা)" aria-label="সম্পূর্ণ ঠিকানা" autocomplete="street-address" maxlength="500" rows="2"></textarea>
         <div class="glc-buy-row">
           <label class="glc-buy-field"><span id="glc-buy-zone-label">ডেলিভারি এলাকা</span>
             <select id="glc-buy-zone">
@@ -176,15 +176,15 @@
       </div>
       <div id="glc-callback" class="glc-order-form" hidden>
         <p id="glc-callback-intro">আপনার মোবাইল নম্বর দিন — আমরা আপনাকে ফোন করব।</p>
-        <input type="text" id="glc-callback-name" placeholder="আপনার নাম" autocomplete="name" maxlength="80">
-        <input type="tel" id="glc-callback-phone" placeholder="মোবাইল নম্বর (01...)" autocomplete="tel" maxlength="20">
+        <input type="text" id="glc-callback-name" placeholder="আপনার নাম" aria-label="আপনার নাম" autocomplete="name" maxlength="80">
+        <input type="tel" id="glc-callback-phone" placeholder="মোবাইল নম্বর (01…)" aria-label="মোবাইল নম্বর" autocomplete="tel" maxlength="20">
         <select id="glc-callback-time" aria-label="কখন ফোন করব">
           <option value="asap">যত তাড়াতাড়ি সম্ভব</option>
           <option value="morning">সকাল (৯টা–১২টা)</option>
           <option value="afternoon">দুপুর (১২টা–৫টা)</option>
           <option value="evening">সন্ধ্যা (৫টা–১০টা)</option>
         </select>
-        <input type="text" id="glc-callback-note" placeholder="কী বিষয়ে? (ঐচ্ছিক)" maxlength="500">
+        <input type="text" id="glc-callback-note" placeholder="কী বিষয়ে? (ঐচ্ছিক)" aria-label="কী বিষয়ে? (ঐচ্ছিক)" maxlength="500">
         <div class="glc-profile-btns">
           <button type="button" id="glc-callback-send" class="glc-profile-save">কলব্যাক পাঠান</button>
           <button type="button" id="glc-callback-cancel" class="glc-profile-skip">বাতিল</button>
@@ -200,7 +200,7 @@
         </div>
         <div id="glc-csat-comment-wrap" class="glc-csat-comment-wrap" hidden>
           <div id="glc-csat-reasons" class="glc-csat-reasons" role="group" aria-label="কারণ বেছে নিন"></div>
-          <textarea id="glc-csat-comment" rows="2" maxlength="500" placeholder="Tell us more (optional)"></textarea>
+          <textarea id="glc-csat-comment" rows="2" maxlength="500" placeholder="Tell us more (optional)" aria-label="Tell us more (optional)"></textarea>
           <button type="button" id="glc-csat-send" class="glc-profile-save">Send feedback</button>
         </div>
       </div>
@@ -211,9 +211,9 @@
         <a id="glc-download-transcript" class="glc-download-transcript" href="#" download>Download transcript</a>
       </div>
       <div id="glc-seen" class="glc-seen" hidden></div>
-      <div id="glc-typing" class="glc-typing" aria-label="Agent is typing" hidden><span></span><span></span><span></span></div>
+      <div id="glc-typing" class="glc-typing" role="status" aria-label="Agent is typing" hidden><span></span><span></span><span></span></div>
 
-      <div class="glc-emoji-menu" id="glc-emoji-menu" hidden></div>
+      <div class="glc-emoji-menu" id="glc-emoji-menu" role="group" aria-label="Emoji" hidden></div>
       <div class="glc-attach-preview" id="glc-attach-preview" hidden>
         <div class="glc-attach-preview-media" id="glc-attach-preview-media"></div>
         <div class="glc-attach-preview-meta" id="glc-attach-preview-meta"></div>
@@ -227,7 +227,7 @@
         <input type="file" id="glc-attach-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,video/mp4,video/webm" hidden>
         <button type="button" id="glc-mic-btn" class="glc-attach-btn" aria-label="Record a voice note" title="Record a voice note" hidden>🎙</button>
         <button type="button" id="glc-emoji-btn" class="glc-emoji-btn" aria-label="Emoji" aria-expanded="false">😊</button>
-        <textarea id="glc-input" placeholder="Type your message..." aria-label="Type your message" maxlength="2000" rows="1"></textarea>
+        <textarea id="glc-input" placeholder="Type your message…" aria-label="Type your message" maxlength="2000" rows="1"></textarea>
         <button type="submit" class="glc-send" id="glc-send" aria-label="Send message">➤</button>
       </form>
     </div>
@@ -240,7 +240,7 @@
     <button type="button" id="glc-call-pill-mute" class="glc-call-pill-btn" aria-pressed="false" hidden><span class="glc-call-btn-label">মিউট</span></button>
     <button type="button" id="glc-call-pill-end" class="glc-call-pill-btn glc-call-pill-end" hidden><span class="glc-call-btn-label">শেষ করুন</span></button>
   </div>
-  <div id="glc-lightbox" class="glc-lightbox" hidden>
+  <div id="glc-lightbox" class="glc-lightbox" role="dialog" aria-label="Chat photo" hidden>
     <button type="button" id="glc-lightbox-close" class="glc-lightbox-close" aria-label="Close photo">✕</button>
     <img id="glc-lightbox-img" alt="Chat photo">
   </div>

@@ -11,9 +11,9 @@
 
 <div class="chat-scroll">
 <div class="chat-settings">
-  <% if (saved) { %><div class="chat-saved">Chat settings saved.<% if (typeof inviteCode !== 'undefined' && inviteCode) { %> Invite code for <%= inviteEmail %>: <b><%= inviteCode %></b> — share it with them; they accept at /admin/accept-invite.<% } %></div><% } %>
+  <% if (saved) { %><div class="chat-saved" role="status">Chat settings saved.<% if (typeof inviteCode !== 'undefined' && inviteCode) { %> Invite code for <%= inviteEmail %>: <b><%= inviteCode %></b> — share it with them; they accept at /admin/accept-invite.<% } %></div><% } %>
   <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own photo, name, email, password and two-factor authentication (2FA) are in My Profile (top-right profile menu), and your Online/Away status is the button at the top.</div><% } %>
-  <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:var(--danger-bg, #fee2e2);border-color:var(--danger-border, #fca5a5);color:var(--danger, #b91c1c);"><%= settingsError %></div><% } %>
+  <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:var(--danger-bg, #fee2e2);border-color:var(--danger-border, #fca5a5);color:var(--danger, #b91c1c);" role="alert"><%= settingsError %></div><% } %>
 
 
 <div class="chat-settings-back" id="settings-back" hidden>
@@ -40,12 +40,12 @@
   <a class="chat-settings-nav-item" href="/admin/settings#departments" data-advanced="1" data-settings-nav="departments" data-panels="departments" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Optional. Off by default — no picker, filter or ring routing.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#ban-list" data-advanced="1" data-settings-nav="ban-list" data-panels="ban-list"><span class="chat-settings-icon" aria-hidden="true">🚫</span><span><b>Ban List</b><span class="desc">Banned visitors and IPs; unban any time.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#chat-widget" data-advanced="1" data-settings-nav="chat-widget" data-panels="widget,widget-appearance,features" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Chat Widget</b><span class="desc">Language, colour, side, country rule, features and attention grabber.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#widget-behavior" data-advanced="1" data-settings-nav="widget-behavior" data-panels="widget-behavior" data-save="1"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><span><b>Widget behaviour</b><span class="desc">Wait time, previews, typing, hide rules, click action.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#widget-behavior" data-advanced="1" data-settings-nav="widget-behavior" data-panels="widget-behavior" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🎛️</span><span><b>Widget behaviour</b><span class="desc">Wait time, previews, typing, hide rules, click action.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#widget-content" data-advanced="1" data-settings-nav="widget-content" data-panels="widget-content" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📝</span><span><b>Widget content</b><span class="desc">State texts, home cards, pre-chat/offline fields, consent.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#widget-profiles" data-advanced="1" data-settings-nav="widget-profiles" data-panels="widget-profiles"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Widget profiles</b><span class="desc">Named widget configs with embed snippet.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#overview" data-advanced="1" data-settings-nav="overview" data-panels="overview" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏠</span><span><b>Overview</b><span class="desc">Property name, URL, status, timezone, language.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#widget-profiles" data-advanced="1" data-settings-nav="widget-profiles" data-panels="widget-profiles"><span class="chat-settings-icon" aria-hidden="true">🪪</span><span><b>Widget profiles</b><span class="desc">Named widget configs with embed snippet.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#overview" data-advanced="1" data-settings-nav="overview" data-panels="overview" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🌐</span><span><b>Overview</b><span class="desc">Property name, URL, status, timezone, language.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#triggers" data-advanced="1" data-settings-nav="triggers" data-panels="triggers"><span class="chat-settings-icon" aria-hidden="true">🎯</span><span><b>Triggers</b><span class="desc">Automatic message when a visitor stays, returns or opens a page.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#automations" data-advanced="1" data-settings-nav="automations" data-panels="automations"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Automations</b><span class="desc">Rules: event + condition + action, templates and run log.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#automations" data-advanced="1" data-settings-nav="automations" data-panels="automations"><span class="chat-settings-icon" aria-hidden="true">🔁</span><span><b>Automations</b><span class="desc">Rules: event + condition + action, templates and run log.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#channels" data-advanced="1" data-settings-nav="channels" data-panels="channels"><span class="chat-settings-icon" aria-hidden="true">📡</span><span><b>Channels</b><span class="desc">Telegram bot, WhatsApp, Messenger, Instagram, SMS, LINE, email.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#integrations" data-advanced="1" data-settings-nav="integrations" data-panels="integrations"><span class="chat-settings-icon" aria-hidden="true">🔌</span><span><b>Integrations</b><span class="desc">Webhooks and API keys for the chat API.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#pipeline-booking" data-advanced="1" data-settings-nav="pipeline-booking" data-panels="pipeline-booking" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💼</span><span><b>Pipeline & booking</b><span class="desc">Deal stages, feedback board, appointment booking.</span></span></a>
@@ -278,12 +278,12 @@
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🕐</span><div><h2>Operating hours (Asia/Dhaka)</h2>
       <p class="hint">Inside these hours the chat shows “Online”. Outside them it shows “Away” with your away message — unless you are active in this console, which also counts as online. The Go away / Go online button at the top overrides this.</p></div></div>
       <table class="chat-hours-table">
-        <tr><th>Day</th><th>Opens</th><th>Closes</th><th>Closed all day</th></tr>
+        <tr><th scope="col">Day</th><th scope="col">Opens</th><th scope="col">Closes</th><th scope="col">Closed all day</th></tr>
         <% days.forEach(function (d) { %>
         <tr>
           <td><%= dayLabels[d] %></td>
-          <td><input type="time" name="hours_<%= d %>_open" value="<%= cfg.hours[d].open %>"></td>
-          <td><input type="time" name="hours_<%= d %>_close" value="<%= cfg.hours[d].close %>"></td>
+          <td><input type="time" aria-label="<%= dayLabels[d] %> opening time" name="hours_<%= d %>_open" value="<%= cfg.hours[d].open %>"></td>
+          <td><input type="time" aria-label="<%= dayLabels[d] %> closing time" name="hours_<%= d %>_close" value="<%= cfg.hours[d].close %>"></td>
           <td><label><input type="checkbox" name="hours_<%= d %>_closed" value="1" <%= cfg.hours[d].closed ? 'checked' : '' %>> Closed</label></td>
         </tr>
         <% }) %>
@@ -443,7 +443,7 @@
       </label>
       <label class="chat-check">
         <input type="checkbox" name="csat_reasons_enabled" value="1" <%= cfg.csatReasonsEnabled !== false ? 'checked' : '' %>>
-        <span>Rating reason chips<small>After thumbs up/down, customers can tap a reason (fast reply, slow reply, problem solved...). Counts show in Reports and Stats.</small></span>
+        <span>Rating reason chips<small>After thumbs up/down, customers can tap a reason (fast reply, slow reply, problem solved…). Counts show in Reports and Stats.</small></span>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="chat_summary_enabled" value="1" <%= cfg.chatSummaryEnabled !== false ? 'checked' : '' %>>
@@ -520,7 +520,7 @@
       </label>
       <p class="hint">
         <% if (cfg.lastRetentionCleanupAt) { %>
-          Last auto-clear: <%= new Date(cfg.lastRetentionCleanupAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) %> — deleted <%= cfg.lastRetentionDeleted || 0 %> closed chat(s). Next check: within a day (it also runs when the chat service restarts).
+          Last auto-clear: <%= new Date(cfg.lastRetentionCleanupAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) %> — deleted <%= cfg.lastRetentionDeleted || 0 %> closed chat<%= (cfg.lastRetentionDeleted || 0) === 1 ? '' : 's' %>. Next check: within a day (it also runs when the chat service restarts).
         <% } else { %>
           Auto-clear has not run yet. It runs shortly after the chat service starts, then once a day.
         <% } %>
@@ -552,7 +552,7 @@
     <% if (typeof isOwner !== 'undefined' && isOwner && typeof soundCfg !== 'undefined' && soundCfg) { %>
     <section id="sounds" data-settings-section="sounds" data-settings-panel="sounds">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔔</span><div><h2>Sounds &amp; alerts</h2>
-      <p class="hint">Every event has its own sound — pick from the built-in library or your uploaded sounds (My sounds, below), and tap Preview to listen. A new customer chat rings continuously, with no long gaps, until an agent joins it (or it is closed); every later customer message sounds in the console, every agent message sounds in the customer's chat box, and sending plays a soft pop. Each agent turns sound on in their own browser with the Sound button at the top (browsers need that tap before any sound can play); the customer's box plays after their first tap on the page.</p></div></div>
+      <p class="hint">Every event has its own sound — pick from the built-in library or your uploaded sounds (My sounds, below), and tap Play preview to listen (tap Stop, or change the picker, to stop it). A new customer chat rings continuously, with no long gaps, until an agent joins it (or it is closed); every later customer message sounds in the console, every agent message sounds in the customer's chat box, and sending plays a soft pop. Each agent turns sound on in their own browser with the Sound button at the top (browsers need that tap before any sound can play); the customer's box plays after their first tap on the page.</p></div></div>
       <label class="chat-check">
         <input type="checkbox" name="sounds_enabled" value="1" <%= cfg.soundsEnabled !== false ? 'checked' : '' %>>
         <span>Enable alert sounds<small>Master switch for the ring, message, widget and sent sounds.</small></span>
@@ -581,7 +581,7 @@
             <% }) %>
           </select>
         </label>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="<%= ev.id %>">Preview</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="<%= ev.id %>" aria-pressed="false">▶ Play preview</button>
       </div>
       <% }) %>
       <h3 class="chat-settings-subhead">Volume</h3>
@@ -1019,13 +1019,19 @@
           <option value="hd"<%= cfg.callQuality === 'hd' ? ' selected' : '' %>>HD (sharper, more data)</option>
           <option value="data-saver"<%= cfg.callQuality === 'data-saver' ? ' selected' : '' %>>Data saver (less data)</option>
         </select></label>
-      <label class="chat-field">Default ringtone (each person can pick their own in the call screen)
-        <select name="call_ringtone">
-          <option value="classic"<%= cfg.callRingtone === 'classic' || !cfg.callRingtone ? ' selected' : '' %>>Classic</option>
+      <div class="chat-sound-row">
+      <label class="chat-field">Default call ringtone (each person can pick their own in the call screen)
+        <select name="call_ringtone" id="chat-call-ringtone">
+          <option value="premium"<%= cfg.callRingtone === 'premium' || !cfg.callRingtone ? ' selected' : '' %>>Premium (recommended)</option>
+          <option value="aurora"<%= cfg.callRingtone === 'aurora' ? ' selected' : '' %>>Aurora</option>
+          <option value="classic"<%= cfg.callRingtone === 'classic' ? ' selected' : '' %>>Classic</option>
           <option value="soft"<%= cfg.callRingtone === 'soft' ? ' selected' : '' %>>Soft</option>
           <option value="chime"<%= cfg.callRingtone === 'chime' ? ' selected' : '' %>>Chime</option>
           <option value="none"<%= cfg.callRingtone === 'none' ? ' selected' : '' %>>Silent</option>
-        </select></label>
+        </select>
+        <small>Tap Play preview to hear it ring; tap Stop, or change the ringtone, to stop.</small></label>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-ringtone="chat-call-ringtone" aria-pressed="false">▶ Play preview</button>
+      </div>
       <label class="chat-field">Group call limit (people, max 8)
         <input type="number" name="max_group_participants" min="2" max="8" step="1" value="<%= cfg.maxGroupParticipants || 8 %>">
         <small>Group calls connect every browser directly to every other (mesh), so 8 is the honest maximum here — WhatsApp reaches 32 with media servers. More people = more upload needed from each device.</small></label>
@@ -1208,7 +1214,7 @@
       <div class="chat-agent-row">
         <div class="chat-agent-head"><strong><%= snd.name %></strong></div>
         <div class="chat-agent-forms">
-          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-selection="<%= snd.selection %>">Preview</button>
+          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-selection="<%= snd.selection %>" aria-pressed="false">▶ Play preview</button>
           <form method="POST" action="/admin/settings/sounds/<%= snd.id %>/delete" onsubmit="return confirm('Delete this sound?');">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
@@ -1253,12 +1259,68 @@
   <% } %>
 
 <script>
-  document.querySelectorAll('[data-preview-sound]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
+  // Sound previews (Sounds + Calls ringtone + My sounds): one at
+  // a time; the button toggles Play preview / Stop, changing any
+  // picker stops the preview, and a finished built-in resets its
+  // button by itself.
+  (function () {
+    var activeBtn = null;
+    var resetTimer = null;
+    function resetBtn() {
+      if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
+      if (activeBtn) {
+        activeBtn.textContent = '▶ Play preview';
+        activeBtn.setAttribute('aria-pressed', 'false');
+        activeBtn = null;
+      }
+    }
+    function stopPreview() {
+      if (window.glcAdminAlerts && window.glcAdminAlerts.stopPreview) {
+        window.glcAdminAlerts.stopPreview();
+      }
+      resetBtn();
+    }
+    function togglePreview(btn, play) {
+      if (activeBtn === btn) { stopPreview(); return; }
+      stopPreview();
+      if (!window.glcAdminAlerts) return;
+      activeBtn = btn;
+      btn.textContent = '■ Stop';
+      btn.setAttribute('aria-pressed', 'true');
+      Promise.resolve(play()).then(function (ms) {
+        // Built-in one-shots end by themselves; uploads and the
+        // looping ringtone preview keep Stop until tapped.
+        if (ms && activeBtn === btn && !btn.hasAttribute('data-preview-ringtone')) {
+          resetTimer = setTimeout(resetBtn, ms + 150);
+        }
+      }).catch(function () { resetBtn(); });
+    }
+    document.querySelectorAll('[data-preview-sound]').forEach(function (btn) {
       var select = document.getElementById(btn.getAttribute('data-preview-sound'));
-      if (select && window.glcAdminAlerts) window.glcAdminAlerts.preview(select.value);
+      btn.addEventListener('click', function () {
+        if (select) togglePreview(btn, function () {
+          return window.glcAdminAlerts.preview(select.value);
+        });
+      });
+      if (select) select.addEventListener('change', stopPreview);
     });
-  });
+    document.querySelectorAll('[data-preview-selection]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        togglePreview(btn, function () {
+          return window.glcAdminAlerts.preview(btn.getAttribute('data-preview-selection'));
+        });
+      });
+    });
+    document.querySelectorAll('[data-preview-ringtone]').forEach(function (btn) {
+      var select = document.getElementById(btn.getAttribute('data-preview-ringtone'));
+      btn.addEventListener('click', function () {
+        if (select) togglePreview(btn, function () {
+          return window.glcAdminAlerts.previewRingtone(select.value);
+        });
+      });
+      if (select) select.addEventListener('change', stopPreview);
+    });
+  })();
   var volumeInput = document.getElementById('chat-sound-volume');
   var volumeValue = document.getElementById('chat-sound-volume-value');
   if (volumeInput && volumeValue) {
@@ -1266,11 +1328,6 @@
       volumeValue.textContent = volumeInput.value;
     });
   }
-  document.querySelectorAll('[data-preview-selection]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      if (window.glcAdminAlerts) window.glcAdminAlerts.preview(btn.getAttribute('data-preview-selection'));
-    });
-  });
 </script>
 
 

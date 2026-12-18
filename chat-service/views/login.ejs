@@ -12,7 +12,7 @@
     <% } else { %>
     <p class="admin-login-subtitle">Sign in to answer customer messages</p>
     <% } %>
-    <% if (error) { %><div class="chat-error"><%= error %></div><% } %>
+    <% if (error) { %><div class="chat-error" role="alert"><%= error %></div><% } %>
     <% if (typeof lockoutSeconds !== 'undefined' && lockoutSeconds > 0) { %>
       <div class="chat-lockout" id="chat-lockout" data-seconds="<%= lockoutSeconds %>">
         <%= (typeof lockoutKind !== 'undefined' && lockoutKind === 'code') ? 'Too many wrong codes.' : 'Too many wrong passwords.' %> You can try again in <strong id="chat-lockout-count">0:00</strong>.

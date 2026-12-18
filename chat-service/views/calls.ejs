@@ -29,14 +29,14 @@
     <h2>Call links, group &amp; scheduled calls</h2>
     <% if (!rooms.length) { %><p class="hint">No call rooms yet. Create a link above and share it — anyone with the link can ask to join (waiting room on by default).</p><% } else { %>
     <table class="chat-ticket-table">
-      <thead><tr><th>Call</th><th>Type</th><th>When</th><th>Status</th><th>People</th><th>Link</th><th></th></tr></thead>
+      <thead><tr><th scope="col">Call</th><th scope="col">Type</th><th scope="col">When</th><th scope="col">Status</th><th scope="col">People</th><th scope="col">Link</th><th scope="col"><span class="chat-sr-only">Actions</span></th></tr></thead>
       <tbody><% rooms.forEach(function (r) { %><tr>
         <td><%= r.title || 'Call' %><% if (r.hostName) { %><br><small>Host: <%= r.hostName %></small><% } %></td>
         <td><%= r.kind %></td>
         <td><%= r.scheduledAt ? new Date(r.scheduledAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—' %></td>
         <td><span class="chat-pill"><%= r.status %></span></td>
         <td><%= r.joinedCount %> in<% if (r.waitingCount) { %> · <%= r.waitingCount %> waiting<% } %></td>
-        <td><input type="text" readonly value="<%= r.url %>" size="28" onclick="this.select()"></td>
+        <td><input type="text" readonly value="<%= r.url %>" size="28" aria-label="Call link" onclick="this.select()"></td>
         <td style="white-space:nowrap;">
           <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/call/<%= r.code %>">Join</a>
           <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-copy-link="<%= r.url %>">Copy link</button>
@@ -50,7 +50,7 @@
     <h2>Call history</h2>
     <% if (!history.length) { %><p class="hint">No calls yet.</p><% } else { %>
     <table class="chat-ticket-table">
-      <thead><tr><th>When</th><th>Who</th><th>Type</th><th>Status</th><th>Duration</th><th></th></tr></thead>
+      <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Duration</th><th scope="col"><span class="chat-sr-only">Actions</span></th></tr></thead>
       <tbody><% history.forEach(function (h) { %><tr>
         <td><%= h.startedAt ? new Date(h.startedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—' %></td>
         <td><%= h.customerName || h.startedByName || '—' %></td>
