@@ -504,7 +504,7 @@ function capFieldValue(html, name) {
         && shellPage.text.includes('admin-breadcrumb')
         && shellPage.text.includes('admin-profile-menu')
         && shellPage.text.includes('Active chats')
-        && shellPage.text.includes('Saved replies')
+        && (label === 'settings' || !shellPage.text.includes('Saved replies'))
         && shellPage.text.includes('Chat Settings'));
     }
     const loginPage = await anon.get('/admin/login');

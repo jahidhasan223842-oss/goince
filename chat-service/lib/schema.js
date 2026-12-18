@@ -551,6 +551,25 @@ const STATEMENTS = [
   "ALTER TABLE chat_call_room_signals ADD COLUMN IF NOT EXISTS payload TEXT NULL",
   "CREATE TABLE IF NOT EXISTS chat_call_room_messages (id INT AUTO_INCREMENT PRIMARY KEY, room_id INT NOT NULL, from_key VARCHAR(64) NOT NULL DEFAULT '', name VARCHAR(120) NULL DEFAULT NULL, body TEXT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY idx_room_id (room_id, id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
   "ALTER TABLE chat_call_room_messages ADD COLUMN IF NOT EXISTS body TEXT NULL",
+  // feat/chat-advanced: product/order cards ride on the message
+  // (meta_json), the conversation remembers its latest chat order
+  // (console badge + visitor panel) and when the one follow-up
+  // reminder was sent; chat_orders is the sales attribution log
+  // (dashboard + reports). Address is NOT stored here — the shop
+  // order owns it. Column adds go through the INFORMATION_SCHEMA
+  // probe + plain ADD COLUMN above (MySQL 8 + MariaDB).
+  "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS meta_json TEXT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS last_chat_order_id INT NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS last_chat_order_total DECIMAL(12,2) NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS last_chat_order_at DATETIME NULL DEFAULT NULL",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS chat_order_count INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS followup_sent_at DATETIME NULL DEFAULT NULL",
+  "CREATE TABLE IF NOT EXISTS chat_orders (id INT AUTO_INCREMENT PRIMARY KEY, conversation_id INT NOT NULL, shop_order_id INT NOT NULL, product_id INT NULL DEFAULT NULL, product_name VARCHAR(255) NULL DEFAULT NULL, quantity INT NOT NULL DEFAULT 1, subtotal DECIMAL(12,2) NOT NULL DEFAULT 0, delivery_charge DECIMAL(12,2) NOT NULL DEFAULT 0, total DECIMAL(12,2) NOT NULL DEFAULT 0, status VARCHAR(50) NOT NULL DEFAULT 'Pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uniq_shop_order (shop_order_id), KEY idx_conversation_id (conversation_id), KEY idx_created_at (created_at)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+  "ALTER TABLE chat_orders ADD COLUMN IF NOT EXISTS conversation_id INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_orders ADD COLUMN IF NOT EXISTS shop_order_id INT NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_orders ADD COLUMN IF NOT EXISTS product_name VARCHAR(255) NULL DEFAULT NULL",
+  "ALTER TABLE chat_orders ADD COLUMN IF NOT EXISTS total DECIMAL(12,2) NOT NULL DEFAULT 0",
+  "ALTER TABLE chat_orders ADD COLUMN IF NOT EXISTS status VARCHAR(50) NOT NULL DEFAULT 'Pending'",
 ];
 
 // ensureChatSchema(db): db is a mysql2 promise pool (or anything with
@@ -633,6 +652,7 @@ const CHARSET_TABLES = [
   'chat_call_signals', 'chat_scheduled_messages',
   'chat_call_rooms', 'chat_call_participants',
   'chat_call_room_signals', 'chat_call_room_messages',
+  'chat_orders',
 ];
 async function ensureUtf8mb4(db) {
   const converted = [];

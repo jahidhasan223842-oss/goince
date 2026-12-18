@@ -66,6 +66,7 @@
         <% if (order.email) { %><p><%= order.email %></p><% } %>
         <p><%= order.address %></p>
         <% if (order.customer_notes) { %><p><span>Order Notes</span><%= order.customer_notes %></p><% } %>
+        <% if (order.order_source === 'chat') { %><p><span>Order Source</span>💬 Live chat<% if (order.chat_conversation_id) { %> (chat #<%= order.chat_conversation_id %>)<% } %></p><% } %>
         <% if (order.delivery_zone) { %><p><span>Delivery Zone</span><%= order.delivery_zone %></p><% } %>
       </div>
       <div>

@@ -5000,7 +5000,7 @@
           <% if (m.sender === 'bot') { %><span class="chat-avatar chat-bot-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'অটো রিপ্লাই' %>" aria-hidden="true">🤖</span><% } else if (m.sender === 'admin') { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" title="<%= m.sender_name || 'You' %>" aria-hidden="true"><% if (_agentAvatar) { %><img src="<%= _agentAvatar %>" alt=""><% } else { %><%= (m.sender_name || 'Y').trim().charAt(0).toUpperCase() %><% } %></span><% } else if (conversation.customerPhotoUrl) { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar<%= grouped ? ' is-spacer' : '' %>" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'G').trim().charAt(0).toUpperCase() %></span><% } %>
           <div class="chat-bubble <%= m.sender === 'admin' ? 'chat-admin-bubble' : m.sender === 'bot' ? 'chat-bot-bubble' : 'chat-customer' %><%= grouped ? ' is-grouped' : '' %>" data-message-id="<%= m.id %>" data-day="<%= dayKey %>" data-sender="<%= m.sender %>" data-ts="<%= m.created_at ? new Date(m.created_at).toISOString() : '' %>">
             <% if (!grouped || m.sender === 'bot') { %><span class="chat-sender"<% if (m.sender === 'customer') { %> data-customer-sender<% } %>><%= m.sender === 'admin' ? (m.sender_name || 'You') : m.sender === 'bot' ? (m.sender_name || 'অটো রিপ্লাই') : (conversation.customer_name || 'Guest') %></span><% } %>
-<span class="chat-text"><%= m.message %></span><% if (m.attachment_name) { %>
+<span class="chat-text"><%= m.message %></span><% if (m.meta && m.meta.cards && m.meta.cards.length) { %><span class="chat-cards"><% m.meta.cards.forEach(function (card) { %><span class="chat-card-item"><% if (card.imageUrl) { %><img src="<%= card.imageUrl %>" alt="" loading="lazy"><% } %><span class="chat-card-main"><strong><%= card.name %></strong><span class="chat-card-price">৳<%= Number(card.price).toLocaleString('en-IN') %><% if (card.freeDelivery) { %> · Free delivery<% } %><% if (card.stock !== null && card.stock !== undefined && Number(card.stock) <= 0) { %> · Out of stock<% } %></span><a href="<%= card.url %>" target="_blank" rel="noopener">View product →</a></span></span><% }) %></span><% } %><% if (m.meta && m.meta.order) { %><span class="chat-order-confirm">🛒 Order #<%= m.meta.order.id %> · <%= m.meta.order.productName %> × <%= m.meta.order.quantity %> · ৳<%= Number(m.meta.order.total || 0).toLocaleString('en-IN') %> · <%= m.meta.order.status %></span><% } %><% if (m.attachment_name) { %>
               <% if (String(m.attachment_type || '').startsWith('image/')) { %>
               <span class="chat-attachment"><img src="/uploads/<%= m.attachment_name %>" alt="<%= m.attachment_original || 'Photo' %>" data-lightbox loading="lazy"></span>
               <% } else if (String(m.attachment_type || '').startsWith('video/')) { %>
@@ -5341,6 +5341,13 @@
     </div>
     <% } %>
 
+    <% if (conversation.last_chat_order_id) { %>
+    <h4>Ordered from this chat</h4>
+    <div class="chat-order-row">
+      <div><b>🛒 Order #<%= conversation.last_chat_order_id %></b><span><%= conversation.last_chat_order_at ? new Date(conversation.last_chat_order_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' %><% if (Number(conversation.chat_order_count) > 1) { %> · <%= conversation.chat_order_count %> chat orders<% } %></span></div>
+      <span class="chat-order-status">৳<%= Number(conversation.last_chat_order_total || 0).toLocaleString('en-IN') %></span>
+    </div>
+    <% } %>
     <h4>Recent orders</h4>
     <% if (typeof shopContext !== 'undefined' && shopContext && shopContext.orders && shopContext.orders.length) { %>
       <% shopContext.orders.forEach(function (o) { %>
@@ -5488,9 +5495,27 @@
           attachmentHtml = '<span class="chat-attachment"><a class="chat-attachment-file" href="' + escapeHtml(m.attachment.url) + '" target="_blank" rel="noopener">📄 ' + escapeHtml(m.attachment.name || 'PDF file') + '</a></span>';
         }
       }
+      var metaHtml = '';
+      if (m.meta && Array.isArray(m.meta.cards)) {
+        metaHtml += '<span class="chat-cards">' + m.meta.cards.map(function (card) {
+          return '<span class="chat-card-item">'
+            + (card.imageUrl ? '<img src="' + escapeHtml(card.imageUrl) + '" alt="" loading="lazy">' : '')
+            + '<span class="chat-card-main"><strong>' + escapeHtml(card.name) + '</strong>'
+            + '<span class="chat-card-price">৳' + Number(card.price).toLocaleString('en-IN')
+            + (card.freeDelivery ? ' · Free delivery' : '')
+            + (card.stock !== null && card.stock !== undefined && Number(card.stock) <= 0 ? ' · Out of stock' : '')
+            + '</span><a href="' + escapeHtml(card.url) + '" target="_blank" rel="noopener">View product →</a></span></span>';
+        }).join('') + '</span>';
+      }
+      if (m.meta && m.meta.order) {
+        metaHtml += '<span class="chat-order-confirm">🛒 Order #' + Number(m.meta.order.id)
+          + ' · ' + escapeHtml(m.meta.order.productName) + ' × ' + Number(m.meta.order.quantity)
+          + ' · ৳' + Number(m.meta.order.total || 0).toLocaleString('en-IN')
+          + ' · ' + escapeHtml(m.meta.order.status) + '</span>';
+      }
       var bubble = '<div class="chat-bubble ' + cls + (grouped ? ' is-grouped' : '') + '" data-message-id="' + m.id + '" data-day="' + dayKey + '" data-sender="' + m.sender + '" data-ts="' + escapeHtml(m.created_at || '') + '">'
         + ((grouped && m.sender !== 'bot') || m.sender === 'system' ? '' : '<span class="chat-sender"' + (m.sender === 'customer' ? ' data-customer-sender' : '') + '>' + escapeHtml(who) + '</span>')
-        + '<span class="chat-text">' + escapeHtml(m.message) + '</span>' + attachmentHtml
+        + '<span class="chat-text">' + escapeHtml(m.message) + '</span>' + metaHtml + attachmentHtml
         + '<time class="chat-time" data-ts="' + escapeHtml(m.created_at || '') + '"><span data-live-ago data-live-format="bubble" data-ts="' + escapeHtml(m.created_at || '') + '">'
         + escapeHtml(window.ChatLiveTime ? window.ChatLiveTime.label(m.created_at, 'bubble') : timeLabel(m.created_at)) + '</span>'
         + (m.sender === 'admin' ? ' <span class="chat-ticks" title="Sent">✓</span>' : '')

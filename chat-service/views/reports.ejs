@@ -50,6 +50,15 @@
       <tr><td>Average first response</td><td><b><%= report.avgFirstResponseMinutes == null ? '—' : report.avgFirstResponseMinutes + ' minutes' %></b></td></tr>
       <tr><td>Tickets new / solved</td><td><b><%= report.ticketsNew %> / <%= report.ticketsSolved %></b></td></tr>
       <tr><td>Knowledge Base views / searches</td><td><b><%= report.kbViews %> / <%= report.kbSearches %></b></td></tr>
+      <% if (typeof sales !== 'undefined' && sales) { %>
+      <tr><td>🛒 Orders from chat</td><td><b><%= sales.orders %></b></td></tr>
+      <tr><td>Chat order value (COD)</td><td><b>৳<%= Number(sales.revenue).toLocaleString('en-IN') %></b></td></tr>
+      <tr><td>Average chat order</td><td><b><%= sales.averageOrder === null ? '—' : '৳' + Number(sales.averageOrder).toLocaleString('en-IN') %></b></td></tr>
+      <tr><td>Chats that ordered</td><td><b><%= sales.orderingChats %> of <%= sales.chats %><%= sales.conversionPercent === null ? '' : ' (' + sales.conversionPercent + '%)' %></b></td></tr>
+      <% sales.topProducts.forEach(function (tp) { %>
+      <tr><td>Top chat product: <%= tp.name %></td><td><b><%= tp.orders %> order<%= tp.orders === 1 ? '' : 's' %> · ৳<%= Number(tp.revenue).toLocaleString('en-IN') %></b></td></tr>
+      <% }) %>
+      <% } %>
       <% if (typeof csatReasons !== 'undefined' && csatReasons) { %>
       <tr><td>Rating comments</td><td><b><%= csatReasons.withComment %></b></td></tr>
       <% csatReasons.reasons.forEach(function (r) { %>

@@ -18,6 +18,10 @@ router.post('/api/chat/email-webhook', chatShopApi.emailWebhookHandler);
 // Auto-reply knowledge (feat/chat-auto-reply): live products /
 // delivery / payment / contact for the chat bot, secret-guarded.
 router.post('/api/chat/knowledge', chatShopApi.knowledgeHandler);
+// Order-from-chat (feat/chat-advanced): the chat widget COD form,
+// forwarded by the chat service — secret-guarded, amounts computed
+// in lib/chat-shop-api.js from live DB rows.
+router.post('/api/chat/create-order', chatShopApi.createOrderHandler);
 
 // Ekta conversation ber kora, na thakle notun toiri kora
 async function getOrCreateConversation(chatId, req) {

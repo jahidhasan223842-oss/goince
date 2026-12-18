@@ -327,6 +327,19 @@ const DEFAULT_CONFIG = {
   turnApiToken: '',
   // Improvements (feat/chat-improvements): each separate, all
   // default ON, owner toggles in Settings > Features / Auto reply.
+  // Order-from-chat + follow-up (feat/chat-advanced): customers
+  // order COD from a product card in the widget (real shop order
+  // via the secret-guarded shop API); the follow-up reminder is
+  // ONE gentle nudge — in-thread when a human request waits
+  // unanswered, and a bubble when a visitor lingers on a product
+  // or cart page without ordering. Both owner toggles, Settings >
+  // Auto reply. Rate-limited server-side, never repeated spam.
+  chatOrderEnabled: true,
+  followUpEnabled: true,
+  followUpDelayMinutes: 3,
+  followUpBrowseDelaySeconds: 45,
+  followUpMessage: 'আমরা আপনার বার্তাটি দেখছি — একটু অপেক্ষা করুন, একজন এজেন্ট শীঘ্রই যোগ দেবেন। চাইলে নিচের কার্ড থেকে সরাসরি ক্যাশ অন ডেলিভারিতে অর্ডারও করতে পারবেন।',
+  followUpBrowseMessage: 'এই পণ্যটি পছন্দ হয়েছে? চ্যাট থেকেই ক্যাশ অন ডেলিভারিতে অর্ডার করতে পারবেন — নাম, মোবাইল নম্বর ও ঠিকানা দিলেই হবে।',
   smartRepliesEnabled: true,
   queuePositionEnabled: true,
   callbackEnabled: true,
@@ -435,6 +448,24 @@ function sanitizeConfig(input) {
     }
   }
   if (src.typingPreviewEnabled !== undefined) cfg.typingPreviewEnabled = bool(src.typingPreviewEnabled);
+  if (src.chatOrderEnabled !== undefined) cfg.chatOrderEnabled = bool(src.chatOrderEnabled);
+  if (src.followUpEnabled !== undefined) cfg.followUpEnabled = bool(src.followUpEnabled);
+  if (src.followUpDelayMinutes !== undefined) {
+    const n = parseInt(src.followUpDelayMinutes, 10);
+    cfg.followUpDelayMinutes = [1, 2, 3, 5, 10].includes(n) ? n : DEFAULT_CONFIG.followUpDelayMinutes;
+  }
+  if (src.followUpBrowseDelaySeconds !== undefined) {
+    const n = parseInt(src.followUpBrowseDelaySeconds, 10);
+    cfg.followUpBrowseDelaySeconds = Number.isFinite(n)
+      ? Math.min(600, Math.max(10, n)) : DEFAULT_CONFIG.followUpBrowseDelaySeconds;
+  }
+  if (src.followUpMessage !== undefined) {
+    cfg.followUpMessage = cleanText(src.followUpMessage, 500) || DEFAULT_CONFIG.followUpMessage;
+  }
+  if (src.followUpBrowseMessage !== undefined) {
+    cfg.followUpBrowseMessage = cleanText(src.followUpBrowseMessage, 300)
+      || DEFAULT_CONFIG.followUpBrowseMessage;
+  }
   if (src.departmentsEnabled !== undefined) cfg.departmentsEnabled = bool(src.departmentsEnabled);
   if (src.departmentPickerEnabled !== undefined) cfg.departmentPickerEnabled = bool(src.departmentPickerEnabled);
   if (src.autoTicketOfflineEnabled !== undefined) cfg.autoTicketOfflineEnabled = bool(src.autoTicketOfflineEnabled);

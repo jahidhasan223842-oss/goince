@@ -25,6 +25,7 @@
   .dash-kpi.k-waiting { border-top-color: #e11d48; } .dash-kpi.k-open { border-top-color: #1f6feb; }
   .dash-kpi.k-today { border-top-color: #7c3aed; } .dash-kpi.k-response { border-top-color: #d97706; }
   .dash-kpi.k-csat { border-top-color: #16a34a; } .dash-kpi.k-agents { border-top-color: #0d9488; }
+  .dash-kpi.k-sales { border-top-color: #e8a20b; }
   .dash-kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .dash-kpi-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .dash-kpi-icon { font-size: 18px; line-height: 1; }
@@ -123,6 +124,13 @@
       <strong class="dash-kpi-value"><%= k.csatPercent === null ? '—' : k.csatPercent + '%' %></strong>
       <span class="dash-kpi-foot"><%= (k.csatUp + k.csatDown) ? '👍 ' + k.csatUp + ' · 👎 ' + k.csatDown + ' (last 30 days)' : 'No ratings in the last 30 days yet' %></span>
     </article>
+    <% if (typeof sales !== 'undefined' && sales) { %>
+    <article class="dash-kpi k-sales">
+      <div class="dash-kpi-top"><span class="dash-kpi-label">Chat orders (<%= days %> days)</span><span class="dash-kpi-icon">🛒</span></div>
+      <strong class="dash-kpi-value"><%= sales.orders %></strong>
+      <span class="dash-kpi-foot">৳<%= Number(sales.revenue).toLocaleString('en-IN') %> ordered value · <%= sales.conversionPercent === null ? '—' : sales.conversionPercent + '% of chats ordered' %> · today: <%= salesToday.orders %> order<%= salesToday.orders === 1 ? '' : 's' %> (৳<%= Number(salesToday.revenue).toLocaleString('en-IN') %>)</span>
+    </article>
+    <% } %>
     <article class="dash-kpi k-agents">
       <div class="dash-kpi-top"><span class="dash-kpi-label">Agents online</span><span class="dash-kpi-icon">👥</span></div>
       <strong class="dash-kpi-value"><%= k.agentsOnline %><span style="font-size:16px;color:var(--muted);"> / <%= k.agentsTotal %></span></strong>

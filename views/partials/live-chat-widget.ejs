@@ -97,9 +97,11 @@
         <label for="glc-department-select" id="glc-department-label">Choose a department</label>
         <select id="glc-department-select"></select>
       </div>
-      <button type="button" id="glc-order-btn" class="glc-order-btn" hidden>📦 Track my order</button>
-      <button type="button" id="glc-callback-btn" class="glc-order-btn" hidden>📞 কলব্যাক অনুরোধ করুন</button>
       <button type="button" id="glc-start" class="glc-start">Start chat</button>
+      <div class="glc-home-actions">
+        <button type="button" id="glc-order-btn" class="glc-order-btn" hidden>📦 Track my order</button>
+        <button type="button" id="glc-callback-btn" class="glc-order-btn" hidden>📞 কলব্যাক অনুরোধ করুন</button>
+      </div>
     </div>
 
     <div id="glc-thread" class="glc-thread" hidden>
@@ -125,6 +127,46 @@
         <div class="glc-profile-btns">
           <button type="button" id="glc-order-check" class="glc-profile-save">Check status</button>
           <button type="button" id="glc-order-cancel" class="glc-profile-skip">Cancel</button>
+        </div>
+      </div>
+
+      <% /* Order-from-chat COD form (feat/chat-advanced): opened
+            from a product card / follow-up bubble. Name + mobile +
+            address + zone; the shop server computes the real
+            price/delivery/stock at submit. */ %>
+      <div id="glc-buy-form" class="glc-order-form glc-buy-form" hidden>
+        <div class="glc-buy-head">
+          <img id="glc-buy-img" class="glc-buy-img" alt="" hidden>
+          <div class="glc-buy-meta">
+            <strong id="glc-buy-name"></strong>
+            <span id="glc-buy-price"></span>
+          </div>
+          <button type="button" id="glc-buy-close" class="glc-buy-close" aria-label="বাতিল">✕</button>
+        </div>
+        <p id="glc-buy-intro">ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দেবেন।</p>
+        <input type="text" id="glc-buy-customer" placeholder="আপনার নাম" autocomplete="name" maxlength="80">
+        <input type="tel" id="glc-buy-phone" placeholder="মোবাইল নম্বর (01...)" autocomplete="tel" maxlength="20">
+        <textarea id="glc-buy-address" placeholder="সম্পূর্ণ ঠিকানা (বাসা/রোড, এলাকা, জেলা)" autocomplete="street-address" maxlength="500" rows="2"></textarea>
+        <div class="glc-buy-row">
+          <label class="glc-buy-field"><span id="glc-buy-zone-label">ডেলিভারি এলাকা</span>
+            <select id="glc-buy-zone">
+              <option value="inside_dhaka">ঢাকার ভিতরে</option>
+              <option value="outside_dhaka">ঢাকার বাইরে</option>
+            </select>
+          </label>
+          <label class="glc-buy-field glc-buy-qty-field"><span id="glc-buy-qty-label">পরিমাণ</span>
+            <select id="glc-buy-qty">
+              <option value="1">1</option><option value="2">2</option>
+              <option value="3">3</option><option value="4">4</option>
+              <option value="5">5</option>
+            </select>
+          </label>
+        </div>
+        <p id="glc-buy-total" class="glc-buy-total" role="status"></p>
+        <p id="glc-buy-error" class="glc-buy-error" role="alert" hidden></p>
+        <div class="glc-profile-btns">
+          <button type="button" id="glc-buy-submit" class="glc-profile-save">✅ অর্ডার নিশ্চিত করুন</button>
+          <button type="button" id="glc-buy-cancel" class="glc-profile-skip">বাতিল</button>
         </div>
       </div>
 
