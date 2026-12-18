@@ -9,7 +9,7 @@
         <% if (filter.view && filter.view !== 'chats') { %><input type="hidden" name="view" value="<%= filter.view %>"><% } %>
         <% if (filter.unreadOnly) { %><input type="hidden" name="unread" value="1"><% } %>
         <% if (filter.assign && filter.assign !== 'all') { %><input type="hidden" name="assign" value="<%= filter.assign %>"><% } %>
-        <input type="search" name="q" id="chat-search" placeholder="Search conversations..." autocomplete="off" value="<%= filter.q %>">
+        <input type="search" name="q" id="chat-search" placeholder="Search conversations…" aria-label="Search conversations" autocomplete="off" value="<%= filter.q %>">
       </form>
     </div>
     <%- include('partials/view-tabs', { filter: filter, basePath: '/admin' }) %>
@@ -267,7 +267,7 @@
       var ids = Object.keys(bulkSelected).filter(function (k) { return bulkSelected[k]; })
         .map(function (k) { return Number(k); });
       if (!ids.length) return;
-      if (action === 'close' && !window.confirm('Close ' + ids.length + ' selected chat(s)? Chats you have not joined will be skipped.')) return;
+      if (action === 'close' && !window.confirm('Close ' + ids.length + ' selected chat' + (ids.length === 1 ? '' : 's') + '? Chats you have not joined will be skipped.')) return;
       var tagEl = document.getElementById('chat-bulk-tag');
       var resultEl = document.getElementById('chat-bulk-result');
       fetch('/admin/conversations/bulk', {

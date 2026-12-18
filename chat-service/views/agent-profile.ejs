@@ -1,15 +1,26 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
+<script>
+  (function () {
+    var stored = null;
+    try { stored = localStorage.getItem('goince-theme'); } catch (e) {}
+    document.documentElement.setAttribute('data-theme', stored === 'dark' ? 'dark' : 'light');
+  })();
+</script>
 <title><%= agent.name %> — <%= brand.widgetName || shopName %></title>
 <style>
-  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Hind Siliguri",Arial,sans-serif;background:#f7f9fb;color:#1a1a2e}
+  :root{--bg:#e7ebfb;--surface:rgba(255,255,255,.92);--border:#c7d1f2;--text:#161e42;--muted:#4c5680}
+  html[data-theme="dark"]{--bg:#070d1f;--surface:#131e42;--border:#22336b;--text:#eef2ff;--muted:#a7b3dd}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif;background:var(--bg);color:var(--text)}
   .wrap{max-width:520px;margin:32px auto;padding:env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}h1{overflow-wrap:anywhere}.hint{overflow-wrap:anywhere}
-  .card{background:#fff;border:1px solid #dde3ea;border-radius:16px;padding:28px;text-align:center}
-  .avatar{width:96px;height:96px;border-radius:50%;background:#1a1a2e;color:#f0a500;display:grid;place-items:center;font-size:40px;margin:0 auto 14px;overflow:hidden}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px;text-align:center}
+  .avatar{width:96px;height:96px;border-radius:50%;background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777);color:#fff;display:grid;place-items:center;font-size:40px;margin:0 auto 14px;overflow:hidden}
   .avatar img{width:100%;height:100%;object-fit:cover}
-  a.btn{display:inline-flex;align-items:center;min-height:48px;background:#2563eb;color:#fff;text-decoration:none;border-radius:9px;padding:11px 20px;font-weight:600;margin-top:14px}
-  .hint{color:#5d7180}
+  a.btn{display:inline-flex;align-items:center;min-height:48px;background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777);color:#fff;text-decoration:none;border-radius:9px;padding:11px 20px;font-weight:600;margin-top:14px}
+  .hint{color:var(--muted)}
 </style></head><body><main class="wrap"><div class="card">
   <div class="avatar"><% if (agent.avatarUrl) { %><img src="<%= agent.avatarUrl %>" alt=""><% } else { %><%= String(agent.name || 'A').charAt(0).toUpperCase() %><% } %></div>
   <h1><%= agent.name %></h1>

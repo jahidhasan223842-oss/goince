@@ -76,7 +76,7 @@
     <form method="POST" action="/admin/tickets/<%= ticket.id %>/reply">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label class="chat-field">Reply
-        <textarea name="message" rows="4" maxlength="2000" required placeholder="Write your reply..."></textarea>
+        <textarea name="message" rows="4" maxlength="2000" required placeholder="Write your reply…" aria-label="Write your reply"></textarea>
       </label>
       <label class="chat-field">Send by
         <select name="channel">

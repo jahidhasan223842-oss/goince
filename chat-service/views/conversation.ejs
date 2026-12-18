@@ -130,9 +130,11 @@
       bluetoothHint: 'Bluetooth headset: connect it in your device Bluetooth settings first, then pick it above (where the browser allows choosing). A browser cannot switch a phone earpiece/speaker route directly.',
       volume: 'Volume', videoQuality: 'Video quality',
       qualityAuto: 'Auto', qualityDataSaver: 'Data saver',
-      ringtone: 'Ringtone', ringtone_classic: 'Classic',
+      ringtone: 'Ringtone', ringtone_premium: 'Premium (recommended)',
+      ringtone_aurora: 'Aurora', ringtone_classic: 'Classic',
       ringtone_soft: 'Soft', ringtone_chime: 'Chime',
-      ringtone_none: 'Silent',
+      ringtone_none: 'Silent', ringtone_preview: '▶ Play preview',
+      ringtone_stop: '■ Stop',
       audioProcessing: 'Audio processing',
       noiseSuppression: 'Noise suppression',
       echoCancellation: 'Echo cancellation',
@@ -220,9 +222,11 @@
       bluetoothHint: 'ব্লুটুথ হেডসেট: আগে ডিভাইসের ব্লুটুথ সেটিংসে কানেক্ট করুন, তারপর উপরে বেছে নিন (ব্রাউজার অনুমতি দিলে)। ব্রাউজার ফোনের ইয়ারপিস/স্পিকার রুট সরাসরি বদলাতে পারে না।',
       volume: 'শব্দের মাত্রা', videoQuality: 'ভিডিওর মান',
       qualityAuto: 'অটো', qualityDataSaver: 'ডেটা সেভার',
-      ringtone: 'রিংটোন', ringtone_classic: 'ক্লাসিক',
+      ringtone: 'রিংটোন', ringtone_premium: 'প্রিমিয়াম (সুপারিশকৃত)',
+      ringtone_aurora: 'অরোরা', ringtone_classic: 'ক্লাসিক',
       ringtone_soft: 'নরম', ringtone_chime: 'ঘণ্টা',
-      ringtone_none: 'নীরব',
+      ringtone_none: 'নীরব', ringtone_preview: '▶ প্রিভিউ শুনুন',
+      ringtone_stop: '■ বন্ধ করুন',
       audioProcessing: 'অডিও প্রসেসিং',
       noiseSuppression: 'শব্দ দমন (নয়েজ সাপ্রেশন)',
       echoCancellation: 'প্রতিধ্বনি বাতিল (ইকো ক্যানসেলেশন)',
@@ -242,7 +246,7 @@
   };
   var CS = CALL_STRINGS[callCfg.lang] || CALL_STRINGS.en;
   var CALL_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
-  var CALL_RINGTONES = ['classic', 'soft', 'chime', 'none'];
+  var CALL_RINGTONES = ['premium', 'aurora', 'classic', 'soft', 'chime', 'none'];
   var CALL_EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset',
     'bg-night', 'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
   // Original line icons (feat/chat-call-design): the call screen
@@ -3035,10 +3039,22 @@
   function ringtoneChoice() {
     var chosen = localPref('ringtone', '');
     if (CALL_RINGTONES.indexOf(chosen) >= 0) return chosen;
-    var dflt = callSetting('ringtone', 'classic');
-    return CALL_RINGTONES.indexOf(dflt) >= 0 ? dflt : 'classic';
+    var dflt = callSetting('ringtone', 'premium');
+    return CALL_RINGTONES.indexOf(dflt) >= 0 ? dflt : 'premium';
   }
-  function playRingtoneOnce(kind) {
+  var ringtonePreviewTimer = null;
+  var ringtonePreviewNodes = [];
+  function stopRingtonePreview() {
+    if (ringtonePreviewTimer) {
+      clearInterval(ringtonePreviewTimer); ringtonePreviewTimer = null;
+    }
+    ringtonePreviewNodes.forEach(function (n) {
+      try { n.gain.disconnect(); } catch (e) { /* ignore */ }
+      try { n.osc.stop(); } catch (e) { /* ignore */ }
+    });
+    ringtonePreviewNodes = [];
+  }
+  function playRingtoneOnce(kind, preview) {
     try {
       var AC = typeof window !== 'undefined'
         && (window.AudioContext || window.webkitAudioContext);
@@ -3046,9 +3062,14 @@
       if (!ringtoneCtx) ringtoneCtx = new AC();
       var ctx = ringtoneCtx;
       if (ctx.resume) ctx.resume().catch(function () {});
-      var notes = kind === 'soft' ? [[659, 0, .35], [523, .4, .35]]
-        : kind === 'chime' ? [[880, 0, .25], [1175, .28, .25], [1568, .56, .4]]
-        : [[440, 0, .4], [440, .5, .4]]; // classic double-ring
+      var notes = kind === 'premium'
+        ? [[784, 0, .4], [988, .14, .4], [1175, .28, .45],
+           [1568, .44, .65], [1175, .82, .45], [988, .98, .55]]
+        : kind === 'aurora'
+          ? [[1046, 0, .6], [1318, .14, .6], [1568, .28, .7], [2093, .44, .9]]
+          : kind === 'soft' ? [[659, 0, .35], [523, .4, .35]]
+            : kind === 'chime' ? [[880, 0, .25], [1175, .28, .25], [1568, .56, .4]]
+              : [[440, 0, .4], [440, .5, .4]]; // classic double-ring
       notes.forEach(function (n) {
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();
@@ -3062,6 +3083,7 @@
         osc.connect(gain); gain.connect(ctx.destination);
         osc.start(ctx.currentTime + n[1]);
         osc.stop(ctx.currentTime + n[1] + n[2] + 0.05);
+        if (preview) ringtonePreviewNodes.push({ osc: osc, gain: gain });
       });
     } catch (e) { /* sound is best-effort; banner still shows */ }
   }
@@ -3089,6 +3111,7 @@
   }
   function stopIncomingAlerts() {
     if (ringtoneTimer) { clearInterval(ringtoneTimer); ringtoneTimer = null; }
+    stopRingtonePreview();
     if (callState.vibrateTimer) {
       clearInterval(callState.vibrateTimer);
       callState.vibrateTimer = null;
@@ -4490,9 +4513,32 @@
       opt.textContent = CS['ringtone_' + opt.value];
     });
     rSel.value = ringtoneChoice();
+    var ringPreviewBtn = document.createElement('button');
+    ringPreviewBtn.type = 'button';
+    ringPreviewBtn.id = 'glc-call-x-ringtone-preview';
+    ringPreviewBtn.textContent = CS.ringtone_preview;
+    ringPreviewBtn.setAttribute('aria-pressed', 'false');
+    ring.appendChild(ringPreviewBtn);
+    var ringPreviewing = false;
+    function setRingPreview(on) {
+      ringPreviewing = on;
+      ringPreviewBtn.textContent = on ? CS.ringtone_stop : CS.ringtone_preview;
+      ringPreviewBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (!on) stopRingtonePreview();
+    }
+    ringPreviewBtn.addEventListener('click', function () {
+      if (ringPreviewing) { setRingPreview(false); return; }
+      if (rSel.value === 'none') return;
+      setRingPreview(true);
+      playRingtoneOnce(rSel.value, true);
+      ringtonePreviewTimer = setInterval(function () {
+        playRingtoneOnce(rSel.value, true);
+      }, 2600);
+    });
     rSel.addEventListener('change', function () {
       savePref('ringtone', rSel.value);
-      if (rSel.value !== 'none') playRingtoneOnce(rSel.value);
+      // Changing the ringtone stops any preview (Play hears the new one).
+      if (ringPreviewing) setRingPreview(false);
     });
     var audio = add('<b></b>');
     audio.querySelector('b').textContent = CS.audioProcessing;
@@ -4837,7 +4883,7 @@
 <div class="chat-inbox">
   <aside class="chat-inbox-list" aria-label="Conversations">
     <div class="chat-inbox-search">
-      <label class="chat-search"><input type="search" id="chat-side-search" placeholder="Search conversations..." autocomplete="off"></label>
+      <label class="chat-search"><input type="search" id="chat-side-search" placeholder="Search conversations…" aria-label="Search conversations" autocomplete="off"></label>
     </div>
     <%- include('partials/view-tabs', { filter: (typeof sideFilter !== 'undefined' ? sideFilter : { status: isClosed ? 'closed' : 'open', assign: 'all', unreadOnly: false }), basePath: '/admin/conversations/' + conversation.id }) %>
     <ul class="chat-conv-list" id="chat-side-list">
@@ -4854,7 +4900,7 @@
       <a class="chat-back" href="/admin">&larr; All</a>
       <% if (conversation.customerPhotoUrl) { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><img src="<%= conversation.customerPhotoUrl %>" alt=""></span><% } else if (typeof visitorFlag !== 'undefined' && visitorFlag) { %><span class="chat-avatar chat-avatar-flag" id="chat-customer-avatar-head" data-customer-avatar title="<%= conversation.country || '' %>" aria-hidden="true"><%= visitorFlag %></span><% } else { %><span class="chat-avatar" id="chat-customer-avatar-head" data-customer-avatar aria-hidden="true"><%= (conversation.customer_name || 'Guest').trim().charAt(0).toUpperCase() %></span><% } %>
       <div class="chat-thread-who">
-        <h2 title="<%= conversation.customer_name || 'Guest' %>"><span id="chat-customer-name-head"><%= conversation.customer_name || 'Guest' %></span><span class="chat-in-badge<%= isClosed ? ' is-closed' : '' %>" id="chat-in-badge"><%= isClosed ? 'Closed' : 'In' %></span><% if (Number(conversation.csat_rating) === 1) { %> <span class="chat-csat-badge" title="Customer rated this chat helpful">👍 Happy</span><% } else if (Number(conversation.csat_rating) === -1) { %> <span class="chat-csat-badge" title="Customer rated this chat not helpful">👎 Not happy</span><% } %></h2>
+        <h2 title="<%= conversation.customer_name || 'Guest' %>"><span id="chat-customer-name-head"><%= conversation.customer_name || 'Guest' %></span><span class="chat-in-badge<%= isClosed ? ' is-closed' : '' %>" id="chat-in-badge"><%= isClosed ? 'Closed' : 'Open' %></span><% if (Number(conversation.csat_rating) === 1) { %> <span class="chat-csat-badge" title="Customer rated this chat helpful">👍 Happy</span><% } else if (Number(conversation.csat_rating) === -1) { %> <span class="chat-csat-badge" title="Customer rated this chat not helpful">👎 Not happy</span><% } %></h2>
         <p title="<%= (conversation.customer_phone ? conversation.customer_phone + ' · ' : '') + (conversation.user_id ? 'Signed-in customer' : 'Guest') + ' · Live chat' + (isBlocked ? ' · Blocked' : '') %>"><%= conversation.customer_phone ? conversation.customer_phone + ' · ' : '' %><span id="chat-customer-signedin"><%= conversation.user_id ? 'Signed-in customer' : 'Guest' %></span> &middot; Live chat<% if (isBlocked) { %> &middot; Blocked<% } %></p>
       </div>
       <div class="chat-thread-actions">
@@ -4884,8 +4930,8 @@
             <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" onclick="window.print()">Print transcript</button>
             <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/conversations/<%= conversation.id %>" target="_blank" rel="noopener">Popout conversation window</a>
             <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-session-info-btn">Session information</button>
-            <form method="POST" action="/admin/conversations/<%= conversation.id %>/block"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="blocked" value="1"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Ban visitor</button></form>
-            <form method="POST" action="/admin/conversations/<%= conversation.id %>/spam"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Mark spam</button></form>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/block" onsubmit="return confirm('Ban this visitor? They will no longer be able to send messages.');"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="blocked" value="1"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Ban visitor</button></form>
+            <form method="POST" action="/admin/conversations/<%= conversation.id %>/spam" onsubmit="return confirm('Mark this chat as spam?');"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm" style="width:100%;">Mark spam</button></form>
             <form method="POST" action="/admin/conversations/<%= conversation.id %>/trash" onsubmit="return confirm('Move this chat to Trash?');"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-danger chat-btn-sm" style="width:100%;">Delete chat (Trash)</button></form>
           </div>
         </details>
@@ -5066,7 +5112,7 @@
         <div class="chat-canned">
           <button type="button" class="chat-tool-btn" id="chat-canned-btn"<%= _composerLocked ? ' disabled' : '' %> aria-expanded="false" aria-haspopup="true" title="Saved replies (or type / in the reply box)">⚡ Saved<span class="chat-tool-extra"> replies</span></button>
           <div class="chat-canned-menu" id="chat-canned-menu" hidden>
-            <input type="search" class="chat-canned-search" id="chat-canned-search" placeholder="Search saved replies..." aria-label="Search saved replies" autocomplete="off">
+            <input type="search" class="chat-canned-search" id="chat-canned-search" placeholder="Search saved replies…" aria-label="Search saved replies" autocomplete="off">
             <% (typeof canned !== 'undefined' ? canned : []).forEach(function (c) { %>
             <button type="button" class="chat-canned-item" data-reply="<%= c.body %>" data-title="<%= c.title %>" data-shortcut="<%= c.shortcut || '' %>"><b><%= c.title %><% if (c.shortcut) { %> <span class="chat-pill chat-pill-department">/<%= c.shortcut %></span><% } %></b><span><%= c.body %></span></button>
             <% }) %>
@@ -5085,7 +5131,7 @@
       <form method="POST" action="/admin/conversations/<%= conversation.id %>/reply" class="chat-reply" id="chat-reply-form">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="note" id="chat-note-value" value="0">
-        <textarea name="message" id="chat-reply-input" placeholder="<%= isClosed ? 'This chat has been closed' : _locked ? 'Join this chat to reply' : 'Type a message... (/ for saved replies)' %>" rows="1" maxlength="2000" required autocomplete="off"<%= _composerLocked ? ' disabled' : ' autofocus' %>></textarea>
+        <textarea name="message" id="chat-reply-input" aria-label="Reply message" placeholder="<%= isClosed ? 'This chat has been closed' : _locked ? 'Join this chat to reply' : 'Type a message… (/ for saved replies)' %>" rows="1" maxlength="2000" required autocomplete="off"<%= _composerLocked ? ' disabled' : ' autofocus' %>></textarea>
         <button type="submit" class="chat-btn" id="chat-send-btn"<%= _composerLocked ? ' disabled' : '' %>>Send</button>
       </form>
       </div>
@@ -5624,7 +5670,7 @@
       if (closedByName !== undefined) closedByNameState = closedByName;
       if (pill) { pill.textContent = closedState ? 'Closed' : 'Open'; pill.className = 'chat-pill ' + (closedState ? 'chat-pill-closed' : 'chat-pill-open'); }
       var inBadge = document.getElementById('chat-in-badge');
-      if (inBadge) { inBadge.textContent = closedState ? 'Closed' : 'In'; inBadge.classList.toggle('is-closed', closedState); }
+      if (inBadge) { inBadge.textContent = closedState ? 'Closed' : 'Open'; inBadge.classList.toggle('is-closed', closedState); }
       if (form) form.hidden = closedState;
       var reopenForm = document.getElementById('chat-reopen-form');
       if (reopenForm) reopenForm.hidden = !closedState;
@@ -5718,7 +5764,7 @@
         else if (locked) input.placeholder = 'Join this chat to reply';
         else if (input.placeholder === 'Join this chat to reply'
           || input.placeholder === 'This chat has been closed') {
-          input.placeholder = 'Type a message... (/ for saved replies)';
+          input.placeholder = 'Type a message… (/ for saved replies)';
         }
       }
       var emojiMenuEl = document.getElementById('chat-emoji-menu');
@@ -5764,12 +5810,12 @@
       joinBanner.hidden = false;
       if (!joinedState) {
         joinText.textContent = 'No agent has joined this chat yet. Join this chat to reply — until you join, the composer stays locked and the new-chat ring keeps sounding.';
-        joinBtn.textContent = joinBusy ? 'Joining...' : 'Join chat';
+        joinBtn.textContent = joinBusy ? 'Joining…' : 'Join chat';
         if (joinTakeover) joinTakeover.value = '0';
         if (unassignForm) unassignForm.hidden = true;
       } else {
         joinText.textContent = joinedState.name + ' has already joined this chat. Join anyway to take over — until then you cannot reply or make changes.';
-        joinBtn.textContent = joinBusy ? 'Joining...' : 'Join anyway';
+        joinBtn.textContent = joinBusy ? 'Joining…' : 'Join anyway';
         if (joinTakeover) joinTakeover.value = '1';
         if (unassignForm) unassignForm.hidden = !(currentAgent && currentAgent.isOwner);
       }
@@ -5877,7 +5923,7 @@
         smartPanel.hidden = false;
         smartBtn.setAttribute('aria-expanded', 'true');
         smartList.innerHTML = '';
-        if (smartHead) smartHead.textContent = 'Loading suggestions...';
+        if (smartHead) smartHead.textContent = 'Loading suggestions…';
         fetch('/admin/conversations/' + conversationId + '/smart-replies', {
           headers: { 'Accept': 'application/json' },
         }).then(function (r) { return r.json(); }).then(function (data) {
@@ -6102,7 +6148,7 @@
       } else {
         input.placeholder = on
           ? 'Whisper — internal note, the customer never sees this'
-          : 'Type a message... (/ for saved replies)';
+          : 'Type a message… (/ for saved replies)';
       }
     }
     if (noteToggle) noteToggle.addEventListener('click', function () {
@@ -6379,7 +6425,7 @@
         if (!validateChatFile(file, isVoice)) return;
         if (sendError) sendError.hidden = true;
         attachBtn.disabled = true;
-        attachBtn.textContent = 'Sending...';
+        attachBtn.textContent = 'Sending…';
         var data = new FormData();
         data.append('file', file);
         if (isVoice) data.append('voice', '1');
@@ -7030,7 +7076,7 @@
       ev.preventDefault();
       if (transferBusy || !transferSelected) return;
       transferBusy = true;
-      if (transferSubmit) { transferSubmit.disabled = true; transferSubmit.textContent = 'Transferring...'; }
+      if (transferSubmit) { transferSubmit.disabled = true; transferSubmit.textContent = 'Transferring…'; }
       if (transferError) transferError.hidden = true;
       fetch('/admin/conversations/' + conversationId + '/transfer', {
         method: 'POST', credentials: 'same-origin',

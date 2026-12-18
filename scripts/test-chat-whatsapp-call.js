@@ -49,7 +49,7 @@ check('lib: unknown caller = no real name and no phone',
   && chatCalls.isUnknownCaller({ customer_name: 'Guest', customer_phone: '01...' }) === false);
 check('lib: public settings carry no secrets, max group clamped to 8',
   chatCalls.publicCallSettings({ maxGroupParticipants: 32 }).maxGroup === 8
-  && chatCalls.publicCallSettings({}).ringtone === 'classic'
+  && chatCalls.publicCallSettings({}).ringtone === 'premium'
   && !JSON.stringify(chatCalls.publicCallSettings({ turnApiToken: 'x' })).includes('turn'));
 check('config: WhatsApp call defaults on, silence-unknown off',
   (() => {
@@ -61,7 +61,7 @@ check('config: WhatsApp call defaults on, silence-unknown off',
   })());
 check('config: bad quality/ringtone/group values sanitised',
   chatConfig.sanitizeConfig({ callQuality: '4k' }).callQuality === 'auto'
-  && chatConfig.sanitizeConfig({ callRingtone: 'loud' }).callRingtone === 'classic'
+  && chatConfig.sanitizeConfig({ callRingtone: 'loud' }).callRingtone === 'premium'
   && chatConfig.sanitizeConfig({ maxGroupParticipants: 99 }).maxGroupParticipants === 8
   && chatConfig.sanitizeConfig({ maxGroupParticipants: 1 }).maxGroupParticipants === 2);
 

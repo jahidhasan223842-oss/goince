@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
 <title>Help — <%= brand.widgetName || shopName %></title>
 <script>
   (function () {
@@ -12,11 +14,11 @@
   })();
 </script>
 <style>
-  :root { --bg:#f7f9fb; --surface:#fff; --border:#dde3ea; --text:#1a1a2e; --muted:#5d7180; --accent:#2563eb; --gold:#f0a500; }
-  html[data-theme="dark"] { --bg:#0d1526; --surface:#16213a; --border:#26354b; --text:#e8eef7; --muted:#9fb3c8; --accent:#8bb4ff; }
+  :root { --bg:#e7ebfb; --surface:rgba(255,255,255,.92); --border:#c7d1f2; --text:#161e42; --muted:#4c5680; --accent:#6d28d9; --gold:#7c3aed; }
+  html[data-theme="dark"] { --bg:#070d1f; --surface:#131e42; --border:#22336b; --text:#eef2ff; --muted:#a7b3dd; --accent:#67e8f9; --gold:#8b5cf6; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif; background:var(--bg); color:var(--text); }
-  .help-top { background:#1a1a2e; color:#fff; border-bottom:3px solid var(--gold); padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left)); display:flex; align-items:center; gap:12px; }
+  .help-top { background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777); color:#fff; padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left)); display:flex; align-items:center; gap:12px; }
   .help-top img { flex:none; } .help-top div { min-width:0; overflow-wrap:anywhere; }
   .help-top img { width:36px; height:36px; border-radius:9px; object-fit:contain; background:#fff; }
   .help-top b { font-size:18px; }
@@ -26,8 +28,8 @@
   .help-sub { color:var(--muted); margin:0 0 20px; }
   .help-search { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
   .help-search input[type="search"] { flex:1 1 200px; min-width:0; min-height:48px; padding:13px 16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); font:inherit; font-size:16px; }
-  .help-search button { min-height:48px; padding:13px 22px; border:none; border-radius:12px; background:var(--accent); color:#fff; font:inherit; font-weight:700; cursor:pointer; }
-  html[data-theme="dark"] .help-search button { background:var(--gold); color:#1a1a2e; }
+  .help-search button { min-height:48px; padding:13px 22px; border:none; border-radius:12px; background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777); color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+  
   .help-cats { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
   .help-cats a { display:inline-flex; align-items:center; min-height:42px; padding:8px 14px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text); text-decoration:none; font-size:14px; font-weight:600; }
   .help-cats a.is-active { border-color:var(--gold); box-shadow:inset 0 -3px 0 var(--gold); }

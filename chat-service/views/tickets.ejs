@@ -51,8 +51,8 @@
   <section style="overflow-x:auto;">
     <table class="chat-ticket-table">
       <thead><tr>
-        <th>Ticket</th><th>Customer</th><th>Priority</th><th>Status</th>
-        <th>Assignee</th><% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><th>Department</th><% } %><th>Updated</th>
+        <th scope="col">Ticket</th><th scope="col">Customer</th><th scope="col">Priority</th><th scope="col">Status</th>
+        <th scope="col">Assignee</th><% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><th scope="col">Department</th><% } %><th scope="col">Updated</th>
       </tr></thead>
       <tbody>
       <% tickets.forEach(function (t) { %>

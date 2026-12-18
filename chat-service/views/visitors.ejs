@@ -4,7 +4,7 @@
 <div class="chat-page-head">
   <div>
     <h1>Visitors</h1>
-    <p>Who is on the website right now — <%= visitors.length %> visitor(s) in the last 2 minutes. Start a chat to send them a proactive invite.</p>
+    <p>Who is on the website right now — <%= visitors.length %> visitor<%= visitors.length === 1 ? '' : 's' %> in the last 2 minutes. Start a chat to send them a proactive invite.</p>
   </div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
@@ -29,8 +29,8 @@
   <section style="overflow-x:auto;">
     <table class="chat-ticket-table">
       <thead><tr>
-        <th>Visitor</th><th>Now viewing</th><th>Country / Device</th>
-        <th>On site since</th><th>Chat</th>
+        <th scope="col">Visitor</th><th scope="col">Now viewing</th><th scope="col">Country / Device</th>
+        <th scope="col">On site since</th><th scope="col">Chat</th>
       </tr></thead>
       <tbody>
       <% visitors.forEach(function (v) { %>

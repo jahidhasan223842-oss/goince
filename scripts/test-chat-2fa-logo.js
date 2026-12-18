@@ -391,7 +391,7 @@ async function main() {
     db.st.agents[0].two_factor_backup_codes
     && !codes.some((c) => db.st.agents[0].two_factor_backup_codes.includes(c)));
   check('security shows ON + codes left',
-    r.text.includes('2FA is ON for your account') && r.text.includes('10 backup code(s)'));
+    r.text.includes('2FA is ON for your account') && r.text.includes('10 backup codes'));
   r = await settings(owner, '#security');
   check('backup codes not shown again', ![...r.text.matchAll(/<li><code>(\d{4}-\d{4})<\/code><\/li>/g)].length);
   check('agents list shows 2FA on pill', r.text.includes('2FA on'));

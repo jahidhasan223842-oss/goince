@@ -304,7 +304,7 @@ const DEFAULT_CONFIG = {
   callVibrationEnabled: true,
   silenceUnknownCallers: false,
   callQuality: 'auto', // 'auto' | 'hd' | 'data-saver'
-  callRingtone: 'classic', // classic | soft | chime | none
+  callRingtone: 'premium', // premium | aurora | classic | soft | chime | none
   callNoiseSuppression: true,
   callEchoCancellation: true,
   callAutoGain: true,
@@ -650,7 +650,7 @@ function sanitizeConfig(input) {
   }
   if (src.callRingtone !== undefined) {
     cfg.callRingtone = chatCalls.RINGTONES.includes(src.callRingtone)
-      ? src.callRingtone : 'classic';
+      ? src.callRingtone : 'premium';
   }
   if (src.callNoiseSuppression !== undefined) cfg.callNoiseSuppression = bool(src.callNoiseSuppression);
   if (src.callEchoCancellation !== undefined) cfg.callEchoCancellation = bool(src.callEchoCancellation);

@@ -427,7 +427,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     console.log('Admin UI (shop admin login on chat.goince.com)');
     const GENERIC_ERROR = 'Email or password is incorrect.';
     function loginError(text) {
-      const m = String(text || '').match(/<div class="chat-error">([^<]*)<\/div>/);
+      const m = String(text || '').match(/<div class="chat-error"[^>]*>([^<]*)<\/div>/);
       return m ? m[1] : null;
     }
     const noSession = await get('/admin');
@@ -514,8 +514,8 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     // legitimately contains class names like .admin-profile-role-badge.
     const visibleText = (html) => html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '');
     check('admin UI: refused logins never name the failed check (no permission / role hint in the page)',
-      !/chats\.manage|permission|role/i.test(visibleText(staffRefused.text)) && !/chats\.manage|permission|role/i.test(visibleText(noChatRefused.text))
-        && !/chats\.manage|permission|role/i.test(visibleText(unknownEmail.text)),
+      !/chats\.manage|permission|\brole\b(?!=\")/i.test(visibleText(staffRefused.text)) && !/chats\.manage|permission|\brole\b(?!=\")/i.test(visibleText(noChatRefused.text))
+        && !/chats\.manage|permission|\brole\b(?!=\")/i.test(visibleText(unknownEmail.text)),
       'leak in refusal page');
     const stillOut2 = await req2('GET', '/admin');
     check('admin UI: after the refused logins the list is still closed (redirect)',
@@ -1129,7 +1129,7 @@ const IDENT_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const alertToggle = listDoc.getElementById('chat-alert-toggle');
     alertToggle.click();
     check('list (jsdom): clicking the Sound toggle turns it on (aria-pressed; jsdom has no AudioContext, so it honestly asks for a tap)',
-      alertToggle.getAttribute('aria-pressed') === 'true' && /Sound: (On|Tap to enable|Loading\.\.\.)/.test(alertToggle.textContent),
+      alertToggle.getAttribute('aria-pressed') === 'true' && /Sound: (On|Tap to enable|Loading…)/.test(alertToggle.textContent),
       'pressed=' + alertToggle.getAttribute('aria-pressed') + ' text=' + alertToggle.textContent);
     listDom.window.close();
 

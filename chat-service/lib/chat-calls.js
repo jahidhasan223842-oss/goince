@@ -15,7 +15,7 @@
 'use strict';
 
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
-const RINGTONES = ['classic', 'soft', 'chime', 'none'];
+const RINGTONES = ['premium', 'aurora', 'classic', 'soft', 'chime', 'none'];
 const CALL_QUALITIES = ['auto', 'hd', 'data-saver'];
 const EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset', 'bg-night',
   'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
@@ -164,7 +164,7 @@ function publicCallSettings(cfg) {
     vibrationEnabled: c.callVibrationEnabled !== false,
     silenceUnknown: c.silenceUnknownCallers === true,
     quality: CALL_QUALITIES.includes(c.callQuality) ? c.callQuality : 'auto',
-    ringtone: RINGTONES.includes(c.callRingtone) ? c.callRingtone : 'classic',
+    ringtone: RINGTONES.includes(c.callRingtone) ? c.callRingtone : 'premium',
     noiseSuppression: c.callNoiseSuppression !== false,
     echoCancellation: c.callEchoCancellation !== false,
     autoGain: c.callAutoGain !== false,

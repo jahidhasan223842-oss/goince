@@ -12,7 +12,7 @@
       <label class="chat-field">Kind <select name="kind"><option value="roadmap">Roadmap</option><option value="changelog">Changelog</option><option value="idea">Idea</option></select></label>
       <label class="chat-field">Title <input type="text" name="title" required maxlength="190"></label>
       <label class="chat-field">Details <textarea name="body" rows="2" maxlength="2000"></textarea></label>
-      <label class="chat-field">Status <select name="status"><option>planned</option><option>in_progress</option><option>done</option><option>open</option></select></label>
+      <label class="chat-field">Status <select name="status" aria-label="Feedback status"><option>planned</option><option>in_progress</option><option>done</option><option>open</option></select></label>
       <label class="chat-check"><input type="checkbox" name="published" value="1" checked><span>Published</span></label>
       <button type="submit" class="chat-btn chat-btn-sm">Add item</button>
     </form>
@@ -28,7 +28,7 @@
       <% if (f.body) { %><p class="hint"><%= f.body %></p><% } %>
       <form method="POST" action="/admin/feedback/<%= f.id %>" style="display:inline-flex;gap:6px;align-items:center;">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <select name="status"><% ['open','planned','in_progress','done','declined'].forEach(function (st) { %><option value="<%= st %>"<%= f.status === st ? ' selected' : '' %>><%= st %></option><% }) %></select>
+        <select name="status" aria-label="Feedback status"><% ['open','planned','in_progress','done','declined'].forEach(function (st) { %><option value="<%= st %>"<%= f.status === st ? ' selected' : '' %>><%= st.replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></option><% }) %></select>
         <label><input type="checkbox" name="published" value="1"<%= f.published ? ' checked' : '' %>> Published</label>
         <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save</button>
       </form>

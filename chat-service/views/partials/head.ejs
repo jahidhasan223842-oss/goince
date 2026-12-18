@@ -7,6 +7,8 @@
 <title><%= title %> — <%= _brand.name %></title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0d1736">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
 <link rel="apple-touch-icon" href="/pwa/icon-192.png">
 <script>
   // Theme copied from the shop admin panel (admin-header.ejs):
@@ -1789,7 +1791,7 @@
     --surface: rgba(255, 255, 255, .86); --surface-2: #eef1fd;
     --border: #c7d1f2; --border-strong: #a3b2e8;
     --text: #161e42; --text-strong: #0b1230; --text-muted: #4c5680;
-    --muted: #4c5680; --faint: #7780a8; --navy-ink: #0b1230;
+    --muted: #4c5680; --faint: #55628c; --navy-ink: #0b1230;
     --admin-blue: #7c3aed; --admin-blue-dark: #6d28d9;
     --admin-blue-soft: #ece7fd;
     --admin-slate: #141f4d; --admin-slate-light: #1e2c66;
@@ -1862,7 +1864,7 @@
       #070d1f;
   }
   .admin-content, .chat-shell { background: transparent; }
-  a { color: var(--accent-2); }
+  a { color: #0e7490; }
   html[data-theme="dark"] a { color: #67e8f9; }
   :focus-visible { outline-color: #8b5cf6; }
   ::selection { background: rgba(139, 92, 246, .35); }
@@ -2382,6 +2384,22 @@
     .chat-settings-nav-item b { font-size: 13px; overflow-wrap: anywhere; }
   }
 
+
+  /* --- final professional audit layer --- */
+  .chat-skip-link { position: absolute; left: 12px; top: -60px; z-index: 2000; background: var(--mn-grad); color: #fff; font-weight: 700; padding: 10px 16px; border-radius: 0 0 12px 12px; transition: top .15s ease; }
+  .chat-skip-link:focus { top: 0; color: #fff; text-decoration: none; }
+  @media print {
+    .admin-topbar, .admin-sidebar, .admin-sidebar-overlay, .admin-breadcrumb,
+    .chat-inbox-list, .chat-context, .chat-thread-actions, .chat-composer,
+    .chat-join-banner, .chat-closed-banner, .chat-now-bar, .chat-skip-link,
+    #glc-call-bar, #glc-call-pill, .chat-page-head .chat-btn { display: none !important; }
+    html, body { height: auto; overflow: visible; background: #fff !important; }
+    .admin-wrapper, .admin-main-col, .chat-shell, .chat-inbox, .chat-thread,
+    .chat-box, .chat-scroll { display: block; height: auto; max-height: none; overflow: visible; background: #fff !important; box-shadow: none !important; }
+    .chat-bubble, .chat-settings section, .chat-card { box-shadow: none !important; border: 1px solid #cbd5e1; break-inside: avoid; }
+    .chat-customer, .chat-admin, .chat-bot { background: #fff !important; color: #111827 !important; }
+    a { color: #111827; text-decoration: none; }
+  }
 </style>
 <script>
   // Mobile keyboard (fix/chat-mobile-audit): publish the
@@ -2465,7 +2483,7 @@
      is one direct link. */ %>
 <% const _navGroups = [
   { key: 'manage', label: 'Manage', links: [
-    { href: '/admin/dashboard', label: '🏠 Dashboard', titles: ['Dashboard'] },
+    { href: '/admin/dashboard', label: '🧭 Dashboard', titles: ['Dashboard'] },
     { href: '/admin/tickets', label: '🎫 Tickets', titles: ['Tickets'], titlePrefix: 'Ticket #' },
     { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'] },
     { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true },
@@ -2581,7 +2599,7 @@
               <button type="submit" class="admin-profile-menu-link" title="Toggle presence"><%= (typeof presenceOverride !== 'undefined' && presenceOverride === 'away') ? '🟢 Go online' : '🌙 Go away' %></button>
             </form>
             <div class="admin-profile-menu-divider" role="separator"></div>
-            <a class="admin-profile-menu-link admin-profile-menu-logout" href="/admin/logout">🚪 Logout</a>
+            <form method="POST" action="/admin/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="admin-profile-menu-link admin-profile-menu-logout">🚪 Logout</button></form>
           </div>
         </div>
       </div>
@@ -2590,7 +2608,8 @@
       <a href="/admin">Live Chat</a><span aria-hidden="true"> / </span><span aria-current="page"><%= _crumbTitle %></span>
     </nav>
 <% } %>
-<main class="chat-shell admin-content">
+<a class="chat-skip-link" href="#chat-main">Skip to main content</a>
+<main class="chat-shell admin-content" id="chat-main" tabindex="-1">
 <script>
 (function () {
   // Theme toggle copied from the shop admin panel

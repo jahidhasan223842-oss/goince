@@ -5657,6 +5657,11 @@ function createApp(db, options) {
     return res.redirect('/admin/login');
   });
 
+  // Logout: POST + CSRF from the profile menu (final audit — a GET
+  // link can be triggered cross-site). GET kept for old bookmarks.
+  app.post('/admin/logout', requireCsrf, (req, res) => {
+    req.session.destroy(() => res.redirect('/admin/login'));
+  });
   app.get('/admin/logout', (req, res) => {
     req.session.destroy(() => res.redirect('/admin/login'));
   });

@@ -29,7 +29,7 @@
       <% if (_sec.backupCodesLeft <= 0) { %>
       <p class="chat-2fa-warning">You have no backup codes left. If you lose your phone, you will not be able to sign in — get new backup codes below before that happens.</p>
       <% } else if (_sec.backupCodesLeft <= 2) { %>
-      <p class="chat-2fa-warning">Only <%= _sec.backupCodesLeft %> backup code(s) left — get new backup codes below while you still can.</p>
+      <p class="chat-2fa-warning">Only <%= _sec.backupCodesLeft %> backup code<%= _sec.backupCodesLeft === 1 ? '' : 's' %> left — get new backup codes below while you still can.</p>
       <% } %>
       <h3 class="chat-settings-subhead">Get new backup codes</h3>
       <p class="hint">Makes 10 brand-new backup codes. Your old backup codes stop working immediately — save the new ones when they appear above.</p>

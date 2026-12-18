@@ -161,7 +161,7 @@ async function bootChatApp(chatDb, shop) {
 }
 
 function loginError(text) {
-  const m = String(text || '').match(/<div class="chat-error">([^<]*)<\/div>/);
+  const m = String(text || '').match(/<div class="chat-error"[^>]*>([^<]*)<\/div>/);
   return m ? m[1] : null;
 }
 const secretH = { 'x-chat-service-secret': SERVICE_SECRET };

@@ -17,7 +17,7 @@
     <% groups.forEach(function (g) { %>
     <div class="chat-agent-row"><div class="chat-agent-head">
       <a href="/admin/agent-groups?group=<%= g.id %>"><strong><%= g.name %></strong></a>
-      <span class="hint"><%= g.members.length %> member(s)<% if (g.unread) { %> · <%= g.unread %> unread<% } %></span>
+      <span class="hint"><%= g.members.length %> member<%= g.members.length === 1 ? '' : 's' %><% if (g.unread) { %> · <%= g.unread %> unread<% } %></span>
     </div>
     <% if (g.lastMessage) { %><p class="hint"><%= g.lastMessage.sender_name || '' %>: <%= g.lastMessage.message %></p><% } %>
     </div>

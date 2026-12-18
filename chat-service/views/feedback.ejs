@@ -1,17 +1,28 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
+<script>
+  (function () {
+    var stored = null;
+    try { stored = localStorage.getItem('goince-theme'); } catch (e) {}
+    document.documentElement.setAttribute('data-theme', stored === 'dark' ? 'dark' : 'light');
+  })();
+</script>
 <title>Feedback — <%= brand.widgetName || shopName %></title>
 <style>
-  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Hind Siliguri",Arial,sans-serif;background:#f7f9fb;color:#1a1a2e}
-  .top{background:#1a1a2e;color:#fff;border-bottom:3px solid #f0a500;padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left));display:flex;gap:12px;align-items:center}.top img{flex:none}.top div{min-width:0;overflow-wrap:anywhere}
+  :root{--bg:#e7ebfb;--surface:rgba(255,255,255,.92);--border:#c7d1f2;--text:#161e42;--muted:#4c5680}
+  html[data-theme="dark"]{--bg:#070d1f;--surface:#131e42;--border:#22336b;--text:#eef2ff;--muted:#a7b3dd}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif;background:var(--bg);color:var(--text)}
+  .top{background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777);color:#fff;padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left));display:flex;gap:12px;align-items:center}.top img{flex:none}.top div{min-width:0;overflow-wrap:anywhere}
   .top img{width:36px;height:36px;border-radius:9px;background:#fff;object-fit:contain}
   .wrap{max-width:760px;margin:20px auto;padding:0 14px 40px}
-  .card{background:#fff;border:1px solid #dde3ea;border-radius:14px;padding:18px;margin-bottom:16px}
-  input,textarea{width:100%;min-width:0;min-height:48px;font-size:16px;padding:11px 12px;border:1px solid #dde3ea;border-radius:9px;margin:0 0 10px;font:inherit;box-sizing:border-box}
-  button{background:#2563eb;color:#fff;border:0;border-radius:9px;min-height:48px;padding:11px 16px;touch-action:manipulation;font:inherit;font-weight:600;cursor:pointer}
-  .vote{background:#eef2f7;color:#1a1a2e;padding:6px 12px;min-height:44px;min-width:56px}
-  .hint{color:#5d7180;font-size:13px} .pill{background:#eef2f7;border-radius:999px;padding:2px 10px;font-size:12px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px}
+  input,textarea{width:100%;min-width:0;min-height:48px;font-size:16px;padding:11px 12px;border:1px solid var(--border);border-radius:9px;margin:0 0 10px;font:inherit;box-sizing:border-box;background:var(--surface);color:var(--text)}
+  button{background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777);color:#fff;border:0;border-radius:9px;min-height:48px;padding:11px 16px;touch-action:manipulation;font:inherit;font-weight:600;cursor:pointer}
+  .vote{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:6px 12px;min-height:44px;min-width:56px}
+  .hint{color:var(--muted);font-size:13px} .pill{background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:12px}
 </style></head><body>
 <header class="top"><% if (brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt=""><% } %>
 <div><b><%= brand.widgetName || shopName %> — Feedback</b></div></header>
@@ -20,16 +31,16 @@
 <% if (saved) { %><div class="card"><p>✅ Thanks! Your idea was posted.</p></div><% } %>
 <div class="card"><h2>Share an idea</h2>
 <form method="POST" action="/feedback">
-  <input type="text" name="name" placeholder="Your name" maxlength="120">
-  <input type="text" name="title" placeholder="Idea title" required maxlength="190">
-  <textarea name="body" rows="3" placeholder="Tell us more…" maxlength="2000"></textarea>
+  <input type="text" name="name" placeholder="Your name" aria-label="Your name" autocomplete="name" maxlength="120">
+  <input type="text" name="title" placeholder="Idea title" aria-label="Idea title" required maxlength="190">
+  <textarea name="body" rows="3" placeholder="Tell us more…" aria-label="Tell us more" maxlength="2000"></textarea>
   <button type="submit">Post idea</button>
 </form></div>
 <div class="card"><h2>Ideas</h2>
 <% if (!ideas.length) { %><p class="hint">No ideas yet — be the first.</p><% } %>
 <% ideas.forEach(function (f) { %>
-  <div style="display:flex;gap:12px;align-items:flex-start;margin:12px 0;">
-    <form method="POST" action="/feedback/<%= f.id %>/vote"><button class="vote" type="submit">▲ <%= f.votes %></button></form>
+  <div style="display:flex;gap:12px;align-items:flex-start;margin:12px 0;min-width:0;">
+    <form method="POST" action="/feedback/<%= f.id %>/vote"><button class="vote" type="submit" aria-label="Vote for this idea (<%= f.votes %> votes)">▲ <%= f.votes %></button></form>
     <div><b><%= f.title %></b> <span class="pill"><%= f.status %></span>
     <% if (f.body) { %><p class="hint"><%= f.body %></p><% } %>
     <p class="hint"><%= f.author_name || 'Guest' %></p></div>

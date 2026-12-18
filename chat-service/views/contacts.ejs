@@ -4,7 +4,7 @@
 <div class="chat-page-head">
   <div>
     <h1>Contacts</h1>
-    <p>Every customer who has chatted — <%= totalCount %> contact(s). Click a contact for their history, tags and notes.</p>
+    <p>Every customer who has chatted — <%= totalCount %> contact<%= totalCount === 1 ? '' : 's' %>. Click a contact for their history, tags and notes.</p>
   </div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
@@ -27,7 +27,7 @@
       <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts?segment=<%= seg.id %>"><%= seg.name %></a>
       <form method="POST" action="/admin/segments/<%= seg.id %>/delete" style="display:inline;">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">×</button>
+        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm" aria-label="Delete segment <%= seg.name %>" title="Delete segment" onclick="return confirm('Delete this segment?')">×</button>
       </form>
       <% }) %>
     </p>
@@ -64,8 +64,8 @@
   <section style="overflow-x:auto;">
     <table class="chat-ticket-table">
       <thead><tr>
-        <th>Customer</th><th>Mobile / Email</th><th>Chats</th>
-        <th>Tags</th><th>Last chat</th>
+        <th scope="col">Customer</th><th scope="col">Mobile / Email</th><th scope="col">Chats</th>
+        <th scope="col">Tags</th><th scope="col">Last chat</th>
       </tr></thead>
       <tbody>
       <% contacts.forEach(function (c) { %>

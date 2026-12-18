@@ -612,8 +612,8 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     // ---------- sounds ----------
     let soundCfg = await owner.get('/admin/sound-config.json');
     check('sounds: defaults pre-selected with built-ins',
-      soundCfg.json.ringSound === 'builtin:classic-ring'
-      && soundCfg.json.messageSound === 'builtin:pop'
+      soundCfg.json.ringSound === 'builtin:premium-ring'
+      && soundCfg.json.messageSound === 'builtin:premium-message'
       && soundCfg.json.builtin.length >= 4 && soundCfg.json.soundsEnabled === true);
     ({ csrf } = await owner.csrf('/admin/settings'));
     r = await owner.req('POST', `/admin/settings/sounds/upload?_csrf=${csrf}`, {
@@ -658,7 +658,7 @@ const zipBytes = Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(128, 1)]
     await owner.postForm(`/admin/settings/sounds/${uploadedId}/delete`, { _csrf: csrf });
     soundCfg = await owner.get('/admin/sound-config.json');
     check('sounds: deleting selected upload falls back to default',
-      soundCfg.json.ringSound === 'builtin:classic-ring' && db.state.sounds.length === 0);
+      soundCfg.json.ringSound === 'builtin:premium-ring' && db.state.sounds.length === 0);
 
     // ---------- video ----------
     const ident3 = 'c'.repeat(32);
