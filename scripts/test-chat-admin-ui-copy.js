@@ -106,10 +106,12 @@ check('menubar: no-overlap CSS (brand truncates, menu scrolls, narrow hides)',
   headSrc.includes('.admin-brand-name { overflow: hidden; text-overflow: ellipsis;')
   && headSrc.includes('.admin-topnav-menu { max-height: calc(100vh - 76px); overflow-y: auto; }')
   && headSrc.includes('@media (max-width: 1400px)'));
-check('slim menubar links: Active/History/Waiting + Stats/Agents/Saved replies/FAQ + Chat Settings',
-  ['Active chats', 'History', 'Waiting to join',
-   'Stats', 'Agents', 'Saved replies', 'FAQ', 'Chat Settings']
-    .every((label) => ownerHtml.includes(label)));
+// feat/chat-advanced declutter: Agents/Saved replies/FAQ live in
+// Settings only, no longer duplicated in the Manage menu.
+check('slim menubar links: Active/History/Waiting + Stats + Chat Settings (no Settings duplicates)',
+  ['Active chats', 'History', 'Waiting to join', 'Stats', 'Chat Settings']
+    .every((label) => ownerHtml.includes(label))
+  && !ownerHtml.includes('Saved replies'));
 
 // --- drive it in a DOM: theme, dropdowns, drawer ---
 const dom = new JSDOM(ownerHtml, {

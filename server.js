@@ -221,7 +221,13 @@ const SITE_SETTING_DEFAULTS = {
       ['claimed_at', 'DATETIME DEFAULT NULL'],
       // Orders Pro 2: COD collection tracking.
       ['cod_collected', 'TINYINT(1) NOT NULL DEFAULT 0'],
-      ['cod_collected_at', 'DATETIME DEFAULT NULL']
+      ['cod_collected_at', 'DATETIME DEFAULT NULL'],
+      // Order-from-chat attribution (feat/chat-advanced): where the
+      // order came from, which chat made it, and the idempotency
+      // key that makes a double-tap return the same order.
+      ['order_source', "VARCHAR(30) NOT NULL DEFAULT 'website'"],
+      ['chat_conversation_id', 'INT DEFAULT NULL'],
+      ['chat_order_key', 'VARCHAR(64) DEFAULT NULL']
     ]) if (!ordNames.has(col)) await db.query(`ALTER TABLE orders ADD COLUMN ${col} ${def}`);
     // Orders Pro 2: returns table.
     await db.query(`CREATE TABLE IF NOT EXISTS order_returns (
@@ -1307,7 +1313,7 @@ app.get('/favicon.ico', (req, res) => {
 // posts them server-to-server with the shared CHAT_SERVICE_SECRET
 // header (lib/chat-shop-api.js) — no session, no CSRF token, and
 // the secret check inside the handler is the guard.
-const GATEWAY_CALLBACK_PATHS = new Set(['/payment/success', '/payment/fail', '/payment/cancel', '/payment/ipn', '/api/chat/order-status', '/api/chat/email-webhook', '/api/chat/knowledge']);
+const GATEWAY_CALLBACK_PATHS = new Set(['/payment/success', '/payment/fail', '/payment/cancel', '/payment/ipn', '/api/chat/order-status', '/api/chat/email-webhook', '/api/chat/knowledge', '/api/chat/create-order']);
 app.use((req, res, next) => {
   if (GATEWAY_CALLBACK_PATHS.has(req.path)) return next();
   return csrfProtection(req, res, next);

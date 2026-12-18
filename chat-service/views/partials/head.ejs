@@ -124,6 +124,17 @@
   .chat-shortcut-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: none; border: none; font: inherit; padding: 9px 11px; border-radius: 8px; cursor: pointer; color: var(--text); }
   .chat-shortcut-item:hover, .chat-shortcut-item.is-active { background: var(--accent-soft); }
   .chat-shortcut-item span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-order-tag { background: #fef3c7; color: #92400e; border: 1px solid #f3d27a; }
+  html[data-theme="dark"] .chat-order-tag { background: #3a2f10; color: #fcd34d; border-color: #92600a; }
+  .chat-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .chat-card-item { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px; color: var(--text); }
+  .chat-card-item img { width: 52px; height: 52px; flex: none; object-fit: cover; border-radius: 8px; }
+  .chat-card-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .chat-card-main strong { font-size: 13.5px; overflow-wrap: anywhere; }
+  .chat-card-price { font-weight: 800; color: var(--accent); font-size: 13.5px; }
+  .chat-card-main a { font-size: 12.5px; font-weight: 700; }
+  .chat-order-confirm { display: block; margin-top: 8px; background: #dcfce7; color: #14532d; border: 1px solid #86efac; border-radius: 10px; padding: 8px 10px; font-weight: 700; font-size: 13px; }
+  html[data-theme="dark"] .chat-order-confirm { background: #052e16; color: #86efac; border-color: #166534; }
   .chat-tag { font-size: 11px; font-weight: 600; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 
   /* ---------- login ---------- */
@@ -2348,9 +2359,8 @@
     { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true },
     { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'] },
     { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'] },
-    { href: '/admin/settings#agents', label: '🧑‍💼 Agents' },
-    { href: '/admin/settings#canned', label: '⚡ Saved replies' },
-    { href: '/admin/settings#faq', label: '❓ FAQ' },
+    /* Declutter (feat/chat-advanced): Agents / Saved replies / FAQ
+       live in Settings (one place) — not duplicated in Manage. */
   ] },
   { key: 'settings', label: 'Settings', href: '/admin/settings', linkLabel: '⚙️ Chat Settings' },
 ]; %>
@@ -2415,7 +2425,7 @@
             <a href="/admin?status=open">💬 <strong>Active chats</strong><span>Open the live inbox →</span></a>
           </div>
         </div>
-        <a href="https://goince.com" target="_blank" rel="noopener" class="admin-topbar-icon-link" aria-label="View Site" title="View Site">🌐</a>
+        <% /* Declutter: View Site lives in the sidebar only. */ %>
         <button type="button" class="theme-toggle-btn admin-topbar-theme-btn" id="chat-theme-toggle" onclick="toggleGoinceTheme()" title="Dark mode" aria-label="Toggle dark mode" aria-pressed="false">🌙</button>
         <div class="admin-topbar-dropdown admin-profile-dropdown">
           <button type="button" class="admin-user-btn<%= _section === 'Profile' ? ' is-active' : '' %>" id="admin-user-btn" data-dropdown-btn aria-haspopup="true" aria-label="Profile menu" aria-expanded="false"><% if (_photo) { %><span class="admin-user-avatar" aria-hidden="true"><img src="<%= _photo %>" alt=""></span><% } else { %><span class="admin-user-avatar" aria-hidden="true"><%= _initial %></span><% } %><span class="admin-user-name"><%= _name %></span><span class="admin-user-chevron" aria-hidden="true">▾</span></button>

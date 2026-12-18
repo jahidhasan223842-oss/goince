@@ -477,6 +477,29 @@
         <textarea name="auto_reply_fallback" rows="2" maxlength="500"><%= cfg.autoReplyFallback || 'দুঃখিত, আমি এই প্রশ্নের উত্তর দিতে পারিনি। অনুগ্রহ করে মানব সাপোর্টে যোগাযোগ করুন।' %></textarea>
         <small>Sent when the question is not understood. The Human Support button shows under this message; after two unanswered questions in a row, the console rings automatically.</small>
       </label>
+      <input type="hidden" name="chat_order_present" value="1">
+      <label class="chat-check">
+        <input type="checkbox" name="chat_order_enabled" value="1" <%= cfg.chatOrderEnabled !== false ? 'checked' : '' %>>
+        <span>Order from chat on<small>Customers order Cash on Delivery from a product card in the chat box (name, mobile, address). It creates a real shop order — price, stock and delivery charge are checked on the shop server — and you see it in the thread, the inbox (🛒 badge), Dashboard and Reports.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="follow_up_enabled" value="1" <%= cfg.followUpEnabled !== false ? 'checked' : '' %>>
+        <span>Follow-up reminder on<small>One gentle reminder only: in the chat when a customer asked for a human and nobody joined within the delay below, and a small bubble when a visitor lingers on a product/cart page without ordering (once per day per visitor). Never repeated spam.</small></span>
+      </label>
+      <label class="chat-field">Follow-up delay (waiting chat)
+        <select name="follow_up_delay_minutes">
+          <% [1,2,3,5,10].forEach(function (m) { %><option value="<%= m %>"<%= Number(cfg.followUpDelayMinutes || 3) === m ? ' selected' : '' %>><%= m %> minute<%= m === 1 ? '' : 's' %></option><% }) %>
+        </select>
+      </label>
+      <label class="chat-field">Follow-up message (waiting chat)
+        <textarea name="follow_up_message" rows="2" maxlength="500"><%= cfg.followUpMessage || '' %></textarea>
+      </label>
+      <label class="chat-field">Product/cart bubble delay (seconds)
+        <input type="number" name="follow_up_browse_delay_seconds" value="<%= cfg.followUpBrowseDelaySeconds || 45 %>" min="10" max="600">
+      </label>
+      <label class="chat-field">Product/cart bubble message
+        <input type="text" name="follow_up_browse_message" value="<%= cfg.followUpBrowseMessage || '' %>" maxlength="300">
+      </label>
       <label class="chat-field">Human Support button label
         <input type="text" name="auto_reply_human_label" value="<%= cfg.autoReplyHumanLabel || 'মানব সাপোর্ট' %>" maxlength="60">
         <small>The button customers tap to reach a person. Tapping it starts the ring in this console. Default: মানব সাপোর্ট.</small>

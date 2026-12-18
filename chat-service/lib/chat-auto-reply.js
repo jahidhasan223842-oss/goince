@@ -39,8 +39,10 @@ function hasBangla(text) {
   return /[\u0980-\u09FF]/.test(String(text || ''));
 }
 function normalize(text) {
+  // \p{M} keeps Bangla combining marks (ি া ় ্) — without it
+  // ঘড়িটার tokenizes mangled and synonyms/stopwords never match.
   return toEnDigits(String(text || '').toLowerCase())
-    .replace(/[^\p{L}\p{N}\s+#]/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s+#]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -76,6 +78,69 @@ function contentTokens(text) {
   return tokensOf(text).filter((t) => t.length > 1 && !STOPWORDS.has(t));
 }
 
+// Synonyms (feat/chat-advanced): customers ask in Bangla script,
+// Banglish and English for the same thing ("ghori" / "ঘড়ি" /
+// "watch"). Each group expands to the English product-name words,
+// so matching works whichever language the question used. This is
+// vocabulary only — prices/stock still come from live shop data.
+const SYNONYMS = {
+  ghori: ['watch'], 'ঘড়ি': ['watch'], 'ঘড়ি': ['watch'], wristwatch: ['watch'],
+  juta: ['shoe', 'shoes', 'sneaker', 'sneakers'], 'জুতা': ['shoe', 'shoes', 'sneaker'],
+  'জুতো': ['shoe', 'shoes'], sandal: ['sandal', 'shoe'], 'স্যান্ডেল': ['sandal'],
+  bag: ['bag', 'backpack'], 'ব্যাগ': ['bag', 'backpack'], backpack: ['backpack', 'bag'],
+  chosma: ['sunglasses', 'glasses'], 'চশমা': ['sunglasses', 'glasses'],
+  sunglass: ['sunglasses'], sunglasses: ['sunglasses', 'glasses'],
+  perfume: ['perfume', 'attar', 'fragrance'], 'পারফিউম': ['perfume', 'attar'],
+  attar: ['attar', 'perfume'], 'আতর': ['attar', 'perfume'],
+  selai: ['sewing'], 'সেলাই': ['sewing'], machine: ['machine'],
+  'মেশিন': ['machine'], chopper: ['chopper', 'cutter'], 'চপার': ['chopper'],
+  blender: ['blender', 'mixer'], mixer: ['mixer', 'blender'], 'ব্লেন্ডার': ['blender'],
+  fan: ['fan'], 'ফ্যান': ['fan'], light: ['light', 'lamp'], 'লাইট': ['light', 'lamp'],
+  lamp: ['lamp', 'light'], torch: ['torch', 'light'], 'টর্চ': ['torch'],
+  earphone: ['earphone', 'earbuds', 'headphone'], earbuds: ['earbuds', 'earphone'],
+  headphone: ['headphone', 'earphone'], 'ইয়ারফোন': ['earphone', 'earbuds'],
+  speaker: ['speaker'], 'স্পিকার': ['speaker'],
+  wallet: ['wallet', 'purse'], 'ওয়ালেট': ['wallet'], purse: ['purse', 'wallet'],
+  belt: ['belt'], 'বেল্ট': ['belt'], cap: ['cap', 'hat'], 'টুপি': ['cap', 'hat'],
+  shirt: ['shirt', 'tshirt'], 'শার্ট': ['shirt'], tshirt: ['tshirt', 'shirt'],
+  pant: ['pant', 'pants', 'trouser'], 'প্যান্ট': ['pant', 'pants'],
+  dress: ['dress'], 'ড্রেস': ['dress'], saree: ['saree', 'sari'], 'শাড়ি': ['saree'],
+  panjabi: ['panjabi'], 'পাঞ্জাবি': ['panjabi'],
+  trimmer: ['trimmer', 'shaver'], shaver: ['shaver', 'trimmer'],
+  'ট্রিমার': ['trimmer'], razor: ['razor', 'shaver'],
+  cream: ['cream'], 'ক্রিম': ['cream'], soap: ['soap'], 'সাবান': ['soap'],
+  shampoo: ['shampoo'], 'শ্যাম্পু': ['shampoo'],
+  toy: ['toy'], 'খেলনা': ['toy'], book: ['book'], 'বই': ['book'],
+  kettle: ['kettle'], 'কেটলি': ['kettle'], cooker: ['cooker'], 'কুকার': ['cooker'],
+  iron: ['iron'], 'ইস্ত্রি': ['iron'], heater: ['heater'], 'হিটার': ['heater'],
+  charger: ['charger', 'cable'], 'চার্জার': ['charger'], cable: ['cable', 'charger'],
+  mobile: ['mobile', 'phone'], phone: ['phone', 'mobile'], 'মোবাইল': ['mobile', 'phone'],
+  laptop: ['laptop'], computer: ['computer', 'laptop'],
+  camera: ['camera'], 'ক্যামেরা': ['camera'],
+  jewellery: ['jewellery', 'jewelry', 'necklace'], jewelry: ['jewelry', 'jewellery'],
+  necklace: ['necklace'], 'গহনা': ['jewellery', 'necklace'],
+  lipstick: ['lipstick'], 'লিপস্টিক': ['lipstick'],
+  makeup: ['makeup', 'lipstick', 'cream'], 'মেকআপ': ['makeup'],
+  kitchen: ['kitchen'], 'রান্নাঘর': ['kitchen'],
+  gift: ['gift'], 'উপহার': ['gift'],
+};
+function expandSynonyms(tokens) {
+  const out = [];
+  for (const t of tokens || []) {
+    if (!out.includes(t)) out.push(t);
+    for (const s of SYNONYMS[t] || []) if (!out.includes(s)) out.push(s);
+    // Bangla suffixes (ঘড়িটার, জুতাটা): stem-prefix synonym match.
+    if (/[\u0980-\u09FF]/.test(t)) {
+      for (const key of Object.keys(SYNONYMS)) {
+        if (key.length >= 3 && t.length > key.length && t.startsWith(key)) {
+          for (const syn of SYNONYMS[key]) if (!out.includes(syn)) out.push(syn);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // Small edit-distance for fuzzy product matching ("binbond" vs
 // "binbond", "wacth" vs "watch"). Bounded: only short tokens.
 function editDistance(a, b) {
@@ -107,24 +172,34 @@ function tokenMatches(queryToken, nameToken) {
 // names) a fair share of the name covered — so "watch" alone can
 // find watches, but one common word cannot claim a long name.
 function matchProducts(text, products) {
-  const query = contentTokens(text);
+  const query = expandSynonyms(contentTokens(text));
   if (!query.length || !Array.isArray(products) || !products.length) return [];
   const scored = [];
   for (const p of products) {
     const nameTokens = contentTokens(p.name || '');
     if (!nameTokens.length) continue;
-    const extraTokens = contentTokens([p.brand || '', p.tags || ''].join(' '));
+    const extraTokens = contentTokens([p.brand || '', p.tags || '', p.category || ''].join(' '));
+    // Score per NAME token (best query word for it), so synonym
+    // expansion ("juta" -> shoe/shoes/sneaker) can never count the
+    // same name word three times. Brand/tags/category hits count
+    // too, once per query word, so "ghori" finds the Watches
+    // category even when a product name does not say "watch".
     let score = 0;
     let strongHits = 0;
-    for (const qt of query) {
-      let best = 0;
-      for (const nt of nameTokens) best = Math.max(best, tokenMatches(qt, nt));
-      if (best >= 2) strongHits += 1;
+    const matchedQuery = new Set();
+    for (const nt of nameTokens) {
+      let best = 0; let bestQt = null;
+      for (const qt of query) {
+        const s = tokenMatches(qt, nt);
+        if (s > best) { best = s; bestQt = qt; }
+      }
+      if (best >= 2) { strongHits += 1; matchedQuery.add(bestQt); }
       score += best;
-      if (!best) {
-        for (const et of extraTokens) {
-          if (tokenMatches(qt, et) >= 2) { score += 1; break; }
-        }
+    }
+    for (const qt of query) {
+      if (matchedQuery.has(qt)) continue;
+      for (const et of extraTokens) {
+        if (tokenMatches(qt, et) >= 2) { score += 2; strongHits += 1; break; }
       }
     }
     if (!strongHits) continue;
@@ -162,6 +237,11 @@ function cleanProduct(raw) {
     deliveryTime: cleanText(p.deliveryTime, 100) || null,
     brand: cleanText(p.brand, 100) || null,
     tags: cleanText(p.tags, 500) || null,
+    category: cleanText(p.category, 100) || null,
+    codAllowed: p.codAllowed === false ? false : true,
+    // Card image: only a shop uploads path, never an external URL.
+    image: /^\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*\.(webp|jpg|jpeg|png|gif)$/i
+      .test(cleanText(p.image, 255)) ? cleanText(p.image, 255) : null,
     // Only a shop product path is ever linked; anything else is
     // rebuilt from the id, so a bad payload cannot send customers
     // to an external site.
@@ -353,13 +433,88 @@ function matchFaq(text, faqs) {
   return best ? best.faq : null;
 }
 
-function answered(intent, text) {
-  return { answered: true, intent, text, showHumanButton: false };
+function answered(intent, text, extra) {
+  return { answered: true, intent, text, showHumanButton: false, ...(extra || {}) };
+}
+
+// Product card payload for the widget/console (order-from-chat):
+// everything on it came from the live knowledge; the order form
+// re-validates price/stock on the shop server at submit time, so
+// a stale card can never create a wrong-priced order.
+function productCard(p, knowledge, shopBaseUrl) {
+  if (!p) return null;
+  const d = (knowledge && knowledge.delivery) || {};
+  const base = String(shopBaseUrl || '').replace(/\/+$/, '');
+  const abs = (path) => (/^https?:\/\/[^/\s]+$/i.test(base) && path ? base + path : path);
+  return {
+    id: p.id,
+    name: p.name,
+    price: p.price,
+    compareAtPrice: p.compareAtPrice && p.compareAtPrice > p.price ? p.compareAtPrice : null,
+    stock: p.stock,
+    freeDelivery: !!p.freeDelivery,
+    codAllowed: p.codAllowed !== false
+      && !(knowledge && knowledge.payment && knowledge.payment.cod === false),
+    imageUrl: p.image ? abs(p.image) : null,
+    url: abs(p.path),
+    deliveryInside: d.inside === undefined ? null : d.inside,
+    deliveryOutside: d.outside === undefined ? null : d.outside,
+  };
+}
+function cardsFor(matches, knowledge, shopBaseUrl, limit) {
+  return (matches || []).slice(0, limit || 3)
+    .map((m) => productCard(m.product || m, knowledge, shopBaseUrl))
+    .filter(Boolean);
 }
 function unanswered(intent, text) {
   // text may be a specific "could not find X" line; null means the
   // caller uses the owner's editable fallback message.
   return { answered: false, intent: intent || 'unknown', text: text || null, showHumanButton: true };
+}
+
+// Budget intent (feat/chat-advanced): "1000 takar moddhe ghori",
+// "under ৳1,500", "১০০০ টাকার মধ্যে", "budget 500-1000", "kom dame
+// valo kichu", "cheap watch". Returns {max, min} or null. Numbers
+// that are phone/order numbers never count (too long / labelled).
+function parseBudget(rawText) {
+  const text = normalize(rawText);
+  const cheap = /\b(cheap|cheapest|sosta|kom dam|kom dame|low price|budget)\b|সস্তা|কম দাম|কম দামে|বাজেট/.test(text)
+    || /সস্তা|কম দাম|বাজেট/.test(String(rawText || ''));
+  const range = text.match(/\b(\d{2,6})\s*(?:-|to|theke|থেকে)\s*(\d{2,6})\b/);
+  const amounts = [...text.matchAll(/(?:৳|tk|taka|টাকা)?\s*\b(\d{2,6})\b\s*(?:tk|taka|টাকা)?/g)]
+    .map((m) => Number(m[1])).filter((n) => n >= 50 && n <= 500000);
+  const under = /\b(under|below|within|moddhe|moddhe|vitore|bhitore|max|maximum|porjonto)\b|মধ্যে|ভিতরে|পর্যন্ত|নিচে/.test(text)
+    || /মধ্যে|ভিতরে|পর্যন্ত|নিচে/.test(String(rawText || ''));
+  if (range) {
+    const a = Number(range[1]); const b = Number(range[2]);
+    if (a >= 50 && b > a) return { min: a, max: b };
+  }
+  if ((under || cheap) && amounts.length) {
+    return { min: 0, max: Math.max(...amounts) };
+  }
+  if (cheap) return { min: 0, max: null }; // cheapest-first, no cap stated
+  return null;
+}
+// Recommend from live knowledge only: in-stock first, inside the
+// budget, closest to the budget (best value for the money) or
+// cheapest when no cap was stated. Never invents a product.
+function recommendProducts(knowledge, opts) {
+  const o = opts || {};
+  const all = ((knowledge && knowledge.products) || [])
+    .filter((p) => p.stock === null || p.stock === undefined || p.stock > 0);
+  let pool = all;
+  if (o.matches && o.matches.length) {
+    const ids = new Set(o.matches.map((m) => (m.product || m).id));
+    const narrowed = all.filter((p) => ids.has(p.id));
+    if (narrowed.length) pool = narrowed;
+  }
+  if (o.max !== null && o.max !== undefined) {
+    pool = pool.filter((p) => p.price <= o.max && p.price >= (o.min || 0));
+  }
+  const sorted = [...pool].sort((a, b) => (o.max
+    ? b.price - a.price // closest to budget first
+    : a.price - b.price)); // cheapest first
+  return sorted.slice(0, 3);
 }
 
 // answerQuestion({ text, knowledge, cfg, faqs, shopBaseUrl, now })
@@ -391,6 +546,44 @@ function answerQuestion(input) {
     };
   }
 
+  // Buy / order-from-chat intent (feat/chat-advanced): "order
+  // korte chai", "kinte chai", "নিতে চাই", "buy this", "COD te
+  // order korbo". Distinct from order STATUS (track/where is my
+  // order), which falls through to the lookup below. The answer
+  // carries the product card; the widget's COD form on the card
+  // creates the real shop order.
+  const buyIntent = !/\b(status|track|tracking|where|kothay|কোথায়|কোথায়)\b/i.test(rawText)
+    && (/\b(order korte|order korbo|order dibo|order dite|kinte chai|kinbo|nite chai|buy|purchase|checkout|cash on delivery te|booking dite)\b/i.test(text)
+      || /অর্ডার করতে|অর্ডার করব|অর্ডার দিতে|কিনতে চাই|কিনব|নিতে চাই|বুকিং/.test(rawText));
+  const productsEarly = knowledge ? knowledge.products : [];
+  const contextProduct = opts.contextProductId
+    ? productsEarly.find((p) => Number(p.id) === Number(opts.contextProductId)) || null
+    : null;
+  if (buyIntent) {
+    const found = matchProducts(rawText, productsEarly);
+    const target = (found[0] && found[0].product) || contextProduct;
+    if (target) {
+      const card = productCard(target, knowledge, shopBaseUrl);
+      if (target.stock !== null && target.stock !== undefined && target.stock <= 0) {
+        return answered('order-out-of-stock',
+          `দুঃখিত, ${target.name} এখন স্টকে নেই। অন্য পণ্য দেখতে চাইলে নাম লিখুন, অথবা মানব সাপোর্টে যোগাযোগ করুন।`,
+          { cards: [card] });
+      }
+      return answered('order-offer',
+        `অবশ্যই! ${target.name} — ${money(target.price)}${target.freeDelivery ? ' (ফ্রি ডেলিভারি)' : ''}। `
+        + 'নিচের কার্ডে "অর্ডার করুন" চাপ দিয়ে নাম, মোবাইল নম্বর ও ঠিকানা দিন — '
+        + 'ক্যাশ অন ডেলিভারিতে অর্ডার হয়ে যাবে, পণ্য হাতে পেয়ে টাকা দেবেন।',
+        { cards: [card], offerOrder: true });
+    }
+    if (knowledge && productsEarly.length) {
+      const recs = recommendProducts(knowledge, {});
+      return answered('order-which',
+        'কোন পণ্যটি অর্ডার করতে চান? পণ্যের নাম লিখুন, অথবা নিচের পণ্যগুলো থেকে বেছে নিন — কার্ডে "অর্ডার করুন" চাপলেই ক্যাশ অন ডেলিভারিতে অর্ডার করা যাবে।',
+        { cards: cardsFor(recs, knowledge, shopBaseUrl), offerOrder: true });
+    }
+    return unanswered('order-offer');
+  }
+
   // Order status: with order number + phone the caller performs
   // the real lookup; without them, explain how.
   if (RE.order.test(rawText) || RE.order.test(text)) {
@@ -417,6 +610,47 @@ function answerQuestion(input) {
     ? matches.filter((m) => m.score >= best.score - 1).slice(0, 3)
     : [];
 
+  // Budget / recommendation (feat/chat-advanced): "1000 takar
+  // moddhe ghori ache?", "kom dame valo kichu dekhan", "cheap
+  // watch under 1500". Live in-stock products only, with cards.
+  const budget = parseBudget(rawText);
+  if (budget && knowledge) {
+    const recs = recommendProducts(knowledge, {
+      min: budget.min, max: budget.max, matches,
+    });
+    if (recs.length) {
+      const head = budget.max
+        ? `${money(budget.max)}-এর মধ্যে এই পণ্যগুলো আছে:`
+        : 'কম দামে এই পণ্যগুলো আছে:';
+      const lines = recs.map((p) => '• ' + productLine(p, shopBaseUrl, bn));
+      return answered('recommend',
+        head + '\n' + lines.join('\n')
+        + '\nপছন্দ হলে কার্ডে "অর্ডার করুন" চাপ দিয়ে ক্যাশ অন ডেলিভারিতে অর্ডার করতে পারবেন।',
+        { cards: cardsFor(recs, knowledge, shopBaseUrl), offerOrder: true });
+    }
+    return answered('recommend-none', budget.max
+      ? `দুঃখিত, ${money(budget.max)}-এর মধ্যে এখন স্টকে কোনো পণ্য পাইনি। বাজেট একটু বাড়ালে বা অন্য পণ্যের নাম লিখলে আমি খুঁজে দেখতে পারি।`
+      : 'দুঃখিত, এখন স্টকে কোনো পণ্য পাইনি। মানব সাপোর্টে যোগাযোগ করুন।');
+  }
+  if (budget && !knowledge) return unanswered('recommend');
+
+  // Negotiation ("dam kom hobe?", "discount den"): honest answer
+  // from the live listed price — never a made-up discount.
+  if (/\b(dam kom|kom hobe|discount|offer|coupon|promo|less price|reduce)\b/i.test(text)
+    || /দাম কম|কম হবে|ছাড়|অফার|কুপন/.test(rawText)) {
+    if (best) {
+      const p = best.product;
+      const was = p.compareAtPrice && p.compareAtPrice > p.price
+        ? ` আগের দাম ${money(p.compareAtPrice)} থেকে কমে এখন ${money(p.price)}।` : '';
+      return answered('discount',
+        `${p.name}-এর দাম ${money(p.price)}।${was} এর বাইরে আলাদা ছাড়ের তথ্য আমার কাছে নেই — `
+        + 'বেশি ছাড়ের জন্য মানব সাপোর্টে জিজ্ঞেস করুন। চাইলে কার্ড থেকে সরাসরি অর্ডার করতে পারবেন।',
+        { cards: cardsFor([best], knowledge, shopBaseUrl), offerOrder: true });
+    }
+    return answered('discount-clarify',
+      'কোন পণ্যের ছাড়ের কথা বলছেন? পণ্যের নাম লিখলে বর্তমান দাম ও অফার থাকলে তা জানিয়ে দেব।');
+  }
+
   // Price of a named product.
   if (RE.price.test(rawText) || RE.price.test(text)) {
     if (best) {
@@ -424,9 +658,12 @@ function answerQuestion(input) {
         const lines = closeMatches.map((m) => '• ' + productLine(m.product, shopBaseUrl, bn));
         return answered('price-list', (bn
           ? 'আমি কয়েকটি পণ্য পেয়েছি:\n'
-          : 'I found a few products:\n') + lines.join('\n'));
+          : 'I found a few products:\n') + lines.join('\n'),
+          { cards: cardsFor(closeMatches, knowledge, shopBaseUrl), offerOrder: true });
       }
-      return answered('price', productLine(best.product, shopBaseUrl, bn));
+      return answered('price', productLine(best.product, shopBaseUrl, bn)
+          + '\nচাইলে নিচের কার্ড থেকে ক্যাশ অন ডেলিভারিতে অর্ডার করতে পারবেন।',
+          { cards: cardsFor([best], knowledge, shopBaseUrl), offerOrder: true });
     }
     if (!knowledge) return unanswered('price');
     if (contentTokens(rawText).length) {
@@ -442,7 +679,8 @@ function answerQuestion(input) {
   // Stock / availability of a named product.
   if (RE.stock.test(rawText) || RE.stock.test(text)
     || (best && RE.haveProduct.test(rawText))) {
-    if (best) return answered('stock', productLine(best.product, shopBaseUrl, bn));
+    if (best) return answered('stock', productLine(best.product, shopBaseUrl, bn),
+        { cards: cardsFor([best], knowledge, shopBaseUrl), offerOrder: true });
     if (knowledge && contentTokens(rawText).length) {
       return unanswered('stock-not-found', bn
         ? 'দুঃখিত, ওই নামে কোনো পণ্য খুঁজে পাইনি। পণ্যের সঠিক নামটি লিখুন, অথবা মানব সাপোর্টে যোগাযোগ করুন।'
@@ -461,7 +699,8 @@ function answerQuestion(input) {
         : '';
       return answered('product-list', (bn
         ? `${shopName}-এ আমাদের কিছু পণ্য:\n`
-        : `Some of our products at ${shopName}:\n`) + lines.join('\n') + more);
+        : `Some of our products at ${shopName}:\n`) + lines.join('\n') + more,
+        { cards: cardsFor(products.slice(0, 3), knowledge, shopBaseUrl), offerOrder: true });
     }
     return unanswered('product-list');
   }
@@ -585,9 +824,11 @@ function answerQuestion(input) {
       const lines = closeMatches.map((m) => '• ' + productLine(m.product, shopBaseUrl, bn));
       return answered('product-search', (bn
         ? 'আমি কয়েকটি পণ্য পেয়েছি:\n'
-        : 'I found a few products:\n') + lines.join('\n'));
+        : 'I found a few products:\n') + lines.join('\n'),
+        { cards: cardsFor(closeMatches, knowledge, shopBaseUrl), offerOrder: true });
     }
-    return answered('product', productLine(best.product, shopBaseUrl, bn));
+    return answered('product', productLine(best.product, shopBaseUrl, bn),
+      { cards: cardsFor([best], knowledge, shopBaseUrl), offerOrder: true });
   }
 
   // Greeting / thanks / bye (short messages only, so a real
@@ -664,6 +905,10 @@ module.exports = {
   answerQuestion,
   cleanKnowledge,
   matchProducts,
+  productCard,
+  parseBudget,
+  recommendProducts,
+  expandSynonyms,
   matchFaq,
   extractOrderLookup,
   hoursSummary,

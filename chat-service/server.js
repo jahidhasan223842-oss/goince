@@ -65,6 +65,7 @@ const chatTurn = require('./lib/chat-turn');
 const chatCalls = require('./lib/chat-calls');
 const tawk = require('./lib/chat-tawk');
 const improvements = require('./lib/chat-improvements');
+const chatSales = require('./lib/chat-sales');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
 
@@ -1080,7 +1081,7 @@ function createApp(db, options) {
   async function getMessages(conversationId) {
     try {
       const [rows] = await db.query(
-        'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original, sender_agent_id, sender_name, event_type FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
+        'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original, sender_agent_id, sender_name, event_type, meta_json FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
         [conversationId]);
       return rows;
     } catch (e) {
@@ -1109,6 +1110,63 @@ function createApp(db, options) {
     return m.sender === 'note'
       || (!!m.event_type && m.event_type !== 'transfer');
   }
+  // Card metadata on a message (feat/chat-advanced): product cards
+  // + order confirmation, written by this service only. Parsed and
+  // re-cleaned on the way out so a corrupt/foreign row can never
+  // inject markup, external images or absurd amounts into the
+  // widget/console. Text nodes render it — never innerHTML.
+  function cleanMessageMeta(raw) {
+    let meta = raw;
+    if (typeof raw === 'string') {
+      try { meta = JSON.parse(raw); } catch (e) { return null; }
+    }
+    if (!meta || typeof meta !== 'object') return null;
+    const cleanCard = (c) => {
+      if (!c || typeof c !== 'object') return null;
+      const id = Number(c.id); const price = Number(c.price);
+      const name = chatConfig.cleanText(c.name, 255);
+      if (!Number.isFinite(id) || id <= 0 || !name || !Number.isFinite(price) || price < 0) return null;
+      const moneyOrNull = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) || Number(v) < 0)
+        ? null : Number(v);
+      const shopBase = String(opts.shopApiUrl || 'https://goince.com').replace(/\/+$/, '');
+      const safeShopUrl = (v) => {
+        const u = String(v || '');
+        return u.startsWith(shopBase + '/') && !/[\s"'<>]/.test(u) ? u.slice(0, 500) : null;
+      };
+      return {
+        id, name, price,
+        compareAtPrice: moneyOrNull(c.compareAtPrice),
+        stock: c.stock === null || c.stock === undefined ? null : Number(c.stock),
+        freeDelivery: !!c.freeDelivery,
+        codAllowed: c.codAllowed !== false,
+        imageUrl: safeShopUrl(c.imageUrl),
+        url: safeShopUrl(c.url) || (shopBase + '/product/' + id),
+        deliveryInside: moneyOrNull(c.deliveryInside),
+        deliveryOutside: moneyOrNull(c.deliveryOutside),
+      };
+    };
+    const out = {};
+    if (Array.isArray(meta.cards)) {
+      out.cards = meta.cards.map(cleanCard).filter(Boolean).slice(0, 3);
+      if (!out.cards.length) delete out.cards;
+    }
+    if (meta.offerOrder && out.cards) out.offerOrder = true;
+    if (meta.order && typeof meta.order === 'object') {
+      const o = meta.order;
+      const oid = Number(o.id);
+      if (Number.isFinite(oid) && oid > 0) {
+        out.order = {
+          id: oid,
+          productName: chatConfig.cleanText(o.productName, 255),
+          quantity: Math.min(99, Math.max(1, parseInt(o.quantity, 10) || 1)),
+          total: Number.isFinite(Number(o.total)) ? Number(o.total) : null,
+          deliveryCharge: Number.isFinite(Number(o.deliveryCharge)) ? Number(o.deliveryCharge) : null,
+          status: chatConfig.cleanText(o.status, 50) || 'Pending',
+        };
+      }
+    }
+    return Object.keys(out).length ? out : null;
+  }
   function publicMessage(m) {
     const out = { id: m.id, sender: m.sender, message: m.message, created_at: m.created_at };
     if (m.sender_name) out.senderName = m.sender_name;
@@ -1117,6 +1175,8 @@ function createApp(db, options) {
       if (url) out.senderAvatarUrl = url;
     }
     if (m.event_type) out.eventType = m.event_type;
+    const meta = cleanMessageMeta(m.meta_json);
+    if (meta) out.meta = meta;
     if (m.attachment_name && phase2.STORED_NAME_RE.test(m.attachment_name)) {
       const type = m.attachment_type || phase2.MIME_BY_EXT[m.attachment_name.split('.').pop()] || 'application/octet-stream';
       out.attachment = {
@@ -2224,6 +2284,13 @@ function createApp(db, options) {
         name: cfg.autoReplyName || 'অটো রিপ্লাই',
         humanLabel: cfg.autoReplyHumanLabel || 'মানব সাপোর্ট',
       },
+      // Order-from-chat + follow-up (feat/chat-advanced).
+      chatOrder: { enabled: cfg.chatOrderEnabled !== false },
+      followUp: {
+        enabled: cfg.followUpEnabled !== false,
+        browseDelaySeconds: cfg.followUpBrowseDelaySeconds || 45,
+        browseMessage: chatConfig.substituteVariables(cfg.followUpBrowseMessage || '', cfg, {}),
+      },
       // Departments (tawk parity): the picker shows only when the
       // owner turned it on AND departments exist.
       departments: {
@@ -2430,6 +2497,46 @@ function createApp(db, options) {
       placedAt: chatConfig.cleanText(data.order && data.order.placedAt, 30) || null,
     };
   }
+  // Order-from-chat (feat/chat-advanced): forward the COD form to
+  // the shop's secret-guarded create-order API. The shop computes
+  // every amount from live rows; this service never touches the
+  // shop DB. Returns {ok, order|error, code, status}.
+  async function createShopOrder(payload) {
+    const shopFetch = opts.shopFetch || fetch;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const shopRes = await shopFetch((opts.shopApiUrl || 'https://goince.com') + '/api/chat/create-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Chat-Service-Secret': opts.serviceSecret || '',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const data = shopRes ? await shopRes.json().catch(() => null) : null;
+      if (data && data.ok && data.order) return { ok: true, order: data.order, duplicate: !!data.duplicate };
+      return {
+        ok: false,
+        status: shopRes ? shopRes.status : 502,
+        code: (data && data.code) || 'failed',
+        error: (data && data.error) || 'The order could not be placed. Please try again.',
+      };
+    } catch (e) {
+      return { ok: false, status: 502, code: 'shop-unreachable', error: 'The order could not be placed right now. Please try again in a moment.' };
+    } finally { clearTimeout(timer); }
+  }
+  // Sales attribution rows (dashboard + reports). Best-effort: a DB
+  // without chat_orders yet reads as no chat orders, never an error.
+  async function listChatOrders() {
+    try {
+      const [rows] = await db.query(
+        'SELECT id, conversation_id, shop_order_id, product_id, product_name, quantity, subtotal, delivery_charge, total, status, created_at FROM chat_orders ORDER BY id DESC LIMIT 5000');
+      return rows || [];
+    } catch (e) { return []; }
+  }
   async function updateBotState(conversation, fields) {
     Object.assign(conversation, fields);
     try {
@@ -2473,6 +2580,7 @@ function createApp(db, options) {
   // answered twice (the first answer is already on screen). The
   // customer's own send rate limit still applies on top.
   const botReplyLog = new Map(); // conversationId -> [timestamps]
+  const lastOrderKeyByConv = new Map(); // conversationId -> last order idempotency key
   const lastBotQuestion = new Map(); // conversationId -> {text, at}
   const BOT_DUPLICATE_MS = (options && options.botDuplicateMs) || 20 * 1000;
   function botRateAllowed(conversationId, text) {
@@ -2531,9 +2639,14 @@ function createApp(db, options) {
         fetchShopKnowledge(),
         cfg.faqEnabled ? listFaqs(true) : Promise.resolve([]),
       ]);
+      // Product the customer is looking at right now, so "order
+      // korte chai" / "eta kinbo" offers THAT product's card.
+      const pageMatch = String(conv.current_page || conv.last_page || '')
+        .match(/^\/product\/(\d+)/);
       const result = autoReply.answerQuestion({
         text,
         knowledge,
+        contextProductId: pageMatch ? Number(pageMatch[1]) : null,
         cfg,
         faqs: (faqs || []).map((f) => ({
           question: f.question,
@@ -2545,13 +2658,18 @@ function createApp(db, options) {
       if (result.skip) return idle;
       botRateCommit(conv.id, autoReply.normalize(text));
       const botName = cfg.autoReplyName || 'অটো রিপ্লাই';
-      const insertBot = async (body) => {
-        const id = await insertChatMessage(conv.id, 'bot', body, { name: botName }, null);
+      const insertBot = async (body, meta) => {
+        const id = await insertChatMessage(conv.id, 'bot', body, { name: botName }, null, meta || null);
         return id ? publicMessage({
           id, sender: 'bot', message: body,
           sender_name: botName, created_at: new Date(),
+          meta_json: meta ? JSON.stringify(meta) : null,
         }) : null;
       };
+      // Product cards ride the bot answer only while order-from-
+      // chat is on; off = plain text answer exactly as before.
+      const resultMeta = (cfg.chatOrderEnabled !== false && result.cards && result.cards.length)
+        ? { cards: result.cards, offerOrder: !!result.offerOrder } : null;
       // Typed "human / agent / মানুষ" — same escalation as the
       // Human Support button, with a bot acknowledgement.
       if (result.escalate) {
@@ -2594,7 +2712,7 @@ function createApp(db, options) {
         }
       }
       if (result.answered) {
-        const message = await insertBot(result.text);
+        const message = await insertBot(result.text, resultMeta);
         await updateBotState(conv, { bot_failures: 0, bot_handled: humanRequested ? 0 : 1 });
         Object.assign(conversation, conv);
         return { handled: true, answered: true, escalated: false, message, showHumanButton: false };
@@ -2887,8 +3005,94 @@ function createApp(db, options) {
       retentionRunning = false;
     }
   }
+  // Abandoned-chat follow-up (feat/chat-advanced): ONE gentle bot
+  // reminder when a customer asked for a human (or the bot could
+  // not answer twice) and nobody has joined within the owner's
+  // delay. Claim-first stamp (followup_sent_at) so it can never
+  // repeat for the same wait; a new human request after an agent
+  // joined+left can earn one more after 24h. Never on closed /
+  // blocked / joined chats, never when the owner turned it off.
+  // If the customer was viewing a product, the reminder carries
+  // that product's order card.
+  let followUpRunning = false;
+  async function runFollowUpNow(now) {
+    if (followUpRunning) return { sent: 0, skipped: 'already-running' };
+    followUpRunning = true;
+    let sent = 0;
+    try {
+      const cfg = await getConfig();
+      if (cfg.followUpEnabled === false) return { sent: 0, skipped: 'off' };
+      const nowMs = now ? new Date(now).getTime() : Date.now();
+      const delayMs = (cfg.followUpDelayMinutes || 3) * 60 * 1000;
+      const rows = await listConversations({ status: 'open' }).catch(() => []);
+      for (const conv of rows) {
+        if (sent >= 10) break; // one sweep never runs away
+        if (isClosedConversation(conv) || Number(conv.blocked || 0)) continue;
+        if (!isUnjoinedRow(conv)) continue;
+        if (!Number(conv.human_requested || 0)) continue;
+        const askedAt = conv.human_requested_at
+          ? new Date(conv.human_requested_at).getTime()
+          : new Date(conv.last_message_at || conv.created_at || 0).getTime();
+        if (!askedAt || nowMs - askedAt < delayMs) continue;
+        const lastFollow = conv.followup_sent_at
+          ? new Date(conv.followup_sent_at).getTime() : 0;
+        if (lastFollow && nowMs - lastFollow < 24 * 60 * 60 * 1000) continue;
+        // Claim first: only the sweep that stamps the row sends.
+        let claimed = false;
+        try {
+          const [result] = await db.query(
+            `UPDATE chat_conversations SET followup_sent_at = NOW()
+              WHERE id = ? AND (followup_sent_at IS NULL
+                OR followup_sent_at < DATE_SUB(NOW(), INTERVAL 24 HOUR))`,
+            [conv.id]);
+          claimed = Number(result.affectedRows || 0) > 0;
+        } catch (e) { claimed = false; }
+        if (!claimed) continue;
+        let meta = null;
+        if (cfg.chatOrderEnabled !== false) {
+          const m = String(conv.current_page || conv.last_page || '')
+            .match(/^\/product\/(\d+)/);
+          if (m) {
+            const knowledge = await fetchShopKnowledge().catch(() => null);
+            const product = knowledge
+              ? knowledge.products.find((x) => Number(x.id) === Number(m[1])) : null;
+            if (product && (product.stock === null || product.stock > 0)) {
+              meta = {
+                cards: [autoReply.productCard(product, knowledge,
+                  String(opts.shopApiUrl || 'https://goince.com').replace(/\/+$/, ''))],
+                offerOrder: true,
+              };
+            }
+          }
+        }
+        const text = chatConfig.substituteVariables(
+          cfg.followUpMessage || '', cfg, { name: conv.customer_name });
+        const botName = cfg.autoReplyName || 'অটো রিপ্লাই';
+        const id = await insertChatMessage(conv.id, 'bot', text, { name: botName }, null, meta)
+          .catch(() => null);
+        if (id) {
+          sent += 1;
+          try {
+            await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [conv.id]);
+          } catch (e) { /* message already landed */ }
+        }
+      }
+      return { sent };
+    } catch (err) {
+      console.error('Chat service: follow-up sweep failed:', err && err.message);
+      return { sent, skipped: 'failed' };
+    } finally {
+      followUpRunning = false;
+    }
+  }
   app.chatRetentionRun = runRetentionNow;
   app.chatScheduledRun = runScheduledNow;
+  app.chatFollowUpRun = runFollowUpNow;
+  if (!opts.disableFollowUpTimer) {
+    const followUpTimer = setInterval(
+      () => { runFollowUpNow().catch(() => {}); }, opts.followUpIntervalMs || 60 * 1000);
+    if (followUpTimer.unref) followUpTimer.unref();
+  }
   if (!opts.disableScheduledTimer) {
     const scheduledBoot = setTimeout(() => { runScheduledNow().catch(() => {}); },
       opts.scheduledBootDelayMs === undefined ? 20000 : opts.scheduledBootDelayMs);
@@ -3104,25 +3308,37 @@ function createApp(db, options) {
   // (agent id + name) and join-event type are never forgotten.
   // Falls back to the pre-agent column list on a DB the boot
   // migration has not reached yet.
-  async function insertChatMessage(conversationId, sender, text, identity, eventType) {
+  async function insertChatMessage(conversationId, sender, text, identity, eventType, meta) {
     let insertId;
     try {
+      const metaJson = meta ? JSON.stringify(cleanMessageMeta(meta) || meta).slice(0, 4000) : null;
       const [result] = await db.query(
-        'INSERT INTO chat_messages (conversation_id, sender, message, sender_agent_id, sender_name, event_type) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO chat_messages (conversation_id, sender, message, sender_agent_id, sender_name, event_type, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [conversationId, sender, text || '',
           identity && identity.agentId ? identity.agentId : null,
           identity ? (identity.name || identity.email || null) : null,
-          eventType || null]);
+          eventType || null, metaJson]);
       insertId = result.insertId;
     } catch (e) {
       // Join/leave events must NEVER fall back to a plain system
       // message: without event_type they would leak to the widget
       // and transcripts. On an unmigrated DB the event is skipped.
       if (eventType) return null;
-      const [result] = await db.query(
-        'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
-        [conversationId, sender, text || '']);
-      insertId = result.insertId;
+      try {
+        // meta_json column not migrated yet — keep sender snapshot.
+        const [result] = await db.query(
+          'INSERT INTO chat_messages (conversation_id, sender, message, sender_agent_id, sender_name, event_type) VALUES (?, ?, ?, ?, ?, ?)',
+          [conversationId, sender, text || '',
+            identity && identity.agentId ? identity.agentId : null,
+            identity ? (identity.name || identity.email || null) : null,
+            eventType || null]);
+        insertId = result.insertId;
+      } catch (e2) {
+        const [result] = await db.query(
+          'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)',
+          [conversationId, sender, text || '']);
+        insertId = result.insertId;
+      }
     }
     // Sent = no longer a draft: the real message replaces the
     // live preview in the console.
@@ -4862,6 +5078,186 @@ function createApp(db, options) {
     }
   });
 
+  // Product card for the order form (feat/chat-advanced): the
+  // widget asks for the product on the page it is on (or a card it
+  // already holds, to refresh price/stock). Live knowledge only —
+  // the shop re-validates everything at order submit.
+  app.post('/api/conversations/:identifier/order-product', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const cfg = await getConfig();
+      if (cfg.chatOrderEnabled === false) {
+        return res.status(403).json({ error: 'Ordering from chat is turned off right now.' });
+      }
+      const productId = parseInt(req.body && req.body.productId, 10);
+      if (!Number.isFinite(productId) || productId <= 0) {
+        return res.status(400).json({ error: 'Please choose a product first.' });
+      }
+      if (!actionAllowed('order-product', identifier, 30)) {
+        return res.status(429).json({ error: 'Too many tries. Please wait a few minutes and try again.' });
+      }
+      actionCommit('order-product', identifier, 10 * 60 * 1000);
+      const knowledge = await fetchShopKnowledge();
+      const product = knowledge
+        ? knowledge.products.find((x) => Number(x.id) === productId) : null;
+      if (!product) return res.status(404).json({ error: 'This product is not available right now.' });
+      const card = autoReply.productCard(product, knowledge,
+        String(opts.shopApiUrl || 'https://goince.com').replace(/\/+$/, ''));
+      return res.json({ ok: true, card: cleanMessageMeta({ cards: [card] }).cards[0] });
+    } catch (err) {
+      console.error('Chat service: order-product error:', err);
+      return res.status(500).json({ error: 'Product could not be loaded right now.' });
+    }
+  });
+
+  // Place a COD order from chat (feat/chat-advanced). The widget
+  // form posts here; validation + rate limits run here AND on the
+  // shop. On success: confirmation message with order card in the
+  // thread (customer + agent both see it), conversation stamped
+  // for the inbox badge, chat_orders attribution row, and the
+  // customer's name/phone remembered like the profile form.
+  app.post('/api/conversations/:identifier/order', async (req, res) => {
+    try {
+      const identifier = String(req.params.identifier || '').toLowerCase();
+      if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      const cfg = await getConfig();
+      if (cfg.chatOrderEnabled === false) {
+        return res.status(403).json({ error: 'Ordering from chat is turned off right now. Please order from the website or send us a message.' });
+      }
+      let conversation = await getOrCreateConversation(identifier, 'Guest');
+      if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
+        return res.status(403).json({ error: 'Messaging is unavailable for this visitor.', blocked: true });
+      }
+      if (isClosedConversation(conversation)) {
+        return res.status(409).json({ ...closedRefusal(), conversationId: conversation.id });
+      }
+      const body = req.body || {};
+      const productId = parseInt(body.productId, 10);
+      const quantity = parseInt(body.quantity, 10);
+      const customerName = chatConfig.cleanText(body.customerName, 80);
+      const phone = chatConfig.normalizeBdPhone(body.phone);
+      const address = chatConfig.cleanText(body.address, 500);
+      const deliveryZone = body.deliveryZone === 'outside_dhaka' ? 'outside_dhaka' : 'inside_dhaka';
+      const idempotencyKey = /^[A-Za-z0-9_-]{8,64}$/.test(String(body.idempotencyKey || ''))
+        ? String(body.idempotencyKey) : null;
+      if (!Number.isFinite(productId) || productId <= 0) {
+        return res.status(400).json({ error: 'Please choose a product first.' });
+      }
+      if (!Number.isFinite(quantity) || quantity < 1 || quantity > 5) {
+        return res.status(400).json({ error: 'Quantity must be between 1 and 5 for a chat order.' });
+      }
+      if (customerName.length < 2) return res.status(400).json({ error: 'Please write your full name.' });
+      if (!phone) return res.status(400).json({ error: 'Please give a valid Bangladeshi mobile number (01XXXXXXXXX).' });
+      if (address.length < 8) {
+        return res.status(400).json({ error: 'Please write your full address (house/road, area, district).' });
+      }
+      // Rate limits: per chat visitor, per phone, per IP (generous —
+      // BD carriers share NAT IPs). A duplicate retry with the same
+      // idempotency key is answered by the shop, not blocked here,
+      // only when it is the same key as the last attempt.
+      const lastKey = lastOrderKeyByConv.get(conversation.id);
+      const isRetry = !!(idempotencyKey && lastKey === idempotencyKey);
+      if (!isRetry) {
+        if (!actionAllowed('chat-order', identifier, 3)
+          || !actionAllowed('chat-order-phone', phone, 3)
+          || !actionAllowed('chat-order-ip', chatConfig.hashIp(req.ip), 30)) {
+          return res.status(429).json({ error: 'Too many orders from this chat. Please wait a few minutes, or message us and we will help.' });
+        }
+        actionCommit('chat-order', identifier, 60 * 60 * 1000);
+        actionCommit('chat-order-phone', phone, 60 * 60 * 1000);
+        actionCommit('chat-order-ip', chatConfig.hashIp(req.ip), 60 * 60 * 1000);
+        if (idempotencyKey) lastOrderKeyByConv.set(conversation.id, idempotencyKey);
+      }
+      const result = await createShopOrder({
+        productId, quantity, customerName, phone, address, deliveryZone,
+        chatConversationId: conversation.id,
+        userId: conversation.shop_user_id || conversation.user_id || null,
+        idempotencyKey,
+      });
+      if (!result.ok) {
+        return res.status(result.status >= 400 && result.status < 500 ? result.status : 502)
+          .json({ ok: false, code: result.code, error: result.error });
+      }
+      const order = result.order;
+      // Remember name/phone on the conversation + visitor profile,
+      // exactly like the profile form (never the address — the shop
+      // order owns it).
+      try {
+        await db.query(
+          'UPDATE chat_conversations SET customer_name = ?, customer_phone = ? WHERE id = ?',
+          [customerName, phone, conversation.id]);
+        const existing = await loadVisitorProfile(identifier).catch(() => null);
+        await saveVisitorProfile(identifier, {
+          name: customerName, phone,
+          email: existing ? existing.email : null, asked: true,
+        });
+      } catch (e) { /* order already placed */ }
+      if (!result.duplicate) {
+        try {
+          await db.query(
+            `INSERT INTO chat_orders (conversation_id, shop_order_id, product_id, product_name,
+               quantity, subtotal, delivery_charge, total, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [conversation.id, order.id, order.productId || productId,
+              order.productName || '', order.quantity || quantity,
+              order.subtotal || 0, order.deliveryCharge || 0, order.total || 0,
+              order.status || 'Pending']);
+        } catch (e) { /* attribution is best-effort; order is real */ }
+        try {
+          await db.query(
+            `UPDATE chat_conversations
+                SET last_chat_order_id = ?, last_chat_order_total = ?,
+                    last_chat_order_at = NOW(), chat_order_count = COALESCE(chat_order_count, 0) + 1,
+                    unread_admin = COALESCE(unread_admin, 0) + 1, last_message_at = NOW()
+              WHERE id = ?`,
+            [order.id, order.total || 0, conversation.id]);
+        } catch (e) {
+          try {
+            await db.query('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?',
+              [conversation.id]);
+          } catch (e2) { /* ignore */ }
+        }
+      }
+      const money = autoReply.money;
+      const confirmText = result.duplicate
+        ? `আপনার অর্ডারটি আগেই নেওয়া হয়েছে — অর্ডার #${order.id}। মোট ${money(order.total)} (ক্যাশ অন ডেলিভারি)। ধন্যবাদ!`
+        : `✅ অর্ডার সম্পন্ন হয়েছে! অর্ডার #${order.id}\n`
+          + `${order.productName || 'পণ্য'} × ${order.quantity || quantity} — ${money(order.subtotal)}\n`
+          + `ডেলিভারি চার্জ: ${Number(order.deliveryCharge) > 0 ? money(order.deliveryCharge) : 'ফ্রি'}\n`
+          + `সর্বমোট: ${money(order.total)} (ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দেবেন)\n`
+          + 'আমরা শীঘ্রই ফোনে অর্ডারটি নিশ্চিত করব। ধন্যবাদ!';
+      const meta = { order: {
+        id: order.id, productName: order.productName || '',
+        quantity: order.quantity || quantity, total: order.total,
+        deliveryCharge: order.deliveryCharge, status: order.status || 'Pending',
+      } };
+      let message = null;
+      if (!result.duplicate) {
+        const botName = cfg.autoReplyName || 'অটো রিপ্লাই';
+        const messageId = await insertChatMessage(
+          conversation.id, 'bot', confirmText, { name: botName }, null, meta)
+          .catch(() => null);
+        if (messageId) {
+          message = publicMessage({
+            id: messageId, sender: 'bot', message: confirmText,
+            sender_name: botName, created_at: new Date(),
+            meta_json: JSON.stringify(meta),
+          });
+        }
+        // Agent heads-up email when nobody is in the console (same
+        // throttled away-alert path as a customer message).
+        maybeSendAwayAlert(conversation,
+          'New chat order #' + order.id + ' — ' + (order.productName || '')
+          + ' — total ' + money(order.total)).catch(() => {});
+      }
+      return res.json({ ok: true, duplicate: !!result.duplicate, order, message });
+    } catch (err) {
+      console.error('Chat service: chat order error:', err);
+      return res.status(500).json({ error: 'The order could not be placed. Please try again.' });
+    }
+  });
+
   // Serve an uploaded file. Only the unguessable stored-name shape
   // is served, with the sniffed type and nosniff — never a path the
   // caller controls.
@@ -5553,6 +5949,8 @@ function createApp(db, options) {
         c.joinedAvatarUrl = (c.joined_agent_key && avatarByKey.get(c.joined_agent_key)) || null;
       });
       decorateCustomerIdentity(conversation);
+      // Product/order cards for the thread render (cleaned meta).
+      messages.forEach((m) => { m.meta = cleanMessageMeta(m.meta_json); });
       const identity = currentIdentity(req);
       // Opening the thread acknowledges a transfer to me (ring off).
       const transferAcked = await ackTransferPending(conversation, identity);
@@ -7456,11 +7854,17 @@ function createApp(db, options) {
       const [rows] = await db.query('SELECT article_id, kind, created_at FROM chat_kb_events ORDER BY id DESC LIMIT 20000');
       kbEvents = (rows || []).filter((e) => inRange(e.created_at));
     } catch (e) { kbEvents = []; }
+    const chatOrders = await listChatOrders();
     return {
       preset, from: new Date(from).toISOString().slice(0, 10),
       to: new Date(to).toISOString().slice(0, 10), agent, tag,
       report: tawk.buildReport({ conversations: convs, messages, tickets, kbEvents }),
       csatReasons: improvements.csatReasonCounts(convs),
+      // Chat sales (feat/chat-advanced): orders placed from chat
+      // in this range + conversion against chats in the range.
+      sales: chatSales.salesSummary({
+        orders: chatOrders, conversations: convs, fromMs: from, toMs: to,
+      }),
     };
   }
   app.get('/admin/reports', requireAdminUi, async (req, res) => {
@@ -7476,6 +7880,10 @@ function createApp(db, options) {
           ['avg_first_response_minutes', r.avgFirstResponseMinutes == null ? '' : r.avgFirstResponseMinutes],
           ['tickets_new', r.ticketsNew], ['tickets_solved', r.ticketsSolved],
           ['kb_views', r.kbViews], ['kb_searches', r.kbSearches],
+          ['chat_orders', data.sales.orders],
+          ['chat_order_revenue', data.sales.revenue],
+          ['chat_order_average', data.sales.averageOrder == null ? '' : data.sales.averageOrder],
+          ['chat_conversion_percent', data.sales.conversionPercent == null ? '' : data.sales.conversionPercent],
           ['csat_comments', data.csatReasons.withComment],
           ...data.csatReasons.reasons.map((x) => ['csat_reason_' + x.key, x.count]),
           ...Object.entries(r.byDay).sort().map(([day, n]) => ['chats_' + day, n]),
@@ -8926,8 +9334,17 @@ function createApp(db, options) {
         const [rows] = await db.query('SELECT status FROM chat_tickets');
         ticketsOpen = (rows || []).filter((t) => !['solved', 'closed'].includes(t.status)).length;
       } catch (e) { ticketsOpen = 0; }
+      const chatOrders = await listChatOrders();
+      const sales = chatSales.salesSummary({
+        orders: chatOrders, conversations: all,
+        fromMs: Date.now() - days * 86400000, toMs: Date.now(),
+      });
+      const salesToday = chatSales.salesSummary({
+        orders: chatOrders, conversations: all,
+        fromMs: Date.now() - 86400000, toMs: Date.now(),
+      });
       res.render('dashboard', {
-        dash, days, ticketsOpen,
+        dash, days, ticketsOpen, sales, salesToday,
         formatDuration: phase2.formatDuration,
         presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
         unreadCount: 0, agentUnreadCount: await agentUnreadCount(identity),
@@ -10507,6 +10924,14 @@ function createApp(db, options) {
         patch.autoReplyName = body.auto_reply_name;
         patch.autoReplyFallback = body.auto_reply_fallback;
         patch.autoReplyHumanLabel = body.auto_reply_human_label;
+        if (body.chat_order_present === '1') {
+          patch.chatOrderEnabled = body.chat_order_enabled === '1';
+          patch.followUpEnabled = body.follow_up_enabled === '1';
+          patch.followUpDelayMinutes = body.follow_up_delay_minutes;
+          patch.followUpBrowseDelaySeconds = body.follow_up_browse_delay_seconds;
+          patch.followUpMessage = body.follow_up_message;
+          patch.followUpBrowseMessage = body.follow_up_browse_message;
+        }
       }
       // Departments / Tickets toggles: only patched when the form
       // carries the section marker, so an older form can never

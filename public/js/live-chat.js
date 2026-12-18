@@ -125,6 +125,11 @@
       notifyEnable: 'নোটিফিকেশন চালু করুন',
       notifyOn: 'নোটিফিকেশন চালু আছে',
       notifyBlocked: 'ব্রাউজারে নোটিফিকেশন বন্ধ আছে',
+      buyNow: '🛒 অর্ডার করুন', viewProduct: 'পণ্য দেখুন',
+      buyOutOfStock: 'স্টকে নেই', buyFreeDelivery: 'ফ্রি ডেলিভারি',
+      buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে...',
+      buyFailed: 'অর্ডার করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01...) ও সম্পূর্ণ ঠিকানা দিন।',
     },
     // Bangla (Phase 3): every built-in chrome string, behind the
     // owner toggle in console Settings (default English).
@@ -211,6 +216,11 @@
       notifyEnable: 'নোটিফিকেশন চালু করুন',
       notifyOn: 'নোটিফিকেশন চালু আছে',
       notifyBlocked: 'ব্রাউজারে নোটিফিকেশন বন্ধ আছে',
+      buyNow: '🛒 অর্ডার করুন', viewProduct: 'পণ্য দেখুন',
+      buyOutOfStock: 'স্টকে নেই', buyFreeDelivery: 'ফ্রি ডেলিভারি',
+      buyConfirm: '✅ অর্ডার নিশ্চিত করুন', buySending: 'অর্ডার পাঠানো হচ্ছে...',
+      buyFailed: 'অর্ডার করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      buyNeedDetails: 'নাম, সঠিক মোবাইল নম্বর (01...) ও সম্পূর্ণ ঠিকানা দিন।',
     },
   };
   var lang = 'en';
@@ -357,6 +367,14 @@
   // Auto reply (feat/chat-auto-reply): owner labels from
   // /api/config; the Human Support button element + state.
   var autoReplyCfg = { enabled: true, name: null, humanLabel: null };
+  // Order-from-chat + follow-up (feat/chat-advanced).
+  var chatOrderCfg = { enabled: true };
+  var followUpCfg = null;
+  var followUpTimer = null;
+  var followUpProductId = null;
+  var buyCard = null;
+  var buyIdempotencyKey = null;
+  var buySubmitting = false;
   var humanButtonEl = null;
   var humanRequested = false;
   // Improvements: queue position, callback form, CSAT reasons.
@@ -628,7 +646,7 @@
   }
   if (typeof setInterval === 'function') setInterval(tickWidgetTimes, 1000);
 
-  function addBubble(sender, text, createdAt, attachment, senderName) {
+  function addBubble(sender, text, createdAt, attachment, senderName, meta) {
     var ts = createdAt ? Date.parse(createdAt) : Date.now();
     var grouped = lastSender === sender && (ts - lastTs) <= 5 * 60 * 1000;
     var bubble = document.createElement('div');
@@ -711,12 +729,250 @@
       }
       bubble.appendChild(wrap);
     }
+    if (meta && Array.isArray(meta.cards) && meta.cards.length) {
+      bubble.appendChild(renderProductCards(meta.cards));
+    }
     bubble.appendChild(time);
     box.appendChild(bubble);
     if (seenEl && seenEl.parentNode === box.parentNode) { /* seen stays below */ }
     box.scrollTop = box.scrollHeight;
     lastSender = sender; lastTs = ts;
     return bubble;
+  }
+
+  // Product cards (feat/chat-advanced): image, name, live price,
+  // stock + Order (COD) button opening the buy form. Built with
+  // text nodes only; image/link URLs were cleaned server-side to
+  // shop paths. Out-of-stock / COD-off cards show why, no button.
+  function moneyText(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return '';
+    return '৳' + v.toLocaleString('en-IN');
+  }
+  function renderProductCards(cards) {
+    var wrap = document.createElement('span');
+    wrap.className = 'glc-cards';
+    cards.slice(0, 3).forEach(function (card) {
+      var el = document.createElement('span');
+      el.className = 'glc-card';
+      if (card.imageUrl) {
+        var img = document.createElement('img');
+        img.className = 'glc-card-img';
+        img.src = card.imageUrl;
+        img.alt = card.name || '';
+        img.loading = 'lazy';
+        el.appendChild(img);
+      }
+      var main = document.createElement('span');
+      main.className = 'glc-card-main';
+      var name = document.createElement('strong');
+      name.className = 'glc-card-name';
+      name.textContent = card.name || '';
+      main.appendChild(name);
+      var price = document.createElement('span');
+      price.className = 'glc-card-price';
+      price.textContent = moneyText(card.price)
+        + (card.compareAtPrice && card.compareAtPrice > card.price
+          ? '  ' + moneyText(card.compareAtPrice) : '')
+        + (card.freeDelivery ? ' · ' + t('buyFreeDelivery') : '');
+      main.appendChild(price);
+      var out = card.stock !== null && card.stock !== undefined && Number(card.stock) <= 0;
+      if (out) {
+        var stock = document.createElement('span');
+        stock.className = 'glc-card-stock';
+        stock.textContent = t('buyOutOfStock');
+        main.appendChild(stock);
+      }
+      var actions = document.createElement('span');
+      actions.className = 'glc-card-actions';
+      if (!out && card.codAllowed !== false && chatOrderCfg.enabled && !chatClosed) {
+        var buy = document.createElement('button');
+        buy.type = 'button';
+        buy.className = 'glc-card-buy';
+        buy.textContent = t('buyNow');
+        buy.addEventListener('click', function () { openBuyForm(card); });
+        actions.appendChild(buy);
+      }
+      if (card.url) {
+        var view = document.createElement('a');
+        view.className = 'glc-card-view';
+        view.href = card.url;
+        view.target = '_blank';
+        view.rel = 'noopener';
+        view.textContent = t('viewProduct');
+        actions.appendChild(view);
+      }
+      main.appendChild(actions);
+      el.appendChild(main);
+      wrap.appendChild(el);
+    });
+    return wrap;
+  }
+  function buyTotalText() {
+    if (!buyCard) return '';
+    var qtyEl = document.getElementById('glc-buy-qty');
+    var zoneEl = document.getElementById('glc-buy-zone');
+    var qty = Math.min(5, Math.max(1, parseInt(qtyEl && qtyEl.value, 10) || 1));
+    var subtotal = Number(buyCard.price) * qty;
+    var delivery = buyCard.freeDelivery ? 0
+      : (zoneEl && zoneEl.value === 'outside_dhaka'
+        ? buyCard.deliveryOutside : buyCard.deliveryInside);
+    if (delivery === null || delivery === undefined) {
+      return 'পণ্য: ' + moneyText(subtotal) + ' + ডেলিভারি চার্জ (অর্ডারের সময় নিশ্চিত হবে)';
+    }
+    return 'পণ্য ' + moneyText(subtotal) + ' + ডেলিভারি '
+      + (Number(delivery) > 0 ? moneyText(delivery) : 'ফ্রি')
+      + ' = সর্বমোট ' + moneyText(subtotal + Number(delivery))
+      + ' (ক্যাশ অন ডেলিভারি)';
+  }
+  function refreshBuyTotal() {
+    var el = document.getElementById('glc-buy-total');
+    if (el) el.textContent = buyTotalText();
+  }
+  function openBuyForm(card) {
+    if (!card || chatClosed) return;
+    buyCard = card;
+    // One idempotency key per form attempt: retries reuse it, so a
+    // double-tap can never create two orders.
+    buyIdempotencyKey = 'chat-' + Date.now().toString(36) + '-'
+      + Math.random().toString(36).slice(2, 10);
+    showThread();
+    var formEl = document.getElementById('glc-buy-form');
+    if (!formEl) return;
+    var img = document.getElementById('glc-buy-img');
+    if (img) {
+      if (card.imageUrl) { img.src = card.imageUrl; img.alt = card.name || ''; img.hidden = false; }
+      else { img.hidden = true; img.removeAttribute('src'); }
+    }
+    var nameEl = document.getElementById('glc-buy-name');
+    if (nameEl) nameEl.textContent = card.name || '';
+    var priceEl = document.getElementById('glc-buy-price');
+    if (priceEl) {
+      priceEl.textContent = moneyText(card.price)
+        + (card.freeDelivery ? ' · ' + t('buyFreeDelivery') : '');
+    }
+    var custEl = document.getElementById('glc-buy-customer');
+    var phoneEl = document.getElementById('glc-buy-phone');
+    if (custEl && !custEl.value) {
+      custEl.value = (accountIdentity && accountIdentity.name)
+        || (profile && profile.name) || '';
+    }
+    if (phoneEl && !phoneEl.value && profile && profile.phone) phoneEl.value = profile.phone;
+    var errEl = document.getElementById('glc-buy-error');
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    formEl.hidden = false;
+    refreshBuyTotal();
+    formEl.scrollIntoView({ block: 'nearest' });
+    if (custEl && !custEl.value && custEl.focus) custEl.focus();
+    else if (phoneEl && phoneEl.focus) phoneEl.focus();
+  }
+  function hideBuyForm() {
+    var formEl = document.getElementById('glc-buy-form');
+    if (formEl) formEl.hidden = true;
+  }
+  function buyError(text) {
+    var errEl = document.getElementById('glc-buy-error');
+    if (errEl) { errEl.textContent = text; errEl.hidden = false; }
+    else showNotice(text);
+  }
+  function submitBuyForm() {
+    if (buySubmitting || !buyCard) return;
+    if (!serviceUrl || typeof fetch !== 'function') { buyError(t('unavailable')); return; }
+    var custEl = document.getElementById('glc-buy-customer');
+    var phoneEl = document.getElementById('glc-buy-phone');
+    var addrEl = document.getElementById('glc-buy-address');
+    var zoneEl = document.getElementById('glc-buy-zone');
+    var qtyEl = document.getElementById('glc-buy-qty');
+    var customerName = custEl ? custEl.value.trim() : '';
+    var phone = phoneEl ? phoneEl.value.trim() : '';
+    var address = addrEl ? addrEl.value.trim() : '';
+    var phoneDigits = phone.replace(/[^0-9+]/g, '')
+      .replace(/^\+880/, '0').replace(/^880/, '0');
+    if (customerName.length < 2 || !/^01[3-9][0-9]{8}$/.test(phoneDigits)
+      || address.length < 8) {
+      buyError(t('buyNeedDetails'));
+      return;
+    }
+    var btn = document.getElementById('glc-buy-submit');
+    buySubmitting = true;
+    if (btn) { btn.disabled = true; btn.textContent = t('buySending'); }
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        productId: buyCard.id,
+        quantity: parseInt(qtyEl && qtyEl.value, 10) || 1,
+        customerName: customerName,
+        phone: phoneDigits,
+        address: address,
+        deliveryZone: zoneEl ? zoneEl.value : 'inside_dhaka',
+        idempotencyKey: buyIdempotencyKey,
+      }),
+    }, 20000).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        buySubmitting = false;
+        if (btn) { btn.disabled = false; btn.textContent = t('buyConfirm'); }
+        if (!res.ok || !data.ok) {
+          buyError((data && data.error) || t('buyFailed'));
+          return;
+        }
+        hideBuyForm();
+        // Remember name/phone for next time (never the address).
+        profile = { name: customerName, phone: phoneDigits, email: (profile && profile.email) || null };
+        try { localStorage.setItem('glc-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
+        var m = data.message;
+        if (m && m.id && !renderedIds[m.id]) {
+          renderedIds[m.id] = true;
+          if (m.id > lastSeenId) lastSeenId = m.id;
+          addBubble(m.sender || 'bot', m.message, m.created_at, m.attachment, m.senderName, m.meta);
+        }
+        setTimeout(refresh, 800);
+      });
+    }).catch(function () {
+      buySubmitting = false;
+      if (btn) { btn.disabled = false; btn.textContent = t('buyConfirm'); }
+      buyError(t('buyFailed'));
+    });
+  }
+  // Follow-up bubble (feat/chat-advanced): lingering on a product
+  // or cart page without ordering earns ONE gentle invitation per
+  // day (owner toggle + delay in Settings). Clicking opens the
+  // chat and, on a product page, that product's order form.
+  function scheduleFollowUp() {
+    if (!followUpCfg || !followUpCfg.enabled || !chatOrderCfg.enabled) return;
+    var path = window.location.pathname;
+    var productMatch = path.match(/^\/product\/(\d+)/);
+    var isCart = path === '/cart';
+    if (!productMatch && !isCart) return;
+    followUpProductId = productMatch ? Number(productMatch[1]) : null;
+    var today = new Date().toISOString().slice(0, 10);
+    try {
+      if (localStorage.getItem('glc-followup-day') === today) return;
+    } catch (e) { /* ignore */ }
+    if (followUpTimer !== null) return;
+    var delay = Math.max(10, Number(followUpCfg.browseDelaySeconds) || 45) * 1000;
+    followUpTimer = setTimeout(function () {
+      followUpTimer = null;
+      if (open || hasOpened || Object.keys(renderedIds).length > 0) return;
+      var bubble = document.getElementById('glc-proactive');
+      var text = document.getElementById('glc-proactive-text');
+      if (!bubble || !text || !bubble.hidden) return;
+      if (!followUpCfg.browseMessage) return;
+      text.textContent = followUpCfg.browseMessage;
+      bubble.hidden = false;
+      try { localStorage.setItem('glc-followup-day', today); } catch (e) { /* ignore */ }
+    }, delay);
+  }
+  function openFollowUpOrder() {
+    if (!followUpProductId || !serviceUrl || typeof fetch !== 'function') return;
+    fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/order-product', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ productId: followUpProductId }),
+    }).then(function (res) { return res.json().catch(function () { return {}; }); })
+      .then(function (data) {
+        if (data && data.ok && data.card) openBuyForm(data.card);
+      }).catch(function () { /* chat is open; customer can ask */ });
   }
 
   function showNotice(text) {
@@ -784,7 +1040,7 @@
         if (ack && ack.id && !renderedIds[ack.id]) {
           renderedIds[ack.id] = true;
           if (ack.id > lastSeenId) lastSeenId = ack.id;
-          addBubble(ack.sender || 'bot', ack.message, ack.created_at, ack.attachment, ack.senderName);
+          addBubble(ack.sender || 'bot', ack.message, ack.created_at, ack.attachment, ack.senderName, ack.meta);
         }
         if (data && data.autoReply) applyAutoReplyState(data.autoReply);
         if (data && data.queue) applyQueue(data.queue);
@@ -823,7 +1079,7 @@
     if (m && m.id && !renderedIds[m.id]) {
       renderedIds[m.id] = true;
       if (m.id > lastSeenId) lastSeenId = m.id;
-      addBubble(m.sender || 'bot', m.message, m.created_at, m.attachment, m.senderName);
+      addBubble(m.sender || 'bot', m.message, m.created_at, m.attachment, m.senderName, m.meta);
       playWidgetSound('widget');
     }
     if (autoReply.humanRequested) humanRequested = true;
@@ -1349,6 +1605,8 @@
     var callbackBtn = document.getElementById('glc-callback-btn');
     if (callbackBtn) callbackBtn.hidden = !callbackEnabled || cfg.online !== false;
     if (cfg.autoReply) applyAutoReplyState(cfg.autoReply);
+    if (cfg.chatOrder) chatOrderCfg.enabled = cfg.chatOrder.enabled !== false;
+    if (cfg.followUp) { followUpCfg = cfg.followUp; scheduleFollowUp(); }
     typingPreviewEnabled = cfg.typingPreviewEnabled !== false;
     if (!typingPreviewEnabled) cancelDraftSync();
     if (typeof cfg.autoOpenEnabled === 'boolean') autoOpenEnabled = cfg.autoOpenEnabled;
@@ -1709,7 +1967,7 @@
           if (renderedIds[m.id]) return;
           renderedIds[m.id] = true;
           if (m.id > lastSeenId) lastSeenId = m.id;
-          addBubble(m.sender, m.message, m.created_at, m.attachment, m.senderName);
+          addBubble(m.sender, m.message, m.created_at, m.attachment, m.senderName, m.meta);
           if (m.sender === 'customer' && m.created_at) {
             lastCustomerTs = Math.max(lastCustomerTs, Date.parse(m.created_at) || 0);
           }
@@ -2497,10 +2755,24 @@
   var proactiveText = document.getElementById('glc-proactive-text');
   var proactiveClose = document.getElementById('glc-proactive-close');
   if (proactiveText) proactiveText.addEventListener('click', function () {
+    var wasFollowUp = !!(followUpProductId && followUpCfg && followUpCfg.enabled
+      && proactiveText.textContent === followUpCfg.browseMessage);
     hideProactive(false);
     setOpen(true);
     showThread();
-    focusComposer();
+    if (wasFollowUp) openFollowUpOrder();
+    else focusComposer();
+  });
+  // Buy form buttons (feat/chat-advanced).
+  var buySubmitEl = document.getElementById('glc-buy-submit');
+  if (buySubmitEl) buySubmitEl.addEventListener('click', submitBuyForm);
+  var buyCancelEl = document.getElementById('glc-buy-cancel');
+  if (buyCancelEl) buyCancelEl.addEventListener('click', hideBuyForm);
+  var buyCloseEl = document.getElementById('glc-buy-close');
+  if (buyCloseEl) buyCloseEl.addEventListener('click', hideBuyForm);
+  ['glc-buy-zone', 'glc-buy-qty'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('change', refreshBuyTotal);
   });
   if (proactiveClose) proactiveClose.addEventListener('click', function () { hideProactive(true); });
 

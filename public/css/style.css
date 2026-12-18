@@ -6741,3 +6741,42 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
   .glc-header-actions { gap: 6px; }
   .glc-header-actions .glc-end-chat { padding: 8px 10px; }
 }
+
+/* ===== Order-from-chat cards + COD form (feat/chat-advanced) =====
+   Midnight Neon kept: glass card, cyan/violet edge, gradient CTA.
+   Clear at 360-430px: image left, name/price/actions right, every
+   tap target >=44px, nothing wider than the bubble. */
+.glc-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.glc-card { display: flex; gap: 10px; align-items: stretch; background: rgba(9,13,30,.88); border: 1px solid rgba(34,211,238,.45); border-radius: 14px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 18px rgba(139,92,246,.22); }
+.glc-card-img { width: 72px; height: 72px; flex: none; object-fit: cover; border-radius: 10px; border: 1px solid rgba(103,232,249,.4); }
+.glc-card-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.glc-card-name { color: #f1f5ff; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.glc-card-price { color: #67e8f9; font-weight: 800; font-size: 15px; }
+.glc-card-stock { color: #fda4af; font-size: 12.5px; font-weight: 700; }
+.glc-card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.glc-card-buy { min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(103,232,249,.65); background: var(--glc-neon-grad, linear-gradient(120deg,#06b6d4,#8b5cf6,#d946ef)); color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 20px rgba(124,58,237,.45); }
+.glc-card-buy:hover { filter: brightness(1.1); }
+.glc-card-view { min-height: 44px; display: inline-flex; align-items: center; padding: 10px 14px; border-radius: 999px; border: 1px solid rgba(139,92,246,.55); color: #c4b5fd; font-size: 13.5px; font-weight: 700; text-decoration: none; }
+.glc-card-view:hover { border-color: #e879f9; color: #fff; }
+.glc-home-actions { display: flex; gap: 8px; margin-top: 10px; }
+.glc-home-actions .glc-order-btn { flex: 1; margin-top: 0; min-height: 44px; font-size: 13px; padding: 10px 6px; }
+.glc-buy-form textarea, .glc-buy-form select { width: 100%; margin-top: 8px; padding: 11px 12px; border-radius: 12px; background: rgba(15,23,48,.92); border: 1px solid rgba(139,92,246,.50); color: #f1f5ff; font-family: inherit; font-size: 15px; box-sizing: border-box; }
+.glc-buy-form textarea::placeholder { color: #7d90b8; }
+.glc-buy-head { display: flex; gap: 10px; align-items: center; }
+.glc-buy-img { width: 56px; height: 56px; flex: none; object-fit: cover; border-radius: 10px; border: 1px solid rgba(103,232,249,.45); }
+.glc-buy-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.glc-buy-meta strong { color: #f1f5ff; font-size: 15px; overflow-wrap: anywhere; }
+.glc-buy-meta span { color: #67e8f9; font-weight: 800; }
+.glc-buy-close { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(139,92,246,.55); background: rgba(15,23,48,.9); color: #e0e7ff; font-size: 16px; cursor: pointer; }
+.glc-buy-row { display: flex; gap: 8px; }
+.glc-buy-field { flex: 1; display: flex; flex-direction: column; gap: 2px; margin-top: 8px; font-size: 12.5px; font-weight: 700; color: #9fb3d9; }
+.glc-buy-field select { margin-top: 2px; min-height: 44px; }
+.glc-buy-qty-field { flex: 0 0 92px; }
+.glc-buy-total { color: #a5f3fc; font-weight: 700; font-size: 14px; margin: 10px 0 0; }
+.glc-buy-error { color: #fda4af; font-weight: 700; font-size: 13.5px; margin: 8px 0 0; }
+.glc-buy-form .glc-profile-btns { margin-top: 12px; }
+.glc-buy-form .glc-profile-save, .glc-buy-form .glc-profile-skip { min-height: 44px; }
+@media (max-width: 430px) {
+  .glc-card-img { width: 60px; height: 60px; }
+  .glc-card-buy, .glc-card-view { flex: 1; justify-content: center; text-align: center; }
+}
