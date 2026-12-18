@@ -753,7 +753,7 @@ const chatSchema = require('../chat-service/lib/schema');
     res = await owner.get('/admin/settings');
     check('channels: token never shown back, status honest',
       !res.text.includes('123:secret-token')
-      && res.text.includes('Meta WhatsApp Business API credentials still needed'));
+      && res.text.includes('Two-way WhatsApp sync still needs Meta WhatsApp Business API credentials'));
     const secret = db.state.settings.get('telegramWebhookSecret');
     const secretValue = secret ? JSON.parse(secret) : '';
     res = await customer.postJson('/api/telegram/webhook/' + secretValue, {

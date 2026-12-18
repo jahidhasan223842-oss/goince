@@ -1,7 +1,8 @@
 // Live-chat console simplification (feat/chat-console-simplify).
 // Owner: too many unnecessary options — one option is enough but
 // many exist; Settings not clear/professional. This suite proves:
-//  - Settings shows only the 8 essential sections by default
+//  - Settings shows only the 9 essential sections by default
+//    (Live Chat & WhatsApp card first — fix/chat-onoff-whatsapp-card)
 //    (General, Auto reply, Calls, Sounds, Branding, Security,
 //    Agents, FAQ), each with a one-line description;
 //  - everything else is under ONE collapsed "Advanced settings"
@@ -40,7 +41,7 @@ const dashboard = read('chat-service/views/dashboard.ejs');
 const conversations = read('chat-service/views/conversations.ejs');
 
 // ---------- Settings: essential visible, advanced collapsed ----------
-const ESSENTIAL = ['general', 'auto-reply', 'calls', 'sounds', 'branding', 'security', 'agents', 'faq'];
+const ESSENTIAL = ['live-chat-whatsapp', 'general', 'auto-reply', 'calls', 'sounds', 'branding', 'security', 'agents', 'faq'];
 const ADVANCED = ['shortcuts', 'knowledge-base', 'tickets', 'departments', 'ban-list',
   'chat-widget', 'overview',
   'triggers', 'automations', 'channels', 'integrations', 'pipeline-booking', 'tabs',
@@ -49,15 +50,15 @@ const navOf = (key) => {
   const m = settings.match(new RegExp('<a class="chat-settings-nav-item"[^>]*data-settings-nav="' + key + '"[^>]*>.*?</a>'));
   return m ? m[0] : '';
 };
-check('settings: exactly the 8 essential sections are marked essential',
+check('settings: exactly the 9 essential sections are marked essential',
   ESSENTIAL.every((k) => navOf(k).includes('data-essential="1"'))
-  && (settings.match(/data-essential="1"/g) || []).length === 8);
-check('settings: essential order is General/Auto reply/Calls/Sounds/Branding/Security/Agents/FAQ',
+  && (settings.match(/data-essential="1"/g) || []).length === 9);
+check('settings: essential order is Live Chat & WhatsApp/General/Auto reply/Calls/Sounds/Branding/Security/Agents/FAQ',
   ESSENTIAL.map((k) => settings.indexOf('data-settings-nav="' + k + '"'))
     .every((v, i, a) => i === 0 || v > a[i - 1]));
 check('settings: every other section is advanced (14; widget+mail merged), none deleted',
   ADVANCED.every((k) => navOf(k).includes('data-advanced="1"'))
-  && (settings.match(/data-settings-nav="/g) || []).length === 22);
+  && (settings.match(/data-settings-nav="/g) || []).length === 23);
 check('settings: one collapsed Advanced area, closed by default',
   settings.includes('id="settings-advanced-toggle" aria-expanded="false" aria-controls="settings-advanced"')
   && settings.includes('<div class="chat-settings-advanced chat-settings-cards" id="settings-advanced" hidden>')
@@ -81,7 +82,7 @@ check('settings: all feature panels still present (hidden, not deleted)',
   ['messages', 'hours', 'inactivity', 'retention', 'email', 'delivery', 'auto-reply',
    'calls', 'sounds', 'branding', 'security', 'agents', 'faq', 'canned', 'knowledge-base',
    'tickets', 'departments', 'ban-list', 'widget', 'widget-appearance', 'features',
-   'widget-behavior', 'widget-content', 'widget-profiles', 'overview', 'triggers',
+   'widget-behavior', 'widget-content', 'widget-profiles', 'overview', 'triggers', 'onoff',
    'automations', 'channels', 'integrations', 'pipeline-booking', 'tabs',
    'privacy']
     .every((p) => settings.includes('data-settings-panel="' + p + '"')));
@@ -118,7 +119,7 @@ function settingsDom(hash) {
     && d.querySelector('[data-settings-panel="messages"]').hidden === true
     && d.querySelector('[data-settings-panel="channels"]').hidden === true
     && d.getElementById('settings-back').hidden === true
-    && d.querySelectorAll('#settings-essential-cards [data-essential="1"]').length === 8);
+    && d.querySelectorAll('#settings-essential-cards [data-essential="1"]').length === 9);
   d.getElementById('settings-advanced-toggle').click();
   check('dom: tapping Advanced settings opens it',
     d.getElementById('settings-advanced').hidden === false

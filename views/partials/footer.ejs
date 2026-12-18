@@ -129,12 +129,18 @@
 
   <!-- ===== WhatsApp Chat Button ===== -->
   <%
-    // Phone from Admin > Settings -> digits only, Bangladesh local format (01...) -> 880...
-    let waNum = String(shopPhone || '').replace(/[^0-9]/g, '');
+    // On/off + number come from the chat console Settings >
+    // Live Chat & WhatsApp card (synced into siteSettings);
+    // blank number falls back to the shop phone. Digits only,
+    // Bangladesh local format (01...) -> 880...
+    const waEnabled = !(typeof siteSettings !== 'undefined' && siteSettings.whatsapp_float_enabled === '0');
+    const waSource = (typeof siteSettings !== 'undefined' && siteSettings.whatsapp_number)
+      ? siteSettings.whatsapp_number : shopPhone;
+    let waNum = String(waSource || '').replace(/[^0-9]/g, '');
     if (waNum.startsWith('00')) waNum = waNum.slice(2);
     if (waNum.startsWith('0')) waNum = '880' + waNum.slice(1);
   %>
-  <% if (waNum.length >= 10) { %>
+  <% if (waEnabled && waNum.length >= 10) { %>
   <a id="whatsapp-btn" class="whatsapp-float" href="https://wa.me/<%= waNum %>" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp" title="Chat with us on WhatsApp">
     <svg viewBox="0 0 24 24" width="32" height="32" fill="#fff" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164
 -.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606

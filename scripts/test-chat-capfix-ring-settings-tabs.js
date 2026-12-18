@@ -416,7 +416,8 @@ function capFieldValue(html, name) {
      'shortcuts', 'knowledge-base', 'faq', 'tickets', 'agents',
      'sounds', 'security', 'branding']
       .every((k) => settingsEjs.includes(`data-settings-nav="${k}"`))
-    && settingsEjs.includes('data-panels="messages,hours,inactivity,retention,email,delivery"'));
+    && settingsEjs.includes('data-panels="messages,inactivity,retention,email,delivery"')
+    && settingsEjs.includes('data-settings-nav="live-chat-whatsapp" data-panels="onoff,hours"'));
   const qr = require('../chat-service/lib/chat-qr');
   const qrMatrix = qr.buildMatrix('otpauth://totp/Goince:owner@example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Goince');
   check('qr: otpauth matrix version/size + finder pattern',
@@ -528,11 +529,11 @@ function capFieldValue(html, name) {
     const visiblePanels = () => [...doc.querySelectorAll('[data-settings-panel]')]
       .filter((p) => !p.hidden).map((p) => p.getAttribute('data-settings-panel'));
     check('sections dom: no tab pills in page', !doc.querySelector('[data-settings-tab]'));
-    check('sections dom: card grid landing on load (8 essential cards, no section open)',
+    check('sections dom: card grid landing on load (9 essential cards, no section open)',
       visiblePanels().length === 0
       && !!doc.getElementById('settings-nav')
-      && doc.querySelectorAll("[data-settings-nav]").length === 22
-      && doc.querySelectorAll('#settings-essential-cards [data-essential="1"]').length === 8
+      && doc.querySelectorAll("[data-settings-nav]").length === 23
+      && doc.querySelectorAll('#settings-essential-cards [data-essential="1"]').length === 9
       && doc.getElementById('settings-advanced').hidden === true
       && doc.getElementById('settings-back').hidden === true,
       visiblePanels().join(','));
@@ -540,7 +541,7 @@ function capFieldValue(html, name) {
     dom.window.dispatchEvent(new dom.window.Event('hashchange'));
     check('sections dom: old #messages hash opens General section',
       visiblePanels().length > 0
-      && visiblePanels().every((n) => ['messages', 'hours', 'inactivity', 'retention', 'email', 'delivery'].includes(n))
+      && visiblePanels().every((n) => ['messages', 'inactivity', 'retention', 'email', 'delivery'].includes(n))
       && doc.querySelector('[data-settings-nav="general"]').classList.contains('is-active'),
       visiblePanels().join(','));
     dom.window.location.hash = '#features';

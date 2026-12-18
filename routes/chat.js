@@ -22,6 +22,9 @@ router.post('/api/chat/knowledge', chatShopApi.knowledgeHandler);
 // forwarded by the chat service — secret-guarded, amounts computed
 // in lib/chat-shop-api.js from live DB rows.
 router.post('/api/chat/create-order', chatShopApi.createOrderHandler);
+// Live Chat & WhatsApp on/off + number from the chat console
+// Settings card (secret-guarded; writes only those shop settings).
+router.post('/api/chat/settings-webhook', chatShopApi.settingsWebhookHandler);
 
 // Ekta conversation ber kora, na thakle notun toiri kora
 async function getOrCreateConversation(chatId, req) {

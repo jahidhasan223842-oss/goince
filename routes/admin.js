@@ -4230,6 +4230,9 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
           // honest "email not configured" notice until EMAIL_USER /
           // EMAIL_PASS are set in the shop .env.
           emailConfigured: isEmailConfigured(),
+          // Messages-tab live-chat tick = console card switch.
+          ...(activeTab === 'messages'
+            ? { liveChatEnabled: req.body.live_chat_enabled === '1' } : {}),
         });
         if (!pushed.ok) console.error('Chat shop-config push failed:', pushed.reason);
       } catch (e) { console.error('Chat shop-config push error:', e && e.message); }

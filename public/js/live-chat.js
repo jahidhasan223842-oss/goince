@@ -357,6 +357,7 @@
   var helpCfg = null;
   var widgetCfg = null;
   var behaviorCfg = null; // PR 3 widget behaviour
+  var liveChatOffHidden = false; // owner turned Live Chat fully off
   var allowedDomainsCfg = null; // PR 6 domain restriction
   var contentCfg = null; // PR 3 widget content
   var isOnlineNow = false;
@@ -1608,6 +1609,24 @@
     showThread();
     send(chipText);
   }
+  // Live Chat full OFF: hide button + box (and the proactive
+  // bubble) wherever the state arrives from — /api/config on
+  // load, the presence check, or the message poll — so turning
+  // it off reaches visitors already on the page. Turning it
+  // back on shows the button again (only if WE hid it).
+  function applyLiveChatOnOff(active) {
+    if (active === false) {
+      liveChatOffHidden = true;
+      if (open) setOpen(false);
+      hideProactive(false);
+      if (typeof widgetApi !== 'undefined') widgetApi.hideWidget();
+      if (root) root.style.display = 'none';
+    } else if (active === true && liveChatOffHidden) {
+      liveChatOffHidden = false;
+      if (root) root.style.display = '';
+      if (typeof widgetApi !== 'undefined') widgetApi.showWidget();
+    }
+  }
   function applyConfig(cfg) {
     if (!cfg) return;
     if (cfg.widgetLanguage === 'bn' || cfg.widgetLanguage === 'en') lang = cfg.widgetLanguage;
@@ -1686,7 +1705,7 @@
     // Phase 2: FAQ on the home state
     if (cfg.help) helpCfg = cfg.help;
     if (Array.isArray(cfg.allowedDomains)) allowedDomainsCfg = cfg.allowedDomains;
-    if (cfg.propertyActive === false && typeof widgetApi !== 'undefined') widgetApi.hideWidget();
+    if (typeof cfg.propertyActive === 'boolean') applyLiveChatOnOff(cfg.propertyActive);
     if (cfg.callsEnabled === false) {
       ['glc-call-voice', 'glc-call-video'].forEach(function (id) {
         var el = document.getElementById(id);
@@ -2010,6 +2029,7 @@
       .then(function (data) {
         if (data && data.expectedReply) expectedReply = data.expectedReply;
         if (data && data.awayMessage) awayMessage = data.awayMessage;
+        if (data && typeof data.propertyActive === 'boolean') applyLiveChatOnOff(data.propertyActive);
         setPresence(!!(data && data.online));
       })
       .catch(function () { setPresence(false); });
@@ -2104,6 +2124,7 @@
         if (data && typeof data.autoOpenEnabled === 'boolean') {
           autoOpenEnabled = data.autoOpenEnabled;
         }
+        if (data && typeof data.propertyActive === 'boolean') applyLiveChatOnOff(data.propertyActive);
         var switchedConversation = !!(data && data.conversationId && conversationId
           && data.conversationId !== conversationId);
         if (switchedConversation) {
