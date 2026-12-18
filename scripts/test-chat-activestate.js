@@ -76,8 +76,8 @@ function expectOne(title, want) {
 
 // --- 1. exactly one menubar highlight per representative page ---
 expectOne('Inbox', 'Inbox'); // NOT Chats too (owner screenshot)
-expectOne('Chat with Guest', 'Chats'); // a Chats child (thread)
-expectOne('Multi-chat', 'Chats');
+expectOne('Chat with Guest', 'Inbox'); // thread belongs to Inbox (no Chats dropdown)
+expectOne('Multi-chat', 'Manage'); // under Manage > More
 expectOne('Dashboard', 'Manage');
 expectOne('Tickets', 'Manage'); // a Manage child
 expectOne('Ticket #7', 'Manage');
@@ -93,9 +93,10 @@ expectOne('Leads', 'Manage');
 expectOne('Agent chat', 'Manage');
 expectOne('Agent group chats', 'Manage');
 expectOne('Chat Stats', 'Manage'); // Stats
+expectOne('Search', 'Manage'); // under Manage > More
 expectOne('Chat Settings', 'Settings'); // incl. Agents/Saved replies/FAQ anchors
 expectOne('My Profile', 'Profile');
-for (const title of ['Search', 'Keyboard shortcuts', 'Accept invite']) {
+for (const title of ['Keyboard shortcuts', 'Accept invite']) {
   const lit = topHighlights(renderHead(title));
   check(`menubar: "${title}" (no menubar item) highlights nothing`,
     lit.length === 0, 'lit=' + lit.join(','));
@@ -104,7 +105,7 @@ for (const title of ['Search', 'Keyboard shortcuts', 'Accept invite']) {
 // button must not be lit, and no Chats child link is current.
 {
   const html = renderHead('Inbox');
-  check('menubar: Inbox page leaves Chats parent + children unlit',
+  check('menubar: Inbox page leaves Manage parent + children unlit',
     !/class="admin-topnav-btn is-active"[^>]*>Chats/.test(html)
     && !/admin-topnav-menu-link is-active/.test(html));
   const dash = renderHead('Dashboard');
@@ -120,7 +121,7 @@ for (const title of ['Search', 'Keyboard shortcuts', 'Accept invite']) {
     && /href="\/admin\/settings" aria-current="page">⚙️ Chat Settings/.test(set));
   const side = renderHead('Visitors');
   check('sidebar: current Manage child carries aria-current (drawer)',
-    /href="\/admin\/visitors" aria-current="page">👀 Visitors/.test(side)
+    /href="\/admin\/visitors" data-manage-more-link aria-current="page">👀 Visitors/.test(side)
     && (side.match(/aria-current="page"/g) || []).length >= 2);
   const crumb = renderHead('Search');
   check('breadcrumb: sectionless page has no empty middle crumb',
@@ -172,8 +173,8 @@ check('server: no remembered inbox view (no cookie/session/localStorage view)',
 check('server: spam/trash actions return to default Chats inbox, not the Spam/Trash view',
   !serverSrc.includes("res.redirect('/admin?view=spam')")
   && !serverSrc.includes("res.redirect('/admin?view=trash')"));
-check('inbox: Clear / Clear all reset to the default Chats inbox',
-  conversationsSrc.includes('href="/admin">Clear all</a>')
+check('inbox: one Clear resets to the default Chats inbox (no Clear all duplicate)',
+  !conversationsSrc.includes('Clear all')
   && conversationsSrc.includes('href="/admin">Clear</a>')
   && !conversationsSrc.includes('href="/admin?view=<%= filter.view'));
 check('inbox: pagination and search keep an explicit view',
@@ -185,9 +186,9 @@ check('inbox: pagination and search keep an explicit view',
   // Settings left nav: every item's hash must be its own section,
   // or clicking it activates a different section than the one
   // clicked (Widget behaviour pointed at #auto-reply).
-  const items = [...settingsSrc.matchAll(/href="\/admin\/settings#([^"]+)" data-settings-nav="([^"]+)"/g)];
+  const items = [...settingsSrc.matchAll(/href="\/admin\/settings#([^"]+)" data-(?:essential|advanced)="1" data-settings-nav="([^"]+)"/g)];
   check('settings nav: every item hash matches its section key',
-    items.length >= 28 && items.every((m) => m[1] === m[2]),
+    items.length === 26 && items.every((m) => m[1] === m[2]),
     items.filter((m) => m[1] !== m[2]).map((m) => m[1] + '->' + m[2]).join(','));
   check('settings nav: activate() marks exactly one item active',
     settingsSrc.includes("item.classList.toggle('is-active', active)"));

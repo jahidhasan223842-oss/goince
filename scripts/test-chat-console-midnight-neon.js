@@ -111,7 +111,6 @@ for (const v of consoleViews) {
 }
 check('dashboard inline styles are overridden (higher specificity)',
   rule(/body \.dash-kpi, body \.dash-panel, body \.dash-attention \{/)
-  && rule(/body \.dash-quick a\.qa-settings \{ background: linear-gradient\(90deg, #db2777, #ec4899\); \}/)
   && rule(/body \.dash-chart \.bar \{ fill: #8b5cf6; \}/));
 check('login: midnight backdrop + glass card + gradient shield',
   rule(/body\.admin-login-body \{\s*background:[\s\S]*?linear-gradient\(160deg, #0d1736 0%, #070d1f 70%\)/)

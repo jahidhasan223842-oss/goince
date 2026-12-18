@@ -698,13 +698,12 @@ const chatConfig = require('../chat-service/lib/chat-config');
     chatConfig.sanitizeConfig({}).propertyActive === true
     && chatConfig.sanitizeConfig({}).propertyTimezone === 'Asia/Dhaka');
   const settingsEjs = read('chat-service/views/settings.ejs');
-  check('settings audit: grouped sections (everyday first, advanced last; all tawk sections kept)',
-    ['Everyday', 'Customers &amp; team', 'Chat widget', 'Advanced',
-      'Overview', 'Channels', 'Integrations',
-      'Add-ons', 'Property Members', 'Mail Notifications', 'Ban List',
+  check('settings audit: essential first, rest under Advanced (all tawk sections kept)',
+    ['Advanced settings', 'Overview', 'Channels', 'Integrations',
+      'Agents', 'Mail Notifications', 'Ban List',
       'Ticket Forwarding Email', 'Widget live preview', 'Live preview',
       'Suggested messages'].every((k) => settingsEjs.includes(k)));
-  check('settings nav: 28 sections (incl. Calls)', (settingsEjs.match(/data-settings-nav="/g) || []).length === 28);
+  check('settings nav: 26 sections (incl. Calls; duplicate Contacts/Add-ons removed)', (settingsEjs.match(/data-settings-nav="/g) || []).length === 26);
 
   const db = makeDb();
   const hash = (pw) => bcrypt.hashSync(pw, 4);
@@ -719,8 +718,8 @@ const chatConfig = require('../chat-service/lib/chat-config');
     await customer.postJson('/api/conversations', { identifier: 'b'.repeat(32), name: 'Rahim', message: 'hello two' });
 
     let res = await owner.get('/admin/settings');
-    check('settings page: overview + addons sections', res.text.includes('Property name')
-      && res.text.includes('Add-ons') && res.text.includes('Remove branding'));
+    check('settings page: overview section (Add-ons duplicate removed)', res.text.includes('Property name')
+      && !res.text.includes('data-settings-nav="addons"'));
 
     let { csrf } = await owner.csrf('/admin/settings');
     await owner.postForm('/admin/settings', {

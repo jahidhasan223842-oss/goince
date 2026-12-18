@@ -1128,7 +1128,7 @@ const improvements = require('../chat-service/lib/chat-improvements');
       && res.text.includes('⚙ Filters') && res.text.includes('chat-menu-panel')
       && res.text.includes('Export chats') && res.text.includes('chat-filter-panel')
       && res.text.includes('Min messages') && res.text.includes('Apply filters')
-      && res.text.includes('Clear all')
+      && !res.text.includes('Clear all')
       && !res.text.includes('style="display:flex;gap:6px;flex-wrap:wrap;margin:0 14px 10px;"'),
       res.text.slice(0, 200));
     res = await owner.get('/admin?assign=mine&tag=vip&rating=positive');

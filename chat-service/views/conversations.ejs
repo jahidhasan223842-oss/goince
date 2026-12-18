@@ -62,12 +62,7 @@
               <option value="unassigned"<%= filter.assign === 'unassigned' ? ' selected' : '' %>>Unassigned</option>
               <option value="unjoined"<%= filter.assign === 'unjoined' ? ' selected' : '' %>>Unjoined</option>
             </select></label>
-          <label class="chat-filter-field">Status
-            <select name="status">
-              <option value="open"<%= filter.status === 'open' ? ' selected' : '' %>>Active</option>
-              <option value="closed"<%= filter.status === 'closed' ? ' selected' : '' %>>History</option>
-              <option value="all"<%= filter.status === 'all' ? ' selected' : '' %>>All</option>
-            </select></label>
+          <input type="hidden" name="status" value="<%= filter.status %>">
           <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
           <label class="chat-filter-field" for="chat-department-filter">Department
             <select name="department" id="chat-department-filter">
@@ -94,7 +89,6 @@
         </div>
         <div class="chat-filter-actions">
           <button type="submit" class="chat-btn chat-btn-sm">Apply filters</button>
-          <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">Clear all</a>
         </div>
       </form>
     </details>

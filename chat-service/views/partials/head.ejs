@@ -2195,13 +2195,6 @@
   body .dash-kpi.k-response { border-top-color: #f59e0b; }
   body .dash-kpi.k-csat { border-top-color: #16a34a; }
   body .dash-kpi.k-agents { border-top-color: #06b6d4; }
-  body .dash-quick a { border-radius: 16px; box-shadow: var(--mn-glow); }
-  body .dash-quick a.qa-inbox { background: linear-gradient(90deg, #0891b2, #2563eb); }
-  body .dash-quick a.qa-multi { background: linear-gradient(90deg, #7c3aed, #a855f7); }
-  body .dash-quick a.qa-tickets { background: linear-gradient(90deg, #d97706, #f59e0b); }
-  body .dash-quick a.qa-reports { background: linear-gradient(90deg, #0891b2, #06b6d4); }
-  body .dash-quick a.qa-search { background: linear-gradient(90deg, #334155, #475569); }
-  body .dash-quick a.qa-settings { background: linear-gradient(90deg, #db2777, #ec4899); }
   body .dash-range { border-color: var(--border); background: var(--surface-2); }
   body .dash-range a[aria-current="true"] { background: var(--mn-grad); color: #fff; }
   body .dash-chart .bar { fill: #8b5cf6; }
@@ -2260,7 +2253,7 @@
     .chat-composer-inner { border-radius: 20px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .chat-btn, .chat-settings-card, .dash-quick a { transition: none; }
+    .chat-btn, .chat-settings-card { transition: none; }
   }
 
   /* --- console declutter (fix/chat-consolefix): settings search,
@@ -2282,8 +2275,100 @@
   }
   .admin-sidebar .admin-nav-subhead { color: #8fa3b8; }
   .admin-topnav-subhead:first-child { margin-top: 4px; }
+
+  /* --- console simplify: essential Settings + collapsed Advanced,
+         Manage More. Theme vars only, so both themes + the
+         Midnight Neon look stay intact. --- */
+  .chat-settings-advanced-toggle {
+    display: flex; gap: 10px; align-items: flex-start; width: 100%;
+    min-height: 44px; box-sizing: border-box; padding: 9px 10px;
+    border: 1px dashed var(--border); border-radius: 12px;
+    background: var(--surface-2); color: var(--text);
+    font: inherit; text-align: left; cursor: pointer;
+  }
+  .chat-settings-advanced-toggle:hover { background: var(--accent-soft); }
+  .chat-settings-advanced-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chat-settings-advanced-toggle .chat-settings-icon {
+    flex: none; width: 30px; height: 30px; border-radius: 8px;
+    display: grid; place-items: center; font-size: 15px;
+    background: var(--mn-grad, var(--accent)); color: #fff;
+  }
+  .chat-settings-advanced-toggle b { display: block; font-size: 14px; margin: 1px 0 2px; }
+  .chat-settings-advanced-toggle .desc { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .chat-settings-advanced-chevron { margin-left: auto; align-self: center; color: var(--muted); transition: transform .18s ease; }
+  .chat-settings-advanced-toggle.is-open .chat-settings-advanced-chevron { transform: rotate(180deg); }
+  .chat-settings-advanced { display: grid; gap: 4px; }
+  .chat-settings-advanced[hidden] { display: none; }
+  .admin-manage-more > summary {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 44px; padding: 8px 10px; border-radius: 9px;
+    color: var(--muted); font-weight: 700; font-size: 14px;
+    cursor: pointer; list-style: none;
+  }
+  .admin-manage-more > summary::-webkit-details-marker { display: none; }
+  .admin-manage-more > summary:hover { background: var(--surface-2); color: var(--text); }
+  .admin-manage-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .admin-sidebar .admin-manage-more > summary { color: #8fa3b8; }
+  .admin-sidebar .admin-manage-more > summary:hover { background: rgba(124, 58, 237, .30); color: #fff; }
+  .admin-manage-more[open] > summary span { transform: rotate(180deg); }
+  .admin-manage-more > summary span { transition: transform .18s ease; }
+
+  /* Card Grid Settings landing (owner choice): essential cards,
+     Advanced collapsed below the grid, section view with a clear
+     back link. Theme vars only — Midnight Neon in both themes. */
+  .chat-settings-back {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 12px;
+    flex-wrap: wrap; margin-bottom: 4px;
+  }
+  .chat-settings-back[hidden] { display: none; }
+  .chat-settings-current { font-weight: 800; color: var(--text-strong); font-size: 17px; }
+  .chat-settings.settings-grid-mode { grid-template-columns: minmax(0, 1fr); max-width: 1020px; }
+  .chat-settings.settings-grid-mode > .chat-settings-nav { grid-column: 1; grid-row: auto; position: static; }
+  .chat-settings.settings-section-mode > .chat-settings-nav { display: none; }
+  .chat-settings.settings-section-mode { grid-template-columns: minmax(0, 1fr); max-width: 860px; }
+  .chat-settings.settings-section-mode > :not(.chat-settings-nav) { grid-column: 1; }
+  .chat-settings-cards {
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr));
+  }
+  .chat-settings-cards .chat-settings-nav-item {
+    flex-direction: column; gap: 8px; padding: 18px; min-height: 118px;
+    border: 1px solid var(--border); border-radius: 18px;
+    background: var(--surface); box-shadow: var(--admin-elev);
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .chat-settings-cards .chat-settings-nav-item:hover {
+    transform: translateY(-3px); box-shadow: var(--admin-elev-hover, var(--admin-elev));
+    background: var(--surface);
+  }
+  .chat-settings-cards .chat-settings-nav-item .chat-settings-icon {
+    width: 44px; height: 44px; border-radius: 14px; font-size: 21px;
+  }
+  .chat-settings-cards .chat-settings-nav-item b { font-size: 16px; margin: 0 0 3px; }
+  .chat-settings-cards .chat-settings-nav-item span.desc { display: block; font-size: 13px; }
+  .chat-settings-cards-nav .chat-settings-search { margin-bottom: 14px; }
+  .chat-settings-cards-nav .chat-settings-advanced-toggle { margin-top: 14px; padding: 14px 18px; border-radius: 18px; }
+  .chat-settings-cards-nav .chat-settings-advanced { margin-top: 14px; }
+  .chat-settings-cards-nav .chat-settings-advanced[hidden] { display: none; }
   @media (max-width: 860px) {
-    /* 28 sections as a compact 2-column list that scrolls inside
+    .chat-settings.settings-grid-mode > .chat-settings-nav {
+      display: block; max-height: none; overflow: visible;
+    }
+    .chat-settings-cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .chat-settings-cards .chat-settings-nav-item { padding: 14px; min-height: 104px; }
+    .chat-settings-cards .chat-settings-nav-item span.desc { display: block; font-size: 12px; }
+    .chat-settings-advanced-toggle .desc { display: block; }
+  }
+  @media (max-width: 380px) {
+    .chat-settings-cards { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 860px) {
+    .chat-settings-advanced-toggle, .chat-settings-advanced { grid-column: 1 / -1; }
+    .chat-settings-advanced { grid-template-columns: 1fr 1fr; }
+    .chat-settings-advanced-toggle .desc { display: none; }
+  }
+  @media (max-width: 860px) {
+    /* Settings sections as a compact 2-column list that scrolls inside
        its own box, instead of an endless sideways strip or pushing
        the actual settings far down the phone screen. */
     .chat-settings-nav {
@@ -2291,7 +2376,7 @@
       max-height: 264px; overflow-y: auto; overflow-x: hidden;
       -webkit-overflow-scrolling: touch; align-content: start;
     }
-    .chat-settings-search, .chat-settings-group-label, .chat-settings-no-match { grid-column: 1 / -1; }
+    .chat-settings-search, .chat-settings-no-match { grid-column: 1 / -1; }
     .chat-settings-search { position: sticky; top: 0; z-index: 1; background: var(--surface); padding-bottom: 4px; }
     .chat-settings-nav-item { flex: none; min-width: 0; padding: 8px; }
     .chat-settings-nav-item b { font-size: 13px; overflow-wrap: anywhere; }
@@ -2355,14 +2440,14 @@
      Inbox page highlighted Inbox AND Chats at once (owner
      screenshot). Now each title maps explicitly: Inbox is its
      own section (Chats dropdown stays unhighlighted there), a
-     dropdown parent lights only when one of its child pages is
-     current, and pages with no menubar item (Search, Keyboard
-     shortcuts, Accept invite) highlight nothing. */ %>
-<% const _manageTitles = ['Dashboard','Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats','Calls']; %>
+     Manage lights only when one of its pages is current, and
+     pages with no menubar item (Search, Keyboard shortcuts,
+     Accept invite) highlight nothing. */ %>
+<% const _manageTitles = ['Dashboard','Chat Stats','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats','Calls','Multi-chat','Search']; %>
 <% const _section = _t === 'Inbox' ? 'Inbox'
   : _t === 'Chat Settings' ? 'Settings'
   : _t === 'My Profile' ? 'Profile'
-  : (_t.indexOf('Chat with ') === 0 || _t === 'Multi-chat') ? 'Chats'
+  : (_t.indexOf('Chat with ') === 0) ? 'Inbox'
   : (_manageTitles.indexOf(_t) !== -1 || _t.indexOf('Ticket #') === 0) ? 'Manage'
   : ''; %>
 <% const _agentUnread = (typeof agentUnreadCount !== 'undefined' && Number(agentUnreadCount) > 0) ? Number(agentUnreadCount) : 0; %>
@@ -2373,36 +2458,35 @@
 <% const _photo = (typeof currentAgent !== 'undefined' && currentAgent && currentAgent.avatarUrl && /^(https?:\/\/|\/)/.test(String(currentAgent.avatarUrl))) ? String(currentAgent.avatarUrl) : null; %>
 <% const _online = typeof presenceOnline === 'undefined' ? true : presenceOnline; %>
 <% const _unread = (typeof unreadCount !== 'undefined' && Number(unreadCount) > 0) ? Number(unreadCount) : 0; %>
+<% /* Simplify (owner: too many options, one option enough):
+     no Chats dropdown — Inbox plus its Active/History tabs is the
+     one place for chats. Manage shows only the everyday pages;
+     the rest stay reachable under one collapsed More. Settings
+     is one direct link. */ %>
 <% const _navGroups = [
-  { key: 'chats', label: 'Chats', links: [
-    { href: '/admin?status=open', label: '💬 Active chats' },
-    { href: '/admin?status=closed', label: '🗂️ History' },
-    { href: '/admin?status=open&assign=unjoined', label: '⏳ Waiting to join' },
-  ] },
   { key: 'manage', label: 'Manage', links: [
-    { href: '/admin/dashboard', label: '🏠 Dashboard', titles: ['Dashboard'], group: 'Work' },
-    { href: '/admin/tickets', label: '🎫 Tickets', titles: ['Tickets'], titlePrefix: 'Ticket #', group: 'Work' },
-    { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'], group: 'Work' },
-    { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true, group: 'Work' },
-    { href: '/admin/contacts', label: '👥 Contacts', titles: ['Contacts', 'Contact'], group: 'Customers' },
-    { href: '/admin/visitors', label: '👀 Visitors', titles: ['Visitors'], group: 'Customers' },
-    { href: '/admin/leads', label: '🎯 Leads', titles: ['Leads'], group: 'Customers' },
-    { href: '/admin/pipeline', label: '💼 Pipeline', titles: ['Pipeline'], group: 'Grow' },
-    { href: '/admin/activities', label: '✅ Tasks', titles: ['Activities', 'Tasks'], group: 'Grow' },
-    { href: '/admin/bookings', label: '📅 Bookings', titles: ['Bookings'], group: 'Grow' },
-    { href: '/admin/feedback', label: '💡 Feedback', titles: ['Feedback'], group: 'Grow' },
-    { href: '/admin/reports', label: '📊 Reports', titles: ['Reports'], group: 'Insights' },
-    { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'], group: 'Insights' },
-    /* Declutter (feat/chat-advanced): Agents / Saved replies / FAQ
-       live in Settings (one place) — not duplicated in Manage. */
+    { href: '/admin/dashboard', label: '🏠 Dashboard', titles: ['Dashboard'] },
+    { href: '/admin/tickets', label: '🎫 Tickets', titles: ['Tickets'], titlePrefix: 'Ticket #' },
+    { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'] },
+    { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true },
+    { href: '/admin/contacts', label: '👥 Contacts', titles: ['Contacts', 'Contact'] },
+    { href: '/admin/reports', label: '📊 Reports', titles: ['Reports'] },
+    { href: '/admin/visitors', label: '👀 Visitors', titles: ['Visitors'], more: true },
+    { href: '/admin/leads', label: '🎯 Leads', titles: ['Leads'], more: true },
+    { href: '/admin/pipeline', label: '💼 Pipeline', titles: ['Pipeline'], more: true },
+    { href: '/admin/activities', label: '✅ Tasks', titles: ['Activities', 'Tasks'], more: true },
+    { href: '/admin/bookings', label: '📅 Bookings', titles: ['Bookings'], more: true },
+    { href: '/admin/feedback', label: '💡 Feedback', titles: ['Feedback'], more: true },
+    { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'], more: true },
+    { href: '/admin/multi', label: '🗂️ Multi-chat', titles: ['Multi-chat'], more: true },
+    { href: '/admin/search', label: '🔍 Search', titles: ['Search'], more: true },
+    /* Agents / Saved replies / FAQ live in Settings (one place). */
   ] },
   { key: 'settings', label: 'Settings', href: '/admin/settings', linkLabel: '⚙️ Chat Settings' },
 ]; %>
-<% /* A dropdown/sidebar child link is "current" only when its own
-     page is open (titles above). Chats children are status views
-     of the Inbox itself and Agents/Saved replies/FAQ are Settings
-     anchors, so they carry no titles and never double-highlight
-     next to the Inbox/Settings top-level item. */ %>
+<% /* A Manage child link is "current" only when its own page is
+     open (titles above), so nothing double-highlights next to the
+     Inbox/Settings top-level items. */ %>
 <% const _linkCurrent = (l) => !!l && ((l.titles || []).indexOf(_t) !== -1 || (!!l.titlePrefix && _t.indexOf(l.titlePrefix) === 0)); %>
 <div class="admin-wrapper">
   <aside class="admin-sidebar" id="admin-sidebar" aria-label="Chat console navigation">
@@ -2413,9 +2497,17 @@
       <% if (_g.href) { %><a href="<%= _g.href %>"<%- _section === _g.label ? ' aria-current="page"' : '' %>><%= _g.linkLabel %></a><% continue; } %>
       <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
       <div class="admin-nav-items" data-nav-group="<%= _g.key %>">
-        <% let _prevGroup = ''; for (const _l of _g.links) { %>
-        <% if (_l.group && _l.group !== _prevGroup) { _prevGroup = _l.group; %><p class="admin-nav-subhead"><%= _l.group %></p><% } %>
+        <% for (const _l of _g.links.filter(function (l) { return !l.more; })) { %>
         <a href="<%= _l.href %>"<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+        <% } %>
+        <% const _moreLinks = _g.links.filter(function (l) { return l.more; }); %>
+        <% if (_moreLinks.length) { %>
+        <details class="admin-manage-more"<%- _moreLinks.some(_linkCurrent) ? ' open' : '' %>>
+          <summary>More <span aria-hidden="true">▾</span></summary>
+          <% for (const _l of _moreLinks) { %>
+          <a href="<%= _l.href %>" data-manage-more-link<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %></a>
+          <% } %>
+        </details>
         <% } %>
       </div>
       <% } %>
@@ -2434,9 +2526,17 @@
         <div class="admin-topnav-dropdown">
           <button type="button" class="admin-topnav-btn<%= _section === _g.label ? ' is-active' : '' %>" data-topnav-btn aria-haspopup="true" aria-expanded="false"><%= _g.label %> <span class="admin-topnav-chevron" aria-hidden="true">▾</span></button>
           <div class="admin-topnav-menu" role="menu" aria-label="<%= _g.label %>">
-            <% let _prevTopGroup = ''; for (const _l of _g.links) { %>
-            <% if (_l.group && _l.group !== _prevTopGroup) { _prevTopGroup = _l.group; %><p class="admin-topnav-subhead"><%= _l.group %></p><% } %>
+            <% for (const _l of _g.links.filter(function (l) { return !l.more; })) { %>
             <a href="<%= _l.href %>" class="admin-topnav-menu-link<%= _linkCurrent(_l) ? ' is-active' : '' %>"<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
+            <% } %>
+            <% const _moreTopLinks = _g.links.filter(function (l) { return l.more; }); %>
+            <% if (_moreTopLinks.length) { %>
+            <details class="admin-manage-more"<%- _moreTopLinks.some(_linkCurrent) ? ' open' : '' %>>
+              <summary>More <span aria-hidden="true">▾</span></summary>
+              <% for (const _l of _moreTopLinks) { %>
+              <a href="<%= _l.href %>" class="admin-topnav-menu-link<%= _linkCurrent(_l) ? ' is-active' : '' %>" data-manage-more-link<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %></a>
+              <% } %>
+            </details>
             <% } %>
           </div>
         </div>
@@ -2458,7 +2558,6 @@
             <p class="admin-dropdown-heading">Needs attention</p>
             <a href="/admin?status=open&assign=unjoined">⏳ <strong>Waiting to join</strong><span>Open chats no agent has joined yet →</span></a>
             <a href="/admin?status=open&unread=1">🔴 <strong>Unread<% if (_unread) { %> (<%= _unread %>)<% } %></strong><span>Read unread customer messages →</span></a>
-            <a href="/admin?status=open">💬 <strong>Active chats</strong><span>Open the live inbox →</span></a>
           </div>
         </div>
         <% /* Declutter: View Site lives in the sidebar only. */ %>
@@ -2605,6 +2704,9 @@
       }
     });
   }
+  document.querySelectorAll('.admin-manage-more > summary').forEach(function (sum) {
+    sum.addEventListener('click', function (e) { e.stopPropagation(); });
+  });
   document.addEventListener('click', function (e) {
     closeAll(null);
     if (e.target.closest && (e.target.closest('#admin-topbar-search') || e.target.closest('#admin-topbar-search-btn'))) return;

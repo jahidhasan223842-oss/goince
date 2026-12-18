@@ -837,6 +837,7 @@
     buyIdempotencyKey = 'chat-' + Date.now().toString(36) + '-'
       + Math.random().toString(36).slice(2, 10);
     showThread();
+    hideOtherWidgetForms('glc-buy-form');
     var formEl = document.getElementById('glc-buy-form');
     if (!formEl) return;
     var img = document.getElementById('glc-buy-img');
@@ -865,6 +866,20 @@
     formEl.scrollIntoView({ block: 'nearest' });
     if (custEl && !custEl.value && custEl.focus) custEl.focus();
     else if (phoneEl && phoneEl.focus) phoneEl.focus();
+  }
+  // One form at a time (widget audit): opening order-status,
+  // callback or the buy form closes the other two, so panels
+  // never stack and a tap never opens the wrong extra panel.
+  function hideOtherWidgetForms(exceptId) {
+    ['glc-order-form', 'glc-callback', 'glc-buy-form'].forEach(function (id) {
+      if (id === exceptId) return;
+      var el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    var em = document.getElementById('glc-emoji-menu');
+    if (em) em.hidden = true;
+    var eb = document.getElementById('glc-emoji-btn');
+    if (eb) eb.setAttribute('aria-expanded', 'false');
   }
   function hideBuyForm() {
     var formEl = document.getElementById('glc-buy-form');
@@ -1013,8 +1028,11 @@
     box.appendChild(humanButtonEl);
     box.scrollTop = box.scrollHeight;
   }
+  var humanRequesting = false;
   function requestHumanSupport() {
+    if (humanRequesting || humanRequested) return;
     if (!serviceUrl || typeof fetch !== 'function') { showNotice(t('unavailable')); return; }
+    humanRequesting = true;
     if (humanButtonEl) {
       humanButtonEl.disabled = true;
       humanButtonEl.textContent = t('connectingHuman');
@@ -1026,6 +1044,7 @@
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
+          humanRequesting = false;
           if (data && data.closed) setClosed(true);
           showNotice((data && data.error) || t('humanFailed'));
           if (humanButtonEl) {
@@ -1034,6 +1053,7 @@
           }
           return;
         }
+        humanRequesting = false;
         humanRequested = true;
         hideHumanButton();
         var ack = data && data.message;
@@ -1048,6 +1068,7 @@
         setTimeout(refresh, 800);
       });
     }).catch(function () {
+      humanRequesting = false;
       showNotice(t('humanFailed'));
       if (humanButtonEl) {
         humanButtonEl.disabled = false;
@@ -1110,6 +1131,7 @@
   }
   function showCallbackForm() {
     showThread();
+    hideOtherWidgetForms('glc-callback');
     var formEl = document.getElementById('glc-callback');
     if (!formEl) return;
     formEl.hidden = false;
@@ -1130,6 +1152,13 @@
     var timeEl = document.getElementById('glc-callback-time');
     var noteEl = document.getElementById('glc-callback-note');
     if (!serviceUrl || typeof fetch !== 'function') { showNotice(t('unavailable')); return; }
+    var phoneDigits = (phoneEl ? phoneEl.value : '').replace(/[^0-9+]/g, '')
+      .replace(/^\+880/, '0').replace(/^880/, '0');
+    if (!/^01[3-9][0-9]{8}$/.test(phoneDigits)) {
+      showNotice(t('invalidPhone'));
+      if (phoneEl && phoneEl.focus) phoneEl.focus();
+      return;
+    }
     if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = t('callbackSending'); }
     fetchWithTimeout(serviceUrl + '/api/conversations/' + encodeURIComponent(identifier) + '/callback', {
       method: 'POST',
@@ -1417,7 +1446,12 @@
           item.type = 'button'; item.className = 'glc-faq-item';
           item.textContent = (c.status === 'closed' ? '✓ ' : '● ')
             + (c.lastMessage || ('Chat #' + c.id));
-          item.addEventListener('click', function () { showThread(); });
+          item.addEventListener('click', function () {
+            showThread();
+            if (c.status === 'closed') {
+              showNotice(t('closedTitle') + '. ' + t('closedText'));
+            }
+          });
           wrap.appendChild(item);
         });
         insertHomeBlock(home, wrap);
@@ -1480,6 +1514,18 @@
     form.appendChild(submit); form.appendChild(status);
     wrap.appendChild(btn); wrap.appendChild(form);
     insertHomeBlock(home, wrap);
+  }
+  // Quick chip: one tap = one message. A double-tap of the same
+  // chip inside 1.5s is ignored instead of sending twice.
+  var lastChipAt = 0;
+  var lastChipText = '';
+  function sendChip(chipText) {
+    var now = Date.now();
+    if (chipText === lastChipText && now - lastChipAt < 1500) return;
+    lastChipText = chipText;
+    lastChipAt = now;
+    showThread();
+    send(chipText);
   }
   function applyConfig(cfg) {
     if (!cfg) return;
@@ -1546,7 +1592,7 @@
         chipTexts.forEach(function (chipText) {
           var b = document.createElement('button');
           b.type = 'button'; b.className = 'glc-chip'; b.textContent = chipText;
-          b.addEventListener('click', function () { showThread(); send(chipText); });
+          b.addEventListener('click', function () { sendChip(chipText); });
           chipsBox.appendChild(b);
         });
       }
@@ -1669,6 +1715,8 @@
       b.addEventListener('click', function () {
         if (chatClosed) { showThread(); showNotice(t('closedTitle') + '. ' + t('closedText')); return; }
         showThread();
+        Array.prototype.forEach.call(
+          box.querySelectorAll('.glc-talk-btn'), function (old) { old.remove(); });
         addBubble('customer', faq.question, null);
         addBubble('system', faq.answer, null);
         var talk = document.createElement('button');
@@ -3171,6 +3219,7 @@
   if (orderBtn && orderForm) {
     orderBtn.addEventListener('click', function () {
       showThread();
+      hideOtherWidgetForms('glc-order-form');
       orderForm.hidden = false;
       var num = document.getElementById('glc-order-number');
       if (num && num.focus) num.focus();
@@ -3241,6 +3290,7 @@
       b.type = 'button'; b.textContent = e;
       b.addEventListener('click', function () {
         emojiMenu.hidden = true;
+        emojiBtn.setAttribute('aria-expanded', 'false');
         var start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
         var end = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
         input.value = input.value.slice(0, start) + e + input.value.slice(end);
@@ -3258,8 +3308,7 @@
   var chips = root.querySelectorAll('.glc-chip');
   for (var i = 0; i < chips.length; i++) {
     chips[i].addEventListener('click', function () {
-      showThread();
-      send(this.textContent);
+      sendChip(this.textContent);
     });
   }
 
@@ -3268,7 +3317,12 @@
     var lb = document.getElementById('glc-lightbox');
     if (lb && !lb.hidden) { lb.hidden = true; return; }
     var em = document.getElementById('glc-emoji-menu');
-    if (em && !em.hidden) { em.hidden = true; return; }
+    if (em && !em.hidden) {
+      em.hidden = true;
+      var eb = document.getElementById('glc-emoji-btn');
+      if (eb) eb.setAttribute('aria-expanded', 'false');
+      return;
+    }
     if (open) setOpen(false);
   });
   ['glc-order-number', 'glc-order-phone'].forEach(function (id) {

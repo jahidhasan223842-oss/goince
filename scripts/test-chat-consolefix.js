@@ -419,20 +419,20 @@ async function shopFetchStub(url, opts) {
     // --- settings page structure ---
     let r = await admin.get('/admin/settings');
     const navKeys = [...r.text.matchAll(/data-settings-nav="([^"]+)"/g)].map((m) => m[1]);
-    check('settings: all 28 sections kept, everyday first, advanced last',
-      r.status === 200 && navKeys.length === 28
-      && navKeys[0] === 'general' && navKeys.indexOf('auto-reply') < navKeys.indexOf('automations')
+    check('settings: 26 sections, 8 essential first, rest under collapsed Advanced',
+      r.status === 200 && navKeys.length === 26
+      && navKeys[0] === 'general' && navKeys.indexOf('faq') < navKeys.indexOf('automations')
       && navKeys.indexOf('calls') < navKeys.indexOf('integrations')
-      && r.text.includes('>Everyday<') && r.text.includes('>Advanced<')
-      && r.text.includes('Customers &amp; team') && r.text.includes('>Chat widget<'));
+      && r.text.includes('Advanced settings')
+      && r.text.includes('id="settings-advanced" hidden'));
     check('settings: search box + main-form marker + unsaved guard present',
       r.text.includes('id="settings-search"')
       && r.text.includes('name="main_settings_present"')
       && r.text.includes('settings-save-hint')
       && r.text.includes('You have unsaved changes'));
-    check('console head: Manage grouped, breadcrumb decluttered, mobile settings CSS',
-      r.text.includes('admin-topnav-subhead') && r.text.includes('>Work<')
-      && r.text.includes('>Customers<') && r.text.includes('>Insights<')
+    check('console head: Manage small + More, breadcrumb decluttered, mobile settings CSS',
+      r.text.includes('admin-manage-more') && !r.text.includes('>Work<')
+      && !r.text.includes('>Insights<')
       && !r.text.includes('<span>Settings</span><span aria-hidden="true"> / </span>')
       && r.text.includes('.chat-settings-search input')
       && r.text.includes('max-height: 264px'));
