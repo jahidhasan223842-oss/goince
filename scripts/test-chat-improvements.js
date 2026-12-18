@@ -1142,9 +1142,9 @@ const improvements = require('../chat-service/lib/chat-improvements');
       && res.text.includes('chat-filter-badge') && res.text.includes('Assigned to me')
       && res.text.includes('Apply filters'));
     res = await owner.get('/admin/reports?agent=Owner');
-    check('reports tidy: Filters badge + CSV in menu',
+    check('reports tidy: Filters badge + visible CSV button (no hidden menu)',
       res.status === 200 && res.text.includes('⚙ Filters')
-      && res.text.includes('chat-menu-panel') && res.text.includes('Download CSV')
+      && res.text.includes('Download CSV')
       && res.text.includes('Show report'));
     res = await owner.get('/admin/contacts');
     check('contacts tidy: segment/org forms collapsed behind a button',

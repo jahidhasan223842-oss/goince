@@ -8,7 +8,7 @@
   <%
     const _reportActive = (agent ? 1 : 0) + (tag ? 1 : 0) + (preset === 'custom' ? 1 : 0);
   %>
-  <div class="chat-filter-wrap"><details class="chat-filter-details">
+  <div class="chat-filter-wrap" style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;"><details class="chat-filter-details" style="flex:1 1 auto;min-width:min(260px,100%);">
     <summary class="chat-filterbar flush">
       <span class="chat-filter-btn">⚙ Filters<% if (_reportActive) { %><span class="chat-filter-badge"><%= _reportActive %></span><% } %></span>
     </summary>
@@ -30,14 +30,7 @@
       </div>
     </form>
   </details>
-    <div class="chat-filterbar flush" style="position:absolute;right:0;top:0;">      <span style="flex:1;"></span>
-      <details class="chat-menu">
-        <summary class="chat-menu-btn" aria-label="More actions" title="More actions">⋯</summary>
-        <span class="chat-menu-panel" role="menu">
-          <a role="menuitem" href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&format=csv">Download CSV</a>
-        </span>
-      </details>
-    </div>
+    <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/reports?preset=<%= preset %>&from=<%= from %>&to=<%= to %>&agent=<%= encodeURIComponent(agent) %>&tag=<%= encodeURIComponent(tag) %>&format=csv">Download CSV</a>
   </div>
   <section>
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📊</span><div><h2>Summary</h2>
@@ -50,15 +43,6 @@
       <tr><td>Average first response</td><td><b><%= report.avgFirstResponseMinutes == null ? '—' : report.avgFirstResponseMinutes + ' minutes' %></b></td></tr>
       <tr><td>Tickets new / solved</td><td><b><%= report.ticketsNew %> / <%= report.ticketsSolved %></b></td></tr>
       <tr><td>Knowledge Base views / searches</td><td><b><%= report.kbViews %> / <%= report.kbSearches %></b></td></tr>
-      <% if (typeof sales !== 'undefined' && sales) { %>
-      <tr><td>🛒 Orders from chat</td><td><b><%= sales.orders %></b></td></tr>
-      <tr><td>Chat order value (COD)</td><td><b>৳<%= Number(sales.revenue).toLocaleString('en-IN') %></b></td></tr>
-      <tr><td>Average chat order</td><td><b><%= sales.averageOrder === null ? '—' : '৳' + Number(sales.averageOrder).toLocaleString('en-IN') %></b></td></tr>
-      <tr><td>Chats that ordered</td><td><b><%= sales.orderingChats %> of <%= sales.chats %><%= sales.conversionPercent === null ? '' : ' (' + sales.conversionPercent + '%)' %></b></td></tr>
-      <% sales.topProducts.forEach(function (tp) { %>
-      <tr><td>Top chat product: <%= tp.name %></td><td><b><%= tp.orders %> order<%= tp.orders === 1 ? '' : 's' %> · ৳<%= Number(tp.revenue).toLocaleString('en-IN') %></b></td></tr>
-      <% }) %>
-      <% } %>
       <% if (typeof csatReasons !== 'undefined' && csatReasons) { %>
       <tr><td>Rating comments</td><td><b><%= csatReasons.withComment %></b></td></tr>
       <% csatReasons.reasons.forEach(function (r) { %>

@@ -500,7 +500,8 @@ async function boot(db, webhooks, extraOptions) {
     check('settings: toggle shown, checked, with the plain label',
       page.text.includes('Show what customers are typing (live preview)')
       && /name="typing_preview_enabled" value="1" checked/.test(page.text));
-    r = await owner.postForm('/admin/settings', { _csrf: csrf, greeting: 'Hello!' });
+    r = await owner.postForm('/admin/settings',
+      { _csrf: csrf, main_settings_present: '1', greeting: 'Hello!' });
     check('settings: turning the preview off saves', r.status === 302, String(r.status));
     r = await owner.get(`/admin/conversations/${conv.id}/typing-preview`);
     check('toggle off: held drafts are purged and the poll says disabled',
@@ -519,7 +520,7 @@ async function boot(db, webhooks, extraOptions) {
       /name="typing_preview_enabled" value="1" >/.test(page.text)
       || /name="typing_preview_enabled" value="1"\s*>/.test(page.text));
     r = await owner.postForm('/admin/settings',
-      { _csrf: csrf, greeting: 'Hello!', typing_preview_enabled: '1' });
+      { _csrf: csrf, main_settings_present: '1', greeting: 'Hello!', typing_preview_enabled: '1' });
     check('settings: turning the preview back on saves', r.status === 302);
     await sleep(230);
     await draftPost(ident, 'back on draft');

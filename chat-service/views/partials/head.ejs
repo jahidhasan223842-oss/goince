@@ -2263,6 +2263,40 @@
     .chat-btn, .chat-settings-card, .dash-quick a { transition: none; }
   }
 
+  /* --- console declutter (fix/chat-consolefix): settings search,
+         grouped Manage menu, mobile settings list, dirty save bar.
+         Colours come from theme vars so dark/light both work. --- */
+  .chat-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .chat-settings-search { display: block; margin: 2px 2px 6px; }
+  .chat-settings-search input { width: 100%; box-sizing: border-box; min-height: 42px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; }
+  .chat-settings-search input:focus-visible, .chat-settings-nav-item:focus-visible,
+  .admin-topnav-menu-link:focus-visible, .admin-sidebar nav a:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .chat-settings-nav-item { min-height: 44px; box-sizing: border-box; }
+  .chat-settings-savebar.is-dirty { border-top-color: var(--danger, #e11d48); }
+  .chat-settings-savebar.is-dirty #settings-save-hint { color: var(--text-strong); font-weight: 700; }
+  .admin-nav-subhead, .admin-topnav-subhead {
+    margin: 10px 10px 2px; font-size: 11px; font-weight: 800;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  .admin-sidebar .admin-nav-subhead { color: #8fa3b8; }
+  .admin-topnav-subhead:first-child { margin-top: 4px; }
+  @media (max-width: 860px) {
+    /* 28 sections as a compact 2-column list that scrolls inside
+       its own box, instead of an endless sideways strip or pushing
+       the actual settings far down the phone screen. */
+    .chat-settings-nav {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      max-height: 264px; overflow-y: auto; overflow-x: hidden;
+      -webkit-overflow-scrolling: touch; align-content: start;
+    }
+    .chat-settings-search, .chat-settings-group-label, .chat-settings-no-match { grid-column: 1 / -1; }
+    .chat-settings-search { position: sticky; top: 0; z-index: 1; background: var(--surface); padding-bottom: 4px; }
+    .chat-settings-nav-item { flex: none; min-width: 0; padding: 8px; }
+    .chat-settings-nav-item b { font-size: 13px; overflow-wrap: anywhere; }
+  }
+
 </style>
 <script>
   // Mobile keyboard (fix/chat-mobile-audit): publish the
@@ -2346,19 +2380,19 @@
     { href: '/admin?status=open&assign=unjoined', label: '⏳ Waiting to join' },
   ] },
   { key: 'manage', label: 'Manage', links: [
-    { href: '/admin/dashboard', label: '🏠 Dashboard', titles: ['Dashboard'] },
-    { href: '/admin/tickets', label: '🎫 Tickets', titles: ['Tickets'], titlePrefix: 'Ticket #' },
-    { href: '/admin/contacts', label: '👥 Contacts', titles: ['Contacts', 'Contact'] },
-    { href: '/admin/visitors', label: '👀 Visitors', titles: ['Visitors'] },
-    { href: '/admin/pipeline', label: '💼 Pipeline', titles: ['Pipeline'] },
-    { href: '/admin/activities', label: '✅ Tasks', titles: ['Activities', 'Tasks'] },
-    { href: '/admin/bookings', label: '📅 Bookings', titles: ['Bookings'] },
-    { href: '/admin/feedback', label: '💡 Feedback', titles: ['Feedback'] },
-    { href: '/admin/reports', label: '📊 Reports', titles: ['Reports'] },
-    { href: '/admin/leads', label: '🎯 Leads', titles: ['Leads'] },
-    { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true },
-    { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'] },
-    { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'] },
+    { href: '/admin/dashboard', label: '🏠 Dashboard', titles: ['Dashboard'], group: 'Work' },
+    { href: '/admin/tickets', label: '🎫 Tickets', titles: ['Tickets'], titlePrefix: 'Ticket #', group: 'Work' },
+    { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'], group: 'Work' },
+    { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true, group: 'Work' },
+    { href: '/admin/contacts', label: '👥 Contacts', titles: ['Contacts', 'Contact'], group: 'Customers' },
+    { href: '/admin/visitors', label: '👀 Visitors', titles: ['Visitors'], group: 'Customers' },
+    { href: '/admin/leads', label: '🎯 Leads', titles: ['Leads'], group: 'Customers' },
+    { href: '/admin/pipeline', label: '💼 Pipeline', titles: ['Pipeline'], group: 'Grow' },
+    { href: '/admin/activities', label: '✅ Tasks', titles: ['Activities', 'Tasks'], group: 'Grow' },
+    { href: '/admin/bookings', label: '📅 Bookings', titles: ['Bookings'], group: 'Grow' },
+    { href: '/admin/feedback', label: '💡 Feedback', titles: ['Feedback'], group: 'Grow' },
+    { href: '/admin/reports', label: '📊 Reports', titles: ['Reports'], group: 'Insights' },
+    { href: '/admin/stats', label: '📈 Stats', titles: ['Chat Stats'], group: 'Insights' },
     /* Declutter (feat/chat-advanced): Agents / Saved replies / FAQ
        live in Settings (one place) — not duplicated in Manage. */
   ] },
@@ -2379,7 +2413,8 @@
       <% if (_g.href) { %><a href="<%= _g.href %>"<%- _section === _g.label ? ' aria-current="page"' : '' %>><%= _g.linkLabel %></a><% continue; } %>
       <button type="button" class="admin-nav-group-btn" data-nav-group="<%= _g.key %>" aria-expanded="true"><%= _g.label %> <span class="admin-nav-group-chevron" aria-hidden="true">▾</span></button>
       <div class="admin-nav-items" data-nav-group="<%= _g.key %>">
-        <% for (const _l of _g.links) { %>
+        <% let _prevGroup = ''; for (const _l of _g.links) { %>
+        <% if (_l.group && _l.group !== _prevGroup) { _prevGroup = _l.group; %><p class="admin-nav-subhead"><%= _l.group %></p><% } %>
         <a href="<%= _l.href %>"<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
         <% } %>
       </div>
@@ -2399,7 +2434,8 @@
         <div class="admin-topnav-dropdown">
           <button type="button" class="admin-topnav-btn<%= _section === _g.label ? ' is-active' : '' %>" data-topnav-btn aria-haspopup="true" aria-expanded="false"><%= _g.label %> <span class="admin-topnav-chevron" aria-hidden="true">▾</span></button>
           <div class="admin-topnav-menu" role="menu" aria-label="<%= _g.label %>">
-            <% for (const _l of _g.links) { %>
+            <% let _prevTopGroup = ''; for (const _l of _g.links) { %>
+            <% if (_l.group && _l.group !== _prevTopGroup) { _prevTopGroup = _l.group; %><p class="admin-topnav-subhead"><%= _l.group %></p><% } %>
             <a href="<%= _l.href %>" class="admin-topnav-menu-link<%= _linkCurrent(_l) ? ' is-active' : '' %>"<%- _linkCurrent(_l) ? ' aria-current="page"' : '' %>><%= _l.label %><% if (_l.badgeHook) { %> <span class="admin-nav-badge" data-agent-chat-badge<% if (!_l.badge) { %> hidden<% } %>><%= _l.badge || '' %></span><% } else if (_l.badge) { %> <span class="admin-nav-badge"><%= _l.badge %></span><% } %></a>
             <% } %>
           </div>
@@ -2452,7 +2488,7 @@
       </div>
     </header>
     <nav class="admin-breadcrumb" aria-label="Breadcrumb">
-      <a href="/admin">Live Chat</a><% if (_section) { %><span aria-hidden="true"> / </span><span><%= _section %></span><% } %><span aria-hidden="true"> / </span><span aria-current="page"><%= _crumbTitle %></span>
+      <a href="/admin">Live Chat</a><span aria-hidden="true"> / </span><span aria-current="page"><%= _crumbTitle %></span>
     </nav>
 <% } %>
 <main class="chat-shell admin-content">

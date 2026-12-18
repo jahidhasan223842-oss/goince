@@ -13,43 +13,44 @@
 <div class="chat-settings">
   <% if (saved) { %><div class="chat-saved">Chat settings saved.<% if (typeof inviteCode !== 'undefined' && inviteCode) { %> Invite code for <%= inviteEmail %>: <b><%= inviteCode %></b> — share it with them; they accept at /admin/accept-invite.<% } %></div><% } %>
   <% if (!(typeof isOwner !== 'undefined' && isOwner)) { %><div class="chat-saved" style="background:var(--note-bg);border-color:var(--note-border);color:var(--note-text);">You are signed in as an agent. Chat settings are read-only for agents — only the owner can change them. Your own photo, name, email, password and two-factor authentication (2FA) are in My Profile (top-right profile menu), and your Online/Away status is the button at the top.</div><% } %>
-  <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= settingsError %></div><% } %>
+  <% if (typeof settingsError !== 'undefined' && settingsError) { %><div class="chat-saved" style="background:var(--danger-bg, #fee2e2);border-color:var(--danger-border, #fca5a5);color:var(--danger, #b91c1c);"><%= settingsError %></div><% } %>
 
 
 <nav class="chat-settings-nav" id="settings-nav" aria-label="Settings sections">
-  <p class="chat-section-label" style="margin:4px 8px;">Overview</p>
-  <a class="chat-settings-nav-item" href="/admin/settings#overview" data-settings-nav="overview" data-panels="overview" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏠</span><span><b>Overview</b><span class="desc">Property name, URL, status, timezone, language.</span></span></a>
-  <p class="chat-section-label" style="margin:10px 8px 4px;">Channels</p>
+  <label class="chat-settings-search"><span class="chat-sr-only">Search settings</span><input type="search" id="settings-search" placeholder="Search settings…" autocomplete="off"></label>
+  <p class="chat-section-label chat-settings-group-label" data-settings-group-label style="margin:10px 8px 4px;">Everyday</p>
   <a class="chat-settings-nav-item" href="/admin/settings#general" data-settings-nav="general" data-panels="messages,hours,inactivity,retention,email,delivery" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💬</span><span><b>General</b><span class="desc">Greeting, hours, auto-close, email, history and delivery.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-settings-nav="auto-reply" data-panels="auto-reply" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Auto reply</b><span class="desc">Automatic answers from live website data and help articles.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#shortcuts" data-settings-nav="shortcuts" data-panels="canned"><span class="chat-settings-icon" aria-hidden="true">⚡</span><span><b>Shortcuts</b><span class="desc">Saved replies agents send in one tap, with /shortcuts.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#faq" data-settings-nav="faq" data-panels="faq"><span class="chat-settings-icon" aria-hidden="true">❓</span><span><b>FAQ</b><span class="desc">Questions and answers shown in the chat box.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#knowledge-base" data-settings-nav="knowledge-base" data-panels="knowledge-base" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📚</span><span><b>Knowledge Base</b><span class="desc">Help articles customers can search; auto reply quotes them.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#calls" data-settings-nav="calls" data-panels="calls" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📞</span><span><b>Calls</b><span class="desc">Voice &amp; video calls, screen share, Cloudflare TURN relay.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#sounds" data-settings-nav="sounds" data-panels="sounds" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🔔</span><span><b>Sounds</b><span class="desc">Ring and message sounds for every event.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#branding" data-settings-nav="branding" data-panels="branding"><span class="chat-settings-icon" aria-hidden="true">🎨</span><span><b>Branding</b><span class="desc">Logo and brand name in console and chat box.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#security" data-settings-nav="security" data-panels="security"><span class="chat-settings-icon" aria-hidden="true">🔐</span><span><b>Security</b><span class="desc">Two-factor authentication for your sign-in.</span></span></a>
+  <p class="chat-section-label chat-settings-group-label" data-settings-group-label style="margin:10px 8px 4px;">Customers &amp; team</p>
+  <a class="chat-settings-nav-item" href="/admin/settings#contacts" data-settings-nav="contacts" data-panels="contacts"><span class="chat-settings-icon" aria-hidden="true">👤</span><span><b>Contacts</b><span class="desc">Customer list with chat history, tags and notes.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#tickets" data-settings-nav="tickets" data-panels="tickets" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🎫</span><span><b>Tickets</b><span class="desc">Offline messages become tickets so nothing is lost.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#departments" data-settings-nav="departments" data-panels="departments" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Optional. Off by default — no picker, filter or ring routing.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#agents" data-settings-nav="agents" data-panels="agents"><span class="chat-settings-icon" aria-hidden="true">👥</span><span><b>Property Members</b><span class="desc">Admin/Agent members, invite, disable.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#ban-list" data-settings-nav="ban-list" data-panels="ban-list"><span class="chat-settings-icon" aria-hidden="true">🚫</span><span><b>Ban List</b><span class="desc">Banned visitors and IPs; unban any time.</span></span></a>
+  <p class="chat-section-label chat-settings-group-label" data-settings-group-label style="margin:10px 8px 4px;">Chat widget</p>
   <a class="chat-settings-nav-item" href="/admin/settings#chat-widget" data-settings-nav="chat-widget" data-panels="widget,widget-appearance,features" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Chat Widget</b><span class="desc">Language, colour, side, country rule, features and attention grabber.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#widget-behavior" data-settings-nav="widget-behavior" data-panels="widget-behavior" data-save="1"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><span><b>Widget behaviour</b><span class="desc">Wait time, previews, typing, hide rules, click action.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#widget-content" data-settings-nav="widget-content" data-panels="widget-content" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📝</span><span><b>Widget content</b><span class="desc">State texts, home cards, pre-chat/offline fields, consent.</span></span></a>
-  <p class="chat-section-label" style="margin:10px 8px 4px;">Settings</p>
-  <a class="chat-settings-nav-item" href="/admin/settings#ban-list" data-settings-nav="ban-list" data-panels="ban-list"><span class="chat-settings-icon" aria-hidden="true">🚫</span><span><b>Ban List</b><span class="desc">Banned visitors and IPs; unban any time.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-settings-nav="auto-reply" data-panels="auto-reply" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Auto reply</b><span class="desc">Automatic answers from live website data and help articles.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#departments" data-settings-nav="departments" data-panels="departments" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Optional. Off by default — no picker, filter or ring routing.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#widget-profiles" data-settings-nav="widget-profiles" data-panels="widget-profiles"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Widget profiles</b><span class="desc">Named widget configs with embed snippet.</span></span></a>
+  <p class="chat-section-label chat-settings-group-label" data-settings-group-label style="margin:10px 8px 4px;">Advanced</p>
+  <a class="chat-settings-nav-item" href="/admin/settings#overview" data-settings-nav="overview" data-panels="overview" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏠</span><span><b>Overview</b><span class="desc">Property name, URL, status, timezone, language.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#triggers" data-settings-nav="triggers" data-panels="triggers"><span class="chat-settings-icon" aria-hidden="true">🎯</span><span><b>Triggers</b><span class="desc">Automatic message when a visitor stays, returns or opens a page.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#shortcuts" data-settings-nav="shortcuts" data-panels="canned"><span class="chat-settings-icon" aria-hidden="true">⚡</span><span><b>Shortcuts</b><span class="desc">Saved replies agents send in one tap, with /shortcuts.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#knowledge-base" data-settings-nav="knowledge-base" data-panels="knowledge-base" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📚</span><span><b>Knowledge Base</b><span class="desc">Help articles customers can search; auto reply quotes them.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#faq" data-settings-nav="faq" data-panels="faq"><span class="chat-settings-icon" aria-hidden="true">❓</span><span><b>FAQ</b><span class="desc">Questions and answers shown in the chat box.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#tickets" data-settings-nav="tickets" data-panels="tickets" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🎫</span><span><b>Tickets</b><span class="desc">Offline messages become tickets so nothing is lost.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#contacts" data-settings-nav="contacts" data-panels="contacts"><span class="chat-settings-icon" aria-hidden="true">👤</span><span><b>Contacts</b><span class="desc">Customer list with chat history, tags and notes.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#automations" data-settings-nav="automations" data-panels="automations"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Automations</b><span class="desc">Rules: event + condition + action, templates and run log.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#channels" data-settings-nav="channels" data-panels="channels"><span class="chat-settings-icon" aria-hidden="true">📡</span><span><b>Channels</b><span class="desc">Telegram bot, WhatsApp, Messenger, Instagram, SMS, LINE, email.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#calls" data-settings-nav="calls" data-panels="calls" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📞</span><span><b>Calls</b><span class="desc">Voice &amp; video calls, screen share, Cloudflare TURN relay.</span></span></a>
-  <p class="chat-section-label" style="margin:10px 8px 4px;">Integrations &amp; Add-ons</p>
   <a class="chat-settings-nav-item" href="/admin/settings#integrations" data-settings-nav="integrations" data-panels="integrations"><span class="chat-settings-icon" aria-hidden="true">🔌</span><span><b>Integrations</b><span class="desc">Webhooks and API keys for the chat API.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#widget-profiles" data-settings-nav="widget-profiles" data-panels="widget-profiles"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Widget profiles</b><span class="desc">Named widget configs with embed snippet.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#pipeline-booking" data-settings-nav="pipeline-booking" data-panels="pipeline-booking" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💼</span><span><b>Pipeline & booking</b><span class="desc">Deal stages, feedback board, appointment booking.</span></span></a>
-  <p class="chat-section-label" style="margin:10px 8px 4px;">User Management</p>
-  <a class="chat-settings-nav-item" href="/admin/settings#agents" data-settings-nav="agents" data-panels="agents"><span class="chat-settings-icon" aria-hidden="true">👥</span><span><b>Property Members</b><span class="desc">Admin/Agent members, invite, disable.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#sounds" data-settings-nav="sounds" data-panels="sounds" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🔔</span><span><b>Sounds</b><span class="desc">Ring and message sounds for every event.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#security" data-settings-nav="security" data-panels="security"><span class="chat-settings-icon" aria-hidden="true">🔐</span><span><b>Security</b><span class="desc">Two-factor authentication for your sign-in.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#tabs" data-settings-nav="tabs" data-panels="tabs"><span class="chat-settings-icon" aria-hidden="true">🗂️</span><span><b>Tabs</b><span class="desc">Custom tabs in the thread panel.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#mail-notifications" data-settings-nav="mail-notifications" data-panels="mail-notifications" data-save="1"><span class="chat-settings-icon" aria-hidden="true">✉️</span><span><b>Mail Notifications</b><span class="desc">Transcript, ticket, offline and missed-chat emails.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#privacy" data-settings-nav="privacy" data-panels="privacy" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><span><b>Privacy</b><span class="desc">Domains, IP restriction, retention, widget API.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#branding" data-settings-nav="branding" data-panels="branding"><span class="chat-settings-icon" aria-hidden="true">🎨</span><span><b>Branding</b><span class="desc">Logo and brand name in console and chat box.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#addons" data-settings-nav="addons" data-panels="addons"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Add-ons</b><span class="desc">AI/auto-reply status, branding, phone note.</span></span></a>
+  <p class="hint chat-settings-no-match" id="settings-no-match" hidden>No settings match your search.</p>
 </nav>
   <section data-settings-section="contacts" data-settings-panel="contacts">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👤</span><div><h2>Contacts</h2>
@@ -224,6 +225,7 @@
   </section>
   <form method="POST" action="/admin/settings" style="display:contents;" id="chat-settings-form">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="main_settings_present" value="1">
 
     <section data-settings-section="messages" id="settings-messages" data-settings-panel="messages">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>Greeting &amp; away message</h2>
@@ -1079,7 +1081,7 @@
       <% } %>
     </section>
 
-    <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
+    <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" id="settings-save-hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
   </form>
 
   <% if (typeof isOwner !== 'undefined' && isOwner) { %>
@@ -1341,7 +1343,7 @@
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="suggested_present" value="1">
       <label class="chat-field">Suggested messages for customers (one per line, up to 4 — clickable quick-reply buttons in the widget)
-        <textarea name="suggested_messages" rows="4" placeholder="Delivery charge koto?&#10;Order korte chai"><%= (cfg.suggestedMessages || []).join('\n') %></textarea></label>
+        <textarea name="suggested_messages" rows="4" placeholder="ডেলিভারি চার্জ কত?&#10;অর্ডার করতে চাই"><%= (cfg.suggestedMessages || []).join('\n') %></textarea></label>
       <button type="submit" class="chat-btn chat-btn-sm">Save suggested messages</button>
     </form>
     <p class="hint">Ready-made replies in the composer. Give one a shortcut (for example <b>delivery</b>) and agents can type <b>/delivery</b> in the reply box to insert it. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges. You can also use {{customer_name}}, {{agent_name}}, {{order_id}}, {{customer_phone}}, {{customer_email}}, {{shop_name}}, {{delivery_inside}} and {{delivery_outside}} — they fill in for the open chat when the reply is inserted.</p></div></div>
@@ -1439,7 +1441,7 @@
     </div>
   </section>
   <section data-settings-section="departments" id="settings-departments" data-settings-panel="departments">
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Departments</h2>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Your departments</h2>
     <p class="hint">Create departments and tick the agents in each one. A chat in a department rings only those agents (the owner always rings). A department with no agents rings everyone, so a chat is never silent. Transferring a chat can also change its department.</p></div></div>
     <% (typeof departments !== 'undefined' ? departments : []).forEach(function (d) { %>
     <div class="chat-canned-row">
@@ -1630,6 +1632,7 @@
       // Every agent manages their OWN 2FA in the Security
       // section (server enforces it).
       if (el.closest && el.closest('[data-agent-allowed]')) return;
+      if (el.id === 'settings-search') return; // searching stays usable
       el.disabled = true;
     });
 </script>
@@ -1695,6 +1698,47 @@
     if (form) form.addEventListener('submit', function () {
       if (window.location.hash) form.action = '/admin/settings' + window.location.hash;
     });
+    // Search filters the 28 sections by name/description; group
+    // labels with no visible item hide too. Clearing restores all.
+    var search = document.getElementById('settings-search');
+    var noMatch = document.getElementById('settings-no-match');
+    if (search) search.addEventListener('input', function () {
+      var q = search.value.trim().toLowerCase();
+      var anyVisible = false;
+      navItems.forEach(function (item) {
+        var show = !q || item.textContent.toLowerCase().indexOf(q) !== -1;
+        item.hidden = !show;
+        if (show) anyVisible = true;
+      });
+      document.querySelectorAll('[data-settings-group-label]').forEach(function (label) {
+        var el = label.nextElementSibling; var groupVisible = false;
+        while (el && !el.hasAttribute('data-settings-group-label')) {
+          if (el.hasAttribute('data-settings-nav') && !el.hidden) groupVisible = true;
+          el = el.nextElementSibling;
+        }
+        label.hidden = !groupVisible;
+      });
+      if (noMatch) noMatch.hidden = anyVisible;
+    });
+    // Unsaved-changes guard: editing any main-form field marks the
+    // save bar and warns before leaving the page without saving.
+    var dirty = false;
+    var saveHint = document.getElementById('settings-save-hint');
+    if (form) {
+      var markDirty = function () {
+        if (dirty) return; dirty = true;
+        if (saveHint) saveHint.textContent = 'You have unsaved changes — tap Save chat settings to apply them.';
+        var bar = document.querySelector('.chat-settings-savebar');
+        if (bar) bar.classList.add('is-dirty');
+      };
+      form.addEventListener('input', markDirty);
+      form.addEventListener('change', markDirty);
+      form.addEventListener('submit', function () { dirty = false; });
+      window.addEventListener('beforeunload', function (e) {
+        if (!dirty) return;
+        e.preventDefault(); e.returnValue = '';
+      });
+    }
   })();
 </script>
 <%- include('partials/foot') %>
