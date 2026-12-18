@@ -47,10 +47,11 @@ check('dark glass surface + borders #22336b / #2a3a75',
 check('gradient token cyan->violet->magenta',
   rule(/--mn-grad: linear-gradient\(90deg, #0891b2, #7c3aed, #db2777\);/)
   && rule(/--mn-grad-bright: linear-gradient\(90deg, #06b6d4, #8b5cf6, #ec4899\);/));
-check('light mode: pale bg + dark navy text (never navy-on-white)',
-  rule(/:root \{[\s\S]*?--admin-bg: #e7ebfb; --bg: #e7ebfb;/)
-  && rule(/--text: #161e42; --text-strong: #0b1230;/)
-  && rule(/--surface: rgba\(255, 255, 255, \.86\);/));
+check('light mode: clean white/neutral + navy text, gradient accent only',
+  rule(/:root \{[\s\S]*?--admin-bg: #f4f6f9; --bg: #f4f6f9;/)
+  && rule(/--text: #14213d; --text-strong: #0b1730;/)
+  && rule(/--surface: #ffffff; --surface-2: #f1f5f9;/)
+  && !head.includes('--admin-bg: #e7ebfb'));
 check('default theme behaviour unchanged (light unless stored dark)',
   head.includes("stored === 'dark' ? 'dark' : 'light'"));
 

@@ -11,9 +11,9 @@
     <table class="chat-ticket-table">
       <thead><tr><th scope="col">Name</th><th scope="col">Mobile</th><th scope="col">Email</th><th scope="col">Chat</th><th scope="col">Status</th><th scope="col">Tags</th><th scope="col">Last message</th></tr></thead>
       <tbody><% leads.forEach(function (l) { %><tr>
-        <td><%= l.name %></td><td><%= l.phone || '—' %></td><td><%= l.email || '—' %></td>
+        <td><%= l.name %></td><td><% if (l.phone) { %><a href="tel:<%= String(l.phone).replace(/[^+0-9]/g, '') %>"><%= l.phone %></a><% } else { %>—<% } %></td><td><% if (l.email) { %><a href="mailto:<%= l.email %>"><%= l.email %></a><% } else { %>—<% } %></td>
         <td><a href="/admin/conversations/<%= l.id %>">Chat #<%= l.id %></a></td>
-        <td><%= l.status %></td><td><%= l.tags || '—' %></td>
+        <td><%= String(l.status || '').replace(/^./, function (c) { return c.toUpperCase(); }) %></td><td><%= l.tags || '—' %></td>
         <td><%= l.lastMessageAt ? new Date(l.lastMessageAt).toLocaleString('en-GB') : '—' %></td>
       </tr><% }) %></tbody>
     </table><% } %>

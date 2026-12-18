@@ -28,8 +28,8 @@
 <div><b><%= brand.widgetName || shopName %> — Feedback</b></div></header>
 <main class="wrap">
 <% if (!enabled) { %><div class="card"><p>Feedback is turned off right now.</p></div><% } else { %>
-<% if (saved) { %><div class="card"><p>✅ Thanks! Your idea was posted.</p></div><% } %>
-<div class="card"><h2>Share an idea</h2>
+<% if (saved) { %><div class="card" role="status"><p>✅ Thanks! Your idea was posted.</p></div><% } %>
+<div class="card"><h1>Share an idea</h1>
 <form method="POST" action="/feedback">
   <input type="text" name="name" placeholder="Your name" aria-label="Your name" autocomplete="name" maxlength="120">
   <input type="text" name="title" placeholder="Idea title" aria-label="Idea title" required maxlength="190">
@@ -41,14 +41,14 @@
 <% ideas.forEach(function (f) { %>
   <div style="display:flex;gap:12px;align-items:flex-start;margin:12px 0;min-width:0;">
     <form method="POST" action="/feedback/<%= f.id %>/vote"><button class="vote" type="submit" aria-label="Vote for this idea (<%= f.votes %> votes)">▲ <%= f.votes %></button></form>
-    <div><b><%= f.title %></b> <span class="pill"><%= f.status %></span>
+    <div><b><%= f.title %></b> <span class="pill"><%= String(f.status || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
     <% if (f.body) { %><p class="hint"><%= f.body %></p><% } %>
     <p class="hint"><%= f.author_name || 'Guest' %></p></div>
   </div>
 <% }) %></div>
 <div class="card"><h2>Roadmap</h2>
 <% if (!roadmap.length) { %><p class="hint">Nothing planned publicly yet.</p><% } %>
-<% roadmap.forEach(function (f) { %><p><b><%= f.title %></b> <span class="pill"><%= f.status %></span><% if (f.body) { %><br><span class="hint"><%= f.body %></span><% } %></p><% }) %>
+<% roadmap.forEach(function (f) { %><p><b><%= f.title %></b> <span class="pill"><%= String(f.status || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span><% if (f.body) { %><br><span class="hint"><%= f.body %></span><% } %></p><% }) %>
 </div>
 <div class="card"><h2>Changelog</h2>
 <% if (!changelog.length) { %><p class="hint">No updates posted yet.</p><% } %>

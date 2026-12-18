@@ -208,7 +208,7 @@ check('pipeline: stage normalised so select matches applied filter',
   serverSrc.includes('(cfg.dealStages || []).includes(req.query.stage)'));
 check('dashboard/stats range tabs: server-normalised single aria-current',
   serverSrc.includes("const days = req.query.days === '30' ? 30 : 7;")
-  && serverSrc.includes("const days = req.query.days === '14' ? 14 : 30;"));
+  && serverSrc.includes("const days = req.query.days === '7' ? 7 : req.query.days === '14' ? 14 : 30;"));
 
 // Theme toggle pressed state follows the actual theme in a DOM.
 {

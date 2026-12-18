@@ -24,7 +24,7 @@
     <% activities.forEach(function (a) { var overdue = !a.done && a.due_at && new Date(a.due_at).getTime() < now; %>
     <div class="chat-agent-row"<% if (overdue) { %> style="border-color:#fca5a5;background:#fef2f2;"<% } %>>
       <div class="chat-agent-head">
-        <span class="chat-pill chat-pill-department"><%= a.type %></span>
+        <span class="chat-pill chat-pill-department"><%= String(a.type || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
         <strong><%= a.title %></strong>
         <% if (a.done) { %><span class="chat-pill chat-pill-closed">Done</span><% } %>
         <% if (overdue) { %><span class="chat-pill chat-pill-blocked">Overdue</span><% } %>

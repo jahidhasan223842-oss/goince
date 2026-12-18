@@ -41,14 +41,15 @@
   <span><%= online ? onlineText : offlineText %> — <%= greeting %></span></div>
 </header>
 <main class="dc-wrap"><div class="dc-card">
-  <p class="hint">Share this page link anywhere — customers can chat with you here without visiting the website.</p>
+  <p class="hint">Message us here — we will reply in this chat as soon as we can.</p>
   <div id="dc-start">
     <input id="dc-name" type="text" placeholder="Your name" aria-label="Your name" maxlength="80" autocomplete="name">
     <input id="dc-phone" type="tel" placeholder="Mobile number (01…)" aria-label="Mobile number" maxlength="20" autocomplete="tel">
     <% if (consentEnabled) { %><label class="hint"><input type="checkbox" id="dc-consent" style="width:auto;"> <%= consentText %></label><% } %>
   </div>
   <div class="dc-msgs" id="dc-msgs" aria-live="polite"></div>
-  <textarea id="dc-input" rows="2" placeholder="Write your message…" aria-label="Write your message"></textarea>
+  <textarea id="dc-input" rows="2" maxlength="2000" placeholder="Write your message…" aria-label="Write your message"></textarea>
+  <p class="hint">Press Enter to send, Shift + Enter for a new line.</p>
   <button type="button" id="dc-send">Send message</button>
   <p class="hint" id="dc-status" role="status"></p>
 </div></main>
@@ -73,21 +74,28 @@
     msgs.scrollTop = msgs.scrollHeight;
   }
   function poll() {
+    if (document.hidden) return;
     fetch('/api/conversations/' + identifier + '/messages')
       .then(function (r) { return r.json(); })
       .then(function (data) { (data.messages || []).forEach(add); })
       .catch(function () {});
   }
-  document.getElementById('dc-send').addEventListener('click', function () {
+  var sendBtn = document.getElementById('dc-send');
+  var sending = false;
+  function sendMessage() {
+    if (sending) return;
     var input = document.getElementById('dc-input');
+    var status = document.getElementById('dc-status');
     var text = input.value.trim();
     if (!text) return;
     var consent = document.getElementById('dc-consent');
     if (consent && !consent.checked) {
-      document.getElementById('dc-status').textContent = 'Please tick the consent box first.';
+      status.textContent = 'Please tick the consent box first.';
       return;
     }
-    input.value = '';
+    sending = true;
+    sendBtn.disabled = true;
+    status.textContent = 'Sending…';
     fetch('/api/conversations', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -101,10 +109,28 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text }),
       });
-    }).then(function (r) { return r.json(); }).then(function () { poll(); })
-      .catch(function () {
-        document.getElementById('dc-status').textContent = 'Could not send. Please try again.';
-      });
+    }).then(function (r) {
+      if (!r.ok) throw new Error('send failed');
+      return r.json();
+    }).then(function () {
+      // Clear only after the server accepted it — a failed send
+      // used to erase the customer's message for good.
+      input.value = '';
+      status.textContent = '';
+      poll();
+    }).catch(function () {
+      status.textContent = 'Could not send. Your message is still in the box — please try again.';
+    }).then(function () {
+      sending = false;
+      sendBtn.disabled = false;
+    });
+  }
+  sendBtn.addEventListener('click', sendMessage);
+  document.getElementById('dc-input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) poll();
   });
   poll();
   setInterval(poll, 5000);

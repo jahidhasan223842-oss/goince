@@ -581,7 +581,7 @@
             <% }) %>
           </select>
         </label>
-        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="<%= ev.id %>" aria-pressed="false">▶ Play preview</button>
+        <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-sound="<%= ev.id %>" aria-pressed="false" aria-label="Play preview: <%= ev.label %>">▶ Play preview</button>
       </div>
       <% }) %>
       <h3 class="chat-settings-subhead">Volume</h3>
@@ -1074,7 +1074,7 @@
       <% } %>
     </section>
 
-    <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" id="settings-save-hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values. Pick a section from All settings.</span></div>
+    <div class="chat-settings-savebar"><button type="submit" class="chat-btn">Save chat settings</button><span class="hint" id="settings-save-hint" style="margin:0;">Applies to the widget and console right away. Every section saves together — hidden sections keep their values.</span></div>
   </form>
 
   <% if (typeof isOwner !== 'undefined' && isOwner) { %>
@@ -1083,7 +1083,7 @@
       <p class="hint">Extra tabs in the thread right panel (up to 10). Default tabs: Details, Knowledge Base, Shortcuts, History — add URL embed, Text, Menu or Chat tabs here.</p></div></div>
       <% (typeof customTabs !== 'undefined' ? customTabs : []).forEach(function (tab) { %>
       <div class="chat-agent-row"><div class="chat-agent-head"><strong><%= tab.name %></strong>
-        <span class="chat-pill chat-pill-department"><%= tab.kind %></span>
+        <span class="chat-pill chat-pill-department"><%= String(tab.kind || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
         <span class="hint"><%= Number(tab.enabled) ? 'On' : 'Off' %></span>
         <form method="POST" action="/admin/settings/tabs/<%= tab.id %>/toggle" style="display:inline;"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= Number(tab.enabled) ? 'Disable' : 'Enable' %></button></form>
         <form method="POST" action="/admin/settings/tabs/<%= tab.id %>/delete" style="display:inline;"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button></form>
@@ -1214,7 +1214,7 @@
       <div class="chat-agent-row">
         <div class="chat-agent-head"><strong><%= snd.name %></strong></div>
         <div class="chat-agent-forms">
-          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-selection="<%= snd.selection %>" aria-pressed="false">▶ Play preview</button>
+          <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-preview-selection="<%= snd.selection %>" aria-pressed="false" aria-label="Play preview: <%= snd.name %>">▶ Play preview</button>
           <form method="POST" action="/admin/settings/sounds/<%= snd.id %>/delete" onsubmit="return confirm('Delete this sound?');">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>

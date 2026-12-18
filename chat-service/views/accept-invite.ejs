@@ -1,15 +1,15 @@
 <%- include('partials/head', { title: 'Accept invite' }) %>
 <div class="chat-scroll"><div class="chat-settings" style="max-width:460px;">
   <section>
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Accept agent invite</h2>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h1>Accept agent invite</h1>
     <p class="hint">Enter the email the owner invited, the invite code, your name and a password.</p></div></div>
-    <% if (error) { %><div class="chat-saved" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;"><%= error %></div><% } %>
+    <% if (error) { %><div class="chat-error" role="alert"><%= error %></div><% } %>
     <form method="POST" action="/admin/accept-invite">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label class="chat-field">Email <input type="email" name="email" required></label>
-      <label class="chat-field">Invite code <input type="text" name="code" required></label>
-      <label class="chat-field">Your name <input type="text" name="name" required maxlength="120"></label>
-      <label class="chat-field">Password (at least 8 characters) <input type="password" name="password" required minlength="8"></label>
+      <label class="chat-field">Email <input type="email" name="email" required autocomplete="email" maxlength="254"></label>
+      <label class="chat-field">Invite code <input type="text" name="code" required autocomplete="one-time-code" maxlength="64"></label>
+      <label class="chat-field">Your name <input type="text" name="name" required maxlength="120" autocomplete="name"></label>
+      <label class="chat-field">Password (at least 8 characters) <input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
       <button type="submit" class="chat-btn">Create my agent account</button>
     </form>
   </section>

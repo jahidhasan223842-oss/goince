@@ -17,7 +17,7 @@
     data-unread="<%= Number(c.unread_admin || 0) > 0 ? '1' : '0' %>"
     data-status="<%= c.status || 'open' %>">
   <% if (typeof activeId === 'undefined' || activeId === null) { %><label class="chat-bulk-check"><input type="checkbox" data-bulk-id="<%= c.id %>" aria-label="Select chat with <%= _name %>"></label><% } %>
-  <a href="/admin/conversations/<%= c.id %>?status=<%= _closed ? 'closed' : 'open' %>" class="<%= (typeof activeId !== 'undefined' && activeId === c.id) ? 'is-active' : '' %>">
+  <a href="/admin/conversations/<%= c.id %>?status=<%= _closed ? 'closed' : 'open' %>" class="<%= (typeof activeId !== 'undefined' && activeId === c.id) ? 'is-active' : '' %>"<% if (typeof activeId !== 'undefined' && activeId === c.id) { %> aria-current="true"<% } %>>
     <% if (c.customerPhotoUrl) { %><span class="chat-avatar" aria-hidden="true"><img src="<%= c.customerPhotoUrl %>" alt=""><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } else if (c.flag) { %><span class="chat-avatar chat-avatar-flag" title="<%= c.country || '' %>" aria-hidden="true"><%= c.flag %><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } else { %><span class="chat-avatar" style="background: hsl(<%= _hash %>, 45%, 42%)" aria-hidden="true"><%= _initials %><span class="chat-status-dot<%= (c.status === 'closed' || c.status === 'resolved') ? ' is-closed' : '' %>"></span></span><% } %>
     <span class="chat-conv-main">
       <span class="chat-conv-top">

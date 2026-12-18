@@ -80,10 +80,10 @@
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🕐</span><div><h2>Timeline</h2>
     <p class="hint">Chats, tickets, deals and activities for this customer.</p></div></div>
     <% (typeof tickets !== 'undefined' ? tickets : []).forEach(function (t) { %>
-    <p>🎫 <a href="/admin/tickets/<%= t.id %>">Ticket #<%= t.id %></a> — <%= t.subject %> <span class="chat-pill chat-pill-open"><%= t.status %></span></p>
+    <p>🎫 <a href="/admin/tickets/<%= t.id %>">Ticket #<%= t.id %></a> — <%= t.subject %> <span class="chat-pill chat-pill-open"><%= String(t.status || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span></p>
     <% }) %>
     <% (typeof deals !== 'undefined' ? deals : []).forEach(function (d) { %>
-    <p>💼 <a href="/admin/pipeline"><%= d.title %></a> — <%= d.stage %> · ৳<%= d.value %></p>
+    <p>💼 <a href="/admin/pipeline"><%= d.title %></a> — <%= String(d.stage || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %> · ৳<%= d.value %></p>
     <% }) %>
     <% (typeof activities !== 'undefined' ? activities : []).forEach(function (a) { %>
     <p><%= a.type === 'call' ? '📞' : a.type === 'note' ? '📝' : '✅' %> <%= a.title %>

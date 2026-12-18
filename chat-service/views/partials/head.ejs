@@ -11,6 +11,56 @@
 <link rel="icon" type="image/png" href="/pwa/icon-192.png">
 <link rel="apple-touch-icon" href="/pwa/icon-192.png">
 <script>
+  // Partial-navigation registry (fix/chat-atoz-audit): timers and
+  // document/window listeners created by PAGE scripts (inbox/thread)
+  // are tracked so opening a conversation can swap the main pane
+  // without a full reload and without the old page's pollers or
+  // shortcuts leaking into the new one. Shell scripts (this head,
+  // alerts-script, foot) run in "shell phase" and are never tracked.
+  (function () {
+    if (window.__chatPageRegistry) return;
+    var reg = { shell: true, timers: {}, listeners: [] };
+    window.__chatPageRegistry = reg;
+    window.__chatShellPhase = function (on) { reg.shell = !!on; };
+    var si = window.setInterval, st = window.setTimeout;
+    var ci = window.clearInterval, ct = window.clearTimeout;
+    window.setInterval = function () {
+      var id = si.apply(window, arguments);
+      if (!reg.shell) reg.timers[id] = 1;
+      return id;
+    };
+    window.setTimeout = function () {
+      var id = st.apply(window, arguments);
+      if (!reg.shell) reg.timers[id] = 1;
+      return id;
+    };
+    window.clearInterval = function (id) { delete reg.timers[id]; return ci.call(window, id); };
+    window.clearTimeout = function (id) { delete reg.timers[id]; return ct.call(window, id); };
+    if (window.EventTarget && EventTarget.prototype.addEventListener) {
+      var add = EventTarget.prototype.addEventListener;
+      var remove = EventTarget.prototype.removeEventListener;
+      EventTarget.prototype.addEventListener = function (type, fn, opts) {
+        if (!reg.shell && (this === document || this === window) && fn) {
+          reg.listeners.push({ target: this, type: type, fn: fn, opts: opts });
+        }
+        return add.call(this, type, fn, opts);
+      };
+      EventTarget.prototype.removeEventListener = function (type, fn, opts) {
+        reg.listeners = reg.listeners.filter(function (l) {
+          return !(l.target === this && l.type === type && l.fn === fn);
+        }.bind(this));
+        return remove.call(this, type, fn, opts);
+      };
+    }
+    window.__chatPageCleanup = function () {
+      Object.keys(reg.timers).forEach(function (id) { ci.call(window, id); ct.call(window, id); });
+      reg.timers = {};
+      reg.listeners.forEach(function (l) {
+        try { l.target.removeEventListener(l.type, l.fn, l.opts); } catch (e) {}
+      });
+      reg.listeners = [];
+    };
+  })();
   // Theme copied from the shop admin panel (admin-header.ejs):
   // light is the default, the 🌙/☀️ toggle choice is remembered
   // per browser in 'goince-theme' and applied before first paint.
@@ -1317,7 +1367,7 @@
   .admin-login-box { background: var(--surface); padding: 40px; border-radius: 12px; width: 392px; max-width: calc(100vw - 32px); border: 1px solid #dde3ea; border-top: 3px solid var(--accent-gold); box-shadow: 0 8px 24px rgba(0,0,0,.08); position: relative; text-align: center; }
   html[data-theme="dark"] .admin-login-box { background: var(--surface); border-color: var(--border-strong); border-top-color: var(--accent-gold); box-shadow: var(--admin-elev); backdrop-filter: none; }
   .admin-login-box form { text-align: left; }
-  .admin-login-box h2 { text-align: center; margin: 0 0 4px; color: var(--text-strong); }
+  .admin-login-box h1, .admin-login-box h2 { text-align: center; margin: 0 0 4px; color: var(--text-strong); }
   .admin-login-shield { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-gold); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 20px; }
   .admin-login-subtitle { text-align: center; color: var(--text-muted); font-size: 14px; margin: 0 0 20px; }
   .admin-login-theme-toggle { position: absolute; top: 12px; right: 12px; background: none; border: 1px solid var(--border-strong); border-radius: 20px; padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer; font-family: inherit; }
@@ -1777,44 +1827,46 @@
      manage pages, settings, calls, tickets, contacts,
      reports, login, profile, ...) gets the same look.
      Presentation only: no markup, IDs, classes or behaviour
-     change. Dark = the demo. Light stays readable: pale
-     periwinkle glass, same gradient header, dark navy text
-     (never navy-on-white). The customer widget lives in the
-     shop stylesheet and is untouched.
+     change. Dark = the demo. Light is a clean professional
+     white / soft-neutral surface with navy text; the neon
+     gradient is an accent only (header, primary buttons,
+     active states), never a washed pink/lavender wash over
+     the whole page. The customer widget lives in the shop
+     stylesheet and is untouched.
      ========================================================= */
   :root {
     --mn-grad: linear-gradient(90deg, #0891b2, #7c3aed, #db2777);
     --mn-grad-bright: linear-gradient(90deg, #06b6d4, #8b5cf6, #ec4899);
     --mn-grad-bubble: linear-gradient(135deg, #0891b2, #7c3aed);
     --mn-glow: 0 12px 32px rgba(124, 58, 237, .28);
-    --admin-bg: #e7ebfb; --bg: #e7ebfb;
-    --surface: rgba(255, 255, 255, .86); --surface-2: #eef1fd;
-    --border: #c7d1f2; --border-strong: #a3b2e8;
-    --text: #161e42; --text-strong: #0b1230; --text-muted: #4c5680;
-    --muted: #4c5680; --faint: #55628c; --navy-ink: #0b1230;
-    --admin-blue: #7c3aed; --admin-blue-dark: #6d28d9;
-    --admin-blue-soft: #ece7fd;
-    --admin-slate: #141f4d; --admin-slate-light: #1e2c66;
-    --admin-card: #dfe6fb;
+    --admin-bg: #f4f6f9; --bg: #f4f6f9;
+    --surface: #ffffff; --surface-2: #f1f5f9;
+    --border: #e2e8f0; --border-strong: #cbd5e1;
+    --text: #14213d; --text-strong: #0b1730; --text-muted: #475569;
+    --muted: #475569; --faint: #64748b; --navy-ink: #0b1730;
+    --admin-blue: #6d28d9; --admin-blue-dark: #5b21b6;
+    --admin-blue-soft: #f1eafd;
+    --admin-slate: #14213d; --admin-slate-light: #1e2c4d;
+    --admin-card: #ffffff;
     --admin-topbar: #0d1736; --admin-topbar-dark: #070d1f;
     --admin-topbar-active: rgba(255, 255, 255, .22);
     --navy: #7c3aed; --navy-dark: #6d28d9; --gold: #f59e0b;
     --accent-gold: #db2777; --accent-gold-hover: #be185d;
-    --accent: #7c3aed; --accent-2: #0891b2; --accent-soft: #e6e0fd;
+    --accent: #6d28d9; --accent-2: #0e7490; --accent-soft: #eef2ff;
     --unread: #e11d48; --online: #16a34a;
     --danger: #dc2626; --success: #16a34a;
-    --customer-bubble: #e2e9fc; --admin-bubble: #7c3aed;
+    --customer-bubble: #f1f5f9; --admin-bubble: #6d28d9;
     --note-bg: #fff7e0; --note-border: #f5c04e; --note-text: #7c5200;
-    --hover: #e4eafc; --input-border: #b3c0ee;
-    --table-stripe: #eef1fd; --table-hover: #dde5fc;
-    --dropdown-hover: #e6e0fd;
-    --thread-bg: #e7ebfb;
+    --hover: #f8fafc; --input-border: #cbd5e1;
+    --table-stripe: #f8fafc; --table-hover: #eef2f7;
+    --dropdown-hover: #f1eafd;
+    --thread-bg: #f8fafc;
     --waiting-bg: #fef3c7; --waiting-border: #f59e0b;
     --waiting-text: #92400e;
-    --admin-elev: 0 14px 36px rgba(38, 32, 110, .16), 0 3px 10px rgba(38, 32, 110, .10), inset 0 1px 0 rgba(255, 255, 255, .65);
-    --admin-elev-hover: 0 20px 44px rgba(38, 32, 110, .22), 0 6px 16px rgba(38, 32, 110, .12), inset 0 1px 0 rgba(255, 255, 255, .7);
-    --admin-elev-row: 0 2px 8px rgba(38, 32, 110, .10);
-    --admin-elev-row-hover: 0 10px 24px rgba(38, 32, 110, .16), 0 3px 8px rgba(38, 32, 110, .10);
+    --admin-elev: 0 8px 24px rgba(15, 23, 42, .08), 0 2px 6px rgba(15, 23, 42, .05);
+    --admin-elev-hover: 0 14px 34px rgba(15, 23, 42, .12), 0 4px 10px rgba(15, 23, 42, .07);
+    --admin-elev-row: 0 1px 4px rgba(15, 23, 42, .06);
+    --admin-elev-row-hover: 0 6px 16px rgba(15, 23, 42, .10), 0 2px 6px rgba(15, 23, 42, .06);
     --shadow: var(--admin-elev);
   }
   html[data-theme="dark"] {
@@ -1849,13 +1901,7 @@
   }
 
   /* --- page backdrop: navy with neon glows (demo) --- */
-  body {
-    background:
-      radial-gradient(900px 520px at 102% -12%, rgba(219, 39, 119, .16), transparent 60%),
-      radial-gradient(820px 520px at -12% -6%, rgba(8, 145, 178, .18), transparent 56%),
-      radial-gradient(700px 460px at 55% 112%, rgba(124, 58, 237, .14), transparent 60%),
-      var(--admin-bg);
-  }
+  body { background: var(--admin-bg); }
   html[data-theme="dark"] body {
     background:
       radial-gradient(900px 520px at 102% -12%, rgba(219, 39, 119, .24), transparent 60%),
@@ -1864,6 +1910,7 @@
       #070d1f;
   }
   .admin-content, .chat-shell { background: transparent; }
+  #chat-main.is-partial-loading { opacity: .55; pointer-events: none; transition: opacity .12s ease; }
   a { color: #0e7490; }
   html[data-theme="dark"] a { color: #67e8f9; }
   :focus-visible { outline-color: #8b5cf6; }
@@ -2064,18 +2111,29 @@
   .chat-conv-list a { border-radius: 16px; }
   .chat-conv-list a:hover { background: var(--hover); }
   .chat-conv-list a.is-active {
-    background: linear-gradient(90deg, rgba(8, 145, 178, .16), rgba(124, 58, 237, .18), rgba(219, 39, 119, .14));
+    background: #eef2ff;
+    box-shadow: inset 3px 0 0 #7c3aed;
+  }
+  html[data-theme="dark"] .chat-conv-list a.is-active {
+    background: linear-gradient(90deg, rgba(8, 145, 178, .22), rgba(124, 58, 237, .26), rgba(219, 39, 119, .20));
     box-shadow: inset 3px 0 0 #8b5cf6;
   }
   .chat-conv-list li.is-waiting {
-    background: linear-gradient(90deg, rgba(245, 158, 11, .20), rgba(219, 39, 119, .12));
+    background: #fffbeb;
     box-shadow: inset 4px 0 0 var(--waiting-border);
     border-radius: 16px;
   }
   .chat-conv-list li.is-waiting a:hover,
   .chat-conv-list li.is-waiting a.is-active {
-    background: linear-gradient(90deg, rgba(245, 158, 11, .26), rgba(219, 39, 119, .16));
+    background: #fef3c7;
     box-shadow: inset 4px 0 0 var(--waiting-border);
+  }
+  html[data-theme="dark"] .chat-conv-list li.is-waiting {
+    background: linear-gradient(90deg, rgba(245, 158, 11, .20), rgba(219, 39, 119, .12));
+  }
+  html[data-theme="dark"] .chat-conv-list li.is-waiting a:hover,
+  html[data-theme="dark"] .chat-conv-list li.is-waiting a.is-active {
+    background: linear-gradient(90deg, rgba(245, 158, 11, .26), rgba(219, 39, 119, .16));
   }
   .chat-pill-waiting {
     background: #f59e0b; color: #451a03; font-weight: 800;
@@ -2386,6 +2444,7 @@
 
 
   /* --- final professional audit layer --- */
+  .chat-link-btn { background: none; border: none; padding: 6px 4px; min-height: 40px; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
   .chat-skip-link { position: absolute; left: 12px; top: -60px; z-index: 2000; background: var(--mn-grad); color: #fff; font-weight: 700; padding: 10px 16px; border-radius: 0 0 12px 12px; transition: top .15s ease; }
   .chat-skip-link:focus { top: 0; color: #fff; text-decoration: none; }
   @media print {
@@ -2610,7 +2669,7 @@
 <% } %>
 <a class="chat-skip-link" href="#chat-main">Skip to main content</a>
 <main class="chat-shell admin-content" id="chat-main" tabindex="-1">
-<script>
+<script data-chat-shell="1">
 (function () {
   // Theme toggle copied from the shop admin panel
   // (views/partials/admin-footer.ejs): 🌙 in light, ☀️ in dark,
