@@ -703,7 +703,7 @@ const chatConfig = require('../chat-service/lib/chat-config');
       'Agents', 'Email notifications', 'Ban List',
       'Widget live preview', 'Live preview',
       'Suggested messages'].every((k) => settingsEjs.includes(k)));
-  check('settings nav: 22 sections (incl. Calls; duplicates merged)', (settingsEjs.match(/data-settings-nav="/g) || []).length === 22);
+  check('settings nav: 23 sections (incl. Calls + Live Chat & WhatsApp; duplicates merged)', (settingsEjs.match(/data-settings-nav="/g) || []).length === 23);
 
   const db = makeDb();
   const hash = (pw) => bcrypt.hashSync(pw, 4);

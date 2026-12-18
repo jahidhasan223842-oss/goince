@@ -23,7 +23,8 @@
 <nav class="chat-settings-nav chat-settings-cards-nav" id="settings-nav" aria-label="Settings sections">
   <label class="chat-settings-search"><span class="chat-sr-only">Search settings</span><input type="search" id="settings-search" placeholder="Search settings…" autocomplete="off"></label>
   <div class="chat-settings-cards" id="settings-essential-cards">
-  <a class="chat-settings-nav-item" href="/admin/settings#general" data-essential="1" data-settings-nav="general" data-panels="messages,hours,inactivity,retention,email,delivery" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💬</span><span><b>General</b><span class="desc">Greeting, opening hours, auto-close and email notifications.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#live-chat-whatsapp" data-essential="1" data-settings-nav="live-chat-whatsapp" data-panels="onoff,hours" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🟢</span><span><b>Live Chat &amp; WhatsApp</b><span class="desc">Live chat on/off, WhatsApp button on/off + number, opening hours.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#general" data-essential="1" data-settings-nav="general" data-panels="messages,inactivity,retention,email,delivery" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💬</span><span><b>General</b><span class="desc">Greeting, auto-close and email notifications.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-essential="1" data-settings-nav="auto-reply" data-panels="auto-reply" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Auto reply</b><span class="desc">Automatic answers to common customer questions.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#calls" data-essential="1" data-settings-nav="calls" data-panels="calls" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📞</span><span><b>Calls</b><span class="desc">Voice and video calls with customers.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#sounds" data-essential="1" data-settings-nav="sounds" data-panels="sounds" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🔔</span><span><b>Sounds</b><span class="desc">Ring and message sounds.</span></span></a>
@@ -141,7 +142,7 @@
       <label class="chat-check"><input type="checkbox" name="telegram_clear" value="1"><span>Remove saved Telegram token</span></label>
       <label class="chat-field">Telegram chat ID <input type="text" name="telegram_chat_id" value="<%= cfg.telegramChatId %>"></label>
       <% if (cfg.telegramWebhookSecret) { %><p class="hint">Telegram webhook URL (set via BotFather / setWebhook): /api/telegram/webhook/<%= cfg.telegramWebhookSecret %></p><% } %>
-      <label class="chat-field">WhatsApp number <input type="text" name="whatsapp_number" value="<%= cfg.whatsappNumber %>"><small>Status: <%= cfg.whatsappNumber ? 'number saved — Meta WhatsApp Business API credentials still needed for two-way sync' : 'not set up' %></small></label>
+      <p class="hint">WhatsApp button on/off + number: <a href="/admin/settings#live-chat-whatsapp">Live Chat &amp; WhatsApp</a> card. Two-way WhatsApp sync still needs Meta WhatsApp Business API credentials.</p>
       <label class="chat-field">Messenger Page ID <input type="text" name="messenger_page_id" value="<%= cfg.messengerPageId %>"><small>Status: <%= cfg.messengerPageId ? 'ID saved — Meta app review/token still needed' : 'not set up' %></small></label>
       <label class="chat-field">Instagram username <input type="text" name="instagram_username" value="<%= cfg.instagramUsername %>"><small>Status: <%= cfg.instagramUsername ? 'saved — Meta credentials still needed' : 'not set up' %></small></label>
       <label class="chat-field">SMS number <input type="text" name="sms_number" value="<%= cfg.smsNumber %>"><small>Status: <%= cfg.smsNumber ? 'saved — Twilio (paid) credentials still needed' : 'not set up' %></small></label>
@@ -220,6 +221,28 @@
   <form method="POST" action="/admin/settings" style="display:contents;" id="chat-settings-form">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="main_settings_present" value="1">
+
+    <section data-settings-section="onoff" id="settings-onoff" data-settings-panel="onoff">
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🟢</span><div><h2>Live Chat &amp; WhatsApp on/off</h2>
+      <p class="hint">One place for both buttons customers see on the shop, plus the opening-hours schedule below.</p></div></div>
+      <input type="hidden" name="onoff_present" value="1">
+      <label class="chat-check">
+        <input type="checkbox" name="property_active" value="1" <%= cfg.propertyActive !== false ? 'checked' : '' %>>
+        <span>Live Chat on<small>Off hides the chat button and box on the website completely — customers cannot start a chat, send a message or call, and chat never shows Online (the schedule below is ignored while off). WhatsApp below is separate and keeps working.</small></span>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="whatsapp_button_enabled" value="1" <%= cfg.whatsappButtonEnabled !== false ? 'checked' : '' %>>
+        <span>WhatsApp button on<small>Off hides the green WhatsApp button on the shop. It does not affect live chat.</small></span>
+      </label>
+      <label class="chat-field">WhatsApp number
+        <input type="text" name="whatsapp_number" value="<%= cfg.whatsappNumber || '' %>" maxlength="20" placeholder="e.g. +8801XXXXXXXXX">
+        <small>The number the WhatsApp button opens, with country code. Leave blank to use the shop phone number from the shop admin Settings.</small>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="scheduler_enabled" value="1" <%= cfg.schedulerEnabled ? 'checked' : '' %>>
+        <span>Schedule (opening hours) on<small>On: chat shows Online only inside the opening hours below (Asia/Dhaka). Off: opening hours are ignored and console presence decides. Either way, Live Chat off above wins.</small></span>
+      </label>
+    </section>
 
     <section data-settings-section="messages" id="settings-messages" data-settings-panel="messages">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💬</span><div><h2>Greeting &amp; away message</h2>
@@ -719,12 +742,9 @@
 
     <section data-settings-section="widget-behavior" data-settings-panel="widget-behavior">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><div><h2>Widget behaviour</h2>
-      <p class="hint">How the chat box behaves on the website. Per-day online hours are in General &rarr; Hours; the scheduler switch below turns them on/off.</p></div></div>
+      <p class="hint">How the chat box behaves on the website. Live Chat on/off and the schedule switch are in the Live Chat &amp; WhatsApp card.</p></div></div>
       <input type="hidden" name="widget_behavior_present" value="1">
-      <label class="chat-check">
-        <input type="checkbox" name="property_active" value="1" <%= cfg.propertyActive !== false ? 'checked' : '' %>>
-        <span>Show chat widget on the website<small>Off hides the chat button and box completely.</small></span>
-      </label>
+      <p class="hint">Live Chat on/off, the WhatsApp button and the schedule are in <a href="/admin/settings#live-chat-whatsapp">Live Chat &amp; WhatsApp</a> (first Settings card).</p>
       <label class="chat-check">
         <input type="checkbox" name="widget_status_enabled" value="1" <%= cfg.widgetStatusEnabled ? 'checked' : '' %>>
         <span>Widget status on<small>Off shows the widget as offline.</small></span>
@@ -772,10 +792,6 @@
       <label class="chat-check">
         <input type="checkbox" name="emoji_enabled" value="1" <%= cfg.emojiEnabled ? 'checked' : '' %>>
         <span>Emoji on<small>Off hides the emoji button.</small></span>
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="scheduler_enabled" value="1" <%= cfg.schedulerEnabled ? 'checked' : '' %>>
-        <span>Scheduler (operating hours) on<small>Off ignores per-day hours; console presence decides.</small></span>
       </label>
       <label class="chat-field">On click, chat button
         <select name="widget_click_action">
@@ -929,9 +945,10 @@
       <table class="chat-ticket-table" style="min-width:0;"><tbody>
         <tr><td>Brand / property name</td><td><b><%= cfg.brandName || cfg.propertyName || cfg.shopName || 'Goince' %></b> · <a href="/admin/settings#branding">Branding</a></td></tr>
         <tr><td>Website</td><td><b><%= cfg.propertyUrl || 'https://goince.com' %></b></td></tr>
-        <tr><td>Chat widget</td><td><b><%= cfg.propertyActive !== false ? 'Shown on the website' : 'Hidden' %></b> · <a href="/admin/settings#chat-widget">Chat Widget</a></td></tr>
+        <tr><td>Live Chat</td><td><b><%= cfg.propertyActive !== false ? 'On — shown on the website' : 'Off — hidden, messages and calls off' %></b> · <a href="/admin/settings#live-chat-whatsapp">Live Chat &amp; WhatsApp</a></td></tr>
+        <tr><td>WhatsApp button</td><td><b><%= cfg.whatsappButtonEnabled !== false ? 'On' : 'Off' %><%= cfg.whatsappNumber ? ' · ' + cfg.whatsappNumber : ' · shop phone number' %></b> · <a href="/admin/settings#live-chat-whatsapp">Live Chat &amp; WhatsApp</a></td></tr>
         <tr><td>Widget language</td><td><b><%= cfg.widgetLanguage === 'bn' ? 'Bangla' : 'English' %></b> · <a href="/admin/settings#chat-widget">Chat Widget</a></td></tr>
-        <tr><td>Timezone</td><td><b><%= cfg.propertyTimezone || 'Asia/Dhaka' %></b> · <a href="/admin/settings#general">Operating hours</a></td></tr>
+        <tr><td>Timezone</td><td><b><%= cfg.propertyTimezone || 'Asia/Dhaka' %></b> · <a href="/admin/settings#live-chat-whatsapp">Operating hours</a></td></tr>
         <tr><td>Email notifications</td><td><a href="/admin/settings#general">Email notifications</a></td></tr>
       </tbody></table>
     </section>
@@ -1648,7 +1665,7 @@
       groups[key] = { item: item, panels: list, save: item.hasAttribute('data-save') };
       list.forEach(function (name) { if (!panelGroup[name]) panelGroup[name] = key; });
     });
-    var legacy = { 'settings-messages': 'general', 'settings-hours': 'general',
+    var legacy = { 'settings-messages': 'general', 'settings-hours': 'live-chat-whatsapp', 'settings-onoff': 'live-chat-whatsapp', 'onoff': 'live-chat-whatsapp', 'hours': 'live-chat-whatsapp',
       'settings-inactivity': 'general', 'settings-widget': 'chat-widget',
       'settings-features': 'chat-widget', 'settings-retention': 'general',
       'settings-email': 'general', 'settings-sounds': 'sounds',
@@ -1684,7 +1701,7 @@
       if (backBar) backBar.hidden = true;
       if (scroll) window.scrollTo(0, 0);
     }
-    // Simplify (owner: too many options): only the 8 essential
+    // Simplify (owner: too many options): only the 9 essential
     // sections show by default; the rest live under one collapsed
     // Advanced area. Opening an advanced section (deep link or
     // search match) expands it automatically — nothing is removed.

@@ -262,6 +262,9 @@ const DEFAULT_CONFIG = {
   telegramChatId: '',
   telegramWebhookSecret: '',
   whatsappNumber: '',
+  // Shop WhatsApp float button on/off (console Settings >
+  // Live Chat & WhatsApp card; synced to the shop on save).
+  whatsappButtonEnabled: true,
   messengerPageId: '',
   instagramUsername: '',
   smsNumber: '',
@@ -572,9 +575,11 @@ function sanitizeConfig(input) {
   if (src.feedbackEnabled !== undefined) cfg.feedbackEnabled = bool(src.feedbackEnabled);
   if (src.bookingEnabled !== undefined) cfg.bookingEnabled = bool(src.bookingEnabled);
   for (const key of ['telegramBotToken','telegramChatId','telegramWebhookSecret',
-    'whatsappNumber','messengerPageId','instagramUsername','smsNumber','lineId']) {
+    'messengerPageId','instagramUsername','smsNumber','lineId']) {
     if (src[key] !== undefined) cfg[key] = cleanText(src[key], 300);
   }
+  if (src.whatsappNumber !== undefined) cfg.whatsappNumber = cleanWhatsAppNumber(src.whatsappNumber);
+  if (src.whatsappButtonEnabled !== undefined) cfg.whatsappButtonEnabled = bool(src.whatsappButtonEnabled);
   if (src.bookingDays !== undefined) {
     const days = (Array.isArray(src.bookingDays) ? src.bookingDays : String(src.bookingDays).split(','))
       .map((d) => String(d).trim().toLowerCase()).filter((d) => DAYS.includes(d));
@@ -879,11 +884,22 @@ function cleanTags(value) {
   return [...new Set(list.map((t) => cleanText(t, 30)).filter(Boolean))].slice(0, 10);
 }
 
+// WhatsApp button number: digits only, Bangladesh local
+// (01...) -> 880..., blank = use the shop phone number.
+// Anything that cannot be a real number becomes blank rather
+// than a broken wa.me link on the shop.
+function cleanWhatsAppNumber(value) {
+  let digits = String(value || '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) digits = '880' + digits.slice(1);
+  return digits.length >= 10 && digits.length <= 15 ? digits : '';
+}
+
 module.exports = {
   DAYS, DAY_LABELS, DEFAULT_CONFIG, DEFAULT_CANNED,
   sanitizeConfig, sanitizeHours, configFromRows, configToRows, cleanCapMb,
   loadConfig, saveConfig, isWithinHours, dhakaNow,
   substituteVariables, normalizeBdPhone, cleanPhone, cleanEmail,
   cleanName, containsLink, hashIp, cleanTags, cleanText,
-  sanitizeHolidayDates, dhakaDateKey, isHoliday,
+  sanitizeHolidayDates, dhakaDateKey, isHoliday, cleanWhatsAppNumber,
 };

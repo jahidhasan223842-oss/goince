@@ -2162,11 +2162,15 @@ function createApp(db, options) {
         && ![...agentPresence.values()].some((a) => a.status === 'away'
           && Date.now() - a.seenAt <= PRESENCE_WINDOW_MS));
     let online = cfg.presenceOverride !== 'away' && (withinHours || consoleActive);
+    // Live Chat OFF (Settings > Live Chat & WhatsApp) is a full
+    // off: never online, whatever the scheduler hours or console
+    // presence say, so no surface can claim chat is available.
+    if (cfg.propertyActive === false) online = false;
     // tawk behaviour: widget offline when all agents are offline,
     // even inside operating hours (owner toggle, default off).
     if (cfg.widgetOfflineWhenAgentsOffline && !consoleActive) online = false;
     if (cfg.widgetStatusEnabled === false) online = false;
-    return { online, withinHours, consoleActive, holiday, cfg };
+    return { online, withinHours: cfg.propertyActive === false ? false : withinHours, consoleActive, holiday, cfg };
   }
   // ---------- Phase 3 email webhook (chat -> shop) ----------
   // Away alerts + email transcripts are SENT BY THE SHOP (its
@@ -2177,6 +2181,37 @@ function createApp(db, options) {
   // { ok: false, reason: 'email-not-configured' } until the owner
   // sets EMAIL_USER/EMAIL_PASS — nothing sends before then.
   const ALERT_THROTTLE_MS = (options && options.alertThrottleMs) || 15 * 60 * 1000;
+  // Live Chat & WhatsApp card -> shop sync: the shop renders the
+  // widget script + WhatsApp float from its own settings, so a
+  // console save pushes the three values there (secret-guarded,
+  // fire-and-forget like the email webhook — a shop hiccup never
+  // fails the owner's Settings save; the chat-side off state
+  // above still applies immediately either way).
+  function postShopSettingsWebhook(cfg) {
+    const shopFetch = opts.shopFetch || fetch;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    return Promise.resolve()
+      .then(() => shopFetch((opts.shopApiUrl || 'https://goince.com') + '/api/chat/settings-webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Chat-Service-Secret': opts.serviceSecret || '',
+        },
+        body: JSON.stringify({
+          liveChatEnabled: cfg.propertyActive !== false,
+          whatsappButtonEnabled: cfg.whatsappButtonEnabled !== false,
+          whatsappNumber: cfg.whatsappNumber || '',
+        }),
+        signal: controller.signal,
+      }))
+      .then((res) => { if (res && !res.ok) console.error('Chat service: settings webhook answered', res.status); })
+      .catch((e) => { console.error('Chat service: settings webhook failed:', e && e.message); })
+      .finally(() => clearTimeout(timer));
+  }
+  function liveChatOff(cfg) { return cfg && cfg.propertyActive === false; }
+  const LIVE_CHAT_OFF_ERROR = 'Live chat is turned off right now.';
   function postShopEmailWebhook(payload) {
     const shopFetch = opts.shopFetch || fetch;
     const controller = new AbortController();
@@ -2417,7 +2452,13 @@ function createApp(db, options) {
       allowedDomains: cfg.allowedDomains || [],
       suggestedMessages: (cfg.suggestedMessages || []).slice(0, 4),
       propertyActive: cfg.propertyActive !== false,
-      callsEnabled: cfg.callsEnabled !== false,
+      // Full OFF also turns calls off for the widget, even if
+      // the Calls switch itself is still on.
+      callsEnabled: cfg.callsEnabled !== false && cfg.propertyActive !== false,
+      whatsapp: {
+        enabled: cfg.whatsappButtonEnabled !== false,
+        number: cfg.whatsappNumber || '',
+      },
       screenShareEnabled: cfg.screenShareEnabled !== false,
       callSettings: chatCalls.publicCallSettings(cfg),
       feedback: { enabled: cfg.feedbackEnabled !== false, url: '/feedback' },
@@ -4252,6 +4293,9 @@ function createApp(db, options) {
   // or malformed the service issues one and the widget stores it.
   app.post('/api/conversations', async (req, res) => {
     try {
+      if (liveChatOff(await getConfig())) {
+        return res.status(403).json({ error: LIVE_CHAT_OFF_ERROR, liveChatOff: true });
+      }
       const identifier = validIdentifier(req.body && req.body.identifier)
         ? req.body.identifier.toLowerCase() : newIdentifier();
       // Conversation-creation spam guard (audit): minting random
@@ -4311,7 +4355,7 @@ function createApp(db, options) {
     maybeNoReplyAutomations().catch(() => {});
     maybeWeeklyRoundup().catch(() => {});
     const presence = await presenceState();
-    res.json({ online: presence.online, withinHours: presence.withinHours, holiday: !!presence.holiday, expectedReply: presence.cfg.expectedReply, awayMessage: presence.holiday && presence.cfg.holidayMessage ? presence.cfg.holidayMessage : presence.cfg.awayMessage });
+    res.json({ online: presence.online, propertyActive: presence.cfg.propertyActive !== false, withinHours: presence.withinHours, holiday: !!presence.holiday, expectedReply: presence.cfg.expectedReply, awayMessage: presence.holiday && presence.cfg.holidayMessage ? presence.cfg.holidayMessage : presence.cfg.awayMessage });
   });
 
   // Public widget config: greeting, chips, language, presence —
@@ -4650,6 +4694,7 @@ function createApp(db, options) {
         // Settings reaches an already-open shop page without a
         // reload (the widget also gets it from /api/config).
         autoOpenEnabled: (await getConfig()).autoOpenEnabled !== false,
+        propertyActive: (await getConfig()).propertyActive !== false,
         // Auto-reply state rides the poll: the Human Support
         // button survives a reload, and hides once a human is
         // requested or an agent joins.
@@ -4671,6 +4716,9 @@ function createApp(db, options) {
     try {
       const identifier = String(req.params.identifier || '').toLowerCase();
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
+      if (liveChatOff(await getConfig())) {
+        return res.status(403).json({ error: LIVE_CHAT_OFF_ERROR, liveChatOff: true });
+      }
       const check = validMessage(req.body && req.body.message);
       if (!check.ok) return res.status(400).json({ error: check.error });
       const ipHash = chatConfig.hashIp(req.ip);
@@ -4764,6 +4812,7 @@ function createApp(db, options) {
       const identifier = String(req.params.identifier || '').toLowerCase();
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
       const cfg = await getConfig();
+      if (liveChatOff(cfg)) return res.status(403).json({ error: LIVE_CHAT_OFF_ERROR, liveChatOff: true });
       if (!cfg.uploadsEnabled) return res.status(403).json({ error: 'File sending is turned off right now.' });
       const uploadIpHash = chatConfig.hashIp(req.ip);
       let conversation = await getOrCreateConversation(identifier, 'Guest');
@@ -4855,6 +4904,7 @@ function createApp(db, options) {
       const identifier = String(req.params.identifier || '').toLowerCase();
       if (!validIdentifier(identifier)) return res.status(400).json({ error: 'Invalid chat identifier' });
       const cfg = await getConfig();
+      if (liveChatOff(cfg)) return res.status(403).json({ error: LIVE_CHAT_OFF_ERROR, liveChatOff: true });
       const conversation = await findCurrentConversation(identifier);
       if (!conversation) return res.status(404).json({ error: 'Conversation not found.' });
       if (await isBlockedVisitor(conversation, chatConfig.hashIp(req.ip))) {
@@ -5455,6 +5505,9 @@ function createApp(db, options) {
       // Phase 3: whether the shop mailer is configured, so the
       // console Settings page can show the not-configured notice.
       if (body.emailConfigured !== undefined) patch.emailConfigured = body.emailConfigured;
+      // Shop admin Messages tick is the same switch as the
+      // console Live Chat & WhatsApp card — keep them in step.
+      if (typeof body.liveChatEnabled === 'boolean') patch.propertyActive = body.liveChatEnabled;
       const cfg = await updateConfig(patch);
       res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName, emailConfigured: cfg.emailConfigured });
     } catch (err) {
@@ -8630,16 +8683,20 @@ function createApp(db, options) {
         patch.telegramBotToken = String(req.body.telegram_bot_token).trim();
       }
       if (req.body.telegram_clear === '1') patch.telegramBotToken = '';
-      patch.telegramChatId = String(req.body.telegram_chat_id || '').trim();
-      patch.whatsappNumber = String(req.body.whatsapp_number || '').trim();
-      patch.messengerPageId = String(req.body.messenger_page_id || '').trim();
-      patch.instagramUsername = String(req.body.instagram_username || '').trim();
-      patch.smsNumber = String(req.body.sms_number || '').trim();
-      patch.lineId = String(req.body.line_id || '').trim();
+      if (req.body.telegram_chat_id !== undefined) patch.telegramChatId = String(req.body.telegram_chat_id || '').trim();
+      // WhatsApp number lives in the Live Chat & WhatsApp card
+      // now; a legacy channels post carrying it still saves +
+      // syncs, and a channels save without it never wipes it.
+      if (req.body.whatsapp_number !== undefined) patch.whatsappNumber = String(req.body.whatsapp_number || '').trim();
+      if (req.body.messenger_page_id !== undefined) patch.messengerPageId = String(req.body.messenger_page_id || '').trim();
+      if (req.body.instagram_username !== undefined) patch.instagramUsername = String(req.body.instagram_username || '').trim();
+      if (req.body.sms_number !== undefined) patch.smsNumber = String(req.body.sms_number || '').trim();
+      if (req.body.line_id !== undefined) patch.lineId = String(req.body.line_id || '').trim();
       if (!patch.telegramWebhookSecret) {
         patch.telegramWebhookSecret = crypto.randomBytes(16).toString('hex');
       }
-      await updateConfig(patch);
+      const savedChannelsCfg = await updateConfig(patch);
+      if (req.body.whatsapp_number !== undefined) postShopSettingsWebhook(savedChannelsCfg);
       if (req.body.action === 'test') {
         const ok = await telegramNotify('Goince live chat: Telegram connected ✅');
         return res.redirect('/admin/settings?saved=1&telegramTest=' + (ok ? 'ok' : 'fail') + '#channels');
@@ -9755,6 +9812,7 @@ function createApp(db, options) {
   }
   async function startCall(conversation, kind, startedBy, startedByName) {
     const cfg = await getConfig();
+    if (liveChatOff(cfg)) return { ok: false, status: 403, error: LIVE_CHAT_OFF_ERROR };
     if (cfg.callsEnabled === false) return { ok: false, status: 403, error: 'Calls are turned off.' };
     if (isClosedConversation(conversation)) {
       return { ok: false, status: 409, error: 'This chat is closed.' };
@@ -9852,7 +9910,7 @@ function createApp(db, options) {
       lastCall: publicCall(latest),
       presence,
       signals,
-      callsEnabled: cfg.callsEnabled !== false,
+      callsEnabled: cfg.callsEnabled !== false && cfg.propertyActive !== false,
       screenShareEnabled: cfg.screenShareEnabled !== false,
       callSettings: chatCalls.publicCallSettings(cfg),
       // Silence unknown callers, for the ringing side's own UI.
@@ -11136,6 +11194,17 @@ function createApp(db, options) {
         if (body.chat_rating_enabled !== undefined) patch.chatRatingEnabled = body.chat_rating_enabled === '1';
         if (body.email_transcript_enabled !== undefined) patch.emailTranscriptEnabled = body.email_transcript_enabled === '1';
       }
+      // Live Chat & WhatsApp card (essential Settings): the ONE
+      // place for Live Chat on/off, WhatsApp button on/off +
+      // number, and the scheduler switch. Marker-gated like the
+      // other sections; handled after widget-behavior so this
+      // card's values win over any legacy duplicate field.
+      if (body.onoff_present === '1') {
+        patch.propertyActive = body.property_active === '1';
+        patch.whatsappButtonEnabled = body.whatsapp_button_enabled === '1';
+        patch.whatsappNumber = body.whatsapp_number;
+        patch.schedulerEnabled = body.scheduler_enabled === '1';
+      }
       if (body.widget_content_present === '1') {
         patch.onlineText = body.online_text; patch.awayText = body.away_text;
         patch.offlineText = body.offline_text;
@@ -11240,7 +11309,10 @@ function createApp(db, options) {
         if (patch.transcriptEnabled !== undefined && body.email_transcript_enabled === undefined) patch.emailTranscriptEnabled = patch.transcriptEnabled;
         if (patch.typingPreviewEnabled !== undefined && body.visitor_typing_shown === undefined) patch.visitorTypingShown = patch.typingPreviewEnabled;
       }
-      await updateConfig(patch);
+      const savedCfg = await updateConfig(patch);
+      // Push Live Chat / WhatsApp on/off + number to the shop so
+      // its widget script and WhatsApp float match this card.
+      if (body.onoff_present === '1') postShopSettingsWebhook(savedCfg);
       // A changed TURN key/token/toggle forgets the cached
       // credential + status, so Settings never claims the old key.
       if (turnChanged) turnClient.clearCache();

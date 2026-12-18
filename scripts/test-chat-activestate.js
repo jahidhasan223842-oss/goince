@@ -187,7 +187,7 @@ check('inbox: pagination and search keep an explicit view',
   // clicked (Widget behaviour pointed at #auto-reply).
   const items = [...settingsSrc.matchAll(/href="\/admin\/settings#([^"]+)" data-(?:essential|advanced)="1" data-settings-nav="([^"]+)"/g)];
   check('settings nav: every item hash matches its section key',
-    items.length === 22 && items.every((m) => m[1] === m[2]),
+    items.length === 23 && items.every((m) => m[1] === m[2]),
     items.filter((m) => m[1] !== m[2]).map((m) => m[1] + '->' + m[2]).join(','));
   check('settings nav: activate() marks exactly one item active',
     settingsSrc.includes("item.classList.toggle('is-active', active)"));

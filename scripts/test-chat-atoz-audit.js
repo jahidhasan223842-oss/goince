@@ -138,7 +138,7 @@ check('Midnight Neon + Card Grid untouched',
   read('chat-service/views/partials/head.ejs')
     .includes('--mn-grad: linear-gradient(90deg, #0e7490, #6d28d9, #be185d)')
   && settings.includes('chat-settings-cards')
-  && (settings.match(/data-essential="1"/g) || []).length === 8);
+  && (settings.match(/data-essential="1"/g) || []).length === 9);
 
 check('inbox row opens without full reload (partial swap + history)',
   (() => { const foot = read('chat-service/views/partials/foot.ejs');

@@ -102,8 +102,8 @@ check('settings: trigger/KB one control each (checkbox, no toggle button)',
   !settings.includes('/toggle">') || !settings.includes("t.enabled ? 'Turn off'")
   && !settings.includes("a.published ? 'Unpublish'")
   && settings.includes('name="enabled"') && settings.includes('name="published"'));
-check('settings: 8 essential cards + Advanced collapsed kept',
-  (settings.match(/data-essential="1"/g) || []).length === 8
+check('settings: 9 essential cards + Advanced collapsed kept',
+  (settings.match(/data-essential="1"/g) || []).length === 9
   && settings.includes('id="settings-advanced" hidden'));
 check('settings: long wall-of-text hints shortened',
   !settings.includes('Before an agent joins, auto reply answers customer questions from your live website data')
