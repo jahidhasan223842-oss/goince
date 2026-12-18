@@ -120,9 +120,11 @@ check('settings: sound previews name their event; save hint current',
   settings.includes('aria-label="Play preview: <%= ev.label %>"')
   && settings.includes('aria-label="Play preview: <%= snd.name %>"')
   && !settings.includes('Pick a section from All settings'));
-check('stats: 7-day period works end to end',
-  read('chat-service/views/stats.ejs').includes('/admin/stats?days=7')
-  && server.includes("req.query.days === '7' ? 7"));
+check('stats merged into Reports: 7-day period + old URL redirect',
+  read('chat-service/views/reports.ejs').includes('Chat stats')
+  && server.includes("app.get('/admin/stats'")
+  && server.includes("'/admin/reports?' + params.toString() + '#stats'")
+  && !fs.existsSync(path.join(root, 'chat-service/views/stats.ejs')));
 check('leads: phone/email are tel/mailto links',
   read('chat-service/views/leads.ejs').includes('href="tel:')
   && read('chat-service/views/leads.ejs').includes('href="mailto:'));
@@ -134,7 +136,7 @@ check('no chat sales report reintroduced',
   !/sales report/i.test(server + settings + read('chat-service/views/reports.ejs')));
 check('Midnight Neon + Card Grid untouched',
   read('chat-service/views/partials/head.ejs')
-    .includes('--mn-grad: linear-gradient(90deg, #0891b2, #7c3aed, #db2777)')
+    .includes('--mn-grad: linear-gradient(90deg, #0e7490, #6d28d9, #be185d)')
   && settings.includes('chat-settings-cards')
   && (settings.match(/data-essential="1"/g) || []).length === 8);
 

@@ -419,8 +419,8 @@ async function shopFetchStub(url, opts) {
     // --- settings page structure ---
     let r = await admin.get('/admin/settings');
     const navKeys = [...r.text.matchAll(/data-settings-nav="([^"]+)"/g)].map((m) => m[1]);
-    check('settings: 26 sections, 8 essential first, rest under collapsed Advanced',
-      r.status === 200 && navKeys.length === 26
+    check('settings: 22 sections (duplicates merged), 8 essential first, rest under collapsed Advanced',
+      r.status === 200 && navKeys.length === 22
       && navKeys[0] === 'general' && navKeys.indexOf('faq') < navKeys.indexOf('automations')
       && navKeys.indexOf('calls') < navKeys.indexOf('integrations')
       && r.text.includes('Advanced settings')

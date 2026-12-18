@@ -23,7 +23,7 @@
 <nav class="chat-settings-nav chat-settings-cards-nav" id="settings-nav" aria-label="Settings sections">
   <label class="chat-settings-search"><span class="chat-sr-only">Search settings</span><input type="search" id="settings-search" placeholder="Search settings…" autocomplete="off"></label>
   <div class="chat-settings-cards" id="settings-essential-cards">
-  <a class="chat-settings-nav-item" href="/admin/settings#general" data-essential="1" data-settings-nav="general" data-panels="messages,hours,inactivity,retention,email,delivery" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💬</span><span><b>General</b><span class="desc">Greeting, opening hours, auto-close and email alerts.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#general" data-essential="1" data-settings-nav="general" data-panels="messages,hours,inactivity,retention,email,delivery" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💬</span><span><b>General</b><span class="desc">Greeting, opening hours, auto-close and email notifications.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#auto-reply" data-essential="1" data-settings-nav="auto-reply" data-panels="auto-reply" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🤖</span><span><b>Auto reply</b><span class="desc">Automatic answers to common customer questions.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#calls" data-essential="1" data-settings-nav="calls" data-panels="calls" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📞</span><span><b>Calls</b><span class="desc">Voice and video calls with customers.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#sounds" data-essential="1" data-settings-nav="sounds" data-panels="sounds" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🔔</span><span><b>Sounds</b><span class="desc">Ring and message sounds.</span></span></a>
@@ -39,18 +39,14 @@
   <a class="chat-settings-nav-item" href="/admin/settings#tickets" data-advanced="1" data-settings-nav="tickets" data-panels="tickets" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🎫</span><span><b>Tickets</b><span class="desc">Offline messages become tickets so nothing is lost.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#departments" data-advanced="1" data-settings-nav="departments" data-panels="departments" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Optional. Off by default — no picker, filter or ring routing.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#ban-list" data-advanced="1" data-settings-nav="ban-list" data-panels="ban-list"><span class="chat-settings-icon" aria-hidden="true">🚫</span><span><b>Ban List</b><span class="desc">Banned visitors and IPs; unban any time.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#chat-widget" data-advanced="1" data-settings-nav="chat-widget" data-panels="widget,widget-appearance,features" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Chat Widget</b><span class="desc">Language, colour, side, country rule, features and attention grabber.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#widget-behavior" data-advanced="1" data-settings-nav="widget-behavior" data-panels="widget-behavior" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🎛️</span><span><b>Widget behaviour</b><span class="desc">Wait time, previews, typing, hide rules, click action.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#widget-content" data-advanced="1" data-settings-nav="widget-content" data-panels="widget-content" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📝</span><span><b>Widget content</b><span class="desc">State texts, home cards, pre-chat/offline fields, consent.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#widget-profiles" data-advanced="1" data-settings-nav="widget-profiles" data-panels="widget-profiles"><span class="chat-settings-icon" aria-hidden="true">🪪</span><span><b>Widget profiles</b><span class="desc">Named widget configs with embed snippet.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#overview" data-advanced="1" data-settings-nav="overview" data-panels="overview" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🌐</span><span><b>Overview</b><span class="desc">Property name, URL, status, timezone, language.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#chat-widget" data-advanced="1" data-settings-nav="chat-widget" data-panels="widget,widget-appearance,features,widget-behavior,widget-content,widget-profiles" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Chat Widget</b><span class="desc">Language, colour, behaviour, content, features and profiles — all widget settings in one place.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#overview" data-advanced="1" data-settings-nav="overview" data-panels="overview"><span class="chat-settings-icon" aria-hidden="true">🌐</span><span><b>Overview</b><span class="desc">Summary of your chat setup, with links to each setting.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#triggers" data-advanced="1" data-settings-nav="triggers" data-panels="triggers"><span class="chat-settings-icon" aria-hidden="true">🎯</span><span><b>Triggers</b><span class="desc">Automatic message when a visitor stays, returns or opens a page.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#automations" data-advanced="1" data-settings-nav="automations" data-panels="automations"><span class="chat-settings-icon" aria-hidden="true">🔁</span><span><b>Automations</b><span class="desc">Rules: event + condition + action, templates and run log.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#channels" data-advanced="1" data-settings-nav="channels" data-panels="channels"><span class="chat-settings-icon" aria-hidden="true">📡</span><span><b>Channels</b><span class="desc">Telegram bot, WhatsApp, Messenger, Instagram, SMS, LINE, email.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#integrations" data-advanced="1" data-settings-nav="integrations" data-panels="integrations"><span class="chat-settings-icon" aria-hidden="true">🔌</span><span><b>Integrations</b><span class="desc">Webhooks and API keys for the chat API.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#pipeline-booking" data-advanced="1" data-settings-nav="pipeline-booking" data-panels="pipeline-booking" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💼</span><span><b>Pipeline & booking</b><span class="desc">Deal stages, feedback board, appointment booking.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#tabs" data-advanced="1" data-settings-nav="tabs" data-panels="tabs"><span class="chat-settings-icon" aria-hidden="true">🗂️</span><span><b>Tabs</b><span class="desc">Custom tabs in the thread panel.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#mail-notifications" data-advanced="1" data-settings-nav="mail-notifications" data-panels="mail-notifications" data-save="1"><span class="chat-settings-icon" aria-hidden="true">✉️</span><span><b>Mail Notifications</b><span class="desc">Transcript, ticket, offline and missed-chat emails.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#privacy" data-advanced="1" data-settings-nav="privacy" data-panels="privacy" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><span><b>Privacy</b><span class="desc">Domains, IP restriction, retention, widget API.</span></span></a>
   </div>
   <p class="hint chat-settings-no-match" id="settings-no-match" hidden>No settings match your search.</p>
@@ -135,7 +131,7 @@
 
   <section data-settings-section="channels" data-settings-panel="channels">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📡</span><div><h2>Channels</h2>
-    <p class="hint">Telegram works with your own bot token. WhatsApp/Messenger/Instagram/SMS/LINE need Meta/Twilio/LINE credentials — save your IDs here; live two-way sync needs those provider accounts (honest status, not fake-connected). Email-to-ticket: your mail forwarder can POST to /api/email-to-ticket with the service secret.</p></div></div>
+    <p class="hint">Telegram uses your bot token. Other channels need their provider credentials for live sync.</p></div></div>
     <% if (typeof telegramTest !== 'undefined' && telegramTest) { %><div class="chat-saved"><%= telegramTest === 'ok' ? 'Telegram test message sent ✅' : 'Telegram test failed — check token and chat ID.' %></div><% } %>
     <form method="POST" action="/admin/settings/channels">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -276,7 +272,7 @@
 
     <section data-settings-section="hours" id="settings-hours" data-settings-panel="hours">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🕐</span><div><h2>Operating hours (Asia/Dhaka)</h2>
-      <p class="hint">Inside these hours the chat shows “Online”. Outside them it shows “Away” with your away message — unless you are active in this console, which also counts as online. The Go away / Go online button at the top overrides this.</p></div></div>
+      <p class="hint">Inside these hours chat shows “Online”; outside, “Away”. Your profile-menu presence overrides this.</p></div></div>
       <table class="chat-hours-table">
         <tr><th scope="col">Day</th><th scope="col">Opens</th><th scope="col">Closes</th><th scope="col">Closed all day</th></tr>
         <% days.forEach(function (d) { %>
@@ -308,7 +304,7 @@
       <% const _acMins = cfg.autoCloseMinutes === undefined ? 15 : Number(cfg.autoCloseMinutes); %>
       <% const _acLabel = _acMins === 0 ? 'Never — auto-close is off' : _acMins === 15 ? '15 minutes' : _acMins === 30 ? '30 minutes' : _acMins === 60 ? '1 hour' : _acMins === 180 ? '3 hours' : _acMins === 1440 ? '24 hours' : (_acMins + ' minutes'); %>
       <% const _acScope = cfg.autoCloseScope === 'agent' ? 'agent' : 'all'; %>
-      <p class="hint">A chat with no activity for this long closes by itself — whether an agent joined or not. <strong>Right now this is set to: <%= _acLabel %>.</strong> The default is 15 minutes. Activity means a message from either side, a bot reply, or typing. The only exception is a call in progress. If a customer asked for human support and no agent ever replied, a follow-up ticket and task are created before the chat closes, so the request is not lost.</p></div></div>
+      <p class="hint">Idle chats close by themselves, whether an agent joined or not. <strong>Right now this is set to: <%= _acLabel %>.</strong> The only exception is a call in progress.</p></div></div>
       <label class="chat-field">Which chats auto-close
         <select name="auto_close_scope">
           <option value="all" <%= _acScope === 'all' ? 'selected' : '' %>>All chats (default)</option>
@@ -337,15 +333,15 @@
       <% if (_acStatus && _acStatus.lastReasons) { const _r = _acStatus.lastReasons; %>Last check details: closed as idle (all chats) <%= _r['idle-all'] || 0 %>, idle (agent-replied) <%= _r['idle-agent-replied'] || 0 %>, human-requested follow-ups created <%= _r['human-requested-followup'] || 0 %>, skipped for a call in progress <%= _r['skipped-call'] || 0 %>, kept open by typing <%= _r['typing-active'] || 0 %>, scheduled messages cancelled <%= _r['scheduled-cancelled'] || 0 %>.<% } %>
       <% if (_acStatus && _acStatus.lastError) { %>Last check problem: <%= _acStatus.lastError %><% } %>
       </p>
-      <label class="chat-field">First-response target (minutes, for Stats)
+      <label class="chat-field">First-response target (minutes, for Reports)
         <input type="number" name="first_response_target_minutes" value="<%= cfg.firstResponseTargetMinutes || 5 %>" min="1" max="1440">
-        <small>Only used on the Stats page to measure how fast agents first reply. It does not close or change any chat.</small>
+        <small>Only used in Reports to measure how fast agents first reply. It does not close or change any chat.</small>
       </label>
     </section>
 
     <section data-settings-section="widget" id="settings-widget" data-settings-panel="widget">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧩</span><div><h2>Widget language &amp; safety</h2>
-      <p class="hint">The chat box language for customers. English is the default. Bangla translates the built-in chat box labels (buttons, placeholders, notices) — your own greeting, chips, FAQ and away message always stay exactly as you wrote them.</p></div></div>
+      <p class="hint">Chat box label language. Your own messages stay exactly as you wrote them.</p></div></div>
       <label class="chat-field">Widget language (customer chat box)
         <select name="widget_language">
           <option value="en" <%= cfg.widgetLanguage === 'en' ? 'selected' : '' %>>English</option>
@@ -361,13 +357,14 @@
 
     <section data-settings-section="proactive" data-settings-panel="widget">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👋</span><div><h2>Proactive message</h2>
-      <p class="hint">A small bubble near the chat button that invites visitors to chat. It never shows while the chat is open or after the visitor has a conversation, and a visitor who closes it will not see it again.</p></div></div>
+      <p class="hint">Invitation bubble near the chat button. Hidden once a visitor chats or closes it.</p></div></div>
+      <% const _proOn = cfg.proactiveEnabled || cfg.attentionEnabled; %>
       <label class="chat-check">
-        <input type="checkbox" name="proactive_enabled" value="1" <%= cfg.proactiveEnabled ? 'checked' : '' %>>
+        <input type="checkbox" name="proactive_enabled" value="1" <%= _proOn ? 'checked' : '' %>>
         <span>Enable proactive bubble<small>Show the invitation after the delay below.</small></span>
       </label>
       <label class="chat-field">Proactive message (most pages)
-        <input type="text" name="proactive_message" value="<%= cfg.proactiveMessage %>" maxlength="200">
+        <input type="text" name="proactive_message" value="<%= cfg.proactiveEnabled ? cfg.proactiveMessage : (cfg.attentionEnabled ? (cfg.attentionText || cfg.proactiveMessage) : cfg.proactiveMessage) %>" maxlength="200">
         <small>The invitation text in the small bubble near the chat button.</small>
       </label>
       <label class="chat-field">Proactive message on product pages
@@ -375,8 +372,12 @@
         <small>Used instead of the message above when the visitor is on a product page.</small>
       </label>
       <label class="chat-field">Proactive delay (seconds on the page)
-        <input type="number" name="proactive_delay_seconds" value="<%= cfg.proactiveDelaySeconds %>" min="0" max="600">
+        <input type="number" name="proactive_delay_seconds" value="<%= cfg.proactiveEnabled ? cfg.proactiveDelaySeconds : (cfg.attentionEnabled && cfg.attentionDelaySeconds != null ? cfg.attentionDelaySeconds : cfg.proactiveDelaySeconds) %>" min="0" max="600">
         <small>How long a visitor must stay on the page before the invitation bubble appears.</small>
+      </label>
+      <label class="chat-check">
+        <input type="checkbox" name="attention_animation" value="1" <%= cfg.attentionAnimation !== false ? 'checked' : '' %>>
+        <span>Animate the chat button<small>A gentle pulse so visitors notice the chat button while the bubble shows.</small></span>
       </label>
     </section>
 
@@ -384,7 +385,7 @@
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⌨️</span><div><h2>Live typing preview</h2>
       <p class="hint">See the customer's message while they are still typing it, before they press send.</p></div></div>
       <label class="chat-check">
-        <input type="checkbox" name="typing_preview_enabled" value="1" <%= cfg.typingPreviewEnabled !== false ? 'checked' : '' %>>
+        <input type="checkbox" name="typing_preview_enabled" value="1" <%= cfg.typingPreviewEnabled !== false && cfg.visitorTypingShown !== false ? 'checked' : '' %>>
         <span>Show what customers are typing (live preview)<small>In the chat thread, agents see the customer's unsent text as they type. It is only shown live in this console — it is never saved, and never appears in transcripts or exports. Turn this off and customers' drafts are not sent or shown at all.</small></span>
       </label>
     </section>
@@ -394,7 +395,7 @@
       <p class="hint">Turn each chat feature on or off. Every option below is separate — changing one does not change the others.</p></div></div>
       <h3 class="chat-settings-subhead">Photos, videos, voice notes &amp; files</h3>
       <label class="chat-check">
-        <input type="checkbox" name="uploads_enabled" value="1" <%= cfg.uploadsEnabled ? 'checked' : '' %>>
+        <input type="checkbox" name="uploads_enabled" value="1" <%= cfg.uploadsEnabled && cfg.fileUploadEnabled !== false ? 'checked' : '' %>>
         <span>Allow photo / video / PDF sending<small>Both ways: customer to you, and you to the customer. Photos JPG, PNG, GIF, WebP; videos MP4 or WebM (MOV cannot be played in chat); PDF files too. A preview with Send / Cancel always shows before anything is sent.</small></span>
       </label>
       <label class="chat-field">Maximum photo size (MB, 1–25)
@@ -424,8 +425,8 @@
         <span>Show FAQ on the chat home<small>Your questions and answers below; customers tap to read the answer in the chat.</small></span>
       </label>
       <label class="chat-check">
-        <input type="checkbox" name="csat_enabled" value="1" <%= cfg.csatEnabled ? 'checked' : '' %>>
-        <span>Ask for a rating after resolving<small>A thumbs up / down prompt, once per conversation. Results are on the Stats page.</small></span>
+        <input type="checkbox" name="csat_enabled" value="1" <%= cfg.csatEnabled && cfg.chatRatingEnabled !== false ? 'checked' : '' %>>
+        <span>Ask for a rating after resolving<small>A thumbs up / down prompt, once per conversation. Results are in Reports.</small></span>
       </label>
       <h3 class="chat-settings-subhead">Smart replies, queue, callback &amp; follow-ups</h3>
       <input type="hidden" name="improvements_present" value="1">
@@ -443,7 +444,7 @@
       </label>
       <label class="chat-check">
         <input type="checkbox" name="csat_reasons_enabled" value="1" <%= cfg.csatReasonsEnabled !== false ? 'checked' : '' %>>
-        <span>Rating reason chips<small>After thumbs up/down, customers can tap a reason (fast reply, slow reply, problem solved…). Counts show in Reports and Stats.</small></span>
+        <span>Rating reason chips<small>After thumbs up/down, customers can tap a reason (fast reply, slow reply, problem solved…). Counts show in Reports.</small></span>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="chat_summary_enabled" value="1" <%= cfg.chatSummaryEnabled !== false ? 'checked' : '' %>>
@@ -463,7 +464,7 @@
 
     <section data-settings-section="auto-reply" id="settings-auto-reply" data-settings-panel="auto-reply">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🤖</span><div><h2>Auto reply</h2>
-      <p class="hint">Before an agent joins, auto reply answers customer questions from your live website data — product prices and stock, delivery charge and time, payment methods, return policy, contact number, operating hours and your FAQ. It never invents a price: if it cannot answer, it shows the message below with a Human Support button, and tapping that button rings in this console until an agent joins. You can watch auto replies in the inbox (Auto reply badge) and join any chat at any time — joining stops the bot. Auto replies are in Bangla by default — answers, the message below and the button label — whatever language the customer types in; product names, prices and links stay as they are. Text you type in the fields below is used exactly as entered. Each option below is separate.</p></div></div>
+      <p class="hint">Instant answers from your live shop data before an agent joins. Auto replies are in Bangla by default; joining stops the bot.</p></div></div>
       <input type="hidden" name="auto_reply_present" value="1">
       <label class="chat-check">
         <input type="checkbox" name="auto_reply_enabled" value="1" <%= cfg.autoReplyEnabled !== false ? 'checked' : '' %>>
@@ -508,7 +509,7 @@
 
     <section data-settings-section="retention" id="settings-retention" data-settings-panel="retention">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧹</span><div><h2>Chat history &amp; auto-clear</h2>
-      <p class="hint">A customer's chat history is tied to their own browser storage: it stays visible in the chat box only while that storage remains. If the customer clears their browser/site storage, they get a new chat identity and the old history is not shown again — it is never restored from their IP address or device. Closed chats are also deleted automatically after the period below (messages and uploaded photos/videos/files included). Open chats are never auto-deleted, and blocked visitors stay blocked even after their chats are cleared.</p></div></div>
+      <p class="hint">Customer history is tied to their own browser storage, never restored from their IP address. Closed chats auto-delete after the period below.</p></div></div>
       <label class="chat-field">Keep closed chats
         <select name="retention_days">
           <option value="7" <%= Number(cfg.retentionDays) === 7 ? 'selected' : '' %>>7 days</option>
@@ -528,8 +529,8 @@
     </section>
 
     <section data-settings-section="email" id="settings-email" data-settings-panel="email">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Email alerts &amp; transcripts</h2>
-      <p class="hint">Each email option is separate — turn each one on or off by itself.</p></div></div>
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Email notifications</h2>
+      <p class="hint">All chat emails in one place. Each option is separate.</p></div></div>
       <% if (!cfg.emailConfigured) { %>
       <p class="hint"><strong>Email is not configured yet.</strong> Set EMAIL_USER and EMAIL_PASS (Gmail App Password) in the shop .env file — until then no alert or transcript emails will be sent. The chat itself works normally either way.</p>
       <% } else { %>
@@ -544,15 +545,26 @@
         <small>Where the “customer messaged while you were away” alert is sent. Leave blank for no alert emails.</small>
       </label>
       <label class="chat-check">
-        <input type="checkbox" name="transcript_enabled" value="1" <%= cfg.transcriptEnabled ? 'checked' : '' %>>
+        <input type="checkbox" name="transcript_enabled" value="1" <%= cfg.transcriptEnabled && cfg.emailTranscriptEnabled !== false ? 'checked' : '' %>>
         <span>Email the customer a transcript when a chat is closed<small>Only when the customer left an email address. Internal notes are never included. Sent once, when either side closes the chat.</small></span>
       </label>
+      <h3 class="chat-settings-subhead">Weekly roundup</h3>
+      <input type="hidden" name="roundup_present" value="1">
+      <label class="chat-check"><input type="checkbox" name="weekly_roundup_enabled" value="1" <%= cfg.weeklyRoundupEnabled ? 'checked' : '' %>><span>Weekly roundup on<small>A weekly summary email (chats, open, rated).</small></span></label>
+      <label class="chat-field">Roundup email <input type="email" name="roundup_email" value="<%= cfg.roundupEmail %>" placeholder="Leave blank to use alert email"></label>
+      <h3 class="chat-settings-subhead">Send copies to</h3>
+      <input type="hidden" name="mail_notifications_present" value="1">
+      <label class="chat-field">Email transcript to <input type="email" name="mail_notify_transcript" value="<%= cfg.mailNotifyTranscript %>"></label>
+      <label class="chat-field">New ticket to <input type="email" name="mail_notify_ticket" value="<%= cfg.mailNotifyTicket || cfg.ticketForwardingEmail || '' %>"><small>New tickets are also forwarded to this address.</small></label>
+      <label class="chat-field">Offline submission to <input type="email" name="mail_notify_offline" value="<%= cfg.mailNotifyOffline %>"></label>
+      <label class="chat-field">Missed chat report to <input type="email" name="mail_notify_missed" value="<%= cfg.mailNotifyMissed %>"></label>
+      <p class="hint">Leave an address blank to turn that email off.</p>
     </section>
 
     <% if (typeof isOwner !== 'undefined' && isOwner && typeof soundCfg !== 'undefined' && soundCfg) { %>
     <section id="sounds" data-settings-section="sounds" data-settings-panel="sounds">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔔</span><div><h2>Sounds &amp; alerts</h2>
-      <p class="hint">Every event has its own sound — pick from the built-in library or your uploaded sounds (My sounds, below), and tap Play preview to listen (tap Stop, or change the picker, to stop it). A new customer chat rings continuously, with no long gaps, until an agent joins it (or it is closed); every later customer message sounds in the console, every agent message sounds in the customer's chat box, and sending plays a soft pop. Each agent turns sound on in their own browser with the Sound button at the top (browsers need that tap before any sound can play); the customer's box plays after their first tap on the page.</p></div></div>
+      <p class="hint">Pick a sound per event and tap Play preview. New chats ring until an agent joins.</p></div></div>
       <label class="chat-check">
         <input type="checkbox" name="sounds_enabled" value="1" <%= cfg.soundsEnabled !== false ? 'checked' : '' %>>
         <span>Enable alert sounds<small>Master switch for the ring, message, widget and sent sounds.</small></span>
@@ -606,7 +618,7 @@
     </section>
     <section data-settings-section="departments" data-settings-panel="departments">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Departments</h2>
-      <p class="hint">Departments are optional and off by default. While off, chat works exactly as before departments: no picker, no filter, no badge and no ring restriction anywhere. Turn them on here whenever you want them — your department list below is kept either way.</p></div></div>
+      <p class="hint">Optional and off by default. While off, chat works exactly as before.</p></div></div>
       <input type="hidden" name="departments_present" value="1">
       <label class="chat-check">
         <input type="checkbox" name="departments_enabled" value="1" <%= cfg.departmentsEnabled ? 'checked' : '' %>>
@@ -620,7 +632,7 @@
 
     <section data-settings-section="tickets" data-settings-panel="tickets">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎫</span><div><h2>Tickets from offline messages</h2>
-      <p class="hint">When a customer writes while nobody is around and auto reply could not answer, the message becomes an Open ticket in the Tickets view (top menu), so it is never lost. Any chat can also be converted to a ticket from the chat screen.</p></div></div>
+      <p class="hint">Offline messages become Open tickets, so nothing is lost.</p></div></div>
       <input type="hidden" name="tickets_present" value="1">
       <label class="chat-check">
         <input type="checkbox" name="auto_ticket_offline_enabled" value="1" <%= cfg.autoTicketOfflineEnabled !== false ? 'checked' : '' %>>
@@ -631,8 +643,8 @@
 
 
     <section data-settings-section="knowledge-base" data-settings-panel="knowledge-base">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📚</span><div><h2>Knowledge Base (help articles)</h2>
-      <p class="hint">Published articles show on your public help page (<a href="/help" target="_blank" rel="noopener">open /help</a>), linked from the chat box FAQ area. Auto reply also searches these articles and quotes the best match before asking for human support. Write articles below — plain text only, line breaks are kept.</p></div></div>
+      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📚</span><div><h2>Knowledge Base</h2>
+      <p class="hint">Published articles show on your <a href="/help" target="_blank" rel="noopener">help page</a> and can be quoted by auto reply.</p></div></div>
       <input type="hidden" name="kb_present" value="1">
       <label class="chat-check">
         <input type="checkbox" name="kb_enabled" value="1" <%= cfg.kbEnabled !== false ? 'checked' : '' %>>
@@ -642,12 +654,12 @@
 
     <section data-settings-section="widget-appearance" id="settings-widget-appearance" data-settings-panel="widget-appearance">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎨</span><div><h2>Widget appearance</h2>
-      <p class="hint">How the chat box looks on the website. Neon keeps the current dark-neon design exactly; a colour theme recolours the chat button, header and send buttons. The default language is in Settings &rarr; Widget.</p></div></div>
+      <p class="hint">Chat box look on the website. Language is in Chat Widget above.</p></div></div>
       <input type="hidden" name="widget_appearance_present" value="1">
       <div id="widget-live-preview" aria-label="Widget live preview" style="border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px;">
         <p class="hint" style="margin:0 0 8px;">Live preview — changes as you pick theme, colour and position.</p>
         <div id="widget-preview-box" style="max-width:280px;border-radius:14px;overflow:hidden;border:1px solid var(--border);">
-          <div id="widget-preview-head" style="padding:12px;color:#fff;font-weight:700;background:linear-gradient(90deg,#06b6d4,#8b5cf6,#ec4899);"><%= cfg.shopName || 'Goince' %></div>
+          <div id="widget-preview-head" style="padding:12px;color:#fff;font-weight:700;background:linear-gradient(90deg,#0e7490,#6d28d9,#be185d);"><%= cfg.shopName || 'Goince' %></div>
           <div style="padding:12px;background:var(--surface);"><p style="margin:0 0 8px;">Hello! How can we help?</p>
           <span id="widget-preview-btn" class="chat-btn chat-btn-sm">Start chat</span></div>
         </div>
@@ -665,7 +677,7 @@
             var theme = themeSel ? themeSel.value : 'neon';
             var color = theme === 'custom' && colorInput ? colorInput.value : colors[theme];
             if (color) { head.style.background = color; btn.style.background = color; }
-            else { head.style.background = 'linear-gradient(90deg,#06b6d4,#8b5cf6,#ec4899)'; btn.style.background = ''; }
+            else { head.style.background = 'linear-gradient(90deg,#0e7490,#6d28d9,#be185d)'; btn.style.background = ''; }
             box.style.marginLeft = posSel && posSel.value === 'left' ? '0' : 'auto';
           }
           [themeSel, colorInput, posSel].forEach(function (el) { if (el) el.addEventListener('change', update); });
@@ -703,27 +715,16 @@
         <input type="text" name="widget_countries" value="<%= (cfg.widgetCountries || []).join(', ') %>" maxlength="300" placeholder="e.g. BD, IN, US">
         <small>Two-letter country codes, comma separated. BD is Bangladesh.</small>
       </label>
-      <h3 class="chat-settings-subhead">Attention grabber</h3>
-      <label class="chat-check">
-        <input type="checkbox" name="attention_enabled" value="1" <%= cfg.attentionEnabled ? 'checked' : '' %>>
-        <span>Show attention grabber<small>A small bubble by the chat button inviting visitors to chat. It hides once the chat opens, and a visitor who closes it will not see it again in that visit.</small></span>
-      </label>
-      <label class="chat-field">Attention grabber text
-        <input type="text" name="attention_text" value="<%= cfg.attentionText || 'Need help? Chat with us!' %>" maxlength="200">
-      </label>
-      <label class="chat-field">Show after (seconds on the page)
-        <input type="number" name="attention_delay_seconds" value="<%= cfg.attentionDelaySeconds == null ? 5 : cfg.attentionDelaySeconds %>" min="0" max="600">
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="attention_animation" value="1" <%= cfg.attentionAnimation !== false ? 'checked' : '' %>>
-        <span>Animate the chat button<small>A gentle pulse/bounce so visitors notice the chat button while the grabber shows. Respects reduced-motion settings.</small></span>
-      </label>
     </section>
 
     <section data-settings-section="widget-behavior" data-settings-panel="widget-behavior">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><div><h2>Widget behaviour</h2>
       <p class="hint">How the chat box behaves on the website. Per-day online hours are in General &rarr; Hours; the scheduler switch below turns them on/off.</p></div></div>
       <input type="hidden" name="widget_behavior_present" value="1">
+      <label class="chat-check">
+        <input type="checkbox" name="property_active" value="1" <%= cfg.propertyActive !== false ? 'checked' : '' %>>
+        <span>Show chat widget on the website<small>Off hides the chat button and box completely.</small></span>
+      </label>
       <label class="chat-check">
         <input type="checkbox" name="widget_status_enabled" value="1" <%= cfg.widgetStatusEnabled ? 'checked' : '' %>>
         <span>Widget status on<small>Off shows the widget as offline.</small></span>
@@ -765,28 +766,12 @@
         <span>Show agent typing to visitor</span>
       </label>
       <label class="chat-check">
-        <input type="checkbox" name="visitor_typing_shown" value="1" <%= cfg.visitorTypingShown ? 'checked' : '' %>>
-        <span>Show visitor typing to agents<small>Live draft preview in the console.</small></span>
-      </label>
-      <label class="chat-check">
         <input type="checkbox" name="tab_title_notification" value="1" <%= cfg.tabTitleNotification ? 'checked' : '' %>>
         <span>Browser tab title notification<small>Tab title flashes on a new message.</small></span>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="emoji_enabled" value="1" <%= cfg.emojiEnabled ? 'checked' : '' %>>
         <span>Emoji on<small>Off hides the emoji button.</small></span>
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="file_upload_enabled" value="1" <%= cfg.fileUploadEnabled ? 'checked' : '' %>>
-        <span>File upload on<small>Off hides attach/voice buttons.</small></span>
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="chat_rating_enabled" value="1" <%= cfg.chatRatingEnabled ? 'checked' : '' %>>
-        <span>Chat rating on</span>
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="email_transcript_enabled" value="1" <%= cfg.emailTranscriptEnabled ? 'checked' : '' %>>
-        <span>Email transcript on</span>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="scheduler_enabled" value="1" <%= cfg.schedulerEnabled ? 'checked' : '' %>>
@@ -923,24 +908,6 @@
         <input type="text" name="booking_times" value="<%= (cfg.bookingTimes || []).join(',') %>"></label>
     </section>
 
-    <section data-settings-section="roundup" data-settings-panel="email">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📬</span><div><h2>Weekly roundup email</h2>
-      <p class="hint">A weekly summary email (chats, open, rated) — sent only when the shop mailer is configured.</p></div></div>
-      <input type="hidden" name="roundup_present" value="1">
-      <label class="chat-check"><input type="checkbox" name="weekly_roundup_enabled" value="1" <%= cfg.weeklyRoundupEnabled ? 'checked' : '' %>><span>Weekly roundup on</span></label>
-      <label class="chat-field">Roundup email <input type="email" name="roundup_email" value="<%= cfg.roundupEmail %>" placeholder="Leave blank to use alert email"></label>
-    </section>
-
-    <section data-settings-section="mail-notifications" data-settings-panel="mail-notifications">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">✉️</span><div><h2>Mail Notifications</h2>
-      <p class="hint">Email addresses (admin, agent or department) for each report. Sent via the shop mailer when configured; leave blank to turn off.</p></div></div>
-      <input type="hidden" name="mail_notifications_present" value="1">
-      <label class="chat-field">Email transcript to <input type="email" name="mail_notify_transcript" value="<%= cfg.mailNotifyTranscript %>"></label>
-      <label class="chat-field">New ticket to <input type="email" name="mail_notify_ticket" value="<%= cfg.mailNotifyTicket %>"></label>
-      <label class="chat-field">Offline submission to <input type="email" name="mail_notify_offline" value="<%= cfg.mailNotifyOffline %>"></label>
-      <label class="chat-field">Missed chat report to <input type="email" name="mail_notify_missed" value="<%= cfg.mailNotifyMissed %>"></label>
-    </section>
-
     <section data-settings-section="privacy" data-settings-panel="privacy">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><div><h2>Privacy &amp; restrictions</h2>
       <p class="hint">Widget domain restriction, console IP restriction, visitor IP recording, widget API secure mode and data retention.</p></div></div>
@@ -951,31 +918,22 @@
       <label class="chat-field">Widget API secure-mode secret (write-only) <input type="password" name="widget_api_secret" autocomplete="new-password" placeholder="<%= cfg.widgetApiSecret ? 'Saved — leave blank to keep' : 'Set a secret for HMAC hash verification' %>"></label>
       <label class="chat-check"><input type="checkbox" name="clear_widget_api_secret" value="1"><span>Clear secure-mode secret</span></label>
       <h3>Widget JavaScript API</h3>
-      <p class="hint">On your website: <code>GoinceChat.maximize()</code>, <code>hideWidget()</code>, <code>setAttributes({plan:'pro'})</code>, <code>addTags(['vip'])</code>, <code>addEvent('checkout')</code>, <code>customStyle({css:'...'})</code>, <code>switchWidget(profileId)</code>, events <code>onLoad / onChatStarted / onChatEnded / onTagsUpdated</code>… Secure mode: send <code>GoinceChat.setVisitor({name, hash})</code> where hash = HMAC-SHA256(secret, visitor identifier).</p>
+      <p class="hint">Widget API: <code>GoinceChat.maximize()</code>, <code>hideWidget()</code>, <code>setAttributes()</code>, <code>addTags()</code>.</p>
       <h3>Data retention</h3>
       <p class="hint">Closed chats auto-delete after the period chosen in General → Retention. Delete a contact or export visitor data from the Contacts page.</p>
     </section>
 
     <section data-settings-section="overview" data-settings-panel="overview">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏠</span><div><h2>Overview</h2>
-      <p class="hint">Your property: name, image (Branding logo), URL, status, timezone and language.</p></div></div>
-      <input type="hidden" name="overview_present" value="1">
-      <label class="chat-field">Property name <input type="text" name="property_name" value="<%= cfg.propertyName %>" placeholder="<%= cfg.shopName || 'Goince' %>"></label>
-      <label class="chat-field">Property URL <input type="url" name="property_url" value="<%= cfg.propertyUrl %>" placeholder="https://goince.com"></label>
-      <label class="chat-check"><input type="checkbox" name="property_active" value="1" <%= cfg.propertyActive !== false ? 'checked' : '' %>><span>Property active (inactive hides the widget)</span></label>
-      <label class="chat-field">Timezone
-        <select name="property_timezone">
-          <% ['Asia/Dhaka','Asia/Kolkata','Asia/Dubai','Europe/London','America/New_York','UTC'].forEach(function (tz) { %>
-          <option value="<%= tz %>"<%= cfg.propertyTimezone === tz ? ' selected' : '' %>><%= tz %></option>
-          <% }) %>
-        </select></label>
-      <label class="chat-field">Language
-        <select name="property_language">
-          <option value="en"<%= cfg.propertyLanguage === 'en' ? ' selected' : '' %>>English</option>
-          <option value="bn"<%= cfg.propertyLanguage === 'bn' ? ' selected' : '' %>>Bangla</option>
-        </select></label>
-      <label class="chat-field">Ticket Forwarding Email <input type="email" name="ticket_forwarding_email" value="<%= cfg.ticketForwardingEmail %>" placeholder="New tickets are forwarded here"></label>
-      <p class="hint">Property image: set the logo in Branding. One property (goince.com); use Widget profiles for extra widget configs.</p>
+      <p class="hint">Summary only — change each item in its own setting (links below).</p></div></div>
+      <table class="chat-ticket-table" style="min-width:0;"><tbody>
+        <tr><td>Brand / property name</td><td><b><%= cfg.brandName || cfg.propertyName || cfg.shopName || 'Goince' %></b> · <a href="/admin/settings#branding">Branding</a></td></tr>
+        <tr><td>Website</td><td><b><%= cfg.propertyUrl || 'https://goince.com' %></b></td></tr>
+        <tr><td>Chat widget</td><td><b><%= cfg.propertyActive !== false ? 'Shown on the website' : 'Hidden' %></b> · <a href="/admin/settings#chat-widget">Chat Widget</a></td></tr>
+        <tr><td>Widget language</td><td><b><%= cfg.widgetLanguage === 'bn' ? 'Bangla' : 'English' %></b> · <a href="/admin/settings#chat-widget">Chat Widget</a></td></tr>
+        <tr><td>Timezone</td><td><b><%= cfg.propertyTimezone || 'Asia/Dhaka' %></b> · <a href="/admin/settings#general">Operating hours</a></td></tr>
+        <tr><td>Email notifications</td><td><a href="/admin/settings#general">Email notifications</a></td></tr>
+      </tbody></table>
     </section>
 
 
@@ -995,7 +953,7 @@
 
     <section data-settings-section="calls" data-settings-panel="calls">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📞</span><div><h2>Voice &amp; video calls</h2>
-      <p class="hint">Browser-to-browser calls inside chat (not phone-number calling). Calls first try a direct connection (public STUN). On strict office/mobile networks a direct connection can fail — the optional Cloudflare TURN relay below carries the call then.</p></div></div>
+      <p class="hint">Browser-to-browser calls in chat. The optional TURN relay helps on strict networks.</p></div></div>
       <input type="hidden" name="calls_present" value="1">
       <label class="chat-check"><input type="checkbox" name="calls_enabled" value="1" <%= cfg.callsEnabled !== false ? 'checked' : '' %>><span>Voice &amp; video calls on</span></label>
       <label class="chat-check"><input type="checkbox" name="screen_share_enabled" value="1" <%= cfg.screenShareEnabled !== false ? 'checked' : '' %>><span>Screen share on</span></label>
@@ -1043,7 +1001,7 @@
           <option value="1440"<%= cfg.callReconnectGraceMinutes === 1440 ? ' selected' : '' %>>Up to 24 hours</option>
         </select>
         <small>An answered call never ends by itself while this is Never expire: if a phone browser is closed/killed or goes offline, the other side sees “Reconnecting” with the waiting time and can end the call manually; when the missing side returns — minutes or hours later — the same call resumes automatically. A chat with a waiting/reconnecting call also never auto-closes. Unanswered (ringing) calls still become “missed” as before. Only the owner/Admin can change this.</small></label>
-      <p class="hint"><b>Staying connected:</b> on PC the call runs in its own popup window, so refreshing/navigating the main page does not touch it. Video calls pop into a floating Picture-in-Picture window when you leave the page or switch apps (where the browser supports it — tap it to return; Mute/End/Return controls show where the browser allows). Audio calls keep a floating pill plus a persistent notification with Return/End. Honest limit: if the phone system kills the browser completely, sound pauses until the person reopens the page — then the same call resumes automatically; no website can keep audio playing after the browser itself is killed.</p>
+      <p class="hint"><b>Staying connected:</b> if the browser is closed, sound pauses until the person reopens the page — then the same call resumes.</p>
       <p class="hint">Calls are encrypted peer-to-peer (WebRTC DTLS-SRTP). That is not the WhatsApp/Signal end-to-end protocol, and there is no phone-number (PSTN) calling — both sides need this website/console open.</p>
       <h3 class="chat-settings-subhead">Cloudflare TURN relay (optional)</h3>
       <% if (typeof isOwner !== 'undefined' && isOwner) { %>
@@ -1068,7 +1026,7 @@
         <li>Copy the <b>Key ID</b> and the <b>secret</b> — Cloudflare shows the secret only once, so save it somewhere safe.</li>
         <li>Paste the Key ID and secret above, turn on <b>Use Cloudflare TURN relay</b>, then press <b>Save + Test connection</b>. Status should say <b>Connected</b>.</li>
       </ol>
-      <p class="hint">Cost: Cloudflare gives the first 1,000 GB of TURN traffic free every month — far more than normal support calls use; after that it is $0.05 per GB on your Cloudflare bill. If TURN is off, not set up, or Cloudflare has a problem, calls still try the direct connection exactly as before.</p>
+      <p class="hint">Cost: first 1,000 GB of TURN traffic free every month, then $0.05/GB.</p>
       <% } else { %>
       <p class="hint">TURN relay settings are owner/Admin only. Ask the owner if calls fail on strict networks.</p>
       <% } %>
@@ -1107,7 +1065,7 @@
 
   <section id="agents" data-settings-section="agents" data-settings-panel="agents">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents</h2>
-    <p class="hint">People who can sign in to this chat console with their own email and password. When an agent joins a chat, other agents see who joined it. Only you (the owner) can add, disable or remove agents. The Chat Login set from the shop admin panel is the owner agent below — change or remove that one in shop Settings &gt; Messages &gt; Chat Login.</p></div></div>
+    <p class="hint">Only the owner can add, disable or remove agents.</p></div></div>
     <% (typeof agents !== 'undefined' ? agents : []).forEach(function (a) { %>
     <div class="chat-agent-row">
       <div class="chat-agent-head">
@@ -1208,7 +1166,7 @@
 
   <section data-settings-section="my-sounds" data-settings-panel="sounds">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎵</span><div><h2>My sounds</h2>
-    <p class="hint">Upload your own ring or message sound (MP3, WAV or OGG, maximum 2 MB). It appears in the Sounds pickers above as “My sound”, and you can switch between built-in and uploaded sounds any time. Deleting a sound that is in use switches back to a built-in default.</p></div></div>
+    <p class="hint">Upload MP3, WAV or OGG (max 2 MB); it appears in the Sounds pickers.</p></div></div>
     <% if (typeof soundCfg !== 'undefined' && soundCfg && soundCfg.uploaded.length) { %>
       <% soundCfg.uploaded.forEach(function (snd) { %>
       <div class="chat-agent-row">
@@ -1237,7 +1195,7 @@
   </section>
   <% } else { %>
   <section data-settings-section="agents" data-settings-panel="agents">
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents &amp; sounds</h2>
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents</h2>
     <p class="hint">Only the owner can add agents and change the alert sounds. You are signed in as <%= (typeof adminName !== 'undefined' && adminName) ? adminName : adminEmail %> — ask the owner if you need an agent added or a sound changed. Turn sound on for this browser with the Sound button at the top.</p></div></div>
     <% if (typeof currentAgent !== 'undefined' && currentAgent && currentAgent.agentId) { %>
     <h3 style="margin:14px 0 8px;font-size:15px;">My photo</h3>
@@ -1333,7 +1291,7 @@
 
   <section id="branding" data-settings-section="branding" data-settings-panel="branding">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎨</span><div><h2>Branding — logo &amp; name</h2>
-    <p class="hint">Your logo and brand name show in this console's top bar, on the sign-in page, and in the chat box header on the website. Upload a PNG, JPG or WebP image (maximum 2 MB). SVG is not accepted for safety — please export it as PNG. Remove the logo any time to go back to the default 💬 mark.</p></div></div>
+    <p class="hint">Logo and name for the console, sign-in page and website chat box. PNG, JPG or WebP, max 2 MB.</p></div></div>
     <% const _branding = (typeof branding !== 'undefined' && branding) ? branding : { name: 'Goince Live Chat', widgetName: 'Goince', brandName: '', logoUrl: null }; %>
     <div class="chat-agent-row">
       <div class="chat-agent-head">
@@ -1352,16 +1310,12 @@
           <input type="file" name="file" accept="image/png,image/jpeg,image/webp" required>
           <small>Shown in the console top bar, the sign-in page and the website chat box header. A square or wide logo both work — it is fitted, never stretched.</small>
         </label>
-        <label class="chat-field">Brand name
-          <input type="text" name="brand_name" value="<%= _branding.brandName || '' %>" maxlength="80" placeholder="Goince Live Chat">
-          <small>Leave blank for the defaults: “Goince Live Chat” here and on the sign-in page, and your shop name in the website chat box.</small>
-        </label>
         <button type="submit" class="chat-btn chat-btn-sm"><%= _branding.logoUrl ? 'Change logo' : 'Upload logo' %></button>
       </form>
       <div class="chat-agent-forms" style="margin-top:12px;">
         <form method="POST" action="/admin/settings/branding/name">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <label>Brand name only <input type="text" name="brand_name" value="<%= _branding.brandName || '' %>" maxlength="80" placeholder="Goince Live Chat"></label>
+          <label>Brand name <input type="text" name="brand_name" value="<%= _branding.brandName || '' %>" maxlength="80" placeholder="Goince Live Chat"></label>
           <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save name</button>
         </form>
         <% if (_branding.logoUrl) { %>
@@ -1390,7 +1344,7 @@
         <textarea name="suggested_messages" rows="4" placeholder="ডেলিভারি চার্জ কত?&#10;অর্ডার করতে চাই"><%= (cfg.suggestedMessages || []).join('\n') %></textarea></label>
       <button type="submit" class="chat-btn chat-btn-sm">Save suggested messages</button>
     </form>
-    <p class="hint">Ready-made replies in the composer. Give one a shortcut (for example <b>delivery</b>) and agents can type <b>/delivery</b> in the reply box to insert it. {name} becomes the customer's name; {delivery_inside} / {delivery_outside} become the real delivery charges. You can also use {{customer_name}}, {{agent_name}}, {{order_id}}, {{customer_phone}}, {{customer_email}}, {{shop_name}}, {{delivery_inside}} and {{delivery_outside}} — they fill in for the open chat when the reply is inserted.</p></div></div>
+    <p class="hint">Ready-made replies. Type /shortcut in the reply box to insert one.</p></div></div>
     <% canned.forEach(function (c) { %>
     <div class="chat-canned-row">
       <form method="POST" action="/admin/settings/canned">
@@ -1484,9 +1438,9 @@
       </form>
     </div>
   </section>
-  <section data-settings-section="departments" id="settings-departments" data-settings-panel="departments">
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Your departments</h2>
-    <p class="hint">Create departments and tick the agents in each one. A chat in a department rings only those agents (the owner always rings). A department with no agents rings everyone, so a chat is never silent. Transferring a chat can also change its department.</p></div></div>
+  <section data-settings-section="departments-list" id="settings-departments" data-settings-panel="departments">
+    <h3 class="chat-settings-subhead">Your departments</h3>
+    <p class="hint">Tick the agents in each department. A department with no agents rings everyone, so a chat is never silent.</p>
     <% (typeof departments !== 'undefined' ? departments : []).forEach(function (d) { %>
     <div class="chat-canned-row">
       <form method="POST" action="/admin/settings/departments">
@@ -1563,10 +1517,6 @@
         <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save trigger</button>
       </form>
       <div class="chat-row-actions" style="margin-top:8px;">
-        <form method="POST" action="/admin/settings/triggers/<%= t.id %>/toggle">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= t.enabled ? 'Turn off' : 'Turn on' %></button>
-        </form>
         <form method="POST" action="/admin/settings/triggers/<%= t.id %>/delete" onsubmit="return confirm('Delete this trigger?');">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
@@ -1601,8 +1551,8 @@
   </section>
 
   <section data-settings-section="knowledge-base-articles" id="settings-knowledge-base" data-settings-panel="knowledge-base">
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📚</span><div><h2>Help articles</h2>
-    <p class="hint">Title, category and plain-text body. Published articles appear on the public <a href="/help" target="_blank" rel="noopener">help page</a> and can be quoted by auto reply. Untick Published to keep a draft hidden.</p></div></div>
+    <h3 class="chat-settings-subhead">Help articles</h3>
+    <p class="hint">Published articles appear on the public <a href="/help" target="_blank" rel="noopener">help page</a>. Untick Published to keep a draft hidden.</p>
     <% (typeof kbArticles !== 'undefined' ? kbArticles : []).forEach(function (a) { %>
     <div class="chat-canned-row">
       <form method="POST" action="/admin/settings/kb">
@@ -1628,10 +1578,6 @@
         <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save article</button>
       </form>
       <div class="chat-row-actions" style="margin-top:8px;">
-        <form method="POST" action="/admin/settings/kb/<%= a.id %>/toggle">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= a.published ? 'Unpublish' : 'Publish' %></button>
-        </form>
         <% if (a.published) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/help/<%= a.id %>" target="_blank" rel="noopener">View</a><% } %>
         <form method="POST" action="/admin/settings/kb/<%= a.id %>/delete" onsubmit="return confirm('Delete this help article?');">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -1715,6 +1661,9 @@
       'two-factor': 'security', 'auto-close': 'general',
       'history': 'general', 'saved-replies': 'shortcuts', 'canned': 'shortcuts',
       'widget': 'chat-widget', 'widget-appearance': 'chat-widget',
+      'widget-behavior': 'chat-widget', 'widget-content': 'chat-widget',
+      'widget-profiles': 'chat-widget', 'mail-notifications': 'general',
+      'email': 'general', 'roundup': 'general',
       'features': 'chat-widget', 'settings-calls': 'calls',
       'addons': 'auto-reply' };
     var savebar = document.querySelector('.chat-settings-savebar');

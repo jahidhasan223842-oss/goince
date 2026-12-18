@@ -92,7 +92,6 @@ expectOne('Reports', 'Manage');
 expectOne('Leads', 'Manage');
 expectOne('Agent chat', 'Manage');
 expectOne('Agent group chats', 'Manage');
-expectOne('Chat Stats', 'Manage'); // Stats
 expectOne('Search', 'Manage'); // under Manage > More
 expectOne('Chat Settings', 'Settings'); // incl. Agents/Saved replies/FAQ anchors
 expectOne('My Profile', 'Profile');
@@ -188,7 +187,7 @@ check('inbox: pagination and search keep an explicit view',
   // clicked (Widget behaviour pointed at #auto-reply).
   const items = [...settingsSrc.matchAll(/href="\/admin\/settings#([^"]+)" data-(?:essential|advanced)="1" data-settings-nav="([^"]+)"/g)];
   check('settings nav: every item hash matches its section key',
-    items.length === 26 && items.every((m) => m[1] === m[2]),
+    items.length === 22 && items.every((m) => m[1] === m[2]),
     items.filter((m) => m[1] !== m[2]).map((m) => m[1] + '->' + m[2]).join(','));
   check('settings nav: activate() marks exactly one item active',
     settingsSrc.includes("item.classList.toggle('is-active', active)"));
@@ -206,9 +205,9 @@ check('reports: preset normalised so select matches computed range',
   serverSrc.includes("['today', '7d', '30d', '90d', 'custom'].includes(req.query.preset)"));
 check('pipeline: stage normalised so select matches applied filter',
   serverSrc.includes('(cfg.dealStages || []).includes(req.query.stage)'));
-check('dashboard/stats range tabs: server-normalised single aria-current',
+check('dashboard/reports-stats range tabs: server-normalised single aria-current',
   serverSrc.includes("const days = req.query.days === '30' ? 30 : 7;")
-  && serverSrc.includes("const days = req.query.days === '7' ? 7 : req.query.days === '14' ? 14 : 30;"));
+  && serverSrc.includes("const statsDays = req.query.days === '7' ? 7 : req.query.days === '14' ? 14 : 30;"));
 
 // Theme toggle pressed state follows the actual theme in a DOM.
 {

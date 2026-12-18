@@ -2283,11 +2283,19 @@ function createApp(db, options) {
       online: presence.online,
       withinHours: presence.withinHours,
       // Phase 2 widget features (all owner-controlled in Settings).
+      // One invitation bubble only (merged): the old Attention
+      // grabber settings fold into Proactive so an owner who only
+      // enabled Attention keeps the same bubble, text and delay.
       proactive: {
-        enabled: !!cfg.proactiveEnabled,
-        message: chatConfig.substituteVariables(cfg.proactiveMessage, cfg, {}),
+        enabled: !!cfg.proactiveEnabled || !!cfg.attentionEnabled,
+        message: chatConfig.substituteVariables(
+          cfg.proactiveEnabled ? cfg.proactiveMessage
+            : (cfg.attentionEnabled ? (cfg.attentionText || cfg.proactiveMessage) : cfg.proactiveMessage), cfg, {}),
         productMessage: chatConfig.substituteVariables(cfg.proactiveProductMessage, cfg, {}),
-        delaySeconds: cfg.proactiveDelaySeconds,
+        delaySeconds: cfg.proactiveEnabled ? cfg.proactiveDelaySeconds
+          : (cfg.attentionEnabled && cfg.attentionDelaySeconds != null
+            ? cfg.attentionDelaySeconds : cfg.proactiveDelaySeconds),
+        animation: cfg.attentionAnimation !== false,
       },
       faqs: cfg.faqEnabled ? (await listFaqs(true)).map((f) => ({ id: f.id, question: f.question, answer: f.answer })) : [],
       csatEnabled: !!cfg.csatEnabled && cfg.chatRatingEnabled !== false,
@@ -2355,12 +2363,9 @@ function createApp(db, options) {
         position: tawk.cleanWidgetPosition(cfg.widgetPosition),
         countryMode: tawk.cleanCountryMode(cfg.widgetCountryMode),
         countries: tawk.cleanCountryCodes(cfg.widgetCountries),
-        attention: {
-          enabled: !!cfg.attentionEnabled,
-          text: chatConfig.substituteVariables(cfg.attentionText || '', cfg, {}),
-          animation: cfg.attentionAnimation !== false,
-          delaySeconds: cfg.attentionDelaySeconds == null ? 5 : cfg.attentionDelaySeconds,
-        },
+        // Merged into proactive above; kept disabled for old
+        // cached widget scripts so the bubble never shows twice.
+        attention: { enabled: false, text: '', animation: cfg.attentionAnimation !== false, delaySeconds: 0 },
       },
       // Auto-open minimized widget on a new agent message (owner
       // toggle, default ON) + the per-event sounds the widget
@@ -6031,12 +6036,9 @@ function createApp(db, options) {
         position: tawk.cleanWidgetPosition(cfg.widgetPosition),
         countryMode: tawk.cleanCountryMode(cfg.widgetCountryMode),
         countries: tawk.cleanCountryCodes(cfg.widgetCountries),
-        attention: {
-          enabled: !!cfg.attentionEnabled,
-          text: chatConfig.substituteVariables(cfg.attentionText || '', cfg, {}),
-          animation: cfg.attentionAnimation !== false,
-          delaySeconds: cfg.attentionDelaySeconds == null ? 5 : cfg.attentionDelaySeconds,
-        },
+        // Merged into proactive above; kept disabled for old
+        // cached widget scripts so the bubble never shows twice.
+        attention: { enabled: false, text: '', animation: cfg.attentionAnimation !== false, delaySeconds: 0 },
       },
         customerDraft: cfg.typingPreviewEnabled !== false
           && !isClosedConversation(conversation)
@@ -6110,12 +6112,9 @@ function createApp(db, options) {
         position: tawk.cleanWidgetPosition(cfg.widgetPosition),
         countryMode: tawk.cleanCountryMode(cfg.widgetCountryMode),
         countries: tawk.cleanCountryCodes(cfg.widgetCountries),
-        attention: {
-          enabled: !!cfg.attentionEnabled,
-          text: chatConfig.substituteVariables(cfg.attentionText || '', cfg, {}),
-          animation: cfg.attentionAnimation !== false,
-          delaySeconds: cfg.attentionDelaySeconds == null ? 5 : cfg.attentionDelaySeconds,
-        },
+        // Merged into proactive above; kept disabled for old
+        // cached widget scripts so the bubble never shows twice.
+        attention: { enabled: false, text: '', animation: cfg.attentionAnimation !== false, delaySeconds: 0 },
       },
         customerDraft: conversation && cfg.typingPreviewEnabled !== false
           && !isClosedConversation(conversation)
@@ -7826,6 +7825,51 @@ function createApp(db, options) {
       [articleId || null, kind, query ? String(query).slice(0, 190) : null]).catch(() => {});
   }
 
+  // Stats numbers (formerly the separate Stats page, now part of
+  // Reports): real numbers from this service's own DB, Asia/Dhaka
+  // dates, last 7/14/30 days.
+  async function statsData(days) {
+    let conversations = [];
+    let messages = [];
+    try {
+      [conversations] = await db.query(
+        `SELECT id, created_at, status, csat_rating, csat_comment, csat_reason, customer_name, resolved_at, closed_at
+           FROM chat_conversations
+          WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+        [days + 1]);
+    } catch (e) {
+      try {
+        [conversations] = await db.query(
+          'SELECT id, created_at, status FROM chat_conversations WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)',
+          [days + 1]);
+      } catch (e2) { conversations = []; }
+    }
+    try {
+      [messages] = await db.query(
+        `SELECT conversation_id, sender, created_at FROM chat_messages
+          WHERE sender IN ('customer', 'admin')
+            AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+          ORDER BY conversation_id ASC, created_at ASC, id ASC`,
+        [days + 1]);
+    } catch (e) { messages = []; }
+    const cfg = await getConfig();
+    const stats = phase2.computeStats(conversations, messages, days, new Date(),
+      cfg.firstResponseTargetMinutes);
+    const csatComments = conversations
+      .filter((c) => c.csat_comment)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, 20)
+      .map((c) => ({
+        id: c.id, name: c.customer_name || 'Guest',
+        rating: Number(c.csat_rating) || 0, comment: c.csat_comment,
+      }));
+    return {
+      stats, statsDays: days, csatComments,
+      formatDuration: phase2.formatDuration,
+      maxPerDay: Math.max(1, ...stats.perDay.map((d) => d.count)),
+    };
+  }
+
   // Reporting: volume, missed, offline, satisfaction, first
   // response, tickets, KB views/searches. Date presets + custom,
   // agent/tag filters, CSV download, simple bar chart in the view.
@@ -7879,6 +7923,8 @@ function createApp(db, options) {
   app.get('/admin/reports', requireAdminUi, async (req, res) => {
     try {
       const data = await reportData(req);
+      const statsDays = req.query.days === '7' ? 7 : req.query.days === '14' ? 14 : 30;
+      const statsInfo = await statsData(statsDays);
       if (req.query.format === 'csv') {
         const r = data.report;
         const csv = tawk.toCsv(['metric', 'value'], [
@@ -7892,6 +7938,16 @@ function createApp(db, options) {
           ['csat_comments', data.csatReasons.withComment],
           ...data.csatReasons.reasons.map((x) => ['csat_reason_' + x.key, x.count]),
           ...Object.entries(r.byDay).sort().map(([day, n]) => ['chats_' + day, n]),
+          ['stats_days', statsInfo.statsDays],
+          ['stats_chats_started', statsInfo.stats.totalChats],
+          ['stats_closed', statsInfo.stats.resolvedCount],
+          ['stats_first_response_median_seconds', statsInfo.stats.firstResponseMedianSeconds == null ? '' : statsInfo.stats.firstResponseMedianSeconds],
+          ['stats_first_response_average_seconds', statsInfo.stats.firstResponseAverageSeconds == null ? '' : statsInfo.stats.firstResponseAverageSeconds],
+          ['stats_first_response_within_target_percent', statsInfo.stats.firstResponseWithinTargetPercent == null ? '' : statsInfo.stats.firstResponseWithinTargetPercent],
+          ['stats_time_to_close_median_seconds', statsInfo.stats.resolutionMedianSeconds == null ? '' : statsInfo.stats.resolutionMedianSeconds],
+          ['stats_time_to_close_average_seconds', statsInfo.stats.resolutionAverageSeconds == null ? '' : statsInfo.stats.resolutionAverageSeconds],
+          ['stats_unanswered', statsInfo.stats.unansweredCount || 0],
+          ['stats_csat_percent', statsInfo.stats.csatPercent == null ? '' : statsInfo.stats.csatPercent],
         ]);
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename="chat-report.csv"');
@@ -7899,7 +7955,7 @@ function createApp(db, options) {
       }
       const identity = currentIdentity(req);
       return res.render('reports', {
-        ...data,
+        ...data, ...statsInfo,
         adminEmail: req.session.chatAdminEmail || '', adminName: identity.name,
         isOwner: identity.isOwner, currentAgent: identity, csrfToken: csrfToken(req),
       });
@@ -10995,10 +11051,21 @@ function createApp(db, options) {
         patch.widgetPosition = body.widget_position;
         patch.widgetCountryMode = body.widget_country_mode;
         patch.widgetCountries = body.widget_countries;
-        patch.attentionEnabled = body.attention_enabled === '1';
-        patch.attentionText = body.attention_text;
-        patch.attentionAnimation = body.attention_animation === '1';
-        patch.attentionDelaySeconds = body.attention_delay_seconds;
+        // Attention grabber merged into Proactive: the animation
+        // toggle now lives there. Legacy posts carrying the old
+        // attention fields still save them (folded into Proactive
+        // at read time); the new form sends none, so a save also
+        // clears the legacy switch - Proactive alone decides.
+        if (body.attention_animation !== undefined || isMainSettingsForm) {
+          patch.attentionAnimation = body.attention_animation === '1';
+        }
+        if (body.attention_enabled !== undefined) {
+          patch.attentionEnabled = body.attention_enabled === '1';
+          patch.attentionText = body.attention_text;
+          patch.attentionDelaySeconds = body.attention_delay_seconds;
+        } else if (isMainSettingsForm) {
+          patch.attentionEnabled = false;
+        }
       }
       if (body.widget_behavior_present === '1') {
         for (const [field, key] of [
@@ -11012,15 +11079,22 @@ function createApp(db, options) {
           ['message_preview_desktop','messagePreviewDesktop'],
           ['message_preview_mobile','messagePreviewMobile'],
           ['agent_typing_shown','agentTypingShown'],
-          ['visitor_typing_shown','visitorTypingShown'],
           ['tab_title_notification','tabTitleNotification'],
           ['emoji_enabled','emojiEnabled'],
-          ['file_upload_enabled','fileUploadEnabled'],
-          ['chat_rating_enabled','chatRatingEnabled'],
-          ['email_transcript_enabled','emailTranscriptEnabled'],
           ['scheduler_enabled','schedulerEnabled'],
         ]) patch[key] = body[field] === '1';
         patch.widgetClickAction = body.widget_click_action;
+        // Widget on/off moved here from the old Overview section
+        // (Overview is summary-only now).
+        if (body.property_active !== undefined || isMainSettingsForm) {
+          patch.propertyActive = body.property_active === '1';
+        }
+        // Legacy duplicate switches: honoured only when an old
+        // form actually sends them.
+        if (body.visitor_typing_shown !== undefined) patch.visitorTypingShown = body.visitor_typing_shown === '1';
+        if (body.file_upload_enabled !== undefined) patch.fileUploadEnabled = body.file_upload_enabled === '1';
+        if (body.chat_rating_enabled !== undefined) patch.chatRatingEnabled = body.chat_rating_enabled === '1';
+        if (body.email_transcript_enabled !== undefined) patch.emailTranscriptEnabled = body.email_transcript_enabled === '1';
       }
       if (body.widget_content_present === '1') {
         patch.onlineText = body.online_text; patch.awayText = body.away_text;
@@ -11059,6 +11133,8 @@ function createApp(db, options) {
         patch.mailNotifyTicket = body.mail_notify_ticket;
         patch.mailNotifyOffline = body.mail_notify_offline;
         patch.mailNotifyMissed = body.mail_notify_missed;
+        // Ticket forwarding merged into this one address.
+        patch.ticketForwardingEmail = body.mail_notify_ticket;
       }
       if (body.privacy_present === '1') {
         patch.allowedDomains = body.allowed_domains;
@@ -11115,6 +11191,14 @@ function createApp(db, options) {
         if (body.ring_interval_seconds !== undefined) {
           patch.ringIntervalSeconds = body.ring_interval_seconds;
         }
+      }
+      if (isMainSettingsForm) {
+        // One control each: legacy duplicate switches follow the
+        // canonical toggle the owner actually sees.
+        if (patch.uploadsEnabled !== undefined && body.file_upload_enabled === undefined) patch.fileUploadEnabled = patch.uploadsEnabled;
+        if (patch.csatEnabled !== undefined && body.chat_rating_enabled === undefined) patch.chatRatingEnabled = patch.csatEnabled;
+        if (patch.transcriptEnabled !== undefined && body.email_transcript_enabled === undefined) patch.emailTranscriptEnabled = patch.transcriptEnabled;
+        if (patch.typingPreviewEnabled !== undefined && body.visitor_typing_shown === undefined) patch.visitorTypingShown = patch.typingPreviewEnabled;
       }
       await updateConfig(patch);
       // A changed TURN key/token/toggle forgets the cached
@@ -12173,59 +12257,15 @@ function createApp(db, options) {
     }
   });
 
-  // Stats (Phase 2): real numbers from this service's own DB,
-  // Asia/Dhaka dates. 14 or 30 days.
-  app.get('/admin/stats', requireAdminUi, async (req, res) => {
-    try {
-      const days = req.query.days === '7' ? 7 : req.query.days === '14' ? 14 : 30;
-      let conversations = [];
-      let messages = [];
-      try {
-        [conversations] = await db.query(
-          `SELECT id, created_at, status, csat_rating, csat_comment, csat_reason, customer_name, resolved_at, closed_at
-             FROM chat_conversations
-            WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
-          [days + 1]);
-      } catch (e) {
-        // Unmigrated DB (no csat columns yet): count what exists.
-        try {
-          [conversations] = await db.query(
-            'SELECT id, created_at, status FROM chat_conversations WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)',
-            [days + 1]);
-        } catch (e2) { conversations = []; }
-      }
-      try {
-        [messages] = await db.query(
-          `SELECT conversation_id, sender, created_at FROM chat_messages
-            WHERE sender IN ('customer', 'admin')
-              AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
-            ORDER BY conversation_id ASC, created_at ASC, id ASC`,
-          [days + 1]);
-      } catch (e) { messages = []; }
-      const cfg = await getConfig();
-      const stats = phase2.computeStats(conversations, messages, days, new Date(),
-        cfg.firstResponseTargetMinutes);
-      const csatComments = conversations
-        .filter((c) => c.csat_comment)
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-        .slice(0, 20)
-        .map((c) => ({
-          id: c.id, name: c.customer_name || 'Guest',
-          rating: Number(c.csat_rating) || 0, comment: c.csat_comment,
-        }));
-      const presence = await presenceState();
-      res.render('stats', {
-        stats, days, csatComments,
-        csatReasons: improvements.csatReasonCounts(conversations),
-        formatDuration: phase2.formatDuration,
-        maxPerDay: Math.max(1, ...stats.perDay.map((d) => d.count)),
-        presenceOnline: presence.online, presenceOverride: presence.cfg.presenceOverride,
-        adminEmail: req.session.chatAdminEmail || '', adminName: currentIdentity(req).name, isOwner: currentIdentity(req).isOwner, currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
-      });
-    } catch (err) {
-      console.error('Chat service: stats page error:', err);
-      res.status(500).send('Could not load chat stats. Please try again.');
+  // Stats merged into Reports (one page): old Stats links and
+  // bookmarks land on Reports with the same period preserved.
+  app.get('/admin/stats', requireAdminUi, (req, res) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(req.query || {})) {
+      if (typeof value === 'string') params.set(key, value);
     }
+    params.set('days', req.query.days === '7' ? '7' : req.query.days === '14' ? '14' : '30');
+    return res.redirect('/admin/reports?' + params.toString() + '#stats');
   });
 
   // ---------- 404 (professional, no Express default) ----------

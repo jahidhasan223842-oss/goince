@@ -45,8 +45,8 @@ check('dark glass surface + borders #22336b / #2a3a75',
   rule(/--surface: rgba\(19, 30, 66, \.74\);/)
   && rule(/--border: #22336b; --border-strong: #2a3a75;/));
 check('gradient token cyan->violet->magenta',
-  rule(/--mn-grad: linear-gradient\(90deg, #0891b2, #7c3aed, #db2777\);/)
-  && rule(/--mn-grad-bright: linear-gradient\(90deg, #06b6d4, #8b5cf6, #ec4899\);/));
+  rule(/--mn-grad: linear-gradient\(90deg, #0e7490, #6d28d9, #be185d\);/)
+  && rule(/--mn-grad-bright: linear-gradient\(90deg, #0e7490, #7c3aed, #db2777\);/));
 check('light mode: clean white/neutral + navy text, gradient accent only',
   rule(/:root \{[\s\S]*?--admin-bg: #f4f6f9; --bg: #f4f6f9;/)
   && rule(/--text: #14213d; --text-strong: #0b1730;/)
@@ -89,7 +89,7 @@ check('waiting chat: gradient-tinted card + amber Waiting badge',
 check('conversation radial glow top-right',
   rule(/\.chat-box \{\s*background:\s*radial-gradient\(640px 420px at 102% -8%, rgba\(219, 39, 119, \.18\)/));
 check('own bubble gradient cyan->violet, customer deep navy #1c2b66',
-  rule(/--mn-grad-bubble: linear-gradient\(135deg, #0891b2, #7c3aed\);/)
+  rule(/--mn-grad-bubble: linear-gradient\(135deg, #0e7490, #6d28d9\);/)
   && rule(/\.chat-admin-bubble, html\[data-theme="dark"\] \.chat-admin-bubble \{\s*background: var\(--mn-grad-bubble\);/)
   && rule(/html\[data-theme="dark"\] \.chat-customer \{\s*background: #1c2b66;/));
 check('bubbles rounded 20px, composer pill glass 24px',
@@ -100,7 +100,7 @@ check('bubbles rounded 20px, composer pill glass 24px',
 // --- page coverage: every console view includes the head ---
 const consoleViews = [
   'conversations', 'conversation', 'dashboard', 'settings', 'calls',
-  'tickets', 'ticket', 'contacts', 'contact', 'reports', 'stats',
+  'tickets', 'ticket', 'contacts', 'contact', 'reports',
   'login', 'profile', 'visitors', 'pipeline', 'activities',
   'bookings', 'admin-feedback', 'leads', 'agent-chat',
   'agent-thread', 'agent-groups', 'multi-chat', 'global-search',
@@ -132,15 +132,16 @@ for (const title of ['Inbox', 'Dashboard', 'Chat Settings', 'Sign in',
     { filename: path.join(root, 'chat-service/views/partials/head.ejs') });
   check('served head for "' + title + '" carries the neon layer',
     html.includes('MIDNIGHT NEON PREMIUM') && html.includes('#070d1f')
-    && html.includes('linear-gradient(90deg, #0891b2, #7c3aed, #db2777)'));
+    && html.includes('linear-gradient(90deg, #0e7490, #6d28d9, #be185d)'));
 }
 const adminHtml = ejs.render(head,
   { title: 'Inbox', adminEmail: 'owner@example.com', csrfToken: 'x' },
   { filename: path.join(root, 'chat-service/views/partials/head.ejs') });
-check('signed-in shell keeps menubar + presence pill markup',
+check('signed-in shell keeps menubar + one presence control, no duplicate search on Inbox',
   adminHtml.includes('<header class="admin-topbar">')
-  && adminHtml.includes('chat-presence-pill')
-  && adminHtml.includes('id="admin-topbar-search-btn"')
+  && !adminHtml.includes('chat-top-pill chat-presence-pill')
+  && adminHtml.includes('Go away (you are Online)')
+  && !adminHtml.includes('id="admin-topbar-search-btn"')
   && adminHtml.includes('id="chat-theme-toggle"'));
 
 // --- mobile + no-regression guards ---

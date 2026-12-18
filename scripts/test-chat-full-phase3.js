@@ -413,7 +413,7 @@ function settingsForm(csrf, extra) {
       r.status === 201 && webhooks.length === 0, String(webhooks.length));
     const { page, csrf } = await client.csrfFrom('/admin/settings');
     check('settings: email section + not-configured notice shown',
-      page.text.includes('Email alerts')
+      page.text.includes('Email notifications')
       && page.text.includes('Email is not configured yet')
       && page.text.includes('EMAIL_USER')
       && page.text.includes('Alert email address')

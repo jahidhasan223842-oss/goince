@@ -363,7 +363,6 @@
   var originalTitle = document.title;
   var titleTimer = null;
   var visitorCountryCode = null;
-  var attentionTimer = null;
   var triggerTimers = {};
   var pageLoadedAt = Date.now();
   var hasOpened = false;
@@ -1701,7 +1700,6 @@
     if (cfg.widget) {
       widgetCfg = cfg.widget;
       applyWidgetAppearance();
-      scheduleAttention();
       if (widgetCfg.countryMode && widgetCfg.countryMode !== 'all'
           && Array.isArray(widgetCfg.countries) && widgetCfg.countries.length
           && !visitorCountryCode) {
@@ -1859,26 +1857,8 @@
     root.style.display = visible ? '' : 'none';
     if (!visible && open) setOpen(false);
   }
-  // Attention grabber: bubble + optional button animation, once
-  // per visit (dismissing the bubble remembers for the session).
-  function scheduleAttention() {
-    var att = widgetCfg && widgetCfg.attention;
-    if (!att || !att.enabled || !att.text) return;
-    var dismissed = false;
-    try { dismissed = sessionStorage.getItem('glc-attention-dismissed') === '1'; } catch (e) { /* ignore */ }
-    if (dismissed || open || hasOpened || attentionTimer !== null) return;
-    var delay = Math.max(0, Number(att.delaySeconds) || 0) * 1000;
-    attentionTimer = setTimeout(function () {
-      attentionTimer = null;
-      if (open || hasOpened || Object.keys(renderedIds).length > 0) return;
-      var bubble = document.getElementById('glc-proactive');
-      var text = document.getElementById('glc-proactive-text');
-      if (!bubble || !text || !bubble.hidden) return;
-      text.textContent = att.text;
-      bubble.hidden = false;
-      if (att.animation !== false) root.classList.add('glc-attention');
-    }, delay);
-  }
+  // One invitation bubble (Proactive; the old Attention grabber
+  // merged into it, animation included).
   function scheduleProactive() {
     if (!proactiveCfg || !proactiveCfg.enabled) return;
     var dismissed = false;
@@ -1899,16 +1879,13 @@
         ? proactiveCfg.productMessage : (proactiveCfg.message || '');
       if (!text.textContent) return;
       bubble.hidden = false;
+      if (proactiveCfg.animation !== false) root.classList.add('glc-attention');
     }, delay);
   }
   function hideProactive(remember) {
     var bubble = document.getElementById('glc-proactive');
     if (bubble) bubble.hidden = true;
     root.classList.remove('glc-attention');
-    if (attentionTimer !== null) { clearTimeout(attentionTimer); attentionTimer = null; }
-    if (remember) {
-      try { sessionStorage.setItem('glc-attention-dismissed', '1'); } catch (e) { /* ignore */ }
-    }
     if (proactiveTimer !== null) { clearTimeout(proactiveTimer); proactiveTimer = null; }
     if (remember) {
       try { localStorage.setItem('glc-proactive-dismissed', '1'); } catch (e) { /* ignore */ }
@@ -6688,6 +6665,20 @@
   } else {
     wireCallButtons();
   }
+  // Partial-navigation teardown: an active call blocks the swap
+  // (foot guard), so here the call is idle — stop ring/vibration,
+  // drop the body-level minimized tile (it would otherwise stay
+  // behind with this page's dead listeners) and release media.
+  if (window.__chatPageOnCleanup) window.__chatPageOnCleanup(function () {
+    try { stopIncomingAlerts(); } catch (e) {}
+    var tile = document.getElementById('glc-call-tile');
+    if (tile && tile.parentNode) tile.parentNode.removeChild(tile);
+    [callState.stream, callState.screenStream, callState.remoteStream].forEach(function (st) {
+      if (st && st.getTracks) st.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    });
+    if (callState.pc) { try { callState.pc.close(); } catch (e) {} callState.pc = null; }
+    if (callState.audioCtx && callState.audioCtx.close) callState.audioCtx.close().catch(function () {});
+  });
   // ==== WhatsApp-style call extras (feat/chat-whatsapp-call) ====
   // Switch voice<->video, camera flip, speaker/output choice,
   // audio-processing + HD quality controls, video effects

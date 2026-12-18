@@ -496,7 +496,7 @@ function capFieldValue(html, name) {
       caps.html.includes('Assalamu Alaikum!') && caps.video === '200');
 
     // ---------- admin-panel shell on every console page ----------
-    for (const [pathName, label] of [['/admin', 'inbox'], ['/admin/settings', 'settings'], ['/admin/stats', 'stats']]) {
+    for (const [pathName, label] of [['/admin', 'inbox'], ['/admin/settings', 'settings'], ['/admin/reports', 'reports']]) {
       const shellPage = await owner.get(pathName);
       check(`admin shell: ${label} has admin menubar + drawer + breadcrumb + floating cards`,
         shellPage.text.includes('<header class="admin-topbar">')
@@ -531,7 +531,7 @@ function capFieldValue(html, name) {
     check('sections dom: card grid landing on load (8 essential cards, no section open)',
       visiblePanels().length === 0
       && !!doc.getElementById('settings-nav')
-      && doc.querySelectorAll("[data-settings-nav]").length === 26
+      && doc.querySelectorAll("[data-settings-nav]").length === 22
       && doc.querySelectorAll('#settings-essential-cards [data-essential="1"]').length === 8
       && doc.getElementById('settings-advanced').hidden === true
       && doc.getElementById('settings-back').hidden === true,
@@ -546,7 +546,7 @@ function capFieldValue(html, name) {
     dom.window.location.hash = '#features';
     dom.window.dispatchEvent(new dom.window.Event('hashchange'));
     check('sections dom: #features hash shows Chat Widget section',
-      visiblePanels().every((n) => ['widget', 'widget-appearance', 'features'].includes(n))
+      visiblePanels().every((n) => ['widget', 'widget-appearance', 'features', 'widget-behavior', 'widget-content', 'widget-profiles'].includes(n))
       && visiblePanels().includes('features')
       && doc.querySelector('[data-settings-nav="chat-widget"]').classList.contains('is-active'),
       visiblePanels().join(','));

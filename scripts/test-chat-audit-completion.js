@@ -597,8 +597,8 @@ async function boot(db, webhooks) {
       && r.json.messages.some((m) => m.message === 'Chat closed automatically due to inactivity'));
 
     // ---------- stats page ----------
-    r = await owner.get('/admin/stats');
-    check('stats page: resolution/unanswered/target cards + CSAT comment listed',
+    r = await owner.get('/admin/reports');
+    check('reports (stats merged): resolution/unanswered/target cards + CSAT comment listed',
       r.text.includes('Time to close (median')
       && r.text.includes('no agent reply yet')
       && r.text.includes('First replies within')

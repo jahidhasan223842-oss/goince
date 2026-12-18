@@ -166,7 +166,6 @@
       <h3 data-i18n="addParticipant">ব্যক্তি যোগ করুন</h3>
       <div class="row">
         <input type="text" id="invite-link" readonly aria-label="Invite link" style="flex:1;min-width:min(220px,100%);padding:10px;border-radius:10px;border:1px solid rgba(37,211,102,.45);background:#0b141a;color:#fff;">
-        <button type="button" class="btn ghost" id="invite-copy"><span data-i18n="copyLink">লিংক কপি করুন</span></button>
       </div>
       <p class="hint" data-i18n="inviteNote">এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।</p>
       <div class="row" id="invite-agent-row" hidden style="margin-top:10px;">
@@ -355,7 +354,6 @@
   }
   el('copy-link').addEventListener('click', function () { copyText(location.href, this); });
   el('invite-link').value = location.href;
-  el('invite-copy').addEventListener('click', function () { copyText(location.href, this); });
   if (ROOM.scheduledAt) {
     var note = el('scheduled-note');
     note.hidden = false;

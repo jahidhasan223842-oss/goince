@@ -702,10 +702,14 @@ function uploadBody(filename, bytes, caption) {
     { id: db.state.nextMsg++, conversation_id: conv.id, sender: 'customer', message: 'seed q', created_at: new Date(now - 10 * 60000) },
     { id: db.state.nextMsg++, conversation_id: conv.id, sender: 'admin', message: 'seed a', created_at: new Date(now - 8 * 60000) });
   r = await client.get('/admin/stats?days=14');
-  check('stats page: cards + per-day chart render real numbers',
+  check('stats merged: old URL redirects to Reports with period', r.status === 302
+    && String(r.headers.get('location') || '') === '/admin/reports?days=14#stats',
+    r.text.slice(0, 200));
+  r = await client.get('/admin/reports?days=14');
+  check('reports: stats cards + per-day chart render real numbers',
     r.status === 200 && r.text.includes('Chats started (14 days)')
     && r.text.includes('Customer satisfaction') && r.text.includes('100%')
-    && r.text.includes('chat-bar'), r.text.slice(0, 200));
+    && r.text.includes('Chats per day'), r.text.slice(0, 200));
 
   // Delete removes attachment files
   const { csrf: delCsrf } = await client.csrfFrom(`/admin/conversations/${conv.id}`);

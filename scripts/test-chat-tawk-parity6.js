@@ -756,7 +756,7 @@ const crypto = require('crypto');
       mail_notify_ticket: 'tickets@example.com', mail_notify_missed: 'missed@example.com',
     });
     res = await owner.get('/admin/settings');
-    check('mail notifications saved', res.text.includes('Mail Notifications')
+    check('mail notifications saved (Email notifications section)', res.text.includes('Email notifications')
       && res.text.includes('tickets@example.com'));
 
     // custom tabs

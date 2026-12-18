@@ -700,10 +700,10 @@ const chatConfig = require('../chat-service/lib/chat-config');
   const settingsEjs = read('chat-service/views/settings.ejs');
   check('settings audit: essential first, rest under Advanced (all tawk sections kept)',
     ['Advanced settings', 'Overview', 'Channels', 'Integrations',
-      'Agents', 'Mail Notifications', 'Ban List',
-      'Ticket Forwarding Email', 'Widget live preview', 'Live preview',
+      'Agents', 'Email notifications', 'Ban List',
+      'Widget live preview', 'Live preview',
       'Suggested messages'].every((k) => settingsEjs.includes(k)));
-  check('settings nav: 26 sections (incl. Calls; duplicate Contacts/Add-ons removed)', (settingsEjs.match(/data-settings-nav="/g) || []).length === 26);
+  check('settings nav: 22 sections (incl. Calls; duplicates merged)', (settingsEjs.match(/data-settings-nav="/g) || []).length === 22);
 
   const db = makeDb();
   const hash = (pw) => bcrypt.hashSync(pw, 4);
@@ -718,7 +718,7 @@ const chatConfig = require('../chat-service/lib/chat-config');
     await customer.postJson('/api/conversations', { identifier: 'b'.repeat(32), name: 'Rahim', message: 'hello two' });
 
     let res = await owner.get('/admin/settings');
-    check('settings page: overview section (Add-ons duplicate removed)', res.text.includes('Property name')
+    check('settings page: overview summary section (duplicates removed)', res.text.includes('Brand / property name')
       && !res.text.includes('data-settings-nav="addons"'));
 
     let { csrf } = await owner.csrf('/admin/settings');

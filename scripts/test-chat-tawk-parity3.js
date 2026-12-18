@@ -634,9 +634,10 @@ const chatSchema = require('../chat-service/lib/schema');
       && res.json.config.content.preChat.nameRequired === true
       && res.json.config.content.consentEnabled === true);
     res = await owner.get('/admin/settings');
-    check('settings: behaviour/content/ban-list nav + sections',
-      res.text.includes('data-settings-nav="widget-behavior"')
-      && res.text.includes('data-settings-nav="widget-content"')
+    check('settings: behaviour/content merged into Chat Widget + ban-list nav',
+      res.text.includes('data-settings-nav="chat-widget"')
+      && res.text.includes('data-settings-panel="widget-behavior"')
+      && res.text.includes('data-settings-panel="widget-content"')
       && res.text.includes('data-settings-nav="ban-list"')
       && res.text.includes('Widget behaviour') && res.text.includes('Ban List')
       && res.text.includes('Invite an agent by email'));
