@@ -641,6 +641,25 @@
     return id;
   }
   var identifier = chatId();
+  // Stale visitor session recovery: after a server/secret change an
+  // old stored identity/token can make send/end fail forever.
+  // Clear it and start fresh automatically (profile is kept).
+  // Blocked/off 403s are NOT reset — that would evade a block.
+  function isStaleSessionError(status, data) {
+    if (status === 401) return true;
+    if (status !== 403) return false;
+    if (data && (data.blocked || data.liveChatOff)) return false;
+    var err = String((data && data.error) || '');
+    if (/blocked|unavailable for this visitor|turned off/i.test(err)) return false;
+    return true;
+  }
+  function resetVisitorSession() {
+    try { localStorage.removeItem('glc-chat-id'); } catch (e) {}
+    contextToken = null; contextFetchedAt = 0; contextAttemptedAt = 0;
+    contextPushedToken = null; conversationId = null;
+    identifier = chatId();
+    return identifier;
+  }
 
   // Remembered profile (name/phone/email) — asked once, skippable.
   var profile = null;
@@ -2209,7 +2228,7 @@
     sendQueue = run.then(function () {}, function () {});
     return run;
   }
-  function sendNow(text) {
+  function sendNow(text, retriedFresh) {
     var message = String(text || '').trim();
     if (!message) return Promise.resolve(false);
     if (message.length > 2000) {
@@ -2241,6 +2260,10 @@
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           if (!res.ok) {
+            if (!retriedFresh && isStaleSessionError(res.status, data)) {
+              resetVisitorSession();
+              return loadContext().then(function () { return sendNow(text, true); });
+            }
             if (data && data.closed) setClosed(true);
             showNotice(((res.status === 400 || res.status === 403 || res.status === 409 || res.status === 413 || res.status === 429) && data && data.error) || t('couldNotSend'));
             return false;
@@ -2531,7 +2554,17 @@
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (endBtn) endBtn.disabled = false;
-        if (!res.ok) { showNotice(t('couldNotClose')); return; }
+        if (!res.ok) {
+          // End must never be a no-op: stale session -> clear it and
+          // start a fresh chat automatically.
+          resetVisitorSession();
+          chatClosed = false;
+          resetThreadForNewChat();
+          setClosed(false);
+          showThread();
+          refresh();
+          return;
+        }
         if (data.conversationId) conversationId = data.conversationId;
         if (data.csatRating) csatRating = data.csatRating;
         if (data.profile) applyServerProfile(data.profile);
@@ -2540,7 +2573,12 @@
       });
     }).catch(function () {
       if (endBtn) endBtn.disabled = false;
-      showNotice(t('couldNotClose'));
+      resetVisitorSession();
+      chatClosed = false;
+      resetThreadForNewChat();
+      setClosed(false);
+      showThread();
+      refresh();
     });
   }
   function startNewChat() {
@@ -8586,5 +8624,5 @@
   reportVisitor();
   fireApiEvent('onLoad');
 
-  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound, reportVisitor: reportVisitor, applyWidgetAppearance: applyWidgetAppearance };
+  window.GoinceLiveChat = { refresh: refresh, send: send, checkPresence: checkPresence, loadConfig: loadConfig, loadContext: loadContext, maybePushContext: maybePushContext, applyAccountIdentity: applyAccountIdentity, endChat: endChat, startNewChat: startNewChat, reportCurrentPage: reportCurrentPage, playWidgetSound: playWidgetSound, reportVisitor: reportVisitor, applyWidgetAppearance: applyWidgetAppearance, resetVisitorSession: resetVisitorSession, isStaleSessionError: isStaleSessionError, getIdentifier: function () { return identifier; } };
 })();
