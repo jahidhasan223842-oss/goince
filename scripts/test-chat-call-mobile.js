@@ -203,11 +203,12 @@ async function domChecks() {
       'glc-call-x-chatpanel', 'glc-call-x-ended']
       .every((id) => d.getElementById(id) && d.getElementById(id).hidden === true));
   const sheet = d.getElementById('glc-call-sheet');
-  check('jsdom: effects/reactions/hand/chat/hold/people/share inside sheet, flip NOT in sheet',
-    ['glc-call-x-effects', 'glc-call-x-react', 'glc-call-x-hand', 'glc-call-x-chat',
+  check('jsdom: reactions/hand/chat/hold/people/share inside sheet, flip NOT in sheet, no effects in 1:1',
+    ['glc-call-x-react', 'glc-call-x-hand', 'glc-call-x-chat',
       'glc-call-x-hold', 'glc-call-x-people', 'glc-call-share']
       .every((id) => sheet.querySelector('#' + id))
-    && !sheet.querySelector('#glc-call-x-flip'));
+    && !sheet.querySelector('#glc-call-x-flip')
+    && !sheet.querySelector('#glc-call-x-effects'));
   const more = d.getElementById('glc-call-x-more');
   check('jsdom: ⋯ is top-right class, hidden while idle',
     more.className.includes('glc-call-more-top'));

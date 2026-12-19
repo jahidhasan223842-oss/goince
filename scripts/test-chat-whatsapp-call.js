@@ -55,7 +55,7 @@ check('config: WhatsApp call defaults on, silence-unknown off',
   (() => {
     const cfg = chatConfig.sanitizeConfig({});
     return cfg.groupCallsEnabled === true && cfg.callLinksEnabled === true
-      && cfg.scheduledCallsEnabled === true && cfg.voiceChatEnabled === true
+      && cfg.scheduledCallsEnabled === false && cfg.voiceChatEnabled === false // removed (owner slim-down)
       && cfg.callEffectsEnabled === true && cfg.silenceUnknownCallers === false
       && cfg.callQuality === 'auto' && cfg.maxGroupParticipants === 8;
   })());
@@ -102,11 +102,13 @@ check('room page: mesh grid/speaker/pin/hand/host/chat/share/effects',
       'waiting-card', 'preview-video', 'setSinkId', 'requestPictureInPicture']
       .every((s) => room.includes(s));
   })());
-check('calls page: link/group/scheduled/voice-chat/history',
+check('calls page: link/group/history (scheduled/voice removed)',
   (() => {
     const page = read('chat-service/views/calls.ejs');
-    return ['calls-new-link', 'calls-new-group', 'calls-schedule-form',
-      '/admin/calls/voice-chat', 'Call history'].every((s) => page.includes(s));
+    return ['calls-new-link', 'calls-new-group', 'Call history']
+      .every((s) => page.includes(s))
+      && !page.includes('calls-schedule-form')
+      && !page.includes('/admin/calls/voice-chat');
   })());
 
 // ---------- static: shared client ----------
@@ -132,11 +134,9 @@ check('client: audio processing + HD quality constraints',
   && widgetBlock.includes('autoGainControl')
   && widgetBlock.includes('data-saver')
   && widgetBlock.includes('maxBitrate'));
-check('client: effects canvas + performance guard + honest note',
-  widgetBlock.includes('captureStream')
-  && widgetBlock.includes('slowFrames')
-  && widgetBlock.includes('effectsNote')
-  && widgetBlock.includes('bg-teal'));
+check('client: NO effects UI in 1:1 (group links only)',
+  !widgetBlock.includes('glc-call-x-effects')
+  && !widgetBlock.includes('glc-call-x-effectsel'));
 check('client: ringtone choices + vibration + flash',
   widgetBlock.includes('playRingtoneOnce')
   && widgetBlock.includes('navigator.vibrate')
@@ -165,8 +165,8 @@ check('client: Bangla widget strings + English console strings',
 check('client: honest encryption copy, no WhatsApp E2EE claim',
   !/signal protocol|whatsapp.*end-to-end/i.test(widgetBlock));
 check('settings UI: all WhatsApp toggles present',
-  ['group_calls_enabled', 'call_links_enabled', 'scheduled_calls_enabled',
-    'voice_chat_enabled', 'call_waiting_room_enabled', 'call_effects_enabled',
+  ['group_calls_enabled', 'call_links_enabled',
+    'call_waiting_room_enabled', 'call_effects_enabled',
     'call_reactions_enabled', 'call_vibration_enabled',
     'silence_unknown_callers', 'call_quality', 'call_ringtone',
     'max_group_participants', 'whatsapp_calls_present']
@@ -573,9 +573,9 @@ check('settings UI: all WhatsApp toggles present',
     // ---- group / link / scheduled / voice chat ----
     ({ csrf } = await owner.csrf('/admin/calls'));
     res = await owner.get('/admin/calls');
-    check('calls page: renders with create/schedule/voice-chat/history',
+    check('calls page: renders with create/history',
       res.status === 200 && res.text.includes('calls-new-link')
-      && res.text.includes('Voice chat') && res.text.includes('Call history'));
+      && res.text.includes('Call history'));
     res = await owner.postJson('/admin/calls/rooms', {
       _csrf: csrf, kind: 'link', title: 'Support call', video: true, waitingRoom: true,
     });
@@ -676,32 +676,16 @@ check('settings UI: all WhatsApp toggles present',
     res = await customer.get('/api/conversations/' + ID_A + '/call/poll?since=0');
     check('room: widget poll carries group invite banner data',
       res.json.roomInvite && res.json.roomInvite.code === roomCode);
-    // Scheduled call + ICS + reminder payload.
-    const soon = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    // Scheduled calls + voice-chat room removed (owner slim-down).
     res = await owner.postJson('/admin/calls/rooms', {
-      _csrf: csrf, kind: 'scheduled', title: 'Order talk', scheduledAt: soon, video: true,
+      _csrf: csrf, kind: 'scheduled', title: 'Order talk',
+      scheduledAt: new Date(Date.now() + 600e3).toISOString(), video: true,
     });
-    check('scheduled: created in scheduled state',
-      res.json && res.json.ok && res.json.room.status === 'scheduled');
-    const schedCode = res.json.room.code;
-    res = await guest.get('/call/' + schedCode + '.ics');
-    check('scheduled: ICS download with join link + alarm',
-      res.status === 200 && res.text.includes('BEGIN:VEVENT')
-      && res.text.includes('/call/' + schedCode)
-      && res.text.includes('TRIGGER:-PT15M'));
-    res = await owner.postJson('/admin/calls/rooms', {
-      _csrf: csrf, kind: 'scheduled', title: 'Past',
-      scheduledAt: new Date(Date.now() - 3600e3).toISOString(),
-    });
-    check('scheduled: past time refused', res.status === 400);
-    // Voice chat: pinned room, direct join, no waiting.
+    check('scheduled: kind refused', res.status === 403);
     res = await owner.get('/admin/calls/voice-chat');
-    check('voice chat: redirects to pinned room',
-      res.status === 302 && String(res.headers.get('location') || '').startsWith('/call/'));
-    const voiceCode = String(res.headers.get('location')).split('/call/')[1];
-    res = await guest.postJson('/api/call-rooms/' + voiceCode + '/join', { name: 'Sakib' });
-    check('voice chat: guest joins directly without ringing/waiting',
-      res.json && res.json.ok && res.json.participant.status === 'joined');
+    check('voice chat: route redirects to inbox',
+      res.status === 302
+      && String(res.headers.get('location') || '').endsWith('/admin'));
     // Add participant from 1:1 (agent + customer paths).
     ({ csrf } = await owner.csrf('/admin/conversations/1'));
     res = await owner.postJson('/admin/conversations/1/call/add-participant', { _csrf: csrf });

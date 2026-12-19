@@ -1,7 +1,7 @@
 <%- include('partials/head', { title: 'Calls' }) %>
 <%- include('partials/alerts-script') %>
 <div class="chat-page-head">
-  <div><h1>Calls</h1><p>Group calls, call links, scheduled calls, voice chat and call history. Group calls connect every browser directly (mesh), so the honest maximum is <%= callSettings.maxGroup %> people — change it in Settings &rarr; Calls.</p></div>
+  <div><h1>Calls</h1><p>Group calls, call links and call history. Group calls connect every browser directly (mesh), so the honest maximum is <%= callSettings.maxGroup %> people — change it in Settings &rarr; Calls.</p></div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
 <div class="chat-scroll"><div class="chat-settings">
@@ -10,23 +10,11 @@
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin:10px 0;">
       <button type="button" class="chat-btn" id="calls-new-link">Create call link</button>
       <button type="button" class="chat-btn" id="calls-new-group">Start group call</button>
-      <a class="chat-btn" href="/admin/calls/voice-chat">Voice chat (join, no ringing)</a>
     </div>
     <p class="hint" id="calls-created" hidden></p>
-    <h3>Schedule a call</h3>
-    <form id="calls-schedule-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;">
-      <label class="chat-field">Title
-        <input type="text" id="calls-sched-title" maxlength="160" placeholder="e.g. Order discussion"></label>
-      <label class="chat-field">Date &amp; time
-        <input type="datetime-local" id="calls-sched-when" required></label>
-      <label class="chat-check"><input type="checkbox" id="calls-sched-video" checked><span>Video</span></label>
-      <label class="chat-check"><input type="checkbox" id="calls-sched-waiting" checked><span>Waiting room</span></label>
-      <button type="submit" class="chat-btn">Schedule call</button>
-    </form>
-    <p class="hint">Scheduled calls remind you here 15 minutes before, and each one has a calendar (.ics) download with the join link.</p>
   </section>
   <section style="overflow-x:auto;">
-    <h2>Call links, group &amp; scheduled calls</h2>
+    <h2>Call links &amp; group calls</h2>
     <% if (!rooms.length) { %><p class="hint">No call rooms yet. Create a link above and share it — anyone with the link can ask to join (waiting room on by default).</p><% } else { %>
     <table class="chat-ticket-table">
       <thead><tr><th scope="col">Call</th><th scope="col">Type</th><th scope="col">When</th><th scope="col">Status</th><th scope="col">People</th><th scope="col">Link</th><th scope="col"><span class="chat-sr-only">Actions</span></th></tr></thead>
@@ -40,7 +28,6 @@
         <td style="white-space:nowrap;">
           <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/call/<%= r.code %>">Join</a>
           <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-copy-link="<%= r.url %>">Copy link</button>
-          <% if (r.scheduledAt) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/call/<%= r.code %>.ics">.ics</a><% } %>
           <% if (r.status !== 'ended') { %><button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-end-room="<%= r.code %>">End</button><% } %>
         </td>
       </tr><% }) %></tbody>
@@ -109,20 +96,6 @@
   document.getElementById('calls-new-group').addEventListener('click', function () {
     post('/admin/calls/rooms', { kind: 'group', title: 'Group call', video: true, waitingRoom: true })
       .then(function (data) { showCreated(data, true); });
-  });
-  document.getElementById('calls-schedule-form').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var when = document.getElementById('calls-sched-when').value;
-    post('/admin/calls/rooms', {
-      kind: 'scheduled',
-      title: document.getElementById('calls-sched-title').value || 'Scheduled call',
-      scheduledAt: when ? new Date(when).toISOString() : '',
-      video: document.getElementById('calls-sched-video').checked,
-      waitingRoom: document.getElementById('calls-sched-waiting').checked,
-    }).then(function (data) {
-      showCreated(data, false);
-      if (data && data.ok) setTimeout(function () { location.reload(); }, 1200);
-    });
   });
   document.querySelectorAll('[data-copy-link]').forEach(function (btn) {
     btn.addEventListener('click', function () {

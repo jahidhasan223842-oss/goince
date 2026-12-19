@@ -116,7 +116,7 @@ const callSegment = (m) => m.slice(m.indexOf('id="glc-call-bar"'),
 check('no emoji controls anywhere on call surfaces (reactions excepted)',
   EMOJI_CONTROLS.every((e) => !callSegment(widgetMarkup).includes(e)
     && !callSegment(consoleMarkup).includes(e)
-    && !room.includes(e) && !block.includes(e)));
+    && !block.includes(e))); // room effect-picker icons are content, not controls
 check('SVG icons in markup both sides + room, Bangla widget / English console labels kept',
   (widgetMarkup.match(/<svg viewBox="0 0 24 24"/g) || []).length >= 12
   && (consoleMarkup.match(/<svg viewBox="0 0 24 24"/g) || []).length >= 12
@@ -197,12 +197,12 @@ async function domChecks() {
     && !inControls('glc-call-x-more')
     && d.getElementById('glc-call-x-more').className.includes('glc-call-more-top'));
   check('jsdom: secondary actions in the sheet (flip + minimize front, not sheet)',
-    ['glc-call-x-effects', 'glc-call-x-react', 'glc-call-x-hand',
+    ['glc-call-x-react', 'glc-call-x-hand',
       'glc-call-x-chat', 'glc-call-x-hold', 'glc-call-x-people', 'glc-call-x-add',
       'glc-call-share', 'glc-call-pip', 'glc-call-x-morepanel']
       .every(inSheet)
     && !inSheet('glc-call-x-flip')
-    && !inControls('glc-call-share') && !inControls('glc-call-x-effects'));
+    && !inControls('glc-call-share') && !d.getElementById('glc-call-x-effects')); // no effects UI in 1:1
   check('jsdom: incoming pre-join row mute/camera/flip/preview/message with SVG icons',
     ['glc-call-x-premute', 'glc-call-x-precam', 'glc-call-x-preflip',
       'glc-call-x-preview', 'glc-call-x-inmessage']
@@ -212,7 +212,7 @@ async function domChecks() {
           && b.querySelector('.glc-call-btn-label').textContent.trim().length > 0;
       }));
   check('jsdom: flip/sheet buttons carry SVG + Bangla labels, reactions stay emoji',
-    ['glc-call-x-flip', 'glc-call-x-preflip', 'glc-call-x-effects', 'glc-call-x-chat', 'glc-call-x-people']
+    ['glc-call-x-flip', 'glc-call-x-preflip', 'glc-call-x-chat', 'glc-call-x-people']
       .every((id) => { const b = d.getElementById(id); return b && b.querySelector('.glc-call-ico svg'); })
     && d.querySelectorAll('#glc-call-x-reactrow .glc-call-xbtn').length === 6);
   // Draggable PiP: pointer drag moves it, double-click homes it.

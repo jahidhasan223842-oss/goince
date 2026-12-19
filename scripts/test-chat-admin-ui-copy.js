@@ -98,9 +98,8 @@ check('menubar: only Inbox/Manage/Settings on the bar (no overlap row)',
   && (topnavHtml.match(/data-topnav-btn/g) || []).length === 1
   && topnavHtml.includes('>🏠 Inbox</a>') && topnavHtml.includes('>Settings</a>'));
 check('menubar: secondary pages inside Manage dropdown, still reachable',
-  ['/admin/tickets','/admin/contacts','/admin/visitors','/admin/pipeline',
-   '/admin/activities','/admin/bookings','/admin/feedback','/admin/reports',
-   '/admin/leads','/admin/agent-chat']
+  ['/admin/tickets','/admin/contacts','/admin/visitors',
+   '/admin/activities','/admin/reports','/admin/leads']
     .every((href) => topnavHtml.includes('href="' + href + '" class="admin-topnav-menu-link')));
 check('menubar: no-overlap CSS (brand truncates, menu scrolls, narrow hides)',
   headSrc.includes('.admin-brand-name { overflow: hidden; text-overflow: ellipsis;')

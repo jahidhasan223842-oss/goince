@@ -1558,64 +1558,6 @@
         insertHomeBlock(home, wrap);
       }).catch(function () { /* previous chats are a bonus */ });
   }
-  function renderBooking(booking) {
-    var home = document.getElementById('glc-home');
-    if (!home || document.getElementById('glc-booking')) return;
-    var wrap = document.createElement('div');
-    wrap.id = 'glc-booking'; wrap.className = 'glc-booking';
-    var btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'glc-order-btn';
-    btn.textContent = t('bookAppointment');
-    var form = document.createElement('div');
-    form.hidden = true;
-    var date = document.createElement('input');
-    date.type = 'date'; date.id = 'glc-booking-date';
-    date.min = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    var time = document.createElement('select');
-    time.id = 'glc-booking-time';
-    (booking.times || []).forEach(function (t) {
-      var o = document.createElement('option'); o.value = t; o.textContent = t; time.appendChild(o);
-    });
-    var name = document.createElement('input');
-    name.type = 'text'; name.placeholder = t('name'); name.id = 'glc-booking-name'; name.maxLength = 120;
-    var phone = document.createElement('input');
-    phone.type = 'tel'; phone.placeholder = t('phone'); phone.id = 'glc-booking-phone'; phone.maxLength = 20;
-    var submit = document.createElement('button');
-    submit.type = 'button'; submit.className = 'glc-start'; submit.textContent = t('book');
-    var status = document.createElement('p');
-    status.className = 'glc-booking-status';
-    btn.addEventListener('click', function () { form.hidden = !form.hidden; });
-    submit.addEventListener('click', function () {
-      if (submit.disabled) return;
-      if (!date.value || !name.value.trim()
-        || !/^01[3-9]\d{8}$/.test(phone.value.trim().replace(/[\s-]/g, ''))) {
-        status.textContent = t('bookNeedDetails');
-        return;
-      }
-      submit.disabled = true;
-      status.textContent = t('bookingSending');
-      fetchWithTimeout(serviceUrl + '/api/booking', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          date: date.value, time: time.value,
-          name: name.value.trim(), phone: phone.value.trim(),
-        }),
-      }, 10000).then(function (r) { return r.json(); }).then(function (data) {
-        submit.disabled = false;
-        status.textContent = data && data.ok
-          ? t('booked')
-          : (lang === 'bn' ? t('bookFailed') : ((data && data.error) || t('bookFailed')));
-      }).catch(function () {
-        submit.disabled = false;
-        status.textContent = t('bookFailed');
-      });
-    });
-    form.appendChild(date); form.appendChild(time);
-    form.appendChild(name); form.appendChild(phone);
-    form.appendChild(submit); form.appendChild(status);
-    wrap.appendChild(btn); wrap.appendChild(form);
-    insertHomeBlock(home, wrap);
-  }
   // Quick chip: one tap = one message. A double-tap of the same
   // chip inside 1.5s is ignored instead of sending twice.
   var lastChipAt = 0;
@@ -1811,19 +1753,13 @@
       if (contentCfg.cardPrevious !== false) loadPreviousConversations();
       if (typeof cfg.online === 'boolean') setPresence(cfg.online);
     }
-    if (cfg.booking && cfg.booking.enabled) renderBooking(cfg.booking);
-    renderDepartments(cfg.departments);
-    if (Array.isArray(cfg.triggers)) {
-      triggerRules = cfg.triggers;
-      scheduleTriggers();
-    }
   }
   function renderFaqs(faqs) {
     var wrap = document.getElementById('glc-faq');
     var list = document.getElementById('glc-faq-list');
     if (!wrap || !list) return;
     list.innerHTML = '';
-    if (!faqs.length) { wrap.hidden = !(helpCfg && helpCfg.enabled); renderHelpLink(); return; }
+    if (!faqs.length) { wrap.hidden = true; return; }
     wrap.hidden = false;
     faqs.forEach(function (faq) {
       var b = document.createElement('button');
@@ -1850,23 +1786,9 @@
       });
       list.appendChild(b);
     });
-    renderHelpLink();
   }
   // Knowledge Base link in the FAQ area (PR 2): opens the public
   // help page on the chat service in a new tab.
-  function renderHelpLink() {
-    var link = document.getElementById('glc-help-link');
-    var wrap = document.getElementById('glc-faq');
-    if (!link) return;
-    if (helpCfg && helpCfg.enabled && helpCfg.url) {
-      link.href = serviceUrl + helpCfg.url;
-      link.textContent = t('helpCentre');
-      link.hidden = false;
-      if (wrap) wrap.hidden = false;
-    } else {
-      link.hidden = true;
-    }
-  }
   // Widget appearance (PR 2). Mirrors lib/chat-tawk.js rules:
   // theme colour null = neon design untouched; unknown country
   // always shows the widget.
@@ -1929,110 +1851,11 @@
       try { localStorage.setItem('glc-proactive-dismissed', '1'); } catch (e) { /* ignore */ }
     }
   }
-  function renderDepartments(departments) {
-    var wrap = document.getElementById('glc-department');
-    var select = document.getElementById('glc-department-select');
-    var label = document.getElementById('glc-department-label');
-    if (!wrap || !select) return;
-    var list = departments && departments.pickerEnabled && Array.isArray(departments.list)
-      ? departments.list : [];
-    if (!list.length) { wrap.hidden = true; return; }
-    if (label) label.textContent = t('departmentLabel');
-    select.innerHTML = '';
-    var any = document.createElement('option');
-    any.value = '';
-    any.textContent = t('departmentAny');
-    select.appendChild(any);
-    list.forEach(function (d) {
-      var opt = document.createElement('option');
-      opt.value = String(d.id);
-      opt.textContent = d.name;
-      select.appendChild(opt);
-    });
-    if (selectedDepartmentId
-      && list.some(function (d) { return Number(d.id) === Number(selectedDepartmentId); })) {
-      select.value = String(selectedDepartmentId);
-    } else {
-      selectedDepartmentId = null;
-      select.value = '';
-    }
-    wrap.hidden = false;
-    if (!select.getAttribute('data-bound')) {
-      select.setAttribute('data-bound', '1');
-      select.addEventListener('change', function () {
-        selectedDepartmentId = parseInt(select.value, 10) || null;
-        try {
-          if (selectedDepartmentId) {
-            localStorage.setItem('glc-department-id', String(selectedDepartmentId));
-          } else {
-            localStorage.removeItem('glc-department-id');
-          }
-        } catch (e) { /* ignore */ }
-      });
-    }
-  }
   // Triggers: owner rules (Settings > Triggers) — time on page,
   // page URL contains, returning visitor, widget opened. Each
   // rule fires once per session (sessionStorage), as the
   // proactive bubble while the chat is closed, or as a message
   // bubble when the widget is open. Mirrors lib/chat-tawk.js.
-  function triggerFired(rule) {
-    try { return sessionStorage.getItem('glc-trigger-' + rule.id) === '1'; }
-    catch (e) { return false; }
-  }
-  function fireTrigger(rule) {
-    if (!rule || !rule.message || triggerFired(rule)) return;
-    // A real conversation already exists: never interrupt it,
-    // except the widget-opened greeting rule.
-    if (rule.conditionType !== 'widget_opened'
-      && Object.keys(renderedIds).length > 0) return;
-    try { sessionStorage.setItem('glc-trigger-' + rule.id, '1'); } catch (e) { /* ignore */ }
-    if (open) {
-      showThread();
-      addBubble('admin', rule.message, null);
-      return;
-    }
-    var bubble = document.getElementById('glc-proactive');
-    var text = document.getElementById('glc-proactive-text');
-    if (!bubble || !text) return;
-    text.textContent = rule.message;
-    bubble.hidden = false;
-  }
-  function scheduleTriggers() {
-    (triggerRules || []).forEach(function (rule) {
-      if (!rule || triggerFired(rule) || triggerTimers[rule.id]) return;
-      if (rule.conditionType === 'time_on_page') {
-        var need = parseInt(rule.conditionValue, 10);
-        if (!Number.isFinite(need) || need < 1) return;
-        var wait = Math.max(0, need * 1000 - (Date.now() - pageLoadedAt));
-        triggerTimers[rule.id] = setTimeout(function () {
-          delete triggerTimers[rule.id];
-          fireTrigger(rule);
-        }, wait);
-      } else if (rule.conditionType === 'url_contains') {
-        if (rule.conditionValue
-          && window.location.pathname.indexOf(rule.conditionValue) !== -1) {
-          triggerTimers[rule.id] = setTimeout(function () {
-            delete triggerTimers[rule.id];
-            fireTrigger(rule);
-          }, 800);
-        }
-      } else if (rule.conditionType === 'returning_visitor') {
-        if (visitCount > 1) {
-          triggerTimers[rule.id] = setTimeout(function () {
-            delete triggerTimers[rule.id];
-            fireTrigger(rule);
-          }, 800);
-        }
-      }
-      // widget_opened fires from setOpen below.
-    });
-  }
-  function fireWidgetOpenedTriggers() {
-    (triggerRules || []).forEach(function (rule) {
-      if (rule && rule.conditionType === 'widget_opened') fireTrigger(rule);
-    });
-  }
   function loadConfig() {
     if (!serviceUrl || typeof fetch !== 'function') return Promise.resolve();
     return fetchWithTimeout(serviceUrl + '/api/config', { headers: { 'Accept': 'application/json' } })
@@ -2643,7 +2466,7 @@
 
   function setOpen(next) {
     open = next;
-    if (open) { hasOpened = true; hideProactive(false); fireWidgetOpenedTriggers(); }
+    if (open) { hasOpened = true; hideProactive(false); }
     panel.classList.toggle('glc-open', open);
     panel.classList.toggle('glc-closed', !open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -3692,11 +3515,8 @@
     onFileUpload: onApiEvent('onFileUpload'),
     onTagsUpdated: onApiEvent('onTagsUpdated'),
   };
-  window.GoinceChat = widgetApi;
-  window.Tawk_API = window.Tawk_API || {};
-  Object.keys(widgetApi).forEach(function (key) {
-    if (typeof window.Tawk_API[key] === 'undefined') window.Tawk_API[key] = widgetApi[key];
-  });
+  // Widget JavaScript API removed (owner slim-down): no
+  // window.GoinceChat / Tawk_API surface is exposed.
   fireApiEvent('onBeforeLoad');
   // Domain restriction: hide the widget on non-allowed domains.
   function applyDomainRestriction() {
@@ -7184,7 +7004,6 @@
       if (!callEl('glc-call-x-flip')) {
         row.appendChild(extraBtn('glc-call-x-flip', 'flip', CS.flipCamera));
       }
-      row.appendChild(extraBtn('glc-call-x-effects', 'effects', CS.effects));
       row.appendChild(extraBtn('glc-call-x-react', 'heart', CS.react));
       row.appendChild(extraBtn('glc-call-x-hand', 'hand', CS.raiseHand));
       row.appendChild(extraBtn('glc-call-x-chat', 'chat', CS.inCallChat));
@@ -7444,10 +7263,6 @@
               !!callState.flipBusy);
           }
         });
-      setXBtn('glc-call-x-effects',
-        live && callState.kind === 'video'
-          && callSetting('effectsEnabled', true),
-        CS.effects, callState.effect !== 'none');
       setXBtn('glc-call-x-react', live && reactionsOn, CS.react,
         callState.reactOpen);
       setXBtn('glc-call-x-hand', live && reactionsOn,
@@ -7977,7 +7792,10 @@
       renderExtraCallUi(uiPhase(callState.lastMode));
     });
   }
-  // ---- effects (honest canvas approximation) ----
+  // ---- effects pipeline (dormant in 1:1 calls) ----
+  // Owner: effects live ONLY in group call links; normal
+  // 1:1 calls have no effects UI, so nothing sets an effect
+  // here and the plain camera track is always sent.
   // No ML person-segmentation without a dependency, so blur /
   // backgrounds keep a feathered centre region sharp over a
   // blurred or gradient frame. Filters / low-light / touch-up
@@ -8316,22 +8134,6 @@
       label.appendChild(document.createTextNode(' ' + cfg[1]));
       panel.appendChild(label);
     });
-    if (callState.kind === 'video' && callSetting('effectsEnabled', true)) {
-      var fx = add('<label><span></span><select id="glc-call-x-effectsel">'
-        + CALL_EFFECTS.map(function (name) {
-          return '<option value="' + name + '"></option>';
-        }).join('') + '</select></label><div class="hint"></div>');
-      fx.querySelector('label span').textContent = CS.effects;
-      fx.querySelector('.hint').textContent = CS.effectsNote;
-      var fxSel = fx.querySelector('#glc-call-x-effectsel');
-      Array.prototype.forEach.call(fxSel.children, function (opt) {
-        opt.textContent = CS['effect_' + opt.value.replace(/-/g, '_')];
-      });
-      fxSel.value = callState.effect || 'none';
-      fxSel.addEventListener('change', function () {
-        applyEffect(fxSel.value);
-      });
-    }
   }
   function fillOutputDevices(select) {
     if (!select) return;
@@ -8479,11 +8281,6 @@
       on('glc-call-x-flip', function () { flipCamera(); });
     }
     on('glc-call-x-preflip', function () { flipCamera(); });
-    on('glc-call-x-effects', function () {
-      callState.moreOpen = true;
-      callState.peopleOpen = false;
-      renderExtraCallUi(uiPhase(callState.lastMode));
-    });
     on('glc-call-x-react', function () {
       closeSheet();
       callState.reactOpen = !callState.reactOpen;

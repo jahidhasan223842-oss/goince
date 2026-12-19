@@ -4,7 +4,7 @@
 <div class="chat-page-head">
   <div>
     <h1>Search</h1>
-    <p>Search chats, tickets, contacts and help articles in one place.</p>
+    <p>Search chats, tickets and contacts in one place.</p>
   </div>
   <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin">&larr; Back to inbox</a>
 </div>
@@ -13,7 +13,7 @@
 <div class="chat-settings">
   <section>
     <form method="get" action="/admin/search" style="display:flex;gap:10px;align-items:end;">
-      <label class="chat-field" style="margin:0;flex:1;">Search <input type="search" name="q" value="<%= q %>" placeholder="Name, phone, message, ticket, article…" autofocus></label>
+      <label class="chat-field" style="margin:0;flex:1;">Search <input type="search" name="q" value="<%= q %>" placeholder="Name, phone, message, ticket…" autofocus></label>
       <button type="submit" class="chat-btn chat-btn-sm">Search</button>
     </form>
   </section>
@@ -29,10 +29,6 @@
   <section><h2>Contacts (<%= contacts.length %>)</h2>
     <% contacts.forEach(function (c) { %><div class="chat-agent-row"><a href="/admin/contacts/<%= encodeURIComponent(c.key) %>"><strong><%= c.name || 'Guest' %></strong></a> <span class="hint"><%= c.phone || c.email || '' %></span></div><% }) %>
     <% if (!contacts.length) { %><p class="hint">No contacts match.</p><% } %>
-  </section>
-  <section><h2>Help articles (<%= articles.length %>)</h2>
-    <% articles.forEach(function (a) { %><div class="chat-agent-row"><a href="/help/<%= a.id %>" target="_blank" rel="noopener"><strong><%= a.title %></strong></a> <span class="hint"><%= a.category || '' %></span></div><% }) %>
-    <% if (!articles.length) { %><p class="hint">No articles match.</p><% } %>
   </section>
   <% } %>
 </div>

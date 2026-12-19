@@ -18,43 +18,6 @@
     <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Search</button>
     <% if (q) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts">Clear</a><% } %>
   </form>
-  <section>
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎯</span><div><h2>Segments &amp; organizations</h2>
-    <p class="hint">Saved filters (tag / country / last chat within days) and customer organizations.</p></div></div>
-    <p>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts">All contacts</a>
-      <% (typeof segments !== 'undefined' ? segments : []).forEach(function (seg) { %>
-      <a class="chat-btn chat-btn-secondary chat-btn-sm" href="/admin/contacts?segment=<%= seg.id %>"><%= seg.name %></a>
-      <form method="POST" action="/admin/segments/<%= seg.id %>/delete" style="display:inline;">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm" aria-label="Delete segment <%= seg.name %>" title="Delete segment" onclick="return confirm('Delete this segment?')">×</button>
-      </form>
-      <% }) %>
-    </p>
-    <details class="chat-filter-details">
-      <summary><span class="chat-filter-btn">＋ New segment / organization</span></summary>
-      <div class="chat-filter-panel flush" style="margin-top:12px;">
-    <form method="POST" action="/admin/segments" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label class="chat-field" style="margin:0;">Segment name <input type="text" name="name" required maxlength="120"></label>
-      <label class="chat-field" style="margin:0;">Tag <input type="text" name="tag" maxlength="60"></label>
-      <label class="chat-field" style="margin:0;">Country <input type="text" name="country" maxlength="80"></label>
-      <label class="chat-field" style="margin:0;">Last chat within days <input type="number" name="last_chat_days" min="1"></label>
-      <button type="submit" class="chat-btn chat-btn-sm">Save segment</button>
-    </form>
-    <form method="POST" action="/admin/organizations" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px;">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label class="chat-field" style="margin:0;">Organization <input type="text" name="name" required maxlength="160"></label>
-      <label class="chat-field" style="margin:0;">Domain <input type="text" name="domain" maxlength="190"></label>
-      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Add organization</button>
-    </form>
-      </div>
-    </details>
-    <% if ((typeof organizations !== 'undefined' ? organizations : []).length) { %>
-    <p class="hint">Organizations: <%= organizations.map(function (o) { return o.name; }).join(', ') %> — assign one on a contact page.</p>
-    <% } %>
-  </section>
-
   <% if (!contacts.length) { %>
   <section>
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>No contacts here</h2>
@@ -71,7 +34,7 @@
       <% contacts.forEach(function (c) { %>
         <tr>
           <td><a href="/admin/contacts/<%= encodeURIComponent(c.key) %>"><b><%= c.flag ? c.flag + ' ' : '' %><%= c.name %></b></a>
-            <% if (c.country) { %><br><span class="hint"><%= c.country %></span><% } %><% if (c.organization) { %><br><span class="hint">🏢 <%= c.organization %></span><% } %>
+            <% if (c.country) { %><br><span class="hint"><%= c.country %></span><% } %>
             <% if (c.notes) { %><br><span class="hint">📝 <%= String(c.notes).replace(/\s+/g, ' ').slice(0, 80) %></span><% } %></td>
           <td><%= c.phone || '—' %><% if (c.email) { %><br><span class="hint"><%= c.email %></span><% } %></td>
           <td><%= c.chats %><% if (c.openChats) { %> <span class="chat-pill chat-pill-open"><%= c.openChats %> open</span><% } %></td>

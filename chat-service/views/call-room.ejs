@@ -105,6 +105,18 @@
     .tile .flipbtn { width: 56px; height: 56px; border: 1.5px solid rgba(255,255,255,.6); background: rgba(11,20,26,.85); box-shadow: 0 8px 22px rgba(0,0,0,.55); }
     .tile .flipbtn svg { width: 26px; height: 26px; }
   }
+  .fx-overlay { position: absolute; inset: 0; display: flex; pointer-events: none; z-index: 2; overflow: hidden; border-radius: inherit; }
+  .fx-scope { display: flex; gap: 8px; margin: 8px 0; }
+  .fx-scope button, .fx-host-toggle { flex: 1; min-height: 46px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #e9edef; font: inherit; font-weight: 700; cursor: pointer; padding: 8px 10px; }
+  .fx-scope button[aria-pressed="true"] { background: #00a884; border-color: #00a884; color: #fff; }
+  .fx-host-toggle { width: 100%; margin: 4px 0 8px; }
+  .fx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; max-height: 46dvh; overflow-y: auto; padding: 4px 2px 8px; -webkit-overflow-scrolling: touch; }
+  .fx-cat { grid-column: 1 / -1; font-weight: 800; font-size: 13px; color: #aebac1; margin: 8px 0 0; }
+  .fx-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 72px; padding: 9px 4px; border-radius: 16px; border: 1.5px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07); color: #e9edef; font: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; cursor: pointer; text-align: center; }
+  .fx-btn .fx-ico { font-size: 27px; line-height: 1; }
+  .fx-btn[aria-pressed="true"] { border-color: #25d366; background: rgba(0,168,132,.28); }
+  .fx-btn:disabled { opacity: .45; cursor: not-allowed; }
+  @media (max-width: 430px) { .fx-grid { grid-template-columns: repeat(4, 1fr); } .fx-btn { min-height: 68px; font-size: 10.5px; } }
   @media (prefers-reduced-motion: reduce) { .reaction-float, .sheet { animation: none !important; } }
 </style>
 <style>
@@ -136,7 +148,6 @@
 
   <section class="card" id="join-card">
     <h2 data-i18n="joinTitle">কলে যোগ দিন</h2>
-    <p class="hint" id="scheduled-note" hidden></p>
     <p class="hint"><span data-i18n="inCallNow">এখন কলে আছেন</span>: <span id="preview-people">—</span></p>
     <video id="preview-video" autoplay playsinline muted hidden></video>
     <label class="field"><span data-i18n="yourName">আপনার নাম</span>
@@ -147,7 +158,6 @@
       <button type="button" class="cbtn" id="pre-flip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span class="flip-label" data-i18n="flip">ক্যামেরা ঘোরান</span></button>
       <button type="button" class="btn" id="join-btn"><span data-i18n="join">যোগ দিন</span></button>
       <% if (isAdmin) { %><button type="button" class="btn" id="join-host-btn"><span data-i18n="joinHost">হোস্ট হিসেবে যোগ দিন</span></button><% } %>
-      <% if (room.scheduledAt) { %><a class="btn ghost" href="/call/<%= room.code %>.ics"><span data-i18n="addCalendar">ক্যালেন্ডারে যোগ করুন (.ics)</span></a><% } %>
     </div>
     <p class="hint" data-i18n="waitingNote">হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।</p>
   </section>
@@ -184,17 +194,17 @@
     <div class="card" id="more-card" hidden>
       <label class="field"><span data-i18n="speakerOutput">স্পিকার / আউটপুট</span>
         <select id="output-select"></select></label>
-      <label class="field"><span data-i18n="effects">ইফেক্ট</span>
-        <select id="effect-select">
-          <option value="none" data-i18n="effectNone">কোনোটিই নয়</option>
-          <option value="blur" data-i18n="effectBlur">ব্যাকগ্রাউন্ড ব্লার</option>
-          <option value="warm" data-i18n="effectWarm">উষ্ণ</option>
-          <option value="mono" data-i18n="effectMono">মনো</option>
-          <option value="vivid" data-i18n="effectVivid">উজ্জ্বল</option>
-          <option value="low-light" data-i18n="effectLowLight">কম আলো</option>
-          <option value="touch-up" data-i18n="effectTouchUp">টাচ-আপ</option>
-        </select></label>
-      <p class="hint" data-i18n="effectsNote">ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।</p>
+      <div id="fx-box">
+        <h3 data-i18n="effects">ইফেক্ট</h3>
+        <div class="fx-scope" role="group" aria-label="Effect scope">
+          <button type="button" id="fx-scope-me" aria-pressed="true"><span data-i18n="onlyMe">শুধু আমার</span></button>
+          <button type="button" id="fx-scope-all" aria-pressed="false"><span data-i18n="everyone">সবার জন্য</span></button>
+        </div>
+        <button type="button" class="fx-host-toggle" id="fx-host-toggle" hidden></button>
+        <p class="hint" id="fx-disabled-note" hidden></p>
+        <div class="fx-grid" id="fx-grid" aria-label="Effects"></div>
+        <p class="hint" data-i18n="effectsNote">ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।</p>
+      </div>
       <label class="field"><span data-i18n="view">ভিউ</span>
         <select id="view-select">
           <option value="grid" data-i18n="viewGrid">গ্রিড</option>
@@ -240,8 +250,8 @@
   var IS_ADMIN = <%= isAdmin ? 'true' : 'false' %>;
   var CSRF = <%- JSON.stringify(csrfToken || '').replace(/</g, '\\u003c') %>;
   var STRINGS = {
-    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', noSecondCamera: 'এই ডিভাইসে দ্বিতীয় ক্যামেরা পাওয়া যায়নি।', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', scheduled: 'নির্ধারিত সময়', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।', reconnecting: 'আবার সংযোগ হচ্ছে…', honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কলে নিজে থেকে ফিরে যাবেন।', joinHost: 'হোস্ট হিসেবে যোগ দিন', addCalendar: 'ক্যালেন্ডারে যোগ করুন (.ics)', inviteAgent: 'এজেন্টকে আমন্ত্রণ জানান', pip: 'ছোট প্লেয়ার', effectNone: 'কোনোটিই নয়', effectBlur: 'ব্যাকগ্রাউন্ড ব্লার', effectWarm: 'উষ্ণ', effectMono: 'মনো', effectVivid: 'উজ্জ্বল', effectLowLight: 'কম আলো', effectTouchUp: 'টাচ-আপ', viewGrid: 'গ্রিড', viewSpeaker: 'স্পিকার' },
-    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', noSecondCamera: 'No second camera found on this device.', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', scheduled: 'Scheduled for', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.', reconnecting: 'Reconnecting…', honestNote: 'If your phone closes the browser, sound pauses — reopen this page and you return to the same call automatically.', joinHost: 'Join as host', addCalendar: 'Add to calendar (.ics)', inviteAgent: 'Invite agent', pip: 'Mini player', effectNone: 'None', effectBlur: 'Background blur', effectWarm: 'Warm', effectMono: 'Mono', effectVivid: 'Vivid', effectLowLight: 'Low-light', effectTouchUp: 'Touch-up', viewGrid: 'Grid', viewSpeaker: 'Speaker' }
+    bn: { encrypted: 'এনক্রিপ্টেড সংযোগ (DTLS-SRTP)', copyLink: 'লিংক কপি করুন', joinTitle: 'কলে যোগ দিন', inCallNow: 'এখন কলে আছেন', yourName: 'আপনার নাম', mute: 'মিউট', camera: 'ক্যামেরা', join: 'যোগ দিন', waitingNote: 'হোস্ট অনুমতি দিলে কল শুরু হবে (waiting room চালু থাকলে)।', waitingTitle: 'অপেক্ষা করুন…', waitingText: 'হোস্ট আপনাকে কলে নেওয়ার অপেক্ষায় আছেন।', leave: 'ছেড়ে যান', participants: 'অংশগ্রহণকারী', addParticipant: 'ব্যক্তি যোগ করুন', inviteNote: 'এই লিংক পাঠালে তিনি যোগ দেওয়ার অনুরোধ করতে পারবেন।', inCallChat: 'কলের চ্যাট', send: 'পাঠান', speakerOutput: 'স্পিকার / আউটপুট', effects: 'ইফেক্ট', effectsNote: 'ব্যাকগ্রাউন্ড ব্লার ক্যানভাসের আনুমানিক পদ্ধতি — আসল ব্যক্তি-কাটআউটের জন্য ML লাগে।', view: 'ভিউ', endedTitle: 'কল শেষ হয়েছে', rejoin: 'আবার যোগ দিন', switchVideo: 'ভিডিও/ভয়েস', flip: 'ক্যামেরা ঘোরান', noSecondCamera: 'এই ডিভাইসে দ্বিতীয় ক্যামেরা পাওয়া যায়নি।', share: 'স্ক্রিন শেয়ার', react: 'রিঅ্যাকশন', hand: 'হাত তুলুন', more: 'আরো', endForAll: 'সবার জন্য শেষ', you: 'আপনি', admit: 'নিন', remove: 'বাদ দিন', muteThem: 'মিউট করুন', waiting: 'অপেক্ষায়', pin: 'পিন', unpin: 'পিন তুলুন', full: 'কল পূর্ণ', hostAdmit: 'যোগ দিতে চান', removed: 'হোস্ট আপনাকে কল থেকে বাদ দিয়েছেন।', hostMuted: 'হোস্ট আপনাকে মিউট করেছেন।', duration: 'সময়কাল', qualityPoor: 'সংযোগ দুর্বল', qualityGood: 'ভালো সংযোগ', qualityExcellent: 'চমৎকার সংযোগ', nameFirst: 'আগে আপনার নাম লিখুন।', permDenied: 'মাইক্রোফোন/ক্যামেরার অনুমতি দেওয়া হয়নি। ব্রাউজারে অনুমতি দিয়ে আবার চেষ্টা করুন।', reconnecting: 'আবার সংযোগ হচ্ছে…', honestNote: 'ফোন ব্রাউজার বন্ধ করে দিলে শব্দ থেমে যাবে — এই পেজ আবার খুললেই একই কলে নিজে থেকে ফিরে যাবেন।', joinHost: 'হোস্ট হিসেবে যোগ দিন', inviteAgent: 'এজেন্টকে আমন্ত্রণ জানান', pip: 'ছোট প্লেয়ার', onlyMe: 'শুধু আমার', everyone: 'সবার জন্য', effectsForCall: 'এই কলে ইফেক্ট', effectsOffByHost: 'হোস্ট ইফেক্ট বন্ধ করেছেন।', effectsTooSlow: 'ইফেক্ট বন্ধ করা হয়েছে — ডিভাইসে চলতে কষ্ট হচ্ছে।', catFun: 'মজার', catFilter: 'ফিল্টার', catBg: 'ব্যাকগ্রাউন্ড', catFrame: 'ফ্রেম', catDistort: 'বাঁকানো মজা', catBase: 'সাধারণ', onWord: 'চালু', offWord: 'বন্ধ', effectNone: 'কোনোটিই নয়', effectBlur: 'ব্যাকগ্রাউন্ড ব্লার', effectWarm: 'উষ্ণ', effectMono: 'মনো', effectVivid: 'উজ্জ্বল', effectLowLight: 'কম আলো', effectTouchUp: 'টাচ-আপ', viewGrid: 'গ্রিড', viewSpeaker: 'স্পিকার' },
+    en: { encrypted: 'Encrypted connection (DTLS-SRTP)', copyLink: 'Copy link', joinTitle: 'Join the call', inCallNow: 'In the call now', yourName: 'Your name', mute: 'Mute', camera: 'Camera', join: 'Join', waitingNote: 'The host admits you if the waiting room is on.', waitingTitle: 'Please wait…', waitingText: 'Waiting for the host to admit you.', leave: 'Leave', participants: 'Participants', addParticipant: 'Add participant', inviteNote: 'Send this link and they can ask to join.', inCallChat: 'In-call chat', send: 'Send', speakerOutput: 'Speaker / output', effects: 'Effects', effectsNote: 'Background blur is a canvas approximation — true person cut-out needs ML.', view: 'View', endedTitle: 'Call ended', rejoin: 'Rejoin', switchVideo: 'Video/Voice', flip: 'Flip camera', noSecondCamera: 'No second camera found on this device.', share: 'Share screen', react: 'React', hand: 'Raise hand', more: 'More', endForAll: 'End for all', you: 'You', admit: 'Admit', remove: 'Remove', muteThem: 'Mute', waiting: 'waiting', pin: 'Pin', unpin: 'Unpin', full: 'Call full', hostAdmit: 'wants to join', removed: 'The host removed you from the call.', hostMuted: 'The host muted you.', duration: 'Duration', qualityPoor: 'Poor connection', qualityGood: 'Good connection', qualityExcellent: 'Excellent connection', nameFirst: 'Write your name first.', permDenied: 'Microphone/camera permission was denied. Allow it in the browser, then try again.', reconnecting: 'Reconnecting…', honestNote: 'If your phone closes the browser, sound pauses — reopen this page and you return to the same call automatically.', joinHost: 'Join as host', inviteAgent: 'Invite agent', pip: 'Mini player', onlyMe: 'Only me', everyone: 'Everyone', effectsForCall: 'Effects in this call', effectsOffByHost: 'The host turned effects off.', effectsTooSlow: 'Effects turned off — this device is struggling.', catFun: 'Funny', catFilter: 'Filters', catBg: 'Backgrounds', catFrame: 'Frames', catDistort: 'Warp fun', catBase: 'Basics', onWord: 'On', offWord: 'Off', effectNone: 'None', effectBlur: 'Background blur', effectWarm: 'Warm', effectMono: 'Mono', effectVivid: 'Vivid', effectLowLight: 'Low-light', effectTouchUp: 'Touch-up', viewGrid: 'Grid', viewSpeaker: 'Speaker' }
   };
   var lang = 'bn';
   function t(key) { return STRINGS[lang][key] || key; }
@@ -255,12 +265,210 @@
       if (b) { b.setAttribute('aria-label', t('flip')); b.title = t('flip'); }
     });
     document.documentElement.lang = lang;
+    if (typeof renderEffectsPicker === 'function') {
+      try { renderEffectsPicker(); } catch (e) { /* not ready */ }
+    }
   }
   document.getElementById('lang-toggle').addEventListener('click', function () {
     lang = lang === 'bn' ? 'en' : 'bn';
     applyLang();
     renderPeople();
   });
+  // ==== CALL EFFECTS CATALOG START (group/link calls only) ====
+  // ~120 funny effects, canvas/CSS generated — no external
+  // assets, no dependencies. Sender side: the chosen effect is
+  // drawn on a canvas and that canvas track is sent, so peers
+  // see it on the sender's tile. "Everyone" scope additionally
+  // signals the effect id; every other client paints the same
+  // effect over its remaining tiles (CSS filter + overlay), so
+  // all participants see it on every tile. Backgrounds keep a
+  // feathered centre sharp (canvas approximation, no ML).
+  var CALL_EFFECT_CATALOG = [{"id": "none", "label": "None", "icon": "🚫", "kind": "base"}, {"id": "blur", "label": "Background blur", "icon": "🌫️", "kind": "base"}, {"id": "bg-teal", "label": "Teal background", "icon": "🟢", "kind": "bg", "colors": ["#075e54", "#128c7e"]}, {"id": "bg-sunset", "label": "Sunset background", "icon": "🌇", "kind": "bg", "colors": ["#7c2d12", "#f59e0b"]}, {"id": "bg-night", "label": "Night background", "icon": "🌙", "kind": "bg", "colors": ["#0b1026", "#1e3a5f"]}, {"id": "warm", "label": "Warm", "icon": "☀️", "kind": "filter", "css": "sepia(.35) saturate(1.25) brightness(1.05)"}, {"id": "mono", "label": "Mono", "icon": "⚫", "kind": "filter", "css": "grayscale(1) contrast(1.08)"}, {"id": "vivid", "label": "Vivid", "icon": "🌈", "kind": "filter", "css": "saturate(1.55) contrast(1.12)"}, {"id": "low-light", "label": "Low-light", "icon": "💡", "kind": "filter", "css": "brightness(1.45) contrast(1.05) saturate(1.1)"}, {"id": "touch-up", "label": "Touch-up", "icon": "✨", "kind": "base"}, {"id": "f-golden", "label": "Golden hour", "icon": "🌅", "kind": "filter", "css": "sepia(.45) saturate(1.4) brightness(1.08)"}, {"id": "f-rose", "label": "Rose tint", "icon": "🌹", "kind": "filter", "css": "sepia(.3) hue-rotate(-25deg) saturate(1.5)"}, {"id": "f-ocean", "label": "Ocean", "icon": "🌊", "kind": "filter", "css": "hue-rotate(15deg) saturate(1.3) brightness(1.02)"}, {"id": "f-forest", "label": "Forest", "icon": "🌲", "kind": "filter", "css": "hue-rotate(35deg) saturate(1.25)"}, {"id": "f-candy", "label": "Candy pop", "icon": "🍬", "kind": "filter", "css": "saturate(2) contrast(1.1) brightness(1.08)"}, {"id": "f-neon", "label": "Neon glow", "icon": "💜", "kind": "filter", "css": "saturate(1.8) contrast(1.25) hue-rotate(20deg)"}, {"id": "f-retro", "label": "Retro film", "icon": "🎞️", "kind": "filter", "css": "sepia(.6) contrast(1.05) brightness(.96)"}, {"id": "f-noir", "label": "Film noir", "icon": "🕵️", "kind": "filter", "css": "grayscale(1) contrast(1.45) brightness(.92)"}, {"id": "f-silver", "label": "Silver", "icon": "🪙", "kind": "filter", "css": "grayscale(.75) brightness(1.12) contrast(1.05)"}, {"id": "f-sunset2", "label": "Sunset glow", "icon": "🧡", "kind": "filter", "css": "sepia(.5) hue-rotate(-15deg) saturate(1.6)"}, {"id": "f-mint", "label": "Mint fresh", "icon": "🌿", "kind": "filter", "css": "hue-rotate(45deg) saturate(1.15) brightness(1.1)"}, {"id": "f-lavender", "label": "Lavender", "icon": "🪻", "kind": "filter", "css": "hue-rotate(55deg) saturate(1.2) brightness(1.05)"}, {"id": "f-sky", "label": "Sky blue", "icon": "☁️", "kind": "filter", "css": "hue-rotate(10deg) brightness(1.18) saturate(1.1)"}, {"id": "f-peach", "label": "Peach soft", "icon": "🍑", "kind": "filter", "css": "sepia(.25) brightness(1.15) saturate(1.2)"}, {"id": "f-berry", "label": "Berry", "icon": "🫐", "kind": "filter", "css": "hue-rotate(-35deg) saturate(1.45) contrast(1.08)"}, {"id": "f-lemon", "label": "Lemon zest", "icon": "🍋", "kind": "filter", "css": "sepia(.35) hue-rotate(18deg) saturate(1.7) brightness(1.1)"}, {"id": "f-coffee", "label": "Coffee", "icon": "☕", "kind": "filter", "css": "sepia(.7) contrast(1.1) brightness(.94)"}, {"id": "f-ice", "label": "Ice cold", "icon": "🧊", "kind": "filter", "css": "hue-rotate(25deg) brightness(1.22) saturate(.85)"}, {"id": "f-fire", "label": "Fire", "icon": "🔥", "kind": "filter", "css": "sepia(.55) hue-rotate(-20deg) saturate(1.9) contrast(1.12)"}, {"id": "f-dream", "label": "Dreamy", "icon": "💭", "kind": "filter", "css": "brightness(1.18) saturate(1.25) contrast(.92)"}, {"id": "f-crisp", "label": "Crisp HD", "icon": "🔍", "kind": "filter", "css": "contrast(1.28) saturate(1.18) brightness(1.03)"}, {"id": "f-soft", "label": "Soft light", "icon": "🕯️", "kind": "filter", "css": "brightness(1.12) contrast(.94) saturate(1.05)"}, {"id": "f-vintage", "label": "Vintage", "icon": "📻", "kind": "filter", "css": "sepia(.5) contrast(.95) brightness(1.02) saturate(.85)"}, {"id": "f-popart", "label": "Pop art", "icon": "🎨", "kind": "filter", "css": "saturate(2.4) contrast(1.35) hue-rotate(-10deg)"}, {"id": "bg-ocean", "label": "Ocean bg", "icon": "🌊", "kind": "bg", "colors": ["#0c4a6e", "#06b6d4"]}, {"id": "bg-forest", "label": "Forest bg", "icon": "🌲", "kind": "bg", "colors": ["#052e16", "#16a34a"]}, {"id": "bg-royal", "label": "Royal bg", "icon": "👑", "kind": "bg", "colors": ["#2e1065", "#7c3aed"]}, {"id": "bg-rose", "label": "Rose bg", "icon": "🌹", "kind": "bg", "colors": ["#500724", "#e11d48"]}, {"id": "bg-gold", "label": "Gold bg", "icon": "🏆", "kind": "bg", "colors": ["#451a03", "#f59e0b"]}, {"id": "bg-candy", "label": "Candy bg", "icon": "🍭", "kind": "bg", "colors": ["#831843", "#ec4899"]}, {"id": "bg-mint", "label": "Mint bg", "icon": "🌿", "kind": "bg", "colors": ["#022c22", "#10b981"]}, {"id": "bg-sky", "label": "Sky bg", "icon": "☀️", "kind": "bg", "colors": ["#0c4a6e", "#38bdf8"]}, {"id": "bg-grape", "label": "Grape bg", "icon": "🍇", "kind": "bg", "colors": ["#3b0764", "#a855f7"]}, {"id": "bg-peach", "label": "Peach bg", "icon": "🍑", "kind": "bg", "colors": ["#7c2d12", "#fb923c"]}, {"id": "bg-berry", "label": "Berry bg", "icon": "🫐", "kind": "bg", "colors": ["#1e1b4b", "#6366f1"]}, {"id": "bg-lime", "label": "Lime bg", "icon": "🍋‍🟩", "kind": "bg", "colors": ["#1a2e05", "#84cc16"]}, {"id": "bg-coral", "label": "Coral bg", "icon": "🪸", "kind": "bg", "colors": ["#7f1d1d", "#fb7185"]}, {"id": "bg-slate", "label": "Slate bg", "icon": "🩶", "kind": "bg", "colors": ["#0f172a", "#475569"]}, {"id": "bg-aurora", "label": "Aurora bg", "icon": "🌌", "kind": "bg", "colors": ["#022c22", "#2dd4bf"]}, {"id": "bg-magenta", "label": "Magenta bg", "icon": "💗", "kind": "bg", "colors": ["#4a044e", "#d946ef"]}, {"id": "bg-amber", "label": "Amber bg", "icon": "🟠", "kind": "bg", "colors": ["#451a03", "#d97706"]}, {"id": "bg-teal2", "label": "Deep teal bg", "icon": "🦚", "kind": "bg", "colors": ["#042f2e", "#0d9488"]}, {"id": "bg-indigo", "label": "Indigo bg", "icon": "🔮", "kind": "bg", "colors": ["#1e1b4b", "#4338ca"]}, {"id": "bg-ruby", "label": "Ruby bg", "icon": "♦️", "kind": "bg", "colors": ["#450a0a", "#dc2626"]}, {"id": "bg-emerald", "label": "Emerald bg", "icon": "💚", "kind": "bg", "colors": ["#022c22", "#059669"]}, {"id": "bg-violet", "label": "Violet bg", "icon": "🪻", "kind": "bg", "colors": ["#2e1065", "#8b5cf6"]}, {"id": "bg-azure", "label": "Azure bg", "icon": "💙", "kind": "bg", "colors": ["#082f49", "#0284c7"]}, {"id": "bg-blush", "label": "Blush bg", "icon": "🌸", "kind": "bg", "colors": ["#500724", "#f9a8d4"]}, {"id": "fun-hearts", "label": "Floating hearts", "icon": "❤️", "kind": "fun", "emoji": "❤️"}, {"id": "fun-laugh", "label": "Laugh rain", "icon": "😂", "kind": "fun", "emoji": "😂"}, {"id": "fun-stars", "label": "Star rain", "icon": "⭐", "kind": "fun", "emoji": "⭐"}, {"id": "fun-sparkle", "label": "Sparkles", "icon": "✨", "kind": "fun", "emoji": "✨"}, {"id": "fun-balloons", "label": "Balloons", "icon": "🎈", "kind": "fun", "emoji": "🎈"}, {"id": "fun-confetti", "label": "Confetti", "icon": "🎉", "kind": "fun", "emoji": "🎉"}, {"id": "fun-cats", "label": "Cat rain", "icon": "🐱", "kind": "fun", "emoji": "🐱"}, {"id": "fun-dogs", "label": "Dog rain", "icon": "🐶", "kind": "fun", "emoji": "🐶"}, {"id": "fun-flowers", "label": "Flower rain", "icon": "🌸", "kind": "fun", "emoji": "🌸"}, {"id": "fun-butterfly", "label": "Butterflies", "icon": "🦋", "kind": "fun", "emoji": "🦋"}, {"id": "fun-snow", "label": "Snowfall", "icon": "❄️", "kind": "fun", "emoji": "❄️"}, {"id": "fun-rain", "label": "Rain drops", "icon": "💧", "kind": "fun", "emoji": "💧"}, {"id": "fun-fire", "label": "Fire flames", "icon": "🔥", "kind": "fun", "emoji": "🔥"}, {"id": "fun-music", "label": "Music notes", "icon": "🎵", "kind": "fun", "emoji": "🎵"}, {"id": "fun-money", "label": "Money rain", "icon": "💸", "kind": "fun", "emoji": "💸"}, {"id": "fun-crown", "label": "Crowns", "icon": "👑", "kind": "fun", "emoji": "👑"}, {"id": "fun-sunglasses", "label": "Cool shades", "icon": "😎", "kind": "fun", "emoji": "😎"}, {"id": "fun-party", "label": "Party hats", "icon": "🥳", "kind": "fun", "emoji": "🥳"}, {"id": "fun-rocket", "label": "Rockets", "icon": "🚀", "kind": "fun", "emoji": "🚀"}, {"id": "fun-rainbow", "label": "Rainbows", "icon": "🌈", "kind": "fun", "emoji": "🌈"}, {"id": "fun-lightning", "label": "Lightning", "icon": "⚡", "kind": "fun", "emoji": "⚡"}, {"id": "fun-bubbles", "label": "Bubbles", "icon": "🫧", "kind": "fun", "emoji": "🫧"}, {"id": "fun-leaves", "label": "Falling leaves", "icon": "🍂", "kind": "fun", "emoji": "🍂"}, {"id": "fun-apples", "label": "Apples", "icon": "🍎", "kind": "fun", "emoji": "🍎"}, {"id": "fun-bananas", "label": "Bananas", "icon": "🍌", "kind": "fun", "emoji": "🍌"}, {"id": "fun-pizza", "label": "Pizza rain", "icon": "🍕", "kind": "fun", "emoji": "🍕"}, {"id": "fun-coffee", "label": "Coffee cups", "icon": "☕", "kind": "fun", "emoji": "☕"}, {"id": "fun-gifts", "label": "Gift rain", "icon": "🎁", "kind": "fun", "emoji": "🎁"}, {"id": "fun-bells", "label": "Bells", "icon": "🔔", "kind": "fun", "emoji": "🔔"}, {"id": "fun-eyes", "label": "Funny eyes", "icon": "👀", "kind": "fun", "emoji": "👀"}, {"id": "fun-ghosts", "label": "Ghosts", "icon": "👻", "kind": "fun", "emoji": "👻"}, {"id": "fun-alien", "label": "Aliens", "icon": "👽", "kind": "fun", "emoji": "👽"}, {"id": "frame-gold", "label": "Gold frame", "icon": "🏆", "kind": "frame", "emoji": "🏆", "colors": ["#f59e0b", "#f59e0b"]}, {"id": "frame-neon", "label": "Neon frame", "icon": "💜", "kind": "frame", "emoji": "💜", "colors": ["#a855f7", "#a855f7"]}, {"id": "frame-rose", "label": "Rose frame", "icon": "🌹", "kind": "frame", "emoji": "🌹", "colors": ["#e11d48", "#e11d48"]}, {"id": "frame-ocean", "label": "Ocean frame", "icon": "🌊", "kind": "frame", "emoji": "🌊", "colors": ["#06b6d4", "#06b6d4"]}, {"id": "frame-forest", "label": "Forest frame", "icon": "🌲", "kind": "frame", "emoji": "🌲", "colors": ["#16a34a", "#16a34a"]}, {"id": "frame-candy", "label": "Candy frame", "icon": "🍬", "kind": "frame", "emoji": "🍬", "colors": ["#ec4899", "#ec4899"]}, {"id": "frame-royal", "label": "Royal frame", "icon": "👑", "kind": "frame", "emoji": "👑", "colors": ["#7c3aed", "#7c3aed"]}, {"id": "frame-fire", "label": "Fire frame", "icon": "🔥", "kind": "frame", "emoji": "🔥", "colors": ["#f97316", "#f97316"]}, {"id": "frame-ice", "label": "Ice frame", "icon": "🧊", "kind": "frame", "emoji": "🧊", "colors": ["#38bdf8", "#38bdf8"]}, {"id": "frame-lime", "label": "Lime frame", "icon": "🍋‍🟩", "kind": "frame", "emoji": "🍋‍🟩", "colors": ["#84cc16", "#84cc16"]}, {"id": "frame-star", "label": "Star frame", "icon": "⭐", "kind": "frame", "emoji": "⭐", "colors": ["#eab308", "#eab308"]}, {"id": "frame-heart", "label": "Heart frame", "icon": "❤️", "kind": "frame", "emoji": "❤️", "colors": ["#ef4444", "#ef4444"]}, {"id": "frame-party", "label": "Party frame", "icon": "🎉", "kind": "frame", "emoji": "🎉", "colors": ["#d946ef", "#d946ef"]}, {"id": "frame-mint", "label": "Mint frame", "icon": "🌿", "kind": "frame", "emoji": "🌿", "colors": ["#10b981", "#10b981"]}, {"id": "frame-sunset", "label": "Sunset frame", "icon": "🌇", "kind": "frame", "emoji": "🌇", "colors": ["#fb923c", "#fb923c"]}, {"id": "frame-night", "label": "Night frame", "icon": "🌙", "kind": "frame", "emoji": "🌙", "colors": ["#6366f1", "#6366f1"]}, {"id": "frame-berry", "label": "Berry frame", "icon": "🫐", "kind": "frame", "emoji": "🫐", "colors": ["#8b5cf6", "#8b5cf6"]}, {"id": "frame-peach", "label": "Peach frame", "icon": "🍑", "kind": "frame", "emoji": "🍑", "colors": ["#fdba74", "#fdba74"]}, {"id": "frame-ruby", "label": "Ruby frame", "icon": "♦️", "kind": "frame", "emoji": "♦️", "colors": ["#dc2626", "#dc2626"]}, {"id": "frame-azure", "label": "Azure frame", "icon": "💙", "kind": "frame", "emoji": "💙", "colors": ["#0284c7", "#0284c7"]}, {"id": "fx-mirror", "label": "Mirror split", "icon": "🪞", "kind": "distort"}, {"id": "fx-zoom", "label": "Big zoom", "icon": "🔎", "kind": "distort"}, {"id": "fx-tilt", "label": "Tilt fun", "icon": "🙃", "kind": "distort"}, {"id": "fx-spin", "label": "Slow spin", "icon": "🌀", "kind": "distort"}, {"id": "fx-slices", "label": "Slice glitch", "icon": "🍰", "kind": "distort"}, {"id": "fx-wave", "label": "Wave warp", "icon": "〰️", "kind": "distort"}, {"id": "fx-pixel", "label": "Pixel art", "icon": "👾", "kind": "distort"}, {"id": "fx-kaleido", "label": "Kaleidoscope", "icon": "🔷", "kind": "distort"}, {"id": "fx-rgb", "label": "RGB split", "icon": "📺", "kind": "distort"}, {"id": "fx-fisheye", "label": "Fisheye", "icon": "🐟", "kind": "distort"}, {"id": "fx-stretch", "label": "Stretch tall", "icon": "🦒", "kind": "distort"}, {"id": "fx-swirl", "label": "Swirl", "icon": "🍭", "kind": "distort"}];
+  var CALL_EFFECT_BY_ID = {};
+  CALL_EFFECT_CATALOG.forEach(function (e) { CALL_EFFECT_BY_ID[e.id] = e; });
+  function callEffect(id) { return CALL_EFFECT_BY_ID[id] || CALL_EFFECT_BY_ID.none; }
+  function drawCallEffect(ctx, video, w, h, id, now) {
+    var e = callEffect(id);
+    var t = (now || 0) / 1000;
+    ctx.save();
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    if (e.kind === 'bg' || e.id === 'blur') {
+      if (e.id === 'blur') {
+        ctx.filter = 'blur(18px) brightness(.92)';
+        ctx.drawImage(video, -30, -30, w + 60, h + 60);
+      } else {
+        var grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, e.colors[0]);
+        grad.addColorStop(1, e.colors[1]);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        // Decorative circles so the background is not flat.
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = '#ffffff';
+        for (var i = 0; i < 7; i += 1) {
+          ctx.beginPath();
+          ctx.arc(((i * 137) % w), ((i * 89) % h), 26 + (i % 3) * 18,
+            0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.filter = 'none';
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h / 2, w * 0.30, h * 0.46, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(video, 0, 0, w, h);
+      ctx.restore();
+      return;
+    }
+    if (e.kind === 'distort') {
+      if (e.id === 'fx-mirror') {
+        ctx.drawImage(video, 0, 0, w / 2, h);
+        ctx.translate(w, 0); ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, w / 2, h);
+      } else if (e.id === 'fx-zoom' || e.id === 'fx-fisheye') {
+        var z = e.id === 'fx-zoom' ? 0.55 : 0.7;
+        ctx.drawImage(video, w * (1 - z) / 2, h * (1 - z) / 2,
+          w * z, h * z, 0, 0, w, h);
+        if (e.id === 'fx-fisheye') {
+          ctx.beginPath();
+          ctx.ellipse(w / 2, h / 2, w * 0.34, h * 0.48, 0, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(video, w * 0.32, h * 0.32, w * 0.36, h * 0.36,
+            0, 0, w, h);
+        }
+      } else if (e.id === 'fx-tilt' || e.id === 'fx-spin'
+        || e.id === 'fx-swirl') {
+        var ang = e.id === 'fx-tilt' ? 0.06
+          : Math.sin(t * (e.id === 'fx-spin' ? 0.7 : 1.6)) * 0.14;
+        ctx.translate(w / 2, h / 2); ctx.rotate(ang);
+        ctx.drawImage(video, -w * 0.56, -h * 0.56, w * 1.12, h * 1.12);
+      } else if (e.id === 'fx-slices' || e.id === 'fx-wave') {
+        var rows = 12;
+        for (var r = 0; r < rows; r += 1) {
+          var off = e.id === 'fx-wave'
+            ? Math.sin(t * 3 + r * 0.7) * 14
+            : ((r % 2) ? 16 : -16) * (0.5 + 0.5 * Math.sin(t * 2));
+          ctx.drawImage(video, 0, h * r / rows, w, h / rows,
+            off, h * r / rows, w, h / rows);
+        }
+      } else if (e.id === 'fx-pixel') {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(video, 0, 0, 64, 36, 0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+      } else if (e.id === 'fx-kaleido') {
+        ctx.drawImage(video, 0, 0, w / 2, h / 2);
+        ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, w / 2, h / 2); ctx.restore();
+        ctx.save(); ctx.translate(0, h); ctx.scale(1, -1);
+        ctx.drawImage(video, 0, 0, w / 2, h / 2); ctx.restore();
+        ctx.save(); ctx.translate(w, h); ctx.scale(-1, -1);
+        ctx.drawImage(video, 0, 0, w / 2, h / 2); ctx.restore();
+      } else if (e.id === 'fx-rgb') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.75;
+        ctx.filter = 'sepia(1) hue-rotate(-45deg) saturate(3)';
+        ctx.drawImage(video, -7, 0, w, h);
+        ctx.filter = 'sepia(1) hue-rotate(130deg) saturate(3)';
+        ctx.drawImage(video, 7, 0, w, h);
+        ctx.filter = 'none'; ctx.globalAlpha = 0.55;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(video, 0, 0, w, h);
+      } else if (e.id === 'fx-stretch') {
+        ctx.drawImage(video, w * 0.22, 0, w * 0.56, h, 0, 0, w, h);
+      } else {
+        ctx.drawImage(video, 0, 0, w, h);
+      }
+      ctx.restore();
+      return;
+    }
+    // filter / fun / frame / touch-up / none: base frame first.
+    ctx.filter = e.css || 'none';
+    ctx.drawImage(video, 0, 0, w, h);
+    ctx.filter = 'none';
+    if (e.id === 'touch-up') {
+      ctx.globalAlpha = 0.35;
+      ctx.filter = 'blur(6px) brightness(1.06)';
+      ctx.drawImage(video, 0, 0, w, h);
+      ctx.globalAlpha = 1; ctx.filter = 'none';
+    }
+    if (e.kind === 'fun') {
+      ctx.font = '34px serif';
+      ctx.textAlign = 'center';
+      for (var j = 0; j < 14; j += 1) {
+        var x = ((j * 97 + 40) % w) + Math.sin(t * 1.4 + j) * 16;
+        var y = ((j * 61 + t * 42) % (h + 60)) - 30;
+        ctx.fillText(e.emoji, x, y);
+      }
+      ctx.font = '54px serif';
+      ctx.fillText(e.emoji, w - 44, 62);
+    }
+    if (e.kind === 'frame') {
+      ctx.strokeStyle = e.colors[0];
+      ctx.lineWidth = 16;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255,255,255,.75)';
+      ctx.strokeRect(20, 20, w - 40, h - 40);
+      ctx.font = '40px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(e.emoji, 42, 52);
+      ctx.fillText(e.emoji, w - 42, 52);
+      ctx.fillText(e.emoji, 42, h - 22);
+      ctx.fillText(e.emoji, w - 42, h - 22);
+    }
+    ctx.restore();
+  }
+  // Paint an "Everyone" effect over a tile we do not send:
+  // CSS filter on the video + an overlay for emoji/frame/bg.
+  function applyTileEffect(tile, video, id) {
+    if (!tile) return;
+    var e = callEffect(id);
+    if (video) {
+      video.style.filter = e.css || (e.id === 'blur' ? 'blur(2px)' : '');
+    }
+    var old = tile.querySelector('.fx-overlay');
+    if (old) old.remove();
+    if (!id || id === 'none' || e.kind === 'filter' || e.id === 'touch-up') {
+      return;
+    }
+    var ov = document.createElement('div');
+    ov.className = 'fx-overlay';
+    ov.setAttribute('aria-hidden', 'true');
+    if (e.kind === 'bg') {
+      ov.style.background = 'radial-gradient(ellipse 62% 92% at 50% 50%,'
+        + ' transparent 58%, ' + e.colors[1] + 'cc 100%)';
+    } else if (e.kind === 'frame') {
+      ov.style.boxShadow = 'inset 0 0 0 10px ' + e.colors[0]
+        + ', inset 0 0 0 14px rgba(255,255,255,.7)';
+      ov.textContent = e.emoji + ' ' + e.emoji;
+      ov.style.alignItems = 'flex-start';
+      ov.style.justifyContent = 'space-between';
+      ov.style.padding = '8px 14px';
+      ov.style.fontSize = '30px';
+    } else if (e.kind === 'fun') {
+      ov.textContent = (e.emoji + ' ').repeat(8);
+      ov.style.alignItems = 'flex-start';
+      ov.style.fontSize = '26px';
+      ov.style.letterSpacing = '10px';
+      ov.style.paddingTop = '8px';
+    } else if (e.kind === 'distort') {
+      if (video) {
+        video.style.transform = e.id === 'fx-zoom' ? 'scale(1.5)'
+          : e.id === 'fx-tilt' ? 'rotate(3deg) scale(1.08)'
+          : e.id === 'fx-stretch' ? 'scaleX(1.35)'
+          : e.id === 'fx-mirror' ? 'scaleX(-1)' : '';
+      }
+      ov.textContent = e.icon;
+      ov.style.alignItems = 'flex-start';
+      ov.style.justifyContent = 'flex-end';
+      ov.style.padding = '8px 12px';
+      ov.style.fontSize = '28px';
+    }
+    tile.appendChild(ov);
+  }
+  // ==== CALL EFFECTS CATALOG END ====
   var state = {
     me: null, stream: null, screenStream: null, sharing: false,
     peers: {}, participants: [], handQueue: [], since: 0, sinceMsg: 0,
@@ -269,6 +477,8 @@
     pinned: '', view: 'grid', joinedAt: 0, timer: null,
     cameraDeviceId: '', flipBusy: false,
     iceServers: null, effect: 'none', effectState: null,
+    effectScope: 'me', sharedEffect: 'none', sharedBy: '',
+    effectsAllowed: true, callEffectsOn: true, personEffects: {},
     statsTimer: null, outputId: '', hand: false, ended: false,
     wakeLock: null, heartbeatTimer: null,
   };
@@ -353,14 +563,7 @@
     if (btn) { var old = btn.textContent; btn.textContent = '✓'; setTimeout(function () { btn.textContent = old; }, 1500); }
   }
   el('copy-link').addEventListener('click', function () { copyText(location.href, this); });
-  el('invite-link').value = location.href;
-  if (ROOM.scheduledAt) {
-    var note = el('scheduled-note');
-    note.hidden = false;
-    note.textContent = '📅 ' + t('scheduled') + ': '
-      + new Date(ROOM.scheduledAt).toLocaleString();
-  }
-  // Participant preview before joining.
+  el('invite-link').value = location.href;  // Participant preview before joining.
   function loadPreview() {
     api('/api/call-rooms/' + ROOM.code).then(function (data) {
       if (!data || !data.ok) return;
@@ -487,6 +690,7 @@
     saveRoomSession();
     renderTiles();
     renderPeople();
+    renderEffectsPicker();
     sendState();
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(function () {
@@ -531,6 +735,12 @@
         state.stream.getTracks().forEach(function (track) {
           pc.addTrack(track, state.stream);
         });
+      }
+      if (!state.sharing && state.effect !== 'none' && effectTrack()) {
+        var fxSender = pc.getSenders().find(function (s) {
+          return s.track && s.track.kind === 'video';
+        });
+        if (fxSender) fxSender.replaceTrack(effectTrack()).catch(function () {});
       }
       if (state.sharing && state.screenStream) {
         var screenTrack = state.screenStream.getVideoTracks()[0];
@@ -746,6 +956,12 @@
       renderTiles();
     });
     tile.appendChild(pin);
+    // "Everyone" effect: paint it on every tile except the
+    // sender's (their canvas track already carries it).
+    if (state.sharedEffect !== 'none' && key !== state.sharedBy) {
+      applyTileEffect(tile, tile.querySelector('video'),
+        state.sharedEffect);
+    }
     return tile;
   }
   function renderTiles() {
@@ -820,6 +1036,23 @@
             roomApi('mute', { participantKey: person.key }).then(pollNow);
           });
           actions.appendChild(mute);
+        }
+        if (person.status === 'joined') {
+          var fxBtn = document.createElement('button');
+          var fxOn = state.personEffects[person.key] !== false;
+          fxBtn.type = 'button';
+          fxBtn.textContent = t('effects') + ': '
+            + (fxOn ? t('onWord') : t('offWord'));
+          fxBtn.setAttribute('aria-pressed', fxOn ? 'true' : 'false');
+          (function (targetKey, nextOn) {
+            fxBtn.addEventListener('click', function () {
+              state.personEffects[targetKey] = nextOn;
+              sendEvent('effect-control',
+                { enabled: nextOn, target: targetKey });
+              renderPeople();
+            });
+          })(person.key, !fxOn);
+          actions.appendChild(fxBtn);
         }
         var remove = document.createElement('button');
         remove.type = 'button';
@@ -941,6 +1174,28 @@
       showEnded('');
     } else if (ev.name === 'chat') {
       appendChat('', ev.text || '', false);
+    } else if (ev.name === 'effect-state') {
+      state.sharedEffect = callEffect(ev.effect).id;
+      state.sharedBy = sig.from || '';
+      renderTiles();
+    } else if (ev.name === 'effect-control') {
+      if (!ev.target) {
+        state.callEffectsOn = ev.enabled === true;
+        if (!state.callEffectsOn) {
+          clearOwnEffect(true);
+          state.sharedEffect = 'none';
+          state.sharedBy = '';
+          banner(t('effectsOffByHost'));
+        }
+      } else if (state.me && ev.target === state.me.key) {
+        state.effectsAllowed = ev.enabled === true;
+        if (!state.effectsAllowed) {
+          clearOwnEffect(true);
+          banner(t('effectsOffByHost'));
+        }
+      }
+      renderEffectsPicker();
+      renderTiles();
     }
   }
   function sendEvent(name, data) {
@@ -1325,7 +1580,8 @@
       peer.pc.getSenders().forEach(function (sender) {
         if (!sender.track) return;
         if (sender.track.kind === 'video') {
-          sender.replaceTrack(camTrack || null).catch(function () {});
+          sender.replaceTrack(effectTrack() || camTrack || null)
+            .catch(function () {});
         }
         if (sender.track.kind === 'audio' && micTrack) {
           sender.replaceTrack(micTrack).catch(function () {});
@@ -1333,6 +1589,10 @@
       });
     });
     sendEvent('share-state', { on: false });
+    if (state.effect !== 'none' && !effectTrack()) {
+      applyEffect(state.effect);
+    }
+    renderTiles();
   }
   var reactRow = el('react-row');
   ['❤️', '😂', '😮', '😢', '🙏', '👍'].forEach(function (emoji) {
@@ -1380,7 +1640,7 @@
     var open = el('sheet').hidden;
     el('sheet').hidden = !open;
     el('more-card').hidden = !open;
-    if (open) fillOutputs();
+    if (open) { fillOutputs(); renderEffectsPicker(); }
   });
   ['ctl-switch', 'ctl-share', 'ctl-react', 'ctl-hand', 'ctl-chat',
    'ctl-people', 'ctl-pip'].forEach(function (id) {
@@ -1432,7 +1692,10 @@
     state.outputId = this.value;
     renderTiles();
   });
-  // Effects: canvas approximation (see note in More panel).
+  // Effects (group/link calls only): canvas pipeline + picker.
+  // Only me = my canvas track carries it, peers see it on my
+  // tile. Everyone = same, plus an effect-state signal so
+  // every client paints it over all other tiles too.
   function effectTrack() {
     return state.effectState && state.effectState.stream
       ? state.effectState.stream.getVideoTracks()[0] : null;
@@ -1443,23 +1706,25 @@
     state.effectState.stream.getTracks().forEach(function (track) { track.stop(); });
     state.effectState = null;
   }
-  function applyEffect(name) {
-    state.effect = name;
-    var camTrack = state.stream ? state.stream.getVideoTracks()[0] : null;
-    function replaceAll(track) {
-      Object.keys(state.peers).forEach(function (key) {
-        var peer = state.peers[key];
-        var sender = peer.pc && peer.pc.getSenders().find(function (s) {
-          return s.track && s.track.kind === 'video';
-        });
-        if (sender && track) sender.replaceTrack(track).catch(function () {});
+  function replaceVideoSenders(track) {
+    if (state.sharing) return; // screen stays until share stops
+    Object.keys(state.peers).forEach(function (key) {
+      var peer = state.peers[key];
+      var sender = peer.pc && peer.pc.getSenders().find(function (s) {
+        return s.track && s.track.kind === 'video';
       });
-    }
+      if (sender && track) sender.replaceTrack(track).catch(function () {});
+    });
+  }
+  function applyEffect(name) {
+    state.effect = callEffect(name).id;
+    var camTrack = state.stream ? state.stream.getVideoTracks()[0] : null;
     if (state.effect === 'none' || !camTrack) {
       stopEffect();
-      replaceAll(camTrack);
+      replaceVideoSenders(camTrack);
       return;
     }
+    if (state.sharing) return; // starts when the share stops
     try {
       var video = document.createElement('video');
       video.muted = true;
@@ -1473,44 +1738,20 @@
       var stream = canvas.captureStream(24);
       stopEffect();
       state.effectState = { video: video, canvas: canvas, ctx: ctx, stream: stream, raf: 0, slow: 0 };
-      replaceAll(stream.getVideoTracks()[0]);
+      replaceVideoSenders(stream.getVideoTracks()[0]);
       var draw = function () {
         var s = state.effectState;
         if (!s) return;
         var started = performance.now();
-        var w = s.canvas.width;
-        var h = s.canvas.height;
-        s.ctx.save();
-        if (state.effect === 'blur') {
-          s.ctx.filter = 'blur(18px) brightness(.92)';
-          s.ctx.drawImage(s.video, -30, -30, w + 60, h + 60);
-          s.ctx.filter = 'none';
-          s.ctx.beginPath();
-          s.ctx.ellipse(w / 2, h / 2, w * 0.30, h * 0.46, 0, 0, Math.PI * 2);
-          s.ctx.clip();
-          s.ctx.drawImage(s.video, 0, 0, w, h);
-        } else {
-          s.ctx.filter = state.effect === 'warm' ? 'sepia(.35) saturate(1.25)'
-            : state.effect === 'mono' ? 'grayscale(1) contrast(1.08)'
-            : state.effect === 'vivid' ? 'saturate(1.55) contrast(1.12)'
-            : state.effect === 'low-light' ? 'brightness(1.45) contrast(1.05)'
-            : 'none';
-          s.ctx.drawImage(s.video, 0, 0, w, h);
-          if (state.effect === 'touch-up') {
-            s.ctx.globalAlpha = 0.35;
-            s.ctx.filter = 'blur(6px) brightness(1.06)';
-            s.ctx.drawImage(s.video, 0, 0, w, h);
-            s.ctx.globalAlpha = 1;
-          }
-        }
-        s.ctx.restore();
+        drawCallEffect(s.ctx, s.video, s.canvas.width,
+          s.canvas.height, state.effect, started);
         if (performance.now() - started > 45) s.slow += 1;
         else s.slow = Math.max(0, s.slow - 1);
         if (s.slow > 90) {
-          el('effect-select').value = 'none';
-          state.effect = 'none';
-          stopEffect();
-          replaceAll(camTrack);
+          clearOwnEffect(true);
+          banner(t('effectsTooSlow'));
+          renderEffectsPicker();
+          renderTiles();
           return;
         }
         s.raf = requestAnimationFrame(draw);
@@ -1520,9 +1761,132 @@
       state.effect = 'none';
     }
   }
-  el('effect-select').addEventListener('change', function () {
-    applyEffect(this.value);
+  function clearOwnEffect(notifyShared) {
+    var wasSharedByMe = state.me && state.sharedBy === state.me.key
+      && state.sharedEffect !== 'none';
+    state.effect = 'none';
+    stopEffect();
+    replaceVideoSenders(
+      state.stream ? state.stream.getVideoTracks()[0] : null);
+    if (wasSharedByMe) {
+      state.sharedEffect = 'none';
+      state.sharedBy = '';
+      if (notifyShared) {
+        sendEvent('effect-state', { effect: 'none', scope: 'everyone' });
+      }
+    }
+  }
+  function effectsUsable() {
+    return SETTINGS.effectsEnabled !== false
+      && state.callEffectsOn && state.effectsAllowed;
+  }
+  function pickEffect(id) {
+    if (!effectsUsable() && id !== 'none') {
+      banner(t('effectsOffByHost'));
+      return;
+    }
+    if (id === 'none') {
+      clearOwnEffect(true);
+    } else {
+      applyEffect(id);
+      if (state.effectScope === 'everyone' && state.me) {
+        state.sharedEffect = state.effect;
+        state.sharedBy = state.me.key;
+        sendEvent('effect-state',
+          { effect: state.effect, scope: 'everyone' });
+      } else if (state.me && state.sharedBy === state.me.key
+        && state.sharedEffect !== 'none') {
+        state.sharedEffect = 'none';
+        state.sharedBy = '';
+        sendEvent('effect-state', { effect: 'none', scope: 'everyone' });
+      }
+    }
+    renderEffectsPicker();
+    renderTiles();
+  }
+  function setEffectScope(scope) {
+    state.effectScope = scope === 'everyone' ? 'everyone' : 'me';
+    if (state.effect !== 'none') pickEffect(state.effect);
+    else renderEffectsPicker();
+  }
+  var FX_CATEGORIES = [
+    ['fun', 'catFun'], ['filter', 'catFilter'], ['bg', 'catBg'],
+    ['frame', 'catFrame'], ['distort', 'catDistort'],
+    ['base', 'catBase'],
+  ];
+  function renderEffectsPicker() {
+    var grid = el('fx-grid');
+    if (!grid) return;
+    var usable = effectsUsable();
+    el('fx-scope-me').setAttribute('aria-pressed',
+      state.effectScope === 'me' ? 'true' : 'false');
+    el('fx-scope-all').setAttribute('aria-pressed',
+      state.effectScope === 'everyone' ? 'true' : 'false');
+    var note = el('fx-disabled-note');
+    note.hidden = usable;
+    if (!usable) note.textContent = t('effectsOffByHost');
+    var hostBtn = el('fx-host-toggle');
+    var isHost = state.me && state.me.role === 'host';
+    hostBtn.hidden = !isHost;
+    if (isHost) {
+      hostBtn.textContent = t('effectsForCall') + ': '
+        + (state.callEffectsOn ? t('onWord') : t('offWord'));
+      hostBtn.setAttribute('aria-pressed',
+        state.callEffectsOn ? 'true' : 'false');
+    }
+    grid.innerHTML = '';
+    FX_CATEGORIES.forEach(function (cat) {
+      var items = CALL_EFFECT_CATALOG.filter(function (e) {
+        return e.kind === cat[0]
+          || (cat[0] === 'bg' && e.id.indexOf('bg-') === 0)
+          || (cat[0] === 'filter' && ['warm', 'mono', 'vivid',
+            'low-light'].indexOf(e.id) >= 0);
+      });
+      if (!items.length) return;
+      var head = document.createElement('div');
+      head.className = 'fx-cat';
+      head.textContent = t(cat[1]);
+      grid.appendChild(head);
+      items.forEach(function (e) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'fx-btn';
+        b.setAttribute('aria-pressed',
+          state.effect === e.id ? 'true' : 'false');
+        b.setAttribute('aria-label', e.label);
+        b.disabled = !usable && e.id !== 'none';
+        var ico = document.createElement('span');
+        ico.className = 'fx-ico';
+        ico.textContent = e.icon;
+        var lab = document.createElement('span');
+        lab.textContent = e.id === 'none' ? t('effectNone') : e.label;
+        b.appendChild(ico);
+        b.appendChild(lab);
+        b.addEventListener('click', function () { pickEffect(e.id); });
+        grid.appendChild(b);
+      });
+    });
+  }
+  el('fx-scope-me').addEventListener('click', function () {
+    setEffectScope('me');
   });
+  el('fx-scope-all').addEventListener('click', function () {
+    setEffectScope('everyone');
+  });
+  el('fx-host-toggle').addEventListener('click', function () {
+    if (!state.me || state.me.role !== 'host') return;
+    state.callEffectsOn = !state.callEffectsOn;
+    sendEvent('effect-control',
+      { enabled: state.callEffectsOn, target: null });
+    if (!state.callEffectsOn) {
+      clearOwnEffect(false);
+      state.sharedEffect = 'none';
+      state.sharedBy = '';
+    }
+    renderEffectsPicker();
+    renderTiles();
+  });
+  renderEffectsPicker();
   function startStats() {
     if (state.statsTimer) clearInterval(state.statsTimer);
     state.statsTimer = setInterval(function () {

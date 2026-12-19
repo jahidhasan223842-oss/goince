@@ -2617,7 +2617,7 @@
      Manage lights only when one of its pages is current, and
      pages with no menubar item (Search, Keyboard shortcuts,
      Accept invite) highlight nothing. */ %>
-<% const _manageTitles = ['Dashboard','Tickets','Contacts','Contact','Visitors','Pipeline','Tasks','Activities','Bookings','Feedback','Reports','Leads','Agent chat','Agent group chats','Calls','Multi-chat','Search']; %>
+<% const _manageTitles = ['Dashboard','Tickets','Contacts','Contact','Visitors','Tasks','Activities','Reports','Leads','Calls','Multi-chat','Search']; %>
 <% const _section = _t === 'Inbox' ? 'Inbox'
   : _t === 'Chat Settings' ? 'Settings'
   : _t === 'My Profile' ? 'Profile'
@@ -2642,15 +2642,11 @@
     { href: '/admin/dashboard', label: '🧭 Dashboard', titles: ['Dashboard'] },
     { href: '/admin/tickets', label: '🎫 Tickets', titles: ['Tickets'], titlePrefix: 'Ticket #' },
     { href: '/admin/calls', label: '📞 Calls', titles: ['Calls'] },
-    { href: '/admin/agent-chat', label: '🗨️ Agent chat', titles: ['Agent chat', 'Agent group chats'], badge: _agentUnread, badgeHook: true },
     { href: '/admin/contacts', label: '👥 Contacts', titles: ['Contacts', 'Contact'] },
     { href: '/admin/reports', label: '📊 Reports', titles: ['Reports'] },
     { href: '/admin/visitors', label: '👀 Visitors', titles: ['Visitors'], more: true },
     { href: '/admin/leads', label: '🎯 Leads', titles: ['Leads'], more: true },
-    { href: '/admin/pipeline', label: '💼 Pipeline', titles: ['Pipeline'], more: true },
     { href: '/admin/activities', label: '✅ Tasks', titles: ['Activities', 'Tasks'], more: true },
-    { href: '/admin/bookings', label: '📅 Bookings', titles: ['Bookings'], more: true },
-    { href: '/admin/feedback', label: '💡 Feedback', titles: ['Feedback'], more: true },
     { href: '/admin/multi', label: '🗂️ Multi-chat', titles: ['Multi-chat'], more: true },
     { href: '/admin/search', label: '🔍 Search', titles: ['Search'], more: true },
     /* Agents / Saved replies / FAQ live in Settings (one place). */

@@ -697,6 +697,18 @@ function sanitizeConfig(input) {
   if (src.autoCloseScope !== undefined) {
     cfg.autoCloseScope = src.autoCloseScope === 'agent' ? 'agent' : 'all';
   }
+  // Removed features (owner slim-down) stay off whatever an old
+  // stored config or a stale settings form says. Their data and
+  // tables are kept; nothing reads these switches as "on" again.
+  cfg.departmentsEnabled = false;
+  cfg.departmentPickerEnabled = false;
+  cfg.kbEnabled = false;
+  cfg.feedbackEnabled = false;
+  cfg.bookingEnabled = false;
+  cfg.scheduledCallsEnabled = false;
+  cfg.voiceChatEnabled = false;
+  cfg.cardKbEnabled = false;
+  cfg.preChatDepartment = false;
   if (src.firstResponseTargetMinutes !== undefined) {
     cfg.firstResponseTargetMinutes = Math.min(1440, Math.max(1,
       parseInt(src.firstResponseTargetMinutes, 10) || DEFAULT_CONFIG.firstResponseTargetMinutes));

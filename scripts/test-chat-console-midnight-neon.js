@@ -101,9 +101,9 @@ check('bubbles rounded 20px, composer pill glass 24px',
 const consoleViews = [
   'conversations', 'conversation', 'dashboard', 'settings', 'calls',
   'tickets', 'ticket', 'contacts', 'contact', 'reports',
-  'login', 'profile', 'visitors', 'pipeline', 'activities',
-  'bookings', 'admin-feedback', 'leads', 'agent-chat',
-  'agent-thread', 'agent-groups', 'multi-chat', 'global-search',
+  'login', 'profile', 'visitors', 'activities',
+  'leads',
+  'multi-chat', 'global-search',
   'shortcuts-help', 'accept-invite',
 ];
 for (const v of consoleViews) {
