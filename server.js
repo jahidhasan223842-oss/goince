@@ -39,7 +39,7 @@ const { createStaticMiddleware } = require('./lib/static');
 
 // Site settings (Admin > Settings theke bodlano jay): hero, announcement,
 // address, Facebook link — kono code change chara-i homepage/footer bodle jabe.
-const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'live_chat_enabled', 'whatsapp_float_enabled', 'whatsapp_number'];
+const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'live_chat_enabled', 'chat_service_url', 'whatsapp_float_enabled', 'whatsapp_number'];
 const SITE_SETTING_DEFAULTS = {
   hero_title: 'Best Products, Cash on Delivery',
   hero_subtitle: 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka. Every order is confirmed by phone before dispatch.',
@@ -58,6 +58,7 @@ const SITE_SETTING_DEFAULTS = {
   gateway_store_id: '',
   gateway_mode: 'sandbox',
   live_chat_enabled: '1',
+  chat_service_url: '',
   whatsapp_float_enabled: '1',
   whatsapp_number: '',
   logo_url: '/icons/icon-192.png',
@@ -71,6 +72,16 @@ const SITE_SETTING_DEFAULTS = {
 (async () => {
   try {
     const db = require('./config/db');
+    // Live Chat Connection keys (Admin > Settings > Messages):
+    // probe settings table, seed empty keys once (INSERT IGNORE —
+    // never overwrites a saved URL/secret).
+    const [[settingsTable]] = await db.query(
+      "SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'settings'");
+    if (settingsTable && settingsTable.c) {
+      for (const k of ['chat_service_url', 'chat_service_secret', 'chat_connection_status', 'chat_connection_status_at']) {
+        await db.query('INSERT IGNORE INTO settings (setting_key, setting_value) VALUES (?, ?)', [k, '']);
+      }
+    }
     await db.query(`CREATE TABLE IF NOT EXISTS delivery_zones (
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(100) NOT NULL,
@@ -1161,7 +1172,18 @@ const loadSiteChrome = createCachedLoader(async () => {
     menuCategories = [];
     menuById = {};
   }
-  return { shopPhone, siteSettings, menuCategories, menuById };
+  // Live Chat Connection (DB first, .env fallback): secret read
+  // separately, kept server-side only, never in siteSettings/views.
+  let chatServiceUrl = '';
+  try {
+    const [crows] = await db.query(
+      "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('chat_service_url','chat_service_secret','live_chat_enabled')");
+    const cmap = {}; crows.forEach(r => { cmap[r.setting_key] = r.setting_value || ''; });
+    const cs = require('./lib/chat-service');
+    cs.setChatDbSettings(cmap);
+    chatServiceUrl = cs.chatServiceBaseUrl() || '';
+  } catch (e) { chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || ''; }
+  return { shopPhone, siteSettings, menuCategories, menuById, chatServiceUrl };
 }, 3000);
 app.locals.invalidateSiteChrome = () => loadSiteChrome.invalidate();
 
@@ -1272,7 +1294,7 @@ app.use(async (req, res, next) => {
     // service ('' before the cPanel deploy) — the widget partial and
     // the admin Live Chat link read this; the secret never reaches a
     // view (lib/chat-service.js keeps it server-side only).
-    res.locals.chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || '';
+    res.locals.chatServiceUrl = chrome.chatServiceUrl || '';
   } catch (err) {
     res.locals.shopPhone = process.env.SHOP_PHONE || '+8801XXXXXXXXX';
     res.locals.siteSettings = { ...SITE_SETTING_DEFAULTS };

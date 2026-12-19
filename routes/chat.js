@@ -10,6 +10,12 @@ const { createChatShopApi } = require('../lib/chat-shop-api');
 // context for the widget + secret-guarded order-status for the chat
 // service. The chat service never queries this DB directly.
 const chatShopApi = createChatShopApi(db);
+// DB-first chat connection: refresh secret/url from settings (3s
+// cache) so Admin save applies without restart.
+router.use('/api/chat', async (req, res, next) => {
+  try { await require('../lib/chat-service').refreshChatConnection(db); } catch (e) {}
+  next();
+});
 router.get('/api/chat/context', chatShopApi.contextHandler);
 router.post('/api/chat/order-status', chatShopApi.orderStatusHandler);
 // Phase 3: away-alert + transcript emails (chat service -> shop,

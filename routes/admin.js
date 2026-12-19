@@ -27,6 +27,7 @@ const callLog = require('../lib/call-log');
 const richText = require('../lib/rich-text');
 const chatService = require('../lib/chat-service');
 const chatLogin = require('../lib/chat-login');
+const chatConn = require('../lib/chat-connection');
 
 // Rich-text descriptions (fix/product-rich-text-editor): the long
 // Description and the Short Description are edited as HTML and the
@@ -3586,7 +3587,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
   const requestedTab = saveSettings.settingsTabFrom(req.query.tab);
   const firstTab = allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop');
   const [rows] = await db.query(
-    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'chat_service_url', 'chat_service_secret', 'chat_connection_status', 'chat_connection_status_at', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
   );
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   const get = (key, fallback) => {
@@ -3618,7 +3619,19 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     const v = get(k, undefined);
     if (v !== undefined) productDelivery[k] = v;
   }
+
+  const chatConnection = (() => {
+    const map = {}; rows.forEach(r => { map[r.setting_key] = r.setting_value || ''; });
+    chatService.setChatDbSettings(map);
+    let stored = null;
+    try { stored = JSON.parse(get('chat_connection_status', '') || 'null'); } catch (e) {}
+    if (stored) stored.at = get('chat_connection_status_at', '');
+    const pub = chatConn.publicChatConnection(chatService.chatConnection(), stored);
+    pub.flash = req.query.chatconn || '';
+    return pub;
+  })();
   res.render('admin/settings', {
+    chatConnection,
     shopPhone: get('shop_phone', ''),
     deliveryChargeInside: get('delivery_charge_inside', '60'),
     deliveryChargeOutside: get('delivery_charge_outside', '120'),
@@ -4040,6 +4053,58 @@ router.post('/settings/change-password', requireAdmin, async (req, res) => {
 const chatLoginDone = (res, code) =>
   res.redirect('/admin/settings?tab=messages&chatlogin=' + code);
 
+
+// ---------- LIVE CHAT CONNECTION (easy connect from admin) ----------
+// Settings > Messages > Live Chat Connection: URL + write-only
+// secret + enable toggle stored in settings DB (no .env edit, no
+// restart). Test checks /health + a signed request; status stored.
+const chatConnDone = (res, code) =>
+  res.redirect('/admin/settings?tab=messages&chatconn=' + code);
+async function saveChatConnStatus(db, result) {
+  const at = new Date().toISOString();
+  const val = JSON.stringify({ status: result.status, reason: result.reason });
+  await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ('chat_connection_status', ?) ON DUPLICATE KEY UPDATE setting_value = ?", [val, val]);
+  await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ('chat_connection_status_at', ?) ON DUPLICATE KEY UPDATE setting_value = ?", [at, at]);
+}
+router.post('/settings/chat-connection', requireAdmin,
+  requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
+    const url = chatConn.normalizeChatUrl(req.body.chat_service_url);
+    if (url === null) return chatConnDone(res, 'badurl');
+    const pairs = [
+      ['chat_service_url', url],
+      ['live_chat_enabled', req.body.live_chat_enabled === '1' ? '1' : '0'],
+    ];
+    const secret = String(req.body.chat_service_secret || '').trim();
+    if (secret) pairs.push(['chat_service_secret', secret]);
+    for (const [k, v] of pairs) {
+      await db.query("INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?", [k, v, v]);
+    }
+    await chatService.refreshChatConnection(db, true);
+    if (req.app && req.app.locals.invalidateSiteChrome) req.app.locals.invalidateSiteChrome();
+    await audit(req, 'settings.chat-connection.save', 'settings', null,
+      { url, enabled: pairs[1][1] === '1', secretChanged: !!secret });
+    return chatConnDone(res, 'saved');
+  });
+router.post('/settings/chat-connection/test', requireAdmin,
+  requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
+    // Test what is typed (unsaved) when given, else saved config.
+    // Blank secret field = keep saved secret.
+    await chatService.refreshChatConnection(db, true);
+    const saved = chatService.chatConnection();
+    const typedUrl = chatConn.normalizeChatUrl(req.body.chat_service_url);
+    if (typedUrl === null) return chatConnDone(res, 'badurl');
+    const cfg = {
+      url: typedUrl || saved.url,
+      secret: String(req.body.chat_service_secret || '').trim() || saved.secret,
+      enabled: true,
+    };
+    const result = await chatConn.testChatConnection(cfg);
+    await saveChatConnStatus(db, result);
+    await audit(req, 'settings.chat-connection.test', 'settings', null,
+      { url: cfg.url, ok: result.ok, status: result.status });
+    return chatConnDone(res, result.ok ? 'connected' : 'failed');
+  });
+
 router.post('/settings/chat-login', requireAdmin,
   requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
     const check = chatLogin.validateChatLoginInput(req.body);
@@ -4320,6 +4385,7 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     },
     // fix/chat-subdomain-service: re-render the live-chat toggle just saved.
     liveChatEnabled: req.body.live_chat_enabled === '1' ? '1' : '0',
+    chatConnection: chatConn.publicChatConnection(chatService.chatConnection(), null),
     // feat/chat-login-admin-control: the Chat Login card re-renders
     // with the stored email (the main form never changes it).
     chatLogin: await (async () => {

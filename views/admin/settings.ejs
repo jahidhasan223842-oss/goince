@@ -421,6 +421,33 @@
     <p class="field-hint">Greeting (including per-page greetings), away message, quick chips, canned replies, operating hours, holidays, auto-close and widget language are edited on the chat console itself — sign in to the chat and open <strong>Settings</strong> at the top. Delivery charges in canned replies follow the Delivery tab here automatically.</p>
     <p class="field-hint">Tick to show the chat box on the shop. Untick and the chat box disappears — customers can still reach you on WhatsApp. The main switch (with the WhatsApp button on/off + number and opening hours) is in the chat console: expert.goince.com → Settings → Live Chat &amp; WhatsApp; saving there updates this tick too.</p>
 
+
+    <hr style="margin:20px 0;">
+    <h3>🔌 Live Chat Connection</h3>
+    <p class="field-hint">Connect this website to your live chat server here — no file editing, no restart. Paste the chat address and the same secret that is set on the chat server, save, then press Test Connection.</p>
+    <% const _cc = (typeof chatConnection !== 'undefined' && chatConnection) ? chatConnection : { url:'', enabled:true, secretSet:false, status:'not-connected', reason:'Not connected yet.', flash:'' }; %>
+    <% if (_cc.flash === 'saved') { %><p class="success-msg" style="text-align:left;">Live Chat connection saved. It is already active — no restart needed. Press Test Connection to verify.</p><% } %>
+    <% if (_cc.flash === 'connected') { %><p class="success-msg" style="text-align:left;">✅ Connected — the shop and live chat can talk to each other.</p><% } %>
+    <% if (_cc.flash === 'failed') { %><p class="error-msg" style="text-align:left;">❌ Not connected — see the reason below.</p><% } %>
+    <% if (_cc.flash === 'badurl') { %><p class="error-msg" style="text-align:left;">That chat address does not look right. Use a full address like https://expert.goince.com</p><% } %>
+    <p class="field-hint" style="font-size:15px;">
+      <% if (_cc.status === 'connected') { %><strong style="color:#1a7f37;">● Connected</strong><% } else if (_cc.status === 'not-tested') { %><strong style="color:#b26a00;">● Not tested yet</strong><% } else { %><strong style="color:#c0392b;">● Not connected</strong><% } %>
+      — <%= _cc.reason %><% if (_cc.statusAt) { %> <span>(last test: <%= _cc.statusAt %>)</span><% } %>
+    </p>
+    <label>Chat Service URL</label>
+    <input type="url" name="chat_service_url" data-cc="chat_service_url" form="chat-connection-form" value="<%= _cc.url %>" placeholder="https://expert.goince.com" autocomplete="off" style="width:100%; box-sizing:border-box;">
+    <p class="field-hint">The web address of your live chat server, e.g. https://expert.goince.com</p>
+    <label>Connection Secret <%= _cc.secretSet ? '(one is already saved — leave blank to keep it)' : '(not set yet)' %></label>
+    <input type="password" name="chat_service_secret" data-cc="chat_service_secret" form="chat-connection-form" placeholder="leave blank to keep the current one" autocomplete="new-password" style="width:100%; box-sizing:border-box;">
+    <p class="field-hint">The same secret that is set on the chat server. It is never shown again after saving. Leave blank to keep the saved one.</p>
+    <label><input type="checkbox" name="live_chat_enabled" value="1" form="chat-connection-form" <%= _cc.enabled ? 'checked' : '' %>> Enable live chat connection</label>
+    <p class="field-hint">Tick to connect. Untick and the chat box disappears from the shop.</p>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+      <button type="submit" form="chat-connection-form" class="btn-primary" style="padding:12px 28px; font-size:15px;">Save Connection</button>
+      <button type="submit" form="chat-connection-test-form" class="btn-secondary" style="padding:12px 28px; font-size:15px;">Test Connection</button>
+    </div>
+    <p class="field-hint">Test Connection checks the address above and the secret (typed, or the saved one if blank) before you save.</p>
+
     <hr style="margin:20px 0;">
     <h3>🔑 Chat Login</h3>
     <p class="field-hint">Set a separate email and password for signing in to the live chat. You can change them here any time — the new email and password work on the chat sign-in page right away. Signing in to the chat with your shop admin email and password keeps working too.</p>
@@ -523,6 +550,18 @@
      form), and a form cannot nest inside another form — so the forms
      live here, after the main form, and the card's inputs/buttons
      point at them with the form="..." attribute. */ %>
+
+<script>
+(function(){var b=document.querySelector('button[form="chat-connection-test-form"]');if(!b)return;
+b.addEventListener('click',function(){var f=document.getElementById('chat-connection-test-form');
+['chat_service_url','chat_service_secret'].forEach(function(n){
+var src=document.querySelector('input[form="chat-connection-form"][data-cc="'+n+'"]');
+var dst=null;
+if(!dst){dst=document.createElement('input');dst.type='hidden';dst.setAttribute('name',n);f.appendChild(dst);}
+dst.value=src?src.value:'';});});})();
+</script>
+<form id="chat-connection-form" action="/admin/settings/chat-connection" method="POST"><%- include('../partials/csrf-field') %></form>
+<form id="chat-connection-test-form" action="/admin/settings/chat-connection/test" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-login-form" action="/admin/settings/chat-login" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-login-remove-form" action="/admin/settings/chat-login/remove" method="POST"><%- include('../partials/csrf-field') %></form>
 
