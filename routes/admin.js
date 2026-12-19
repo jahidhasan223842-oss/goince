@@ -4109,7 +4109,7 @@ router.post('/settings/chat-connection/test', requireAdmin,
     return chatConnDone(res, result.ok ? 'connected' : 'failed');
   });
 
-router.post('/settings/chat-login', requireAdmin,
+router.post('/settings/chat-login', requireAdmin, requireOwner,
   requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
     const check = chatLogin.validateChatLoginInput(req.body);
     if (!check.ok) return chatLoginDone(res, check.code);
@@ -4124,7 +4124,7 @@ router.post('/settings/chat-login', requireAdmin,
     return chatLoginDone(res, 'saved');
   });
 
-router.post('/settings/chat-login/remove', requireAdmin,
+router.post('/settings/chat-login/remove', requireAdmin, requireOwner,
   requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
     if (!chatService.isChatLoginConfigured()) return chatLoginDone(res, 'notconfigured');
     const pushed = await chatService.postChatLogin({ email: null });
