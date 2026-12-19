@@ -3,6 +3,10 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
+// Resource fix: libvips spawns a thread pool per operation and the
+// shared host counts threads toward the process limit (100/100).
+// One thread + no operation cache is plenty for product photos.
+try { sharp.concurrency(1); sharp.cache(false); } catch (e) { /* older sharp */ }
 
 // WebP quality: 80 — chobi porishkar thake, file size-o onek choto hoy.
 const WEBP_QUALITY = 80;

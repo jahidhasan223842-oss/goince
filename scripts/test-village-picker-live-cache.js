@@ -154,7 +154,7 @@ function check(name, ok, detail) {
   check('cache-bust (4): SW activate still deletes every non-current goince-* cache (so the v2 purge actually happens)',
     swJs.includes("key.indexOf('goince-') === 0") && swJs.includes('key !== GOINCE_STATIC_CACHE') && swJs.includes('key !== GOINCE_IMAGE_CACHE'));
   check('cache-bust (4): lib/assets.js no longer versions ONLY from a hardcoded list — an unlisted public file still gets its content-hash version (on-demand)',
-    assetsJs.includes('versions[clean] = assetVersion(publicDir, clean)'));
+    assetsJs.includes('cache[clean] = {') && assetsJs.includes('assetVersion(publicDir, clean)'));
 
   function makeStubEl(tag) {
     const el = {

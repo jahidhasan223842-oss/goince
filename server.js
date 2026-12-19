@@ -997,6 +997,12 @@ app.set('trust proxy', 1);
 // ---------- View Engine ----------
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+// Resource fix: Express only caches compiled EJS templates when
+// NODE_ENV=production; if the host app is not flagged production,
+// every render recompiles the header/footer/widget partials.
+// Templates only change on deploy (which restarts the app), so
+// cache them in every mode except explicit development.
+if (process.env.NODE_ENV !== 'development') app.set('view cache', true);
 
 // ---------- Security Headers (Helmet) ----------
 // CSP (feat/admin-ops, I14): the policy lives in lib/admin-ops.js.
@@ -1067,10 +1073,15 @@ if (!sessionSecret) {
   }
   console.warn('WARNING: SESSION_SECRET set kora nei — development-er jonno temporary random secret use hocche. Live-e obosshoi .env-e lomba random secret dite hobe.');
 }
-app.use(session({
+const sessionMiddleware = session({
   secret: sessionSecret || crypto.randomBytes(32).toString('hex'),
   resave: false,
-  saveUninitialized: true,
+  // Resource fix: was true — every cookieless request (crawler,
+  // health check, server-to-server call) wrote a fresh MySQL
+  // session row. Unmodified new sessions are no longer saved;
+  // anything that stores data (cart, login, CSRF token on a real
+  // browser page) still persists exactly as before.
+  saveUninitialized: false,
   // I1 (feat/admin-ops): sessions live in MySQL (lib/mysql-session-store.js),
   // so a deploy restart no longer logs out admins or empties carts.
   // If the sessions table/DB is unavailable, the store falls back to
@@ -1081,7 +1092,15 @@ app.use(session({
     maxAge: 1000 * 60 * 60 * 24, // 1 din
     secure: process.env.FORCE_HTTPS === 'true' // HTTPS chalu thakle-i cookie-o শুধু HTTPS-e jabe
   }
-}));
+});
+// Resource fix: /api/chat/* is server-to-server (chat service ->
+// shop, shared-secret guarded, JSON only) — it never reads or
+// writes a shop session, so skip the session store round-trip
+// (and the global settings/menu queries below) for it entirely.
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/chat/')) return next();
+  return sessionMiddleware(req, res, next);
+});
 
 // ---------- Persistent Chat ID (long-lived cookie, session theke alada —
 // jate server restart hoile o customer er chat history harai na jay) ----------
@@ -1105,8 +1124,59 @@ app.use((req, res, next) => {
   next();
 });
 
+
+// Resource fix: shop phone + site settings + category menu used to
+// cost three DB queries on EVERY dynamic request. They change only
+// when the admin saves settings/categories, so load them through a
+// 3-second single-flight cache (lib/cached-loader.js); the settings
+// save routes invalidate it, so an admin change still shows on the
+// very next page. A failed load is not cached (defaults + retry).
+const { createCachedLoader } = require('./lib/cached-loader');
+const loadSiteChrome = createCachedLoader(async () => {
+  const db = require('./config/db');
+  const [[row]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'shop_phone'");
+  const shopPhone = row ? row.setting_value : (process.env.SHOP_PHONE || '+8801XXXXXXXXX');
+  const [srows] = await db.query(
+    `SELECT setting_key, setting_value FROM settings WHERE setting_key IN (${SITE_SETTING_KEYS.map(() => '?').join(',')})`,
+    SITE_SETTING_KEYS);
+  const siteSettings = { ...SITE_SETTING_DEFAULTS };
+  srows.forEach(r => { siteSettings[r.setting_key] = r.setting_value || ''; });
+  if (!siteSettings.logo_url) siteSettings.logo_url = SITE_SETTING_DEFAULTS.logo_url;
+  if (!siteSettings.favicon_url) siteSettings.favicon_url = SITE_SETTING_DEFAULTS.favicon_url;
+  if (!siteSettings.og_image_url) siteSettings.og_image_url = SITE_SETTING_DEFAULTS.og_image_url;
+  if (!siteSettings.hero_title) siteSettings.hero_title = SITE_SETTING_DEFAULTS.hero_title;
+  if (!siteSettings.hero_subtitle) siteSettings.hero_subtitle = SITE_SETTING_DEFAULTS.hero_subtitle;
+  let menuCategories = [];
+  let menuById = {};
+  try {
+    const [catRows] = await db.query(
+      `SELECT categories.*, COUNT(products.id) AS product_count
+       FROM categories
+       LEFT JOIN products ON products.category_id = categories.id
+       GROUP BY categories.id
+       ORDER BY categories.is_featured DESC, categories.sort_order ASC, categories.id ASC`);
+    menuCategories = buildMenuTree(catRows);
+    menuById = buildMenuById(menuCategories);
+  } catch (menuErr) {
+    menuCategories = [];
+    menuById = {};
+  }
+  return { shopPhone, siteSettings, menuCategories, menuById };
+}, 3000);
+app.locals.invalidateSiteChrome = () => loadSiteChrome.invalidate();
+
 // ---------- Global view variables (shob view e automatic available thakbe) ----------
 app.use(async (req, res, next) => {
+  if (req.path.startsWith('/api/chat/')) {
+    // Server-to-server JSON (see session skip above): no view is
+    // rendered, so none of the locals below are needed.
+    res.locals.siteSettings = { ...SITE_SETTING_DEFAULTS };
+    res.locals.menuCategories = [];
+    res.locals.menuById = {};
+    res.locals.shopPhone = process.env.SHOP_PHONE || '+8801XXXXXXXXX';
+    res.locals.chatServiceUrl = '';
+    return next();
+  }
   // fix/staff-permission-refresh: permissions used to be resolved once at
   // login and cached in the session, so a grant donal made while a staff
   // member was logged in never reached them until re-login. Re-read the
@@ -1158,7 +1228,13 @@ app.use(async (req, res, next) => {
   // is fire-and-forget inside try/catch: visit logging can never
   // break or slow a shop page.
   try {
-    if (req.session && req.sessionID && req.method === 'GET' && !req.path.startsWith('/admin') && !req.path.startsWith('/api/')) {
+    // Resource fix: known crawlers send no cookie back, so the
+    // session flag never stuck and EVERY crawled page wrote a new
+    // session + visit row. Crawlers are already excluded from
+    // live/details analytics; skip their visit row too (the funnel
+    // then counts people, not bots).
+    if (req.session && req.sessionID && req.method === 'GET' && !req.path.startsWith('/admin') && !req.path.startsWith('/api/')
+      && !va.isCrawler(req.get ? req.get('User-Agent') : '')) {
       const dhakaDay = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       if (req.session.visitLoggedDay !== dhakaDay) {
         req.session.visitLoggedDay = dhakaDay;
@@ -1181,46 +1257,22 @@ app.use(async (req, res, next) => {
     res.locals.miniCartSubtotal = res.locals.miniCart.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
   }
 
-  // Shop phone + site settings Database theke real-time e neya, jate Admin Panel
-  // theke change korle shathe shathe (server restart chara-i) effect hoy
+  // Shop phone + site settings + category menu: 3-second cached
+  // load (loadSiteChrome above), invalidated on settings save, so
+  // Admin Panel changes still take effect without a restart.
+  // siteSettings is cloned per request — the delivery-days rewrite
+  // below mutates it and must never poison the cached copy.
   try {
-    const db = require('./config/db');
-    const [[row]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'shop_phone'");
-    res.locals.shopPhone = row ? row.setting_value : (process.env.SHOP_PHONE || '+8801XXXXXXXXX');
-    const [srows] = await db.query(
-      `SELECT setting_key, setting_value FROM settings WHERE setting_key IN (${SITE_SETTING_KEYS.map(() => '?').join(',')})`,
-      SITE_SETTING_KEYS);
-    res.locals.siteSettings = { ...SITE_SETTING_DEFAULTS };
-    srows.forEach(r => { res.locals.siteSettings[r.setting_key] = r.setting_value || ''; });
-    if (!res.locals.siteSettings.logo_url) res.locals.siteSettings.logo_url = SITE_SETTING_DEFAULTS.logo_url;
-    if (!res.locals.siteSettings.favicon_url) res.locals.siteSettings.favicon_url = SITE_SETTING_DEFAULTS.favicon_url;
-    if (!res.locals.siteSettings.og_image_url) res.locals.siteSettings.og_image_url = SITE_SETTING_DEFAULTS.og_image_url;
-    if (!res.locals.siteSettings.hero_title) res.locals.siteSettings.hero_title = SITE_SETTING_DEFAULTS.hero_title;
-    if (!res.locals.siteSettings.hero_subtitle) res.locals.siteSettings.hero_subtitle = SITE_SETTING_DEFAULTS.hero_subtitle;
+    const chrome = await loadSiteChrome();
+    res.locals.shopPhone = chrome.shopPhone;
+    res.locals.siteSettings = { ...chrome.siteSettings };
+    res.locals.menuCategories = chrome.menuCategories;
+    res.locals.menuById = chrome.menuById;
     // fix/chat-subdomain-service: base URL of the separate chat
     // service ('' before the cPanel deploy) — the widget partial and
     // the admin Live Chat link read this; the secret never reaches a
     // view (lib/chat-service.js keeps it server-side only).
     res.locals.chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || '';
-
-    // Header mega menu: visible category tree (featured-first), shob page-e
-    // available thakbe — header partial shob shop page-e include hoy, kintu
-    // shob route category data pathay na, tai ekhane ekbar query kora hoy.
-    // Ekta choto query (categories table + per-category product count).
-    try {
-      const [catRows] = await db.query(
-        `SELECT categories.*, COUNT(products.id) AS product_count
-         FROM categories
-         LEFT JOIN products ON products.category_id = categories.id
-         GROUP BY categories.id
-         ORDER BY categories.is_featured DESC, categories.sort_order ASC, categories.id ASC`);
-      res.locals.menuCategories = buildMenuTree(catRows);
-      // Category-bar pill dropdown-er jonno id diye node khujar map.
-      res.locals.menuById = buildMenuById(res.locals.menuCategories);
-    } catch (menuErr) {
-      res.locals.menuCategories = [];
-      res.locals.menuById = {};
-    }
   } catch (err) {
     res.locals.shopPhone = process.env.SHOP_PHONE || '+8801XXXXXXXXX';
     res.locals.siteSettings = { ...SITE_SETTING_DEFAULTS };

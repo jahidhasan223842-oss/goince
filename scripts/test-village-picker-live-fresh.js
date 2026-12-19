@@ -119,8 +119,10 @@ function get(url) {
         swRes.headers.pragma === 'no-cache' && swRes.headers.expires === '0',
         'pragma=' + swRes.headers.pragma + ' expires=' + swRes.headers.expires);
       const jsRes = await get(`http://127.0.0.1:${port}/js/checkout.js`);
-      check('fresh (1): normal assets are untouched — /js/checkout.js still serves the default cache header (only sw.js is carved out)',
-        jsRes.headers['cache-control'] === 'public, max-age=0',
+      // Resource fix: unversioned static now caches 1h and
+      // ?v=<hash> URLs are immutable — sw.js above stays no-cache.
+      check('fresh (1): normal assets cache (resource fix) — /js/checkout.js serves max-age=3600, sw.js alone is no-cache',
+        jsRes.headers['cache-control'] === 'public, max-age=3600',
         'got ' + jsRes.headers['cache-control']);
     } finally {
       server.close();
