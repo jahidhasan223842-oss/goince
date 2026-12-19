@@ -481,9 +481,12 @@ async function shopChecks() {
     && page.text.includes('name="chat_login_email"')
     && page.text.includes('name="chat_login_password"')
     && page.text.includes('name="chat_login_password_confirm"')
-    && page.text.includes('Save Chat Login')
+    && page.text.includes('Change Live Chat Password')
     && page.text.includes('No chat login is set yet'),
     String(page.status));
+  check('card: Change Live Chat Password heading + show/hide + strength meter',
+    page.text.includes('Change Live Chat Password') && page.text.includes('data-show-pass="chat-login-password"')
+    && page.text.includes('chat-pass-strength-bar') && page.text.includes('Password strength:'));
   check('card: its forms are separate from the main Settings form (form="..." pointers)',
     page.text.includes('form="chat-login-form"')
     && page.text.includes('<form id="chat-login-form" action="/admin/settings/chat-login" method="POST">'),
@@ -586,8 +589,8 @@ async function shopChecks() {
   const messengerSave = await saveChatLogin({
     chat_login_email: CHAT_EMAIL, chat_login_password: CHAT_PASSWORD, chat_login_password_confirm: CHAT_PASSWORD,
   });
-  check('gate: a role with settings.messages (not Owner) can save the chat login',
-    (messengerSave.headers.get('location') || '').includes('chatlogin=saved') && fakePushes.length === 1,
+  check('gate: a role with settings.messages (not Owner) cannot save the chat login (owner-only)',
+    messengerSave.status === 403 && fakePushes.length === 0,
     String(messengerSave.headers.get('location')));
 
   // Not configured: notice instead of a form; POST refuses plainly.

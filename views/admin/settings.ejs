@@ -449,7 +449,7 @@
     <p class="field-hint">Test Connection checks the address above and the secret (typed, or the saved one if blank) before you save.</p>
 
     <hr style="margin:20px 0;">
-    <h3>🔑 Chat Login</h3>
+    <h3>🔑 Change Live Chat Password</h3>
     <p class="field-hint">Set a separate email and password for signing in to the live chat. You can change them here any time — the new email and password work on the chat sign-in page right away. Signing in to the chat with your shop admin email and password keeps working too.</p>
     <% /* feat/chat-login-admin-control: this card is its OWN form
          (POST /admin/settings/chat-login), separate from the big
@@ -468,12 +468,13 @@
     <input type="email" name="chat_login_email" form="chat-login-form" value="<%= _chatLogin.email %>" placeholder="you@example.com" autocomplete="off">
     <p class="field-hint">The email you will type on the chat sign-in page, e.g. you@example.com.</p>
     <label>New Chat Password (at least 8 characters)</label>
-    <input type="password" name="chat_login_password" form="chat-login-form" placeholder="type the new chat password" autocomplete="new-password">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><input type="password" id="chat-login-password" name="chat_login_password" form="chat-login-form" placeholder="type the new chat password" autocomplete="new-password" style="flex:1;min-width:200px;"><button type="button" class="btn-secondary" data-show-pass="chat-login-password" aria-pressed="false" style="padding:10px 16px;">Show</button></div>
+    <div aria-live="polite"><div style="height:8px;background:var(--border);border-radius:99px;overflow:hidden;margin:8px 0 4px;"><div id="chat-pass-strength-bar" style="height:100%;width:0;background:#dc2626;transition:width .2s;"></div></div><p class="field-hint" id="chat-pass-strength-text">Password strength: —</p></div>
     <p class="field-hint">Type the new chat password — at least 8 characters. It is needed on every save, even if you only change the email. The password itself is never stored in the shop.</p>
     <label>Confirm New Chat Password</label>
-    <input type="password" name="chat_login_password_confirm" form="chat-login-form" placeholder="type the new chat password again" autocomplete="new-password">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><input type="password" id="chat-login-password-confirm" name="chat_login_password_confirm" form="chat-login-form" placeholder="type the new chat password again" autocomplete="new-password" style="flex:1;min-width:200px;"><button type="button" class="btn-secondary" data-show-pass="chat-login-password-confirm" aria-pressed="false" style="padding:10px 16px;">Show</button></div>
     <p class="field-hint">Type the new chat password again, exactly the same, so a typing mistake does not lock you out of the chat.</p>
-    <button type="submit" form="chat-login-form" class="btn-primary" style="padding:12px 28px; font-size:15px;">Save Chat Login</button>
+    <button type="submit" form="chat-login-form" class="btn-primary" style="padding:12px 28px; font-size:15px;">Change Live Chat Password</button>
     <% if (_chatLogin.email) { %>
     <button type="submit" form="chat-login-remove-form" class="btn-secondary" style="padding:12px 28px; font-size:15px; margin-left:8px;" onclick="return confirm('Remove the chat login? The chat will then accept shop admin sign-in only.');">Remove chat login</button>
     <p class="field-hint">Remove deletes the separate chat email and password. You can still sign in to the chat with your shop admin email and password.</p>
@@ -580,6 +581,13 @@
      live here, after the main form, and the card's inputs/buttons
      point at them with the form="..." attribute. */ %>
 
+<script>
+(function(){
+document.querySelectorAll('[data-show-pass]').forEach(function(b){b.addEventListener('click',function(){var i=document.getElementById(b.getAttribute('data-show-pass'));if(!i)return;var show=i.type==='password';i.type=show?'text':'password';b.textContent=show?'Hide':'Show';b.setAttribute('aria-pressed',show?'true':'false');});});
+var pw=document.getElementById('chat-login-password'),bar=document.getElementById('chat-pass-strength-bar'),txt=document.getElementById('chat-pass-strength-text');
+if(pw&&bar&&txt){pw.addEventListener('input',function(){var v=pw.value,score=0;if(v.length>=8)score++;if(v.length>=12)score++;if(/[a-z]/.test(v)&&/[A-Z]/.test(v))score++;if(/\d/.test(v))score++;if(/[^A-Za-z0-9]/.test(v))score++;var labels=['Too weak','Weak','Fair','Good','Strong','Very strong'],colors=['#dc2626','#dc2626','#f59e0b','#f59e0b','#16a34a','#16a34a'];bar.style.width=(score*20)+'%';bar.style.background=colors[score];txt.textContent='Password strength: '+(v?labels[score]:'—')+(v.length<8?' (at least 8 characters)':'');});}
+})();
+</script>
 <script>
 (function(){var b=document.querySelector('button[form="chat-connection-test-form"]');if(!b)return;
 b.addEventListener('click',function(){var f=document.getElementById('chat-connection-test-form');
