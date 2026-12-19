@@ -3421,8 +3421,27 @@
       if (ev.key === 'Enter') { ev.preventDefault(); dismissProfile(true); }
     });
   });
-  if (pollTimer === null && typeof setInterval === 'function') {
-    pollTimer = setInterval(refresh, pollMs);
+  // Resource fix: adaptive poll. Every shop visitor used to poll
+  // the chat service every 5 s forever — even with the widget
+  // closed and no conversation (nothing can arrive then except a
+  // config/presence change) and in hidden tabs. Now: open widget
+  // or an existing conversation keeps the fast poll (agent reply
+  // sound/auto-open unchanged); no conversation yet polls every
+  // 20 s; a hidden tab polls every 60 s (visibilitychange above
+  // refreshes immediately on return, and a conversation reply in
+  // a hidden tab still sounds within a minute).
+  function nextPollDelay() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return 60000;
+    if (!open && !conversationId) return Math.max(pollMs, 20000);
+    return pollMs;
+  }
+  function schedulePoll() {
+    pollTimer = setTimeout(function () {
+      Promise.resolve(refresh()).catch(function () {}).then(schedulePoll, schedulePoll);
+    }, nextPollDelay());
+  }
+  if (pollTimer === null && typeof setTimeout === 'function') {
+    schedulePoll();
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('visibilitychange', function () {

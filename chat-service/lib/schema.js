@@ -621,6 +621,7 @@ async function ensureChatSchema(db) {
     }
   }
   await ensureUtf8mb4(db).catch(() => { /* logged inside */ });
+  await ensureIndexes(db).catch(() => { /* logged inside */ });
   return applied;
 }
 
@@ -679,4 +680,42 @@ async function ensureUtf8mb4(db) {
   return converted;
 }
 
-module.exports = { ensureChatSchema, ensureUtf8mb4, CHARSET_TABLES, SCHEMA_STATEMENTS: STATEMENTS };
+// Resource fix: the 5-second widget/console polls filter/order by
+// these columns; without indexes every poll scans the tables.
+// Guarded INFORMATION_SCHEMA probe + plain CREATE INDEX (MySQL 8
+// and MariaDB both), each in its own try/catch.
+const INDEXES = [
+  ['chat_messages', 'idx_chat_messages_conv_id', 'conversation_id, id'],
+  ['chat_conversations', 'idx_chat_conversations_visitor', 'visitor_key, id'],
+  ['chat_conversations', 'idx_chat_conversations_last_msg', 'last_message_at'],
+];
+async function ensureIndexes(db) {
+  const created = [];
+  if (!db || typeof db.query !== 'function') return created;
+  let existing;
+  try {
+    const [rows] = await db.query(
+      'SELECT TABLE_NAME, INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS '
+      + 'WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME IN ('
+      + INDEXES.map(() => '?').join(', ') + ')',
+      INDEXES.map((i) => i[1]));
+    existing = new Set((Array.isArray(rows) ? rows : []).map(
+      (r) => String(r.TABLE_NAME).toLowerCase() + '.' + String(r.INDEX_NAME).toLowerCase()));
+  } catch (err) {
+    console.error('Chat service: index probe failed, polls may scan:',
+      err && err.message ? err.message : err);
+    return created;
+  }
+  for (const [table, name, cols] of INDEXES) {
+    if (existing.has(table + '.' + name)) continue;
+    try {
+      await db.query('CREATE INDEX ' + name + ' ON ' + table + ' (' + cols + ')');
+      created.push(name);
+    } catch (err) {
+      console.error('Chat service: index create skipped:', err && err.message ? err.message : err);
+    }
+  }
+  return created;
+}
+
+module.exports = { ensureChatSchema, ensureUtf8mb4, ensureIndexes, INDEXES, CHARSET_TABLES, SCHEMA_STATEMENTS: STATEMENTS };

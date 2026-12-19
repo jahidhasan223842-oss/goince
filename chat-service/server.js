@@ -175,6 +175,10 @@ function createApp(db, options) {
   app.set('trust proxy', 1);
   app.set('views', path.join(__dirname, 'views'));
   app.set('view engine', 'ejs');
+  // Resource fix: cache compiled EJS (incl. the 220 KB console
+  // head partial) even when the host does not flag the app
+  // production — templates only change on deploy + restart.
+  if (process.env.NODE_ENV !== 'development') app.set('view cache', true);
 
   // ---------- CORS: apex + www + expert (+ legacy chat), exactly ----------
   // A foreign origin gets NO Access-Control-Allow-Origin header, so
@@ -992,7 +996,33 @@ function createApp(db, options) {
       error: 'This chat has been closed. Please start a new chat to message us again.',
     };
   }
-  async function listConversations(filter) {
+  // Resource fix: callers that need both the full inbox (counts)
+  // and a filtered view used to run this whole-table query (with
+  // 3 correlated subqueries per row) TWICE per request — and the
+  // console alert poll does that every 5 seconds per open tab.
+  // loadConversationRows() fetches once; listConversations(filter,
+  // rawRows) then filters in JS from the same rows (cloned, so
+  // decorate* mutations never leak between the two views).
+  async function loadConversationRows() {
+    try {
+      const [rows] = await db.query(
+        `SELECT chat_conversations.*,
+           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND sender <> 'bot' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message,
+           (SELECT sender FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND sender <> 'bot' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_sender,
+           (SELECT MAX(id) FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender = 'customer') AS last_customer_message_id
+         FROM chat_conversations
+         ORDER BY last_message_at DESC`);
+      return rows;
+    } catch (e) {
+      const [rows] = await db.query(
+        `SELECT chat_conversations.*,
+           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message
+         FROM chat_conversations
+         ORDER BY last_message_at DESC`);
+      return rows;
+    }
+  }
+  async function listConversations(filter, rawRows) {
     const f = filter || {};
     // The last_message subquery keeps the preview on every row —
     // the customer's question (or agent reply), never the bot's
@@ -1002,23 +1032,9 @@ function createApp(db, options) {
     // status / unread / search filters are applied in plain JS on the
     // (small) result set — there are only a handful of conversations,
     // and this keeps one query for every view instead of four.
-    let rows;
-    try {
-      [rows] = await db.query(
-        `SELECT chat_conversations.*,
-           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND sender <> 'bot' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message,
-           (SELECT sender FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender <> 'note' AND sender <> 'bot' AND event_type IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_sender,
-           (SELECT MAX(id) FROM chat_messages WHERE conversation_id = chat_conversations.id AND sender = 'customer') AS last_customer_message_id
-         FROM chat_conversations
-         ORDER BY last_message_at DESC`);
-    } catch (e) {
-      // DB the boot migration has not reached yet (no event_type).
-      [rows] = await db.query(
-        `SELECT chat_conversations.*,
-           (SELECT message FROM chat_messages WHERE conversation_id = chat_conversations.id ORDER BY created_at DESC, id DESC LIMIT 1) AS last_message
-         FROM chat_conversations
-         ORDER BY last_message_at DESC`);
-    }
+    const rows = rawRows
+      ? rawRows.map((r) => ({ ...r }))
+      : await loadConversationRows();
     // Auto-reply state per row (feat/chat-auto-reply): bot_state
     // 'auto' (bot handling, ring silent) | 'human' (customer asked
     // for a human / bot escalated — amber + ring) | 'waiting'
@@ -1136,24 +1152,32 @@ function createApp(db, options) {
     if (title) conversation.page_title = title;
     return currentPageOf(conversation);
   }
-  async function getMessages(conversationId) {
+  // Resource fix: the widget polls every 5 s with since_id, but
+  // this used to load the WHOLE history and filter in JS. Push
+  // the cursor into SQL so a poll with nothing new costs one
+  // indexed empty result instead of the full transcript.
+  async function getMessages(conversationId, sinceId) {
+    const since = Number.isFinite(Number(sinceId)) && Number(sinceId) > 0
+      ? Number(sinceId) : null;
+    const sinceSql = since ? ' AND id > ?' : '';
+    const params = since ? [conversationId, since] : [conversationId];
     try {
       const [rows] = await db.query(
-        'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original, sender_agent_id, sender_name, event_type, meta_json FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
-        [conversationId]);
+        'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original, sender_agent_id, sender_name, event_type, meta_json FROM chat_messages WHERE conversation_id = ?' + sinceSql + ' ORDER BY created_at ASC, id ASC',
+        params);
       return rows;
     } catch (e) {
       try {
         const [rows] = await db.query(
-          'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
-          [conversationId]);
+          'SELECT id, sender, message, created_at, attachment_name, attachment_type, attachment_size, attachment_original FROM chat_messages WHERE conversation_id = ?' + sinceSql + ' ORDER BY created_at ASC, id ASC',
+          params);
         return rows;
       } catch (e2) {
         // DB the boot migration has not reached yet: plain messages
         // must still load.
         const [rows] = await db.query(
-          'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC',
-          [conversationId]);
+          'SELECT id, sender, message, created_at FROM chat_messages WHERE conversation_id = ?' + sinceSql + ' ORDER BY created_at ASC, id ASC',
+          params);
         return rows;
       }
     }
@@ -4676,9 +4700,10 @@ function createApp(db, options) {
           account: { signedIn: false, name: null, photoUrl: null },
         });
       }
-      let messages = (await getMessages(current.id)).filter((m) => !isInternalMessage(m));
       const sinceId = parseInt(req.query.since_id, 10);
-      if (Number.isFinite(sinceId)) messages = messages.filter((m) => m.id > sinceId);
+      let messages = (await getMessages(current.id,
+        Number.isFinite(sinceId) ? sinceId : null))
+        .filter((m) => !isInternalMessage(m));
       res.json({
         messages: messages.map(publicMessage),
         adminSeenAt: current.admin_seen_at || null,
@@ -5785,7 +5810,8 @@ function createApp(db, options) {
 
   app.get('/admin', requireAdminUi, async (req, res) => {
     try {
-      const all = await listConversations();
+      const rawRows = await loadConversationRows();
+      const all = await listConversations(null, rawRows);
       const identity = currentIdentity(req);
       if (req.query.view === 'tickets') return res.redirect('/admin/tickets');
       // Inbox default view is Chats (fix/chat-activestate): only an
@@ -5813,7 +5839,7 @@ function createApp(db, options) {
       // the way until the admin asks for them; ?status=resolved is
       // accepted as the old name for Closed); the counts are always
       // over the whole inbox so the header stays honest.
-      const filtered = await listConversations(filter);
+      const filtered = await listConversations(filter, rawRows);
       const pageSize = 20;
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       const page = Math.min(pageCount, Math.max(1, parseInt(req.query.page, 10) || 1));
@@ -5871,7 +5897,7 @@ function createApp(db, options) {
         sort: ['created', 'updated', 'priority'].includes(req.query.sort) ? req.query.sort : 'updated',
       };
       const all = await listConversations();
-      const filtered = await listConversations(filter);
+      const filtered = await listConversations(filter, rawRows);
       const pageSize = 20;
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       const page = Math.min(pageCount, Math.max(1, parseInt(req.query.page, 10) || 1));
@@ -6004,8 +6030,9 @@ function createApp(db, options) {
         agentKey: identityForList.key,
         q: '',
       };
-      const allConversations = await listConversations();
-      let conversations = await listConversations(sideFilter);
+      const rawRows = await loadConversationRows();
+      const allConversations = await listConversations(null, rawRows);
+      let conversations = await listConversations(sideFilter, rawRows);
       if (!conversations.some((c) => Number(c.id) === Number(conversation.id))) {
         // Keep the open thread's row highlighted ONLY when it
         // belongs in this view. A closed thread viewed with the

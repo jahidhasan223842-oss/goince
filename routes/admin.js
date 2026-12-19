@@ -4214,6 +4214,9 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
       );
     }
     await audit(req, 'settings.save', 'settings', null, { keys: toSave.length, tab: activeTab });
+    // Resource fix: drop the 3s settings/menu cache so the change
+    // is visible on the very next page, exactly as before caching.
+    if (req.app && req.app.locals.invalidateSiteChrome) req.app.locals.invalidateSiteChrome();
     // feat/chat-full-setup-phase-1: keep the chat service's delivery
     // amounts in sync (canned replies use {delivery_inside}). The
     // charges live on the Delivery tab; re-push on Delivery/Messages
