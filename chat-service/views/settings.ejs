@@ -48,10 +48,36 @@
   <a class="chat-settings-nav-item" href="/admin/settings#integrations" data-advanced="1" data-settings-nav="integrations" data-panels="integrations"><span class="chat-settings-icon" aria-hidden="true">🔌</span><span><b>Integrations</b><span class="desc">Webhooks and API keys for the chat API.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#pipeline-booking" data-advanced="1" data-settings-nav="pipeline-booking" data-panels="pipeline-booking" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💼</span><span><b>Pipeline & booking</b><span class="desc">Deal stages, feedback board, appointment booking.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#tabs" data-advanced="1" data-settings-nav="tabs" data-panels="tabs"><span class="chat-settings-icon" aria-hidden="true">🗂️</span><span><b>Tabs</b><span class="desc">Custom tabs in the thread panel.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#server-process" data-advanced="1" data-settings-nav="server-process" data-panels="server-process"><span class="chat-settings-icon" aria-hidden="true">🖥️</span><span><b>Server / Process</b><span class="desc">App uptime, memory, restart, stop helper jobs.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#privacy" data-advanced="1" data-settings-nav="privacy" data-panels="privacy" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><span><b>Privacy</b><span class="desc">Domains, IP restriction, retention, widget API.</span></span></a>
   </div>
   <p class="hint chat-settings-no-match" id="settings-no-match" hidden>No settings match your search.</p>
 </nav>
+
+  <section data-settings-section="server-process" data-settings-panel="server-process">
+    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🖥️</span><div><h2>Server / Process</h2>
+    <p class="hint">This live chat app running on the server right now. Restart it if it feels stuck, or stop helper jobs this app started if one hangs.</p></div></div>
+    <% const _ps = (typeof processStatus !== 'undefined' && processStatus) ? processStatus : { pid:'—', nodeVersion:'—', uptimeText:'—', memoryMb:'—', children:[] }; %>
+    <% const _pf = (typeof processFlash !== 'undefined' && processFlash) ? processFlash : ''; %>
+    <% if (_pf === 'restarting') { %><div class="chat-saved" role="status">Restarting the chat app — wait a few seconds, then reload. Uptime will start again from zero.</div><% } %>
+    <% if (_pf === 'none') { %><div class="chat-saved" role="status">No helper jobs were running — nothing to stop.</div><% } %>
+    <% if (_pf.indexOf('killed-') === 0) { %><div class="chat-saved" role="status">Stopped <%= _pf.slice(7) %> helper job(s) started by this app.</div><% } %>
+    <p class="hint" style="font-size:15px;">Uptime <strong><%= _ps.uptimeText %></strong> · Memory <strong><%= _ps.memoryMb %> MB</strong> · Process ID <strong><%= _ps.pid %></strong> · Node <strong><%= _ps.nodeVersion %></strong></p>
+    <p class="hint"><strong>Helper jobs running now:</strong> <%= (_ps.children && _ps.children.length) ? _ps.children.map(function(c){ return c.label + ' (#' + c.pid + ', ' + c.runningSeconds + 's)'; }).join(', ') : 'none.' %></p>
+    <% if (typeof isRealOwner !== 'undefined' && isRealOwner) { %>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+      <form method="POST" action="/admin/settings/process/restart" style="display:inline;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn" onclick="return confirm('Restart the live chat app now? Chat will be unavailable for a few seconds while it starts again.');">↻ Restart App</button>
+      </form>
+      <form method="POST" action="/admin/settings/process/kill-children" style="display:inline;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="chat-btn chat-btn-secondary" onclick="return confirm('Stop helper jobs started by this app? A job stopped halfway will not finish.');">■ Stop Helper Jobs</button>
+      </form>
+    </div>
+    <% } else { %><p class="hint">Only the Owner can restart the app or stop helper jobs.</p><% } %>
+    <p class="hint" style="margin-top:12px;"><strong>Honest limit:</strong> this page can only restart this app and stop jobs this app started. If cPanel shows “Number Of Processes” full, those stuck processes belong to the whole hosting account — only host support can kill them.</p>
+  </section>
   <section data-settings-section="ban-list" data-settings-panel="ban-list">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🚫</span><div><h2>Ban List</h2>
     <p class="hint">Banned visitors/IPs cannot send messages. IP addresses are stored only as a hash. Unban any time with Remove.</p></div></div>

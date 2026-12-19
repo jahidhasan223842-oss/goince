@@ -28,6 +28,7 @@ const richText = require('../lib/rich-text');
 const chatService = require('../lib/chat-service');
 const chatLogin = require('../lib/chat-login');
 const chatConn = require('../lib/chat-connection');
+const processControl = require('../lib/process-control');
 
 // Rich-text descriptions (fix/product-rich-text-editor): the long
 // Description and the Short Description are edited as HTML and the
@@ -3631,6 +3632,9 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     return pub;
   })();
   res.render('admin/settings', {
+    processStatus: processControl.appStatus(),
+    processFlash: req.query.process || '',
+    isOwnerAdmin: processControl.isOwnerSession(req),
     chatConnection,
     shopPhone: get('shop_phone', ''),
     deliveryChargeInside: get('delivery_charge_inside', '60'),
@@ -4130,6 +4134,28 @@ router.post('/settings/chat-login/remove', requireAdmin,
     await audit(req, 'settings.chat-login.remove', 'settings', null, {});
     return chatLoginDone(res, 'removed');
   });
+
+// ---------- SERVER / PROCESS (owner only) ----------
+// Settings > System > Server / Process: app status, Restart App,
+// and kill ONLY child processes this app spawned (registered in
+// lib/process-control.js). No PID is accepted from the request —
+// host-level stuck processes can only be cleared by host support,
+// and the card says so. Owner-only on top of the System tab guard.
+function requireOwner(req, res, next) {
+  if (processControl.isOwnerSession(req)) return next();
+  return res.status(403).render('admin/no-access', { siteName: 'Goince', role: getRole(req) });
+}
+router.post('/settings/process/kill-children', requireAdmin, requireOwner, async (req, res) => {
+  const killed = await processControl.killTrackedChildren();
+  await audit(req, 'system.process.kill-children', 'system', null,
+    { count: killed.length, killed: killed.map((k) => k.label + ' #' + k.pid + ' ' + k.signal) });
+  return res.redirect('/admin/settings?tab=system&process=' + (killed.length ? 'killed-' + killed.length : 'none'));
+});
+router.post('/settings/process/restart', requireAdmin, requireOwner, async (req, res) => {
+  await audit(req, 'system.process.restart', 'system', null, { pid: process.pid });
+  processControl.restartApp({});
+  return res.redirect('/admin/settings?tab=system&process=restarting');
+});
 
 router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETTINGS_PERMISSIONS), upload.fields([{ name: 'logo_file', maxCount: 1 }, { name: 'favicon_file', maxCount: 1 }, { name: 'og_file', maxCount: 1 }]), upload.convertToWebP, async (req, res) => {
   // fix/settings-save-simplify: which tab this save came from — the
@@ -5497,7 +5523,7 @@ router.post('/products/:id/generate-video', requireAdmin, requirePermission('pro
       args.push('--short-desc', richText.stripTags(product.short_description).substring(0, 80));
     }
 
-    const py = spawn('python3', args, { timeout: 120000 });
+    const py = processControl.trackChild(spawn('python3', args, { timeout: 120000 }), 'Product video generation');
 
     let stderr = '';
     py.stderr.on('data', (data) => { stderr += data.toString(); });
