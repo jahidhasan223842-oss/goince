@@ -63,6 +63,7 @@ const chatBranding = require('./lib/chat-branding');
 const autoReply = require('./lib/chat-auto-reply');
 const chatTurn = require('./lib/chat-turn');
 const chatCalls = require('./lib/chat-calls');
+const chatRemoved = require('./lib/chat-removed');
 const tawk = require('./lib/chat-tawk');
 const processControl = require('./lib/process-control');
 const improvements = require('./lib/chat-improvements');
@@ -1824,6 +1825,7 @@ function createApp(db, options) {
   // Trigger rules (Settings): condition -> proactive message,
   // shown once per session per rule by the widget.
   async function listTriggers(onlyEnabled) {
+    return []; // removed feature (owner slim-down); data kept
     try {
       const [rows] = await db.query(
         'SELECT id, name, condition_type, condition_value, message, enabled, sort_order '
@@ -4138,6 +4140,10 @@ function createApp(db, options) {
   }
 
   // ---------- health ----------
+  // Removed features: old routes 404 / redirect to the inbox
+  // (lib/chat-removed.js). Registered before every feature
+  // route so the dead handlers below are unreachable.
+  app.use(chatRemoved.removedFeatureGuard);
   app.get('/health', (req, res) => res.json({ ok: true }));
   // Installable console PWA (feat/chat-improvements): manifest +
   // icons + a network-only service worker. Authenticated console
@@ -5926,7 +5932,7 @@ function createApp(db, options) {
         mineCount: all.filter((c) => (c.status || 'open') === 'open' && c.joined_agent_key === identity.key).length,
         unjoinedCount: all.filter((c) => needsHumanRow(c) && c.ring_for_me !== false).length,
         currentAgent: { key: identity.key, name: identity.name, isOwner: identity.isOwner },
-        agentUnreadCount: await agentUnreadCount(identity),
+        agentUnreadCount: 0, // agent chat removed
         // Ringing customer calls (fix/chat-call-audit): the alert
         // script rings + banners on EVERY console page, not only
         // inside the thread. Guarded: a DB without the call tables
@@ -5955,23 +5961,8 @@ function createApp(db, options) {
         // Missed customer calls from the last 15 minutes: the
         // alert script banners them once (dismissed locally)
         // with a one-tap callback into the thread.
-        // Scheduled-call reminders (15 min window) + group-call
-        // invites ringing this agent (feat/chat-whatsapp-group).
-        callReminders: await (async () => {
-          try {
-            const [rows] = await db.query(
-              "SELECT id, code, title, scheduled_at FROM chat_call_rooms WHERE kind = 'scheduled' AND status IN ('scheduled', 'open') ORDER BY scheduled_at ASC LIMIT 10");
-            const now = Date.now();
-            return (rows || [])
-              .filter((r) => r.scheduled_at
-                && new Date(r.scheduled_at).getTime() - now < 15 * 60 * 1000
-                && new Date(r.scheduled_at).getTime() - now > -30 * 60 * 1000)
-              .map((r) => ({
-                id: Number(r.id), code: r.code, title: r.title || 'Scheduled call',
-                scheduledAt: r.scheduled_at,
-              }));
-          } catch (e) { return []; }
-        })(),
+        // Scheduled calls removed (owner slim-down).
+        callReminders: [],
         roomInvites: await (async () => {
           try {
             const [rows] = await db.query(
@@ -8319,6 +8310,7 @@ function createApp(db, options) {
     } catch (e) { return []; }
   }
   async function listAutomations() {
+    return []; // removed feature (owner slim-down); data kept
     try {
       const [rows] = await db.query(
         'SELECT id, name, event, condition_type, condition_value, action_type, action_value, enabled, created_at FROM chat_automations ORDER BY id ASC LIMIT 200');
@@ -8326,6 +8318,7 @@ function createApp(db, options) {
     } catch (e) { return []; }
   }
   async function listWebhooks() {
+    return []; // removed feature (owner slim-down); data kept
     try {
       const [rows] = await db.query(
         'SELECT id, url, secret, events, enabled, created_at FROM chat_webhooks ORDER BY id ASC LIMIT 10');
@@ -10212,6 +10205,9 @@ function createApp(db, options) {
     if (cfg.callsEnabled === false) {
       return { ok: false, status: 403, error: 'Calls are turned off.' };
     }
+    if (kind === 'scheduled' || kind === 'voice-chat') {
+      return { ok: false, status: 403, error: 'That call type was removed. Use a call link or group call.' };
+    }
     const cleanKind = chatCalls.cleanRoomKind(kind);
     if (cleanKind === 'group' && cfg.groupCallsEnabled === false) {
       return { ok: false, status: 403, error: 'Group calls are turned off.' };
@@ -10291,7 +10287,7 @@ function createApp(db, options) {
     if (cfg.callsEnabled === false) return 'Calls are turned off.';
     if (room.kind === 'group' && cfg.groupCallsEnabled === false) return 'Group calls are turned off.';
     if (room.kind === 'link' && cfg.callLinksEnabled === false) return 'Call links are turned off.';
-    if (room.kind === 'voice-chat' && cfg.voiceChatEnabled === false) return 'Voice chat is turned off.';
+    if (room.kind === 'voice-chat') return 'The voice chat room was removed. Use a call link or group call.';
     return null;
   }
 
@@ -10698,14 +10694,17 @@ function createApp(db, options) {
       } else if (type === 'event') {
         const ev = body.payload || {};
         // Host-only control events + the shared in-call events.
-        if (['host-mute', 'host-remove', 'room-ended'].includes(ev.name)) {
+        if (['host-mute', 'host-remove', 'room-ended',
+          'effect-control'].includes(ev.name)) {
           if (person.role !== 'host') {
             return res.status(403).json({ ok: false, error: 'Only the host can do that.' });
           }
-          payloadJson = JSON.stringify({
-            name: ev.name,
-            target: chatCalls.cleanText(ev.target, 64) || null,
-          });
+          payloadJson = JSON.stringify(ev.name === 'effect-control'
+            ? chatCalls.cleanCallEvent(ev)
+            : {
+              name: ev.name,
+              target: chatCalls.cleanText(ev.target, 64) || null,
+            });
         } else {
           const clean = chatCalls.cleanCallEvent(ev);
           if (!clean) return res.status(400).json({ ok: false, error: 'Unknown call event.' });
@@ -10882,6 +10881,10 @@ function createApp(db, options) {
         return { ok: false, status: 400, error: 'Unknown call event.' };
       }
       const cfg = await getConfig();
+      if (callEvent.name === 'effect-state'
+        || callEvent.name === 'effect-control') {
+        return { ok: false, status: 403, error: 'Effects are only in group call links.' };
+      }
       if (callEvent.name === 'reaction' && cfg.callReactionsEnabled === false) {
         return { ok: false, status: 403, error: 'Reactions are turned off.' };
       }

@@ -3447,7 +3447,6 @@
       if (!callEl('glc-call-x-flip')) {
         row.appendChild(extraBtn('glc-call-x-flip', 'flip', CS.flipCamera));
       }
-      row.appendChild(extraBtn('glc-call-x-effects', 'effects', CS.effects));
       row.appendChild(extraBtn('glc-call-x-react', 'heart', CS.react));
       row.appendChild(extraBtn('glc-call-x-hand', 'hand', CS.raiseHand));
       row.appendChild(extraBtn('glc-call-x-chat', 'chat', CS.inCallChat));
@@ -3707,10 +3706,6 @@
               !!callState.flipBusy);
           }
         });
-      setXBtn('glc-call-x-effects',
-        live && callState.kind === 'video'
-          && callSetting('effectsEnabled', true),
-        CS.effects, callState.effect !== 'none');
       setXBtn('glc-call-x-react', live && reactionsOn, CS.react,
         callState.reactOpen);
       setXBtn('glc-call-x-hand', live && reactionsOn,
@@ -4240,7 +4235,10 @@
       renderExtraCallUi(uiPhase(callState.lastMode));
     });
   }
-  // ---- effects (honest canvas approximation) ----
+  // ---- effects pipeline (dormant in 1:1 calls) ----
+  // Owner: effects live ONLY in group call links; normal
+  // 1:1 calls have no effects UI, so nothing sets an effect
+  // here and the plain camera track is always sent.
   // No ML person-segmentation without a dependency, so blur /
   // backgrounds keep a feathered centre region sharp over a
   // blurred or gradient frame. Filters / low-light / touch-up
@@ -4579,22 +4577,6 @@
       label.appendChild(document.createTextNode(' ' + cfg[1]));
       panel.appendChild(label);
     });
-    if (callState.kind === 'video' && callSetting('effectsEnabled', true)) {
-      var fx = add('<label><span></span><select id="glc-call-x-effectsel">'
-        + CALL_EFFECTS.map(function (name) {
-          return '<option value="' + name + '"></option>';
-        }).join('') + '</select></label><div class="hint"></div>');
-      fx.querySelector('label span').textContent = CS.effects;
-      fx.querySelector('.hint').textContent = CS.effectsNote;
-      var fxSel = fx.querySelector('#glc-call-x-effectsel');
-      Array.prototype.forEach.call(fxSel.children, function (opt) {
-        opt.textContent = CS['effect_' + opt.value.replace(/-/g, '_')];
-      });
-      fxSel.value = callState.effect || 'none';
-      fxSel.addEventListener('change', function () {
-        applyEffect(fxSel.value);
-      });
-    }
   }
   function fillOutputDevices(select) {
     if (!select) return;
@@ -4742,11 +4724,6 @@
       on('glc-call-x-flip', function () { flipCamera(); });
     }
     on('glc-call-x-preflip', function () { flipCamera(); });
-    on('glc-call-x-effects', function () {
-      callState.moreOpen = true;
-      callState.peopleOpen = false;
-      renderExtraCallUi(uiPhase(callState.lastMode));
-    });
     on('glc-call-x-react', function () {
       closeSheet();
       callState.reactOpen = !callState.reactOpen;
@@ -5165,36 +5142,6 @@
       </div>
       <% } %>
     </div>
-
-    <% if (typeof customTabs !== 'undefined' && customTabs.length) { %>
-    <h4>Tabs</h4>
-    <div role="tablist" aria-label="Custom tabs" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
-      <% customTabs.forEach(function (tab) { %>
-      <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" data-custom-tab="<%= tab.id %>" role="tab" aria-selected="false"><%= tab.name %></button>
-      <% }) %>
-    </div>
-    <% customTabs.forEach(function (tab) { %>
-    <div data-custom-panel="<%= tab.id %>" hidden>
-      <% if (tab.kind === 'url' && tab.url) { %><iframe src="<%= tab.url %>" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:320px;border:1px solid var(--border);border-radius:10px;" title="<%= tab.name %>"></iframe>
-      <% } else if (tab.kind === 'chat') { %><p><a href="/admin/agent-groups">Open agent group chats</a> · <a href="/admin/agent-chat">Direct messages</a></p>
-      <% } else if (tab.kind === 'kb') { %><p><a href="/help" target="_blank" rel="noopener">Open Knowledge Base</a></p>
-      <% } else if (tab.kind === 'shortcuts') { %><p class="hint">Shortcuts are in the composer shortcut picker and Settings → Shortcuts.</p>
-      <% } else if (tab.kind === 'history') { %><p class="hint">Previous chats are in Visitor Details → History below.</p>
-      <% } else { %><p style="white-space:pre-wrap;"><%= tab.body || '' %></p><% } %>
-    </div>
-    <% }) %>
-    <script>
-      document.querySelectorAll('[data-custom-tab]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          document.querySelectorAll('[data-custom-tab]').forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); });
-          document.querySelectorAll('[data-custom-panel]').forEach(function (panel) {
-            panel.hidden = panel.getAttribute('data-custom-panel') !== btn.getAttribute('data-custom-tab');
-          });
-        });
-      });
-    </script>
-    <% } %>
-
     <h4>Visitor Details</h4>
     <div role="tablist" aria-label="Visitor details" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
       <% ['About','Social Media','More Info','Notes','History'].forEach(function (tab, i) { %>
@@ -5270,22 +5217,6 @@
       <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Use</button>
     </form>
     <% } %>
-
-    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><h4>Department</h4><% } %>
-    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && conversation.department_name) { %><p style="margin:0 0 8px;"><span class="chat-pill chat-pill-department">🏢 <%= conversation.department_name %></span></p><% } %>
-    <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
-    <form method="POST" action="/admin/conversations/<%= conversation.id %>/department" class="chat-tags-form">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <select name="department_id" id="chat-department-select" aria-label="Department"<%= _housekeepingLocked ? ' disabled' : '' %>>
-        <option value="">No department</option>
-        <% departments.forEach(function (d) { %><option value="<%= d.id %>"<%= Number(conversation.department_id || 0) === d.id ? ' selected' : '' %>><%= d.name %><%= d.enabled ? '' : ' (off)' %></option><% }) %>
-      </select>
-      <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"<%= _housekeepingLocked ? ' disabled title="Join this chat first"' : '' %>>Save</button>
-    </form>
-    <% } else if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %>
-    <p style="color:var(--muted);font-size:13px;margin:0;">No departments yet. The owner can create them in Settings &rarr; Departments.</p>
-    <% } %>
-
     <% if (typeof chatSummary !== 'undefined' && chatSummary) { %>
     <h4>Chat summary</h4>
     <div class="chat-summary-box" id="chat-summary">
@@ -5366,7 +5297,6 @@
     <div class="chat-facts">
       <div class="chat-fact"><span>Status</span><span id="chat-context-status"><%= isClosed ? 'Closed' : 'Open' %></span></div>
       <% if (isClosed) { %><div class="chat-fact"><span>Closed by</span><span id="chat-context-closed-by"><%= closedByText || '—' %></span></div><% } %>
-      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled) { %><div class="chat-fact"><span>Department</span><span><%= conversation.department_name || 'None' %></span></div><% } %>
       <div class="chat-fact"><span>Joined by</span><span id="chat-context-joined"><%= (typeof joined !== 'undefined' && joined) ? joined.name : 'Unjoined' %></span></div>
       <div class="chat-fact"><span>Conversation</span><span>#<%= conversation.id %></span></div>
       <div class="chat-fact"><span>Channel</span><span>Live chat</span></div>
@@ -5462,17 +5392,7 @@
     <div class="chat-notice" id="chat-transfer-error" role="alert" hidden></div>
     <form method="POST" action="/admin/conversations/<%= conversation.id %>/transfer" id="chat-transfer-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <input type="hidden" name="agent_id" id="chat-transfer-agent-id" value="">
-      <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
-      <label class="chat-field" style="margin-top:12px;">Department after transfer
-        <select name="department_id" id="chat-transfer-department">
-          <option value="keep">Keep current department<%= conversation.department_name ? ' (' + conversation.department_name + ')' : '' %></option>
-          <option value="">No department</option>
-          <% departments.forEach(function (d) { %><option value="<%= d.id %>"><%= d.name %></option><% }) %>
-        </select>
-      </label>
-      <% } %>
-      <div class="chat-transfer-confirm" id="chat-transfer-confirm" hidden>
+      <input type="hidden" name="agent_id" id="chat-transfer-agent-id" value="">      <div class="chat-transfer-confirm" id="chat-transfer-confirm" hidden>
         <p id="chat-transfer-confirm-text"></p>
         <div class="chat-transfer-actions">
           <button type="button" class="chat-btn chat-btn-secondary chat-btn-sm" id="chat-transfer-back">Back</button>

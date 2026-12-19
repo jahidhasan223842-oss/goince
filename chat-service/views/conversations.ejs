@@ -25,7 +25,6 @@
       if (filter.from) _activeFilters.push('From ' + filter.from);
       if (filter.to) _activeFilters.push('To ' + filter.to);
       if (filter.sort && filter.sort !== 'updated') _activeFilters.push('Sort: ' + filter.sort);
-      if (filter.departmentId) _activeFilters.push('Department');
       const _canExport = (typeof isOwner !== 'undefined' && isOwner) || (typeof isAdmin !== 'undefined' && isAdmin);
     %>
     <div class="chat-filterbar">
@@ -62,15 +61,7 @@
               <option value="unassigned"<%= filter.assign === 'unassigned' ? ' selected' : '' %>>Unassigned</option>
               <option value="unjoined"<%= filter.assign === 'unjoined' ? ' selected' : '' %>>Unjoined</option>
             </select></label>
-          <input type="hidden" name="status" value="<%= filter.status %>">
-          <% if (typeof departmentsEnabled !== 'undefined' && departmentsEnabled && typeof departments !== 'undefined' && departments.length) { %>
-          <label class="chat-filter-field" for="chat-department-filter">Department
-            <select name="department" id="chat-department-filter">
-              <option value="">All departments</option>
-              <% departments.forEach(function (d) { %><option value="<%= d.id %>"<%= filter.departmentId === d.id ? ' selected' : '' %>><%= d.name %><%= d.enabled ? '' : ' (off)' %></option><% }) %>
-            </select></label>
-          <% } %>
-          <label class="chat-filter-field">Agent <input type="text" name="agent" value="<%= filter.agentName || '' %>" placeholder="Agent name"></label>
+          <input type="hidden" name="status" value="<%= filter.status %>">          <label class="chat-filter-field">Agent <input type="text" name="agent" value="<%= filter.agentName || '' %>" placeholder="Agent name"></label>
           <label class="chat-filter-field">Rating
             <select name="rating"><option value="">Any</option>
               <option value="positive"<%= filter.rating === 'positive' ? ' selected' : '' %>>Positive</option>

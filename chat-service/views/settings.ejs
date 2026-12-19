@@ -36,20 +36,13 @@
   <button type="button" class="chat-settings-advanced-toggle" id="settings-advanced-toggle" aria-expanded="false" aria-controls="settings-advanced"><span class="chat-settings-icon" aria-hidden="true">⚙️</span><span><b>Advanced settings</b><span class="desc">More options you rarely need — tap to show.</span></span><span class="chat-settings-advanced-chevron" aria-hidden="true">▾</span></button>
   <div class="chat-settings-advanced chat-settings-cards" id="settings-advanced" hidden>
   <a class="chat-settings-nav-item" href="/admin/settings#shortcuts" data-advanced="1" data-settings-nav="shortcuts" data-panels="canned"><span class="chat-settings-icon" aria-hidden="true">⚡</span><span><b>Shortcuts</b><span class="desc">Saved replies agents send in one tap, with /shortcuts.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#knowledge-base" data-advanced="1" data-settings-nav="knowledge-base" data-panels="knowledge-base" data-save="1"><span class="chat-settings-icon" aria-hidden="true">📚</span><span><b>Knowledge Base</b><span class="desc">Help articles customers can search; auto reply quotes them.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#tickets" data-advanced="1" data-settings-nav="tickets" data-panels="tickets" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🎫</span><span><b>Tickets</b><span class="desc">Offline messages become tickets so nothing is lost.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#departments" data-advanced="1" data-settings-nav="departments" data-panels="departments" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🏢</span><span><b>Departments</b><span class="desc">Optional. Off by default — no picker, filter or ring routing.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#ban-list" data-advanced="1" data-settings-nav="ban-list" data-panels="ban-list"><span class="chat-settings-icon" aria-hidden="true">🚫</span><span><b>Ban List</b><span class="desc">Banned visitors and IPs; unban any time.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#chat-widget" data-advanced="1" data-settings-nav="chat-widget" data-panels="widget,widget-appearance,features,widget-behavior,widget-content,widget-profiles" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🧩</span><span><b>Chat Widget</b><span class="desc">Language, colour, behaviour, content, features and profiles — all widget settings in one place.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#overview" data-advanced="1" data-settings-nav="overview" data-panels="overview"><span class="chat-settings-icon" aria-hidden="true">🌐</span><span><b>Overview</b><span class="desc">Summary of your chat setup, with links to each setting.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#triggers" data-advanced="1" data-settings-nav="triggers" data-panels="triggers"><span class="chat-settings-icon" aria-hidden="true">🎯</span><span><b>Triggers</b><span class="desc">Automatic message when a visitor stays, returns or opens a page.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#automations" data-advanced="1" data-settings-nav="automations" data-panels="automations"><span class="chat-settings-icon" aria-hidden="true">🔁</span><span><b>Automations</b><span class="desc">Rules: event + condition + action, templates and run log.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#channels" data-advanced="1" data-settings-nav="channels" data-panels="channels"><span class="chat-settings-icon" aria-hidden="true">📡</span><span><b>Channels</b><span class="desc">Telegram bot, WhatsApp, Messenger, Instagram, SMS, LINE, email.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#integrations" data-advanced="1" data-settings-nav="integrations" data-panels="integrations"><span class="chat-settings-icon" aria-hidden="true">🔌</span><span><b>Integrations</b><span class="desc">Webhooks and API keys for the chat API.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#pipeline-booking" data-advanced="1" data-settings-nav="pipeline-booking" data-panels="pipeline-booking" data-save="1"><span class="chat-settings-icon" aria-hidden="true">💼</span><span><b>Pipeline & booking</b><span class="desc">Deal stages, feedback board, appointment booking.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#tabs" data-advanced="1" data-settings-nav="tabs" data-panels="tabs"><span class="chat-settings-icon" aria-hidden="true">🗂️</span><span><b>Tabs</b><span class="desc">Custom tabs in the thread panel.</span></span></a>
   <a class="chat-settings-nav-item" href="/admin/settings#server-process" data-advanced="1" data-settings-nav="server-process" data-panels="server-process"><span class="chat-settings-icon" aria-hidden="true">🖥️</span><span><b>Server / Process</b><span class="desc">App uptime, memory, restart, stop helper jobs.</span></span></a>
-  <a class="chat-settings-nav-item" href="/admin/settings#privacy" data-advanced="1" data-settings-nav="privacy" data-panels="privacy" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><span><b>Privacy</b><span class="desc">Domains, IP restriction, retention, widget API.</span></span></a>
+  <a class="chat-settings-nav-item" href="/admin/settings#privacy" data-advanced="1" data-settings-nav="privacy" data-panels="privacy" data-save="1"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><span><b>Privacy</b><span class="desc">Domains, IP restriction and retention.</span></span></a>
   </div>
   <p class="hint chat-settings-no-match" id="settings-no-match" hidden>No settings match your search.</p>
 </nav>
@@ -101,60 +94,7 @@
       <button type="submit" class="chat-btn chat-btn-sm">Ban</button>
     </form>
   </section>
-  <section data-settings-section="automations" data-settings-panel="automations">
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🤖</span><div><h2>Automations / workflows</h2>
-    <p class="hint">Rule builder: when an event happens and the condition matches, do the action. Templates below are starting points — copy one into the form.</p></div></div>
-    <% (typeof automationTemplates !== 'undefined' ? automationTemplates : []).forEach(function (t) { %>
-    <p class="hint">Template: <b><%= t.name %></b> — <%= t.event %> → <%= t.actionType %>: <%= t.actionValue %></p>
-    <% }) %>
-    <% (typeof automations !== 'undefined' ? automations : []).forEach(function (a) { %>
-    <div class="chat-agent-row"><div class="chat-agent-head">
-      <strong><%= a.name %></strong>
-      <span class="chat-pill chat-pill-department"><%= a.event %></span>
-      <span class="hint"><%= a.condition_type %><%= a.condition_value ? ': ' + a.condition_value : '' %> → <%= a.action_type %><%= a.action_value ? ': ' + a.action_value : '' %></span>
-      <span class="chat-pill <%= a.enabled ? 'chat-pill-open' : 'chat-pill-closed' %>"><%= a.enabled ? 'On' : 'Off' %></span>
-      <form method="POST" action="/admin/settings/automations/<%= a.id %>" style="display:inline;">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="enabled" value="<%= a.enabled ? '0' : '1' %>">
-        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= a.enabled ? 'Disable' : 'Enable' %></button>
-      </form>
-      <form method="POST" action="/admin/settings/automations/<%= a.id %>" style="display:inline;" onsubmit="return confirm('Delete this automation?');">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="action" value="delete">
-        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
-      </form>
-    </div></div>
-    <% }) %>
-    <form method="POST" action="/admin/settings/automations">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label class="chat-field">Name <input type="text" name="name" required maxlength="160"></label>
-      <label class="chat-field">Event
-        <select name="event">
-          <option value="new_chat">New chat</option><option value="chat_tagged">Chat tagged</option>
-          <option value="chat_closed">Chat closed</option><option value="ticket_created">Ticket created</option>
-          <option value="deal_stage_changed">Deal stage changed</option>
-          <option value="no_reply">No agent reply in X minutes (put minutes in condition value)</option>
-        </select></label>
-      <label class="chat-field">Condition
-        <select name="condition_type"><option value="none">Always</option><option value="tag">Tag is</option><option value="department">Department is</option><option value="page">Page contains</option></select></label>
-      <label class="chat-field">Condition value <input type="text" name="condition_value" maxlength="190"></label>
-      <label class="chat-field">Action
-        <select name="action_type">
-          <option value="add_tag">Add tag</option><option value="assign_agent">Assign agent (name/email)</option>
-          <option value="assign_department">Assign department</option><option value="create_ticket">Create ticket</option>
-          <option value="create_deal">Create deal</option><option value="create_task">Create task</option>
-          <option value="send_message">Send message to customer</option><option value="webhook">Webhook POST (URL)</option>
-        </select></label>
-      <label class="chat-field">Action value <input type="text" name="action_value" maxlength="1000"></label>
-      <label class="chat-check"><input type="checkbox" name="enabled" value="1" checked><span>Enabled</span></label>
-      <button type="submit" class="chat-btn chat-btn-sm">Add automation</button>
-    </form>
-    <h3 class="chat-settings-subhead">Run log</h3>
-    <% (typeof automationRuns !== 'undefined' ? automationRuns : []).slice(0, 20).forEach(function (r) { %>
-    <p class="hint">#<%= r.automation_id %> · chat <%= r.conversation_id || '—' %> · <%= r.result %> · <%= r.created_at ? new Date(r.created_at).toLocaleString('en-GB') : '' %></p>
-    <% }) %>
-    <% if (!(typeof automationRuns !== 'undefined' && automationRuns.length)) { %><p class="hint">No runs yet.</p><% } %>
-  </section>
+
 
   <section data-settings-section="channels" data-settings-panel="channels">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📡</span><div><h2>Channels</h2>
@@ -178,45 +118,6 @@
     </form>
   </section>
 
-  <section data-settings-section="integrations" data-settings-panel="integrations">
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🔌</span><div><h2>Integrations</h2>
-    <p class="hint">Outgoing webhooks (up to 10) POST JSON with an HMAC signature header <code>X-Goince-Signature</code> when a secret is set. Chat API: <code>GET /api/v1/conversations</code> and <code>POST /api/v1/tickets</code> with header <code>X-Api-Key</code>.</p></div></div>
-    <% if (typeof apiKeyFlash !== 'undefined' && apiKeyFlash) { %><div class="chat-saved">New API key (shown once): <b><%= apiKeyFlash %></b></div><% } %>
-    <% (typeof webhooks !== 'undefined' ? webhooks : []).forEach(function (h) { %>
-    <div class="chat-agent-row"><div class="chat-agent-head">
-      <strong><%= h.url %></strong><span class="hint"><%= h.events %></span>
-      <form method="POST" action="/admin/settings/webhooks/<%= h.id %>/delete" style="display:inline;">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
-      </form>
-    </div></div>
-    <% }) %>
-    <form method="POST" action="/admin/settings/webhooks">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label class="chat-field">Webhook URL <input type="url" name="url" required maxlength="500" placeholder="https://example.com/hook"></label>
-      <label class="chat-field">Secret (optional) <input type="text" name="secret" maxlength="128"></label>
-      <label class="chat-check"><input type="checkbox" name="event_chat_started" value="1" checked><span>Chat started</span></label>
-      <label class="chat-check"><input type="checkbox" name="event_chat_ended" value="1"><span>Chat ended</span></label>
-      <label class="chat-check"><input type="checkbox" name="event_ticket_created" value="1"><span>Ticket created</span></label>
-      <label class="chat-check"><input type="checkbox" name="event_transcript" value="1"><span>Transcript</span></label>
-      <button type="submit" class="chat-btn chat-btn-sm">Add webhook</button>
-    </form>
-    <h3 class="chat-settings-subhead">API keys</h3>
-    <% (typeof apiKeys !== 'undefined' ? apiKeys : []).forEach(function (k) { %>
-    <div class="chat-agent-row"><div class="chat-agent-head">
-      <strong><%= k.name %></strong><span class="hint"><%= k.prefix %>…</span>
-      <form method="POST" action="/admin/settings/api-keys/<%= k.id %>/delete" style="display:inline;">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Revoke</button>
-      </form>
-    </div></div>
-    <% }) %>
-    <form method="POST" action="/admin/settings/api-keys">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label class="chat-field">Key name <input type="text" name="name" maxlength="120" placeholder="e.g. My app"></label>
-      <button type="submit" class="chat-btn chat-btn-sm">Create API key</button>
-    </form>
-  </section>
 
   <section data-settings-section="widget-profiles" data-settings-panel="widget-profiles">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧩</span><div><h2>Widget profiles</h2>
@@ -481,7 +382,7 @@
       <input type="hidden" name="improvements_present" value="1">
       <label class="chat-check">
         <input type="checkbox" name="smart_replies_enabled" value="1" <%= cfg.smartRepliesEnabled !== false ? 'checked' : '' %>>
-        <span>Smart reply suggestions for agents<small>In the composer: suggested answers from auto reply knowledge, saved replies and help articles. Tapping inserts the text — the agent reviews and sends. No external AI.</small></span>
+        <span>Smart reply suggestions for agents<small>In the composer: suggested answers from auto reply knowledge and saved replies. Tapping inserts the text — the agent reviews and sends. No external AI.</small></span>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="queue_position_enabled" value="1" <%= cfg.queuePositionEnabled !== false ? 'checked' : '' %>>
@@ -665,19 +566,7 @@
         <% } %>
       </p></div></div>
     </section>
-    <section data-settings-section="departments" data-settings-panel="departments">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🏢</span><div><h2>Departments</h2>
-      <p class="hint">Optional and off by default. While off, chat works exactly as before.</p></div></div>
-      <input type="hidden" name="departments_present" value="1">
-      <label class="chat-check">
-        <input type="checkbox" name="departments_enabled" value="1" <%= cfg.departmentsEnabled ? 'checked' : '' %>>
-        <span>Departments on<small>On: chats can belong to a department (for example Sales or Support) and ring only that department's agents — you (the owner) always ring.</small></span>
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="department_picker_enabled" value="1" <%= cfg.departmentPickerEnabled ? 'checked' : '' %>>
-        <span>Show department picker to customers<small>Only works while Departments are on. Customers choose a department on the chat home screen.</small></span>
-      </label>
-    </section>
+
 
     <section data-settings-section="tickets" data-settings-panel="tickets">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎫</span><div><h2>Tickets from offline messages</h2>
@@ -690,16 +579,6 @@
       <p class="hint"><a href="/admin/tickets">Open Tickets &rarr;</a></p>
     </section>
 
-
-    <section data-settings-section="knowledge-base" data-settings-panel="knowledge-base">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📚</span><div><h2>Knowledge Base</h2>
-      <p class="hint">Published articles show on your <a href="/help" target="_blank" rel="noopener">help page</a> and can be quoted by auto reply.</p></div></div>
-      <input type="hidden" name="kb_present" value="1">
-      <label class="chat-check">
-        <input type="checkbox" name="kb_enabled" value="1" <%= cfg.kbEnabled !== false ? 'checked' : '' %>>
-        <span>Knowledge Base on<small>Off hides the help page articles, the chat box help link and the auto-reply article search. Your articles are kept.</small></span>
-      </label>
-    </section>
 
     <section data-settings-section="widget-appearance" id="settings-widget-appearance" data-settings-panel="widget-appearance">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎨</span><div><h2>Widget appearance</h2>
@@ -839,10 +718,6 @@
       <label class="chat-field">Home text (optional) <textarea name="home_text" rows="2" maxlength="500"><%= cfg.homeText %></textarea></label>
       <h3 class="chat-settings-subhead">Home cards</h3>
       <label class="chat-check">
-        <input type="checkbox" name="card_kb" value="1" <%= cfg.cardKbEnabled ? 'checked' : '' %>>
-        <span>Knowledge Base card</span>
-      </label>
-      <label class="chat-check">
         <input type="checkbox" name="card_chat" value="1" <%= cfg.cardChatEnabled ? 'checked' : '' %>>
         <span>Chat card</span>
       </label>
@@ -874,14 +749,6 @@
       <label class="chat-check">
         <input type="checkbox" name="pre_email_required" value="1" <%= cfg.preChatEmailRequired ? 'checked' : '' %>>
         <span>Email required</span>
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="pre_department" value="1" <%= cfg.preChatDepartment ? 'checked' : '' %>>
-        <span>Department field</span>
-      </label>
-      <label class="chat-check">
-        <input type="checkbox" name="pre_department_required" value="1" <%= cfg.preChatDepartmentRequired ? 'checked' : '' %>>
-        <span>Department required</span>
       </label>
       <label class="chat-check">
         <input type="checkbox" name="pre_message" value="1" <%= cfg.preChatMessage ? 'checked' : '' %>>
@@ -935,32 +802,16 @@
       </label>
     </section>
 
-    <section data-settings-section="pipeline-booking" data-settings-panel="pipeline-booking">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">💼</span><div><h2>Pipeline, feedback &amp; booking</h2>
-      <p class="hint">Deal stages for the <a href="/admin/pipeline">Pipeline board</a>, the public <a href="/feedback" target="_blank" rel="noopener">feedback board</a>, and appointment booking in the chat box.</p></div></div>
-      <input type="hidden" name="pipeline_present" value="1">
-      <label class="chat-field">Deal stages (comma separated, up to 12)
-        <input type="text" name="deal_stages" value="<%= (cfg.dealStages || []).join(', ') %>">
-      </label>
-      <label class="chat-check"><input type="checkbox" name="feedback_enabled" value="1" <%= cfg.feedbackEnabled ? 'checked' : '' %>><span>Feedback board on<small>Public ideas board + roadmap + changelog at /feedback.</small></span></label>
-      <label class="chat-check"><input type="checkbox" name="booking_enabled" value="1" <%= cfg.bookingEnabled ? 'checked' : '' %>><span>Appointment booking on<small>Customers book a day/time from the chat box; bookings appear in Bookings.</small></span></label>
-      <label class="chat-field">Booking days (sun,mon,tue,wed,thu,fri,sat)
-        <input type="text" name="booking_days" value="<%= (cfg.bookingDays || []).join(',') %>"></label>
-      <label class="chat-field">Booking times (comma separated, 24h)
-        <input type="text" name="booking_times" value="<%= (cfg.bookingTimes || []).join(',') %>"></label>
-    </section>
 
     <section data-settings-section="privacy" data-settings-panel="privacy">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🛡️</span><div><h2>Privacy &amp; restrictions</h2>
-      <p class="hint">Widget domain restriction, console IP restriction, visitor IP recording, widget API secure mode and data retention.</p></div></div>
+      <p class="hint">Widget domain restriction, console IP restriction, visitor IP recording, data retention.</p></div></div>
       <input type="hidden" name="privacy_present" value="1">
       <label class="chat-field">Allowed widget domains (one per line, blank = all) <textarea name="allowed_domains" rows="3"><%= (cfg.allowedDomains || []).join('\n') %></textarea></label>
       <label class="chat-field">Console login IP allowlist (blank = all) <textarea name="console_ip_allowlist" rows="2"><%= (cfg.consoleIpAllowlist || []).join('\n') %></textarea></label>
       <label class="chat-check"><input type="checkbox" name="record_visitor_ip" value="1" <%= cfg.recordVisitorIp !== false ? 'checked' : '' %>><span>Record visitor IP (hashed)</span></label>
       <label class="chat-field">Widget API secure-mode secret (write-only) <input type="password" name="widget_api_secret" autocomplete="new-password" placeholder="<%= cfg.widgetApiSecret ? 'Saved — leave blank to keep' : 'Set a secret for HMAC hash verification' %>"></label>
       <label class="chat-check"><input type="checkbox" name="clear_widget_api_secret" value="1"><span>Clear secure-mode secret</span></label>
-      <h3>Widget JavaScript API</h3>
-      <p class="hint">Widget API: <code>GoinceChat.maximize()</code>, <code>hideWidget()</code>, <code>setAttributes()</code>, <code>addTags()</code>.</p>
       <h3>Data retention</h3>
       <p class="hint">Closed chats auto-delete after the period chosen in General → Retention. Delete a contact or export visitor data from the Contacts page.</p>
     </section>
@@ -982,7 +833,7 @@
 
     <section data-settings-section="auto-assign" data-settings-panel="tickets">
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🧭</span><div><h2>Auto-assign &amp; ticket fields</h2>
-      <p class="hint">Optional auto-assign for new chats (default Manual/off). Department-aware when departments are on; respects agent status and max concurrent chats.</p></div></div>
+      <p class="hint">Optional auto-assign for new chats (default Manual/off). Respects agent status and max concurrent chats.</p></div></div>
       <input type="hidden" name="auto_assign_present" value="1">
       <label class="chat-field">Auto-assign mode
         <select name="auto_assign_mode">
@@ -1004,10 +855,8 @@
       <input type="hidden" name="whatsapp_calls_present" value="1">
       <label class="chat-check"><input type="checkbox" name="group_calls_enabled" value="1" <%= cfg.groupCallsEnabled !== false ? 'checked' : '' %>><span>Group calls on (add people mid-call, up to the limit below)</span></label>
       <label class="chat-check"><input type="checkbox" name="call_links_enabled" value="1" <%= cfg.callLinksEnabled !== false ? 'checked' : '' %>><span>Call links on (share a link, anyone with it can ask to join)</span></label>
-      <label class="chat-check"><input type="checkbox" name="scheduled_calls_enabled" value="1" <%= cfg.scheduledCallsEnabled !== false ? 'checked' : '' %>><span>Scheduled calls on (with reminder + calendar file)</span></label>
-      <label class="chat-check"><input type="checkbox" name="voice_chat_enabled" value="1" <%= cfg.voiceChatEnabled !== false ? 'checked' : '' %>><span>Voice chat room on (join without ringing anyone)</span></label>
       <label class="chat-check"><input type="checkbox" name="call_waiting_room_enabled" value="1" <%= cfg.callWaitingRoomEnabled !== false ? 'checked' : '' %>><span>Waiting room for call-link guests (host admits each person)</span></label>
-      <label class="chat-check"><input type="checkbox" name="call_effects_enabled" value="1" <%= cfg.callEffectsEnabled !== false ? 'checked' : '' %>><span>Video effects on (background blur, backgrounds, filters, low-light, touch-up)</span></label>
+      <label class="chat-check"><input type="checkbox" name="call_effects_enabled" value="1" <%= cfg.callEffectsEnabled !== false ? 'checked' : '' %>><span>Video effects on in group call links (about 120 funny effects, backgrounds and filters; normal 1-to-1 calls have no effects)</span></label>
       <label class="chat-check"><input type="checkbox" name="call_reactions_enabled" value="1" <%= cfg.callReactionsEnabled !== false ? 'checked' : '' %>><span>Emoji reactions + raise hand on</span></label>
       <label class="chat-check"><input type="checkbox" name="call_vibration_enabled" value="1" <%= cfg.callVibrationEnabled !== false ? 'checked' : '' %>><span>Vibrate on incoming call (phones that support it)</span></label>
       <label class="chat-check"><input type="checkbox" name="silence_unknown_callers" value="1" <%= cfg.silenceUnknownCallers ? 'checked' : '' %>><span>Silence unknown callers (no name + no phone = banner only, no ring)</span></label>
@@ -1079,32 +928,7 @@
   </form>
 
   <% if (typeof isOwner !== 'undefined' && isOwner) { %>
-    <section data-settings-section="tabs" data-settings-panel="tabs">
-      <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🗂️</span><div><h2>Custom Tabs</h2>
-      <p class="hint">Extra tabs in the thread right panel (up to 10). Default tabs: Details, Knowledge Base, Shortcuts, History — add URL embed, Text, Menu or Chat tabs here.</p></div></div>
-      <% (typeof customTabs !== 'undefined' ? customTabs : []).forEach(function (tab) { %>
-      <div class="chat-agent-row"><div class="chat-agent-head"><strong><%= tab.name %></strong>
-        <span class="chat-pill chat-pill-department"><%= String(tab.kind || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) %></span>
-        <span class="hint"><%= Number(tab.enabled) ? 'On' : 'Off' %></span>
-        <form method="POST" action="/admin/settings/tabs/<%= tab.id %>/toggle" style="display:inline;"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm"><%= Number(tab.enabled) ? 'Disable' : 'Enable' %></button></form>
-        <form method="POST" action="/admin/settings/tabs/<%= tab.id %>/delete" style="display:inline;"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button></form>
-      </div><% if (tab.url) { %><p class="hint"><%= tab.url %></p><% } %></div>
-      <% }) %>
-      <form method="POST" action="/admin/settings/tabs">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <label class="chat-field">Tab name <input type="text" name="name" maxlength="80" required></label>
-        <label class="chat-field">Kind
-          <select name="kind">
-            <option value="url">URL embed</option><option value="text">Text</option>
-            <option value="menu">Menu</option><option value="chat">Chat (agent groups)</option>
-            <option value="kb">Knowledge Base</option><option value="shortcuts">Shortcuts</option>
-            <option value="history">History</option>
-          </select></label>
-        <label class="chat-field">URL (for URL tab) <input type="url" name="url" maxlength="500" placeholder="https://…"></label>
-        <label class="chat-field">Text (for Text/Menu tab) <textarea name="body" rows="3"></textarea></label>
-        <button type="submit" class="chat-btn chat-btn-sm">Add tab</button>
-      </form>
-    </section>
+
 
   <section id="agents" data-settings-section="agents" data-settings-panel="agents">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">👥</span><div><h2>Agents</h2>
@@ -1481,178 +1305,7 @@
       </form>
     </div>
   </section>
-  <section data-settings-section="departments-list" id="settings-departments" data-settings-panel="departments">
-    <h3 class="chat-settings-subhead">Your departments</h3>
-    <p class="hint">Tick the agents in each department. A department with no agents rings everyone, so a chat is never silent.</p>
-    <% (typeof departments !== 'undefined' ? departments : []).forEach(function (d) { %>
-    <div class="chat-canned-row">
-      <form method="POST" action="/admin/settings/departments">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="id" value="<%= d.id %>">
-        <label class="chat-field">Department name
-          <input type="text" name="name" value="<%= d.name %>" maxlength="80" required>
-        </label>
-        <label class="chat-check">
-          <input type="checkbox" name="enabled" value="1" <%= d.enabled ? 'checked' : '' %> onchange="this.nextElementSibling.value=this.checked?'1':'0'">
-          <input type="hidden" name="enabled" value="<%= d.enabled ? '1' : '0' %>">
-          <span>Show this department to customers</span>
-        </label>
-        <p class="hint" style="margin:8px 0 4px;">Agents in this department:</p>
-        <% (typeof agents !== 'undefined' ? agents : []).filter(function (a) { return a.isActive; }).forEach(function (a) { %>
-        <label class="chat-check">
-          <input type="checkbox" name="agent_ids" value="<%= a.id %>" <%= d.agentIds.includes(a.id) ? 'checked' : '' %>>
-          <span><%= a.name %><%= a.isOwner ? ' (Owner)' : '' %></span>
-        </label>
-        <% }) %>
-        <% if (!(typeof agents !== 'undefined' && agents.length)) { %><p class="hint">Add agents in Settings &rarr; Agents first.</p><% } %>
-        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save department</button>
-      </form>
-      <form method="POST" action="/admin/settings/departments/<%= d.id %>/delete" style="display:inline;" onsubmit="return confirm('Delete this department? Chats keep the department name, but the ring routing stops.');">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
-      </form>
-    </div>
-    <% }) %>
-    <div class="chat-canned-row">
-      <form method="POST" action="/admin/settings/departments">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <label class="chat-field">New department — name
-          <input type="text" name="name" maxlength="80" placeholder="e.g. Sales" required>
-        </label>
-        <p class="hint" style="margin:8px 0 4px;">Agents in this department:</p>
-        <% (typeof agents !== 'undefined' ? agents : []).filter(function (a) { return a.isActive; }).forEach(function (a) { %>
-        <label class="chat-check">
-          <input type="checkbox" name="agent_ids" value="<%= a.id %>">
-          <span><%= a.name %><%= a.isOwner ? ' (Owner)' : '' %></span>
-        </label>
-        <% }) %>
-        <button type="submit" class="chat-btn chat-btn-sm">Add department</button>
-      </form>
-    </div>
-  </section>
 
-  <section data-settings-section="triggers" id="settings-triggers" data-settings-panel="triggers">
-    <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🎯</span><div><h2>Triggers</h2>
-    <p class="hint">Show an automatic message when a condition happens — each trigger shows once per visit. {shop} and delivery charges work in the message, like canned replies.</p></div></div>
-    <% (typeof triggers !== 'undefined' ? triggers : []).forEach(function (t) { %>
-    <div class="chat-canned-row">
-      <form method="POST" action="/admin/settings/triggers">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="id" value="<%= t.id %>">
-        <label class="chat-field">Trigger name
-          <input type="text" name="name" value="<%= t.name %>" maxlength="80" required>
-        </label>
-        <label class="chat-field">When this happens
-          <select name="condition_type">
-            <% Object.keys(triggerConditionLabels).forEach(function (key) { %><option value="<%= key %>"<%= t.conditionType === key ? ' selected' : '' %>><%= triggerConditionLabels[key] %></option><% }) %>
-          </select>
-        </label>
-        <label class="chat-field">Seconds (for time on page) or URL text (for page URL contains)
-          <input type="text" name="condition_value" value="<%= t.conditionValue %>" maxlength="200" placeholder="e.g. 30 or /product/">
-        </label>
-        <label class="chat-field">Message to show
-          <textarea name="message" rows="2" maxlength="500" required><%= t.message %></textarea>
-        </label>
-        <label class="chat-check">
-          <input type="checkbox" name="enabled" value="1" <%= t.enabled ? 'checked' : '' %>>
-          <span>Trigger is on</span>
-        </label>
-        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save trigger</button>
-      </form>
-      <div class="chat-row-actions" style="margin-top:8px;">
-        <form method="POST" action="/admin/settings/triggers/<%= t.id %>/delete" onsubmit="return confirm('Delete this trigger?');">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
-        </form>
-      </div>
-    </div>
-    <% }) %>
-    <div class="chat-canned-row">
-      <form method="POST" action="/admin/settings/triggers">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <label class="chat-field">New trigger — name
-          <input type="text" name="name" maxlength="80" placeholder="e.g. Product page help" required>
-        </label>
-        <label class="chat-field">When this happens
-          <select name="condition_type">
-            <% Object.keys(triggerConditionLabels).forEach(function (key) { %><option value="<%= key %>"><%= triggerConditionLabels[key] %></option><% }) %>
-          </select>
-        </label>
-        <label class="chat-field">Seconds (for time on page) or URL text (for page URL contains)
-          <input type="text" name="condition_value" maxlength="200" placeholder="e.g. 30 or /product/">
-        </label>
-        <label class="chat-field">Message to show
-          <textarea name="message" rows="2" maxlength="500" placeholder="e.g. Need help choosing? Chat with us!" required></textarea>
-        </label>
-        <label class="chat-check">
-          <input type="checkbox" name="enabled" value="1" checked>
-          <span>Trigger is on</span>
-        </label>
-        <button type="submit" class="chat-btn chat-btn-sm">Add trigger</button>
-      </form>
-    </div>
-  </section>
-
-  <section data-settings-section="knowledge-base-articles" id="settings-knowledge-base" data-settings-panel="knowledge-base">
-    <h3 class="chat-settings-subhead">Help articles</h3>
-    <p class="hint">Published articles appear on the public <a href="/help" target="_blank" rel="noopener">help page</a>. Untick Published to keep a draft hidden.</p>
-    <% (typeof kbArticles !== 'undefined' ? kbArticles : []).forEach(function (a) { %>
-    <div class="chat-canned-row">
-      <form method="POST" action="/admin/settings/kb">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="id" value="<%= a.id %>">
-        <label class="chat-field">Article title
-          <input type="text" name="title" value="<%= a.title %>" maxlength="160" required>
-        </label>
-        <label class="chat-field">Category
-          <input type="text" name="category" value="<%= a.category %>" maxlength="80" placeholder="e.g. Delivery">
-        </label>
-        <label class="chat-field">Article text (plain text)
-          <textarea name="body" rows="5" maxlength="8000" required><%= a.body %></textarea>
-        </label>
-        <label class="chat-check">
-          <input type="checkbox" name="published" value="1" <%= a.published ? 'checked' : '' %>>
-          <span>Published (customers can see it)</span>
-        </label>
-        <label class="chat-check">
-          <input type="checkbox" name="is_private" value="1" <%= a.isPrivate ? 'checked' : '' %>>
-          <span>Private (agents only — hidden from help page and auto reply)</span>
-        </label>
-        <button type="submit" class="chat-btn chat-btn-secondary chat-btn-sm">Save article</button>
-      </form>
-      <div class="chat-row-actions" style="margin-top:8px;">
-        <% if (a.published) { %><a class="chat-btn chat-btn-secondary chat-btn-sm" href="/help/<%= a.id %>" target="_blank" rel="noopener">View</a><% } %>
-        <form method="POST" action="/admin/settings/kb/<%= a.id %>/delete" onsubmit="return confirm('Delete this help article?');">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="chat-btn chat-btn-danger chat-btn-sm">Delete</button>
-        </form>
-      </div>
-    </div>
-    <% }) %>
-    <div class="chat-canned-row">
-      <form method="POST" action="/admin/settings/kb">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <label class="chat-field">New article — title
-          <input type="text" name="title" maxlength="160" placeholder="e.g. How long does delivery take?" required>
-        </label>
-        <label class="chat-field">Category
-          <input type="text" name="category" maxlength="80" placeholder="e.g. Delivery">
-        </label>
-        <label class="chat-field">Article text (plain text)
-          <textarea name="body" rows="5" maxlength="8000" placeholder="Write the answer here. Line breaks are kept." required></textarea>
-        </label>
-        <label class="chat-check">
-          <input type="checkbox" name="published" value="1" checked>
-          <span>Published (customers can see it)</span>
-        </label>
-        <label class="chat-check">
-          <input type="checkbox" name="is_private" value="1">
-          <span>Private (agents only)</span>
-        </label>
-        <button type="submit" class="chat-btn chat-btn-sm">Add article</button>
-      </form>
-    </div>
-  </section>
 </div>
 </div>
 

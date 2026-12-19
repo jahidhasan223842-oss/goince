@@ -489,14 +489,12 @@
     missedBannerEl.appendChild(row);
     missedBannerEl.hidden = false;
   }
-  // Group-call invites (ring) + scheduled-call reminders
-  // (feat/chat-whatsapp-group): one banner, invite first.
+  // Group-call invites (ring): one banner.
   var roomBannerEl = null;
   var notifiedRoomId = '';
   function renderRoomBanner(invites, reminders) {
     var invite = invites && invites[0];
-    var reminder = !invite && reminders && reminders[0];
-    if (!invite && !reminder) {
+    if (!invite) {
       if (roomBannerEl) roomBannerEl.hidden = true;
       notifiedRoomId = '';
       return;
@@ -512,20 +510,16 @@
         + 'text-decoration:none;max-width:min(400px,calc(100vw - 32px))';
       document.body.appendChild(roomBannerEl);
     }
-    var item = invite || reminder;
+    var item = invite;
     roomBannerEl.href = '/call/' + item.code;
-    roomBannerEl.textContent = invite
-      ? '📞 Group call invite: ' + (invite.title || 'Group call')
+    roomBannerEl.textContent = '📞 Group call invite: ' + (invite.title || 'Group call')
         + (invite.hostName ? ' from ' + invite.hostName : '')
-        + ' — tap to join'
-      : '⏰ Scheduled call soon: ' + (reminder.title || 'Scheduled call')
         + ' — tap to join';
     roomBannerEl.hidden = false;
-    var key = (invite ? 'invite-' : 'reminder-') + item.id;
+    var key = 'invite-' + item.id;
     if (notifiedRoomId !== key) {
       notifiedRoomId = key;
-      notify(invite ? 'Group call invite' : 'Scheduled call soon',
-        item.title || 'Call');
+      notify('Group call invite', item.title || 'Call');
       if (invite && canPlay()) startRing();
     }
   }
@@ -670,21 +664,6 @@
       .then(function (data) {
         if (!data || data.ok === false || !Array.isArray(data.conversations)) return;
         var first = seen === null;
-        // Agent-to-agent chat (PR 2): badge in the menu + the
-        // message sound when a new internal message lands.
-        if (typeof data.agentUnreadCount === 'number') {
-          var badges = document.querySelectorAll('[data-agent-chat-badge]');
-          badges.forEach(function (badge) {
-            badge.textContent = data.agentUnreadCount > 0 ? String(data.agentUnreadCount) : '';
-            badge.hidden = !(data.agentUnreadCount > 0);
-          });
-          if (agentUnreadSeen !== null
-              && data.agentUnreadCount > agentUnreadSeen && canPlay()) {
-            playSelection(cfg.messageSound);
-            notify('New agent message', 'An agent sent you an internal message.');
-          }
-          agentUnreadSeen = data.agentUnreadCount;
-        }
         var decision = decide(data.conversations || [],
           data.currentAgent && data.currentAgent.key);
         // Incoming customer call (fix/chat-call-audit): ring +

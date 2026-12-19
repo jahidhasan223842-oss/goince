@@ -17,8 +17,136 @@
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
 const RINGTONES = ['premium', 'aurora', 'classic', 'soft', 'chime', 'none'];
 const CALL_QUALITIES = ['auto', 'hd', 'data-saver'];
-const EFFECTS = ['none', 'blur', 'bg-teal', 'bg-sunset', 'bg-night',
-  'warm', 'mono', 'vivid', 'low-light', 'touch-up'];
+// Group/link-call effects catalog ids (owner: ~100 funny
+// effects, ONLY in call-link group calls — normal 1:1 calls
+// have no effects UI). The call-room client carries labels,
+// icons and the canvas drawing for each id; this list is the
+// server whitelist for effect-state signals. Keep in sync
+// (a test compares the two lists).
+const EFFECTS = [
+  'none',
+  'blur',
+  'bg-teal',
+  'bg-sunset',
+  'bg-night',
+  'warm',
+  'mono',
+  'vivid',
+  'low-light',
+  'touch-up',
+  'f-golden',
+  'f-rose',
+  'f-ocean',
+  'f-forest',
+  'f-candy',
+  'f-neon',
+  'f-retro',
+  'f-noir',
+  'f-silver',
+  'f-sunset2',
+  'f-mint',
+  'f-lavender',
+  'f-sky',
+  'f-peach',
+  'f-berry',
+  'f-lemon',
+  'f-coffee',
+  'f-ice',
+  'f-fire',
+  'f-dream',
+  'f-crisp',
+  'f-soft',
+  'f-vintage',
+  'f-popart',
+  'bg-ocean',
+  'bg-forest',
+  'bg-royal',
+  'bg-rose',
+  'bg-gold',
+  'bg-candy',
+  'bg-mint',
+  'bg-sky',
+  'bg-grape',
+  'bg-peach',
+  'bg-berry',
+  'bg-lime',
+  'bg-coral',
+  'bg-slate',
+  'bg-aurora',
+  'bg-magenta',
+  'bg-amber',
+  'bg-teal2',
+  'bg-indigo',
+  'bg-ruby',
+  'bg-emerald',
+  'bg-violet',
+  'bg-azure',
+  'bg-blush',
+  'fun-hearts',
+  'fun-laugh',
+  'fun-stars',
+  'fun-sparkle',
+  'fun-balloons',
+  'fun-confetti',
+  'fun-cats',
+  'fun-dogs',
+  'fun-flowers',
+  'fun-butterfly',
+  'fun-snow',
+  'fun-rain',
+  'fun-fire',
+  'fun-music',
+  'fun-money',
+  'fun-crown',
+  'fun-sunglasses',
+  'fun-party',
+  'fun-rocket',
+  'fun-rainbow',
+  'fun-lightning',
+  'fun-bubbles',
+  'fun-leaves',
+  'fun-apples',
+  'fun-bananas',
+  'fun-pizza',
+  'fun-coffee',
+  'fun-gifts',
+  'fun-bells',
+  'fun-eyes',
+  'fun-ghosts',
+  'fun-alien',
+  'frame-gold',
+  'frame-neon',
+  'frame-rose',
+  'frame-ocean',
+  'frame-forest',
+  'frame-candy',
+  'frame-royal',
+  'frame-fire',
+  'frame-ice',
+  'frame-lime',
+  'frame-star',
+  'frame-heart',
+  'frame-party',
+  'frame-mint',
+  'frame-sunset',
+  'frame-night',
+  'frame-berry',
+  'frame-peach',
+  'frame-ruby',
+  'frame-azure',
+  'fx-mirror',
+  'fx-zoom',
+  'fx-tilt',
+  'fx-spin',
+  'fx-slices',
+  'fx-wave',
+  'fx-pixel',
+  'fx-kaleido',
+  'fx-rgb',
+  'fx-fisheye',
+  'fx-stretch',
+  'fx-swirl',
+];
 const MAX_GROUP_PARTICIPANTS = 8;
 // Reconnect grace (feat/chat-call-always-connected): how long an
 // ACCEPTED call waits for a side that disappeared (browser
@@ -86,6 +214,8 @@ const CALL_EVENT_NAMES = [
   'share-state',   // { sharing: bool }
   'message',       // { text } reject-with-message / call-waiting reply
   'quality',       // { level: 'excellent'|'good'|'poor' }
+  'effect-state',  // { effect, scope:'everyone' } group calls
+  'effect-control', // { enabled, target } host-only, group calls
 ];
 
 function cleanText(value, max) {
@@ -120,6 +250,18 @@ function cleanCallEvent(payload) {
   } else if (name === 'quality') {
     if (!['excellent', 'good', 'poor'].includes(payload.level)) return null;
     out.level = payload.level;
+  } else if (name === 'effect-state') {
+    // "Everyone" scope: peers paint this effect on every tile.
+    // Only-me effects never signal (sender canvas carries them).
+    if (!EFFECTS.includes(payload.effect)) return null;
+    if (payload.scope !== 'everyone') return null;
+    out.effect = payload.effect;
+    out.scope = 'everyone';
+  } else if (name === 'effect-control') {
+    // Host turns effects on/off for the whole call (target
+    // null) or for one participant (target = participant key).
+    out.enabled = payload.enabled === true;
+    out.target = payload.target ? cleanText(payload.target, 64) : null;
   }
   return out;
 }
@@ -158,8 +300,9 @@ function publicCallSettings(cfg) {
     reactionsEnabled: c.callReactionsEnabled !== false,
     groupEnabled: c.groupCallsEnabled !== false,
     linksEnabled: c.callLinksEnabled !== false,
-    scheduledEnabled: c.scheduledCallsEnabled !== false,
-    voiceChatEnabled: c.voiceChatEnabled !== false,
+    // Scheduled calls + voice-chat room removed (owner slim-down).
+    scheduledEnabled: false,
+    voiceChatEnabled: false,
     waitingRoomEnabled: c.callWaitingRoomEnabled !== false,
     vibrationEnabled: c.callVibrationEnabled !== false,
     silenceUnknown: c.silenceUnknownCallers === true,
@@ -197,8 +340,8 @@ function publicHistoryRow(row) {
   };
 }
 
-// ---- group / link / scheduled / voice-chat rooms ----
-const ROOM_KINDS = ['link', 'group', 'scheduled', 'voice-chat'];
+// ---- group / link rooms (scheduled + voice-chat removed) ----
+const ROOM_KINDS = ['link', 'group'];
 const ROOM_SIGNAL_TYPES = ['offer', 'answer', 'ice', 'event', 'ping'];
 
 // Unguessable room code (the link is the invitation, like

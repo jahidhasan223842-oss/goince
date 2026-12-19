@@ -51,16 +51,11 @@ check('reports: summary, filters, CSV (incl. stats rows) kept',
   && server.includes('async function statsData(days)'));
 
 // ---------- Settings merges ----------
-check('settings: one Departments heading (toggle + list together)',
-  count(settings, '<h2>Departments</h2>') === 1
-  && !settings.includes('<h2>Your departments</h2>')
-  && settings.includes('name="departments_enabled"')
-  && settings.includes('action="/admin/settings/departments"'));
-check('settings: one Knowledge Base heading (toggle + articles together)',
-  count(settings, '<h2>Knowledge Base</h2>') === 1
-  && !settings.includes('<h2>Help articles</h2>')
-  && settings.includes('name="kb_enabled"')
-  && settings.includes('action="/admin/settings/kb"'));
+check('settings: Departments + Knowledge Base removed (slim-down)',
+  count(settings, '<h2>Departments</h2>') === 0
+  && count(settings, '<h2>Knowledge Base</h2>') === 0
+  && !settings.includes('name="departments_enabled"')
+  && !settings.includes('name="kb_enabled"'));
 check('settings: one Agents heading, sounds stay in Sounds card',
   !settings.includes('Agents &amp; sounds')
   && count(settings, 'data-settings-nav="sounds"') === 1

@@ -42,10 +42,8 @@ const conversations = read('chat-service/views/conversations.ejs');
 
 // ---------- Settings: essential visible, advanced collapsed ----------
 const ESSENTIAL = ['live-chat-whatsapp', 'general', 'auto-reply', 'calls', 'sounds', 'branding', 'security', 'agents', 'faq'];
-const ADVANCED = ['shortcuts', 'knowledge-base', 'tickets', 'departments', 'ban-list',
-  'chat-widget', 'overview',
-  'triggers', 'automations', 'channels', 'integrations', 'pipeline-booking', 'tabs',
-  'privacy'];
+const ADVANCED = ['shortcuts', 'tickets', 'ban-list',
+  'chat-widget', 'overview', 'channels', 'server-process', 'privacy'];
 const navOf = (key) => {
   const m = settings.match(new RegExp('<a class="chat-settings-nav-item"[^>]*data-settings-nav="' + key + '"[^>]*>.*?</a>'));
   return m ? m[0] : '';
@@ -56,9 +54,9 @@ check('settings: exactly the 9 essential sections are marked essential',
 check('settings: essential order is Live Chat & WhatsApp/General/Auto reply/Calls/Sounds/Branding/Security/Agents/FAQ',
   ESSENTIAL.map((k) => settings.indexOf('data-settings-nav="' + k + '"'))
     .every((v, i, a) => i === 0 || v > a[i - 1]));
-check('settings: every other section is advanced (14; widget+mail merged), none deleted',
+check('settings: every other section is advanced (slim-down: removed sections deleted)',
   ADVANCED.every((k) => navOf(k).includes('data-advanced="1"'))
-  && (settings.match(/data-settings-nav="/g) || []).length === 23);
+  && (settings.match(/data-settings-nav="/g) || []).length === 17);
 check('settings: one collapsed Advanced area, closed by default',
   settings.includes('id="settings-advanced-toggle" aria-expanded="false" aria-controls="settings-advanced"')
   && settings.includes('<div class="chat-settings-advanced chat-settings-cards" id="settings-advanced" hidden>')
@@ -78,21 +76,22 @@ check('settings: duplicate Contacts + Add-ons sections removed, old links handle
   && !settings.includes('data-settings-panel="addons"')
   && settings.includes("window.location.href = '/admin/contacts'")
   && settings.includes("'addons': 'auto-reply'"));
-check('settings: all feature panels still present (hidden, not deleted)',
+check('settings: core panels present, removed panels deleted',
   ['messages', 'hours', 'inactivity', 'retention', 'email', 'delivery', 'auto-reply',
-   'calls', 'sounds', 'branding', 'security', 'agents', 'faq', 'canned', 'knowledge-base',
-   'tickets', 'departments', 'ban-list', 'widget', 'widget-appearance', 'features',
-   'widget-behavior', 'widget-content', 'widget-profiles', 'overview', 'triggers', 'onoff',
-   'automations', 'channels', 'integrations', 'pipeline-booking', 'tabs',
-   'privacy']
-    .every((p) => settings.includes('data-settings-panel="' + p + '"')));
+   'calls', 'sounds', 'branding', 'security', 'agents', 'faq', 'canned',
+   'tickets', 'ban-list', 'widget', 'widget-appearance', 'features',
+   'widget-behavior', 'widget-content', 'widget-profiles', 'overview', 'onoff',
+   'channels', 'privacy']
+    .every((p) => settings.includes('data-settings-panel="' + p + '"'))
+  && ['knowledge-base', 'departments', 'triggers', 'automations',
+   'integrations', 'pipeline-booking', 'tabs']
+    .every((p) => !settings.includes('data-settings-panel="' + p + '"')));
 check('settings: partial-save markers untouched (one form saves only its fields)',
   ['privacy_present', 'mail_notifications_present',
    'auto_assign_present', 'roundup_present']
     .every((f) => settings.includes('name="' + f + '"')));
-check('settings: defaults kept (Departments off, auto-assign manual)',
-  settings.includes('Optional. Off by default')
-  && settings.includes('<option value="manual"'));
+check('settings: defaults kept (auto-assign manual)',
+  settings.includes('<option value="manual"'));
 check('settings: advanced toggle usable by agents too (read-only exempt)',
   settings.includes("el.id === 'settings-advanced-toggle'"));
 
@@ -179,15 +178,16 @@ check('menubar: no duplicate Chats links (Active/History/Waiting live in Inbox)'
 const manageMenu = topnav.slice(topnav.indexOf('admin-topnav-menu'));
 const moreAt = manageMenu.indexOf('admin-manage-more');
 const primaryMenu = manageMenu.slice(0, moreAt);
-check('manage: 6 clear items visible (Dashboard/Tickets/Calls/Agent chat/Contacts/Reports)',
-  ['/admin/dashboard', '/admin/tickets', '/admin/calls', '/admin/agent-chat',
+check('manage: 5 clear items visible (Dashboard/Tickets/Calls/Contacts/Reports)',
+  ['/admin/dashboard', '/admin/tickets', '/admin/calls',
    '/admin/contacts', '/admin/reports']
     .every((h) => primaryMenu.includes('href="' + h + '"'))
-  && (primaryMenu.match(/admin-topnav-menu-link/g) || []).length === 6);
+  && !primaryMenu.includes('href="/admin/agent-chat"')
+  && (primaryMenu.match(/admin-topnav-menu-link/g) || []).length === 5);
 check('manage: rest under one collapsed More, all still reachable',
   manageMenu.includes('<details class="admin-manage-more">')
-  && ['/admin/visitors', '/admin/leads', '/admin/pipeline', '/admin/activities',
-      '/admin/bookings', '/admin/feedback', '/admin/multi', '/admin/search']
+  && ['/admin/visitors', '/admin/leads', '/admin/activities',
+      '/admin/multi', '/admin/search']
     .every((h) => new RegExp('href="' + h + '"[^>]*data-manage-more-link').test(manageMenu.slice(moreAt))));
 check('manage: no Work/Customers/Grow/Insights subhead clutter',
   !shell.includes('admin-topnav-subhead">') && !shell.includes('admin-nav-subhead">'));

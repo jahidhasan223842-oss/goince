@@ -412,8 +412,8 @@ function capFieldValue(html, name) {
     && !headEjs.includes("href: '/admin/settings#messages'")
     && !headEjs.includes('assign=mine'));
   check('settings nav lists every section inside the page (tawk.to style)',
-    ['general', 'chat-widget', 'auto-reply', 'departments', 'triggers',
-     'shortcuts', 'knowledge-base', 'faq', 'tickets', 'agents',
+    ['general', 'chat-widget', 'auto-reply',
+     'shortcuts', 'faq', 'tickets', 'agents',
      'sounds', 'security', 'branding']
       .every((k) => settingsEjs.includes(`data-settings-nav="${k}"`))
     && settingsEjs.includes('data-panels="messages,inactivity,retention,email,delivery"')
@@ -532,7 +532,7 @@ function capFieldValue(html, name) {
     check('sections dom: card grid landing on load (9 essential cards, no section open)',
       visiblePanels().length === 0
       && !!doc.getElementById('settings-nav')
-      && doc.querySelectorAll("[data-settings-nav]").length === 23
+      && doc.querySelectorAll("[data-settings-nav]").length === 17
       && doc.querySelectorAll('#settings-essential-cards [data-essential="1"]').length === 9
       && doc.getElementById('settings-advanced').hidden === true
       && doc.getElementById('settings-back').hidden === true,
