@@ -539,6 +539,35 @@
          (fix/customer-login-progressive-lockout): donal's ladder is
          fixed (3 wrong passwords → 2 min, then 5 min, 1 hour,
          24 hours; see lib/customer-lockout.js), not a setting. */ %>
+
+  <hr style="margin:20px 0;">
+    <h3>🖥️ Server / Process</h3>
+    <p class="field-hint">This shop app running on the server right now. Restart it if it feels stuck, or stop helper jobs this app started (video generation, database backup) if one hangs.</p>
+    <% const _ps = (typeof processStatus !== 'undefined' && processStatus) ? processStatus : { pid:'—', nodeVersion:'—', uptimeText:'—', memoryMb:'—', heapUsedMb:'—', children:[] }; %>
+    <% const _pf = (typeof processFlash !== 'undefined' && processFlash) ? processFlash : ''; %>
+    <% if (_pf === 'restarting') { %><p class="success-msg" style="text-align:left;">Restarting the app — wait a few seconds, then reload this page. The uptime below will start again from zero.</p><% } %>
+    <% if (_pf === 'none') { %><p class="success-msg" style="text-align:left;">No helper jobs were running — nothing to stop.</p><% } %>
+    <% if (_pf.indexOf('killed-') === 0) { %><p class="success-msg" style="text-align:left;">Stopped <%= _pf.slice(7) %> helper job(s) started by this app.</p><% } %>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin:12px 0;">
+      <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Uptime</div><strong style="font-size:18px;"><%= _ps.uptimeText %></strong></div>
+      <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Memory</div><strong style="font-size:18px;"><%= _ps.memoryMb %> MB</strong></div>
+      <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Process ID</div><strong style="font-size:18px;"><%= _ps.pid %></strong></div>
+      <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Node</div><strong style="font-size:18px;"><%= _ps.nodeVersion %></strong></div>
+    </div>
+    <p class="field-hint"><strong>Helper jobs running now:</strong>
+    <% if (_ps.children && _ps.children.length) { %>
+      <%= _ps.children.map(function(c){ return c.label + ' (#' + c.pid + ', ' + c.runningSeconds + 's)'; }).join(', ') %>
+    <% } else { %> none.<% } %></p>
+    <% if (typeof isOwnerAdmin !== 'undefined' && isOwnerAdmin) { %>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+      <button type="submit" form="process-restart-form" class="btn-primary" style="padding:12px 28px; font-size:15px;" onclick="return confirm('Restart the shop app now? The shop will be unavailable for a few seconds while it starts again.');">↻ Restart App</button>
+      <button type="submit" form="process-kill-form" class="btn-secondary" style="padding:12px 28px; font-size:15px;" onclick="return confirm('Stop helper jobs started by this app (video generation, database backup)? A job stopped halfway will not finish.');">■ Stop Helper Jobs</button>
+    </div>
+    <% } else { %>
+    <p class="field-hint">Only the Owner can restart the app or stop helper jobs.</p>
+    <% } %>
+    <p class="field-hint" style="margin-top:12px;"><strong>Honest limit:</strong> this page can only restart this app and stop jobs this app started. If cPanel shows “Number Of Processes 100/100”, those stuck processes belong to the whole hosting account — only host support can kill them. Restarting here may not clear that limit.</p>
+
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save Settings</button>
     </section>
 <% } %>
@@ -560,6 +589,8 @@ var dst=null;
 if(!dst){dst=document.createElement('input');dst.type='hidden';dst.setAttribute('name',n);f.appendChild(dst);}
 dst.value=src?src.value:'';});});})();
 </script>
+<form id="process-restart-form" action="/admin/settings/process/restart" method="POST"><%- include('../partials/csrf-field') %></form>
+<form id="process-kill-form" action="/admin/settings/process/kill-children" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-connection-form" action="/admin/settings/chat-connection" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-connection-test-form" action="/admin/settings/chat-connection/test" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-login-form" action="/admin/settings/chat-login" method="POST"><%- include('../partials/csrf-field') %></form>

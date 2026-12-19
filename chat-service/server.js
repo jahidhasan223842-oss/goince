@@ -64,6 +64,7 @@ const autoReply = require('./lib/chat-auto-reply');
 const chatTurn = require('./lib/chat-turn');
 const chatCalls = require('./lib/chat-calls');
 const tawk = require('./lib/chat-tawk');
+const processControl = require('./lib/process-control');
 const improvements = require('./lib/chat-improvements');
 const bcrypt = require('bcryptjs');
 const { MysqlSessionStore } = require('./lib/session-store');
@@ -10954,6 +10955,21 @@ function createApp(db, options) {
     return { ok: true, call: publicCall(fresh || { ...call, status: 'ended' }) };
   }
 
+  // Server / Process (owner only): status, Restart App, stop helper
+  // jobs this app spawned. No PID from request; host-level stuck
+  // processes only host support can kill (card says so).
+  app.post('/admin/settings/process/kill-children', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    const killed = await processControl.killTrackedChildren();
+    console.log('Chat service: owner stopped helper jobs:', killed.length,
+      killed.map((k) => k.label + ' #' + k.pid + ' ' + k.signal).join(', '));
+    return res.redirect('/admin/settings?process=' + (killed.length ? 'killed-' + killed.length : 'none') + '#server-process');
+  });
+  app.post('/admin/settings/process/restart', requireAdminUi, requireOwnerUi, requireCsrf, async (req, res) => {
+    console.log('Chat service: owner restarted app, pid', process.pid);
+    processControl.restartApp({});
+    return res.redirect('/admin/settings?process=restarting#server-process');
+  });
+
   app.get('/admin/settings', requireAdminUi, async (req, res) => {
     try {
       const cfg = await getConfig(true);
@@ -11014,6 +11030,7 @@ function createApp(db, options) {
         } catch (e) { return []; } })(),
         inviteCode: inviteFlash ? inviteFlash.code : null,
         inviteEmail: inviteFlash ? inviteFlash.email : null,
+        processStatus: processControl.appStatus(), processFlash: req.query.process || '',
         currentAgent: currentIdentity(req), csrfToken: csrfToken(req),
       });
     } catch (err) {
