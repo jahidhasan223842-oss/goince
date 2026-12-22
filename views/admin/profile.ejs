@@ -58,7 +58,7 @@
 
 <div class="admin-profile-card" id="profile-photo">
   <h2>Profile Photo</h2>
-  <p class="field-hint">Recommended: square photo, at least 256 × 256 px. The photo is saved as a 256 × 256 square and shown next to your name in the top bar.</p>
+  <p class="field-hint">Square photo works best. It shows next to your name in the top bar.</p>
   <div class="admin-photo-current">
     <% if (_photo) { %><img src="<%= _photo %>" alt="Current profile photo" class="admin-photo-current-img"><% } else { %><span class="admin-user-avatar admin-profile-avatar" aria-hidden="true"><%= _initial %></span><% } %>
     <div>
@@ -95,30 +95,30 @@
 
 <div class="admin-profile-card" id="profile-details">
   <h2>Profile Details</h2>
-  <p class="field-hint">The name shown in the top bar and your contact number. Leave the name blank to show your email name instead, and the phone blank if you do not want to share it.</p>
+  <p class="field-hint">Name shown in the top bar. Leave blank to use your email name.</p>
   <form action="/admin/profile/details" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
-    <label>Display Name</label>
+    <label for="profile-display_name">Display Name</label>
     <!-- fix/whmcs-one-line-topbar: pre-fill the RAW stored name (empty
          when none is set) and do NOT mark it required. Pre-filling the
          effective name baked the email fallback into the DB on every
          save, so the name could never go back to the email. -->
-    <input type="text" name="display_name" value="<%= _rawName %>" maxlength="60" placeholder="e.g. Jahid Hasan" autocomplete="name">
-    <label>Phone Number (optional)</label>
-    <input type="tel" name="phone" value="<%= _phone %>" placeholder="01XXXXXXXXX" autocomplete="tel">
+    <input type="text" name="display_name" id="profile-display_name" value="<%= _rawName %>" maxlength="60" placeholder="e.g. Jahid Hasan" autocomplete="name">
+    <label for="profile-phone">Phone Number (optional)</label>
+    <input type="tel" name="phone" id="profile-phone" value="<%= _phone %>" placeholder="01XXXXXXXXX" autocomplete="tel">
     <button type="submit" class="btn-primary">Save Details</button>
   </form>
 </div>
 
 <div class="admin-profile-card" id="change-email">
   <h2>Change Email</h2>
-  <p class="field-hint">Change the email address you sign in with. Your current password is required, and the new address must not belong to another admin.</p>
+  <p class="field-hint">Current email: <strong><%= _email %></strong>. Enter your password to confirm the change.</p>
   <form action="/admin/profile/email" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
-    <label>New Email</label>
-    <input type="email" name="new_email" required autocomplete="email" placeholder="new-email@example.com">
-    <label>Confirm New Email</label>
-    <input type="email" name="confirm_new_email" required autocomplete="email" placeholder="new-email@example.com">
+    <label for="profile-new_email">New Email</label>
+    <input type="email" name="new_email" id="profile-new_email" required autocomplete="email" placeholder="new-email@example.com">
+    <label for="profile-confirm_new_email">Confirm New Email</label>
+    <input type="email" name="confirm_new_email" id="profile-confirm_new_email" required autocomplete="email" placeholder="new-email@example.com">
     <label>Current Password</label>
-    <input type="password" name="current_password" required autocomplete="current-password">
+    <input type="password" name="current_password" data-pw required autocomplete="current-password">
     <button type="submit" class="btn-primary">Change Email</button>
   </form>
 </div>
@@ -129,11 +129,11 @@
   <form action="/admin/settings/change-password" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <input type="hidden" name="return_to" value="/admin/profile">
     <label>Current Password</label>
-    <input type="password" name="current_password" required autocomplete="current-password">
+    <input type="password" name="current_password" data-pw required autocomplete="current-password">
     <label>New Password (at least 6 characters)</label>
-    <input type="password" name="new_password" required autocomplete="new-password">
+    <input type="password" name="new_password" data-pw required autocomplete="new-password">
     <label>Confirm New Password</label>
-    <input type="password" name="confirm_password" required autocomplete="new-password">
+    <input type="password" name="confirm_password" data-pw required autocomplete="new-password">
     <button type="submit" class="btn-primary">Change Password</button>
   </form>
 </div>
@@ -178,7 +178,7 @@
   <p class="field-hint">Makes 10 brand-new backup codes. Your old backup codes stop working immediately — save the new ones when they appear above.</p>
   <form action="/admin/profile/two-factor/backup-codes/regenerate<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <label>Current Password</label>
-    <input type="password" name="current_password" required autocomplete="current-password">
+    <input type="password" name="current_password" data-pw required autocomplete="current-password">
     <label>6-Digit Code (from your authenticator app)</label>
     <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>
     <button type="submit" class="btn-primary">Get New Backup Codes</button>
@@ -187,7 +187,7 @@
   <p class="field-hint">Needs your current password and a code from your authenticator app (or one backup code). After this, sign-in goes back to email + password only.</p>
   <form action="/admin/profile/two-factor/disable<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide"><%- include('../partials/csrf-field') %>
     <label>Current Password</label>
-    <input type="password" name="current_password" required autocomplete="current-password">
+    <input type="password" name="current_password" data-pw required autocomplete="current-password">
     <label>6-Digit Code or Backup Code</label>
     <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456" required>
     <label class="two-factor-disable-confirm">
@@ -471,6 +471,14 @@ WHERE email = '<%= _email.replace(/'/g, "''") %>';</pre>
     var printBtn = document.getElementById('two-factor-print-codes');
     if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
   })();
+
+  // Show/Hide for password fields
+  document.querySelectorAll('input[data-pw]').forEach(function(inp){
+    var b=document.createElement('button'); b.type='button'; b.className='btn-secondary profile-pw-toggle'; b.textContent='Show';
+    b.setAttribute('aria-label','Show password');
+    inp.insertAdjacentElement('afterend',b);
+    b.addEventListener('click',function(){ var show=inp.type==='password'; inp.type=show?'text':'password'; b.textContent=show?'Hide':'Show'; });
+  });
 </script>
 
 <%- include('../partials/admin-footer') %>
