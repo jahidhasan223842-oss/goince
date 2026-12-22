@@ -28,7 +28,7 @@
 //   8. Dashboard renders 200 WITHOUT the Order status panel (no
 //      <h2>Order status</h2>) but WITH the Sales trend chart and the other
 //      panels; the dashboard "View pending orders" link still points at
-//      /admin/orders?status=Pending.
+//      /admin/invoices?status=Pending (fix/admin-fix2).
 //   9. Direct EJS render: invoices.ejs (full, empty, and no-new-locals
 //      states; pagination links keep the status filter); dashboard.ejs
 //      renders WITHOUT statusRows / totalOrders locals.
@@ -114,7 +114,8 @@ function invoiceFiltered(sql, params) {
   if (s.includes("payment_status = 'Paid'")) rows = rows.filter(o => o.payment_status === 'Paid');
   if (s.includes("payment_status != 'Paid' AND status != 'Cancelled'")) rows = rows.filter(o => o.payment_status !== 'Paid' && o.status !== 'Cancelled');
   if (s.includes("status = 'Cancelled'")) rows = rows.filter(o => o.status === 'Cancelled');
-  if (s.includes('status = ?')) rows = rows.filter(o => o.status === params[0]);
+  if (s.includes('LOWER(TRIM(status)) = LOWER(?)')) rows = rows.filter(o => String(o.status).trim().toLowerCase() === String(params[0]).toLowerCase());
+  else if (s.includes('status = ?')) rows = rows.filter(o => o.status === params[0]);
   rows.sort((a, b) => b.created_at - a.created_at);
   return rows;
 }
@@ -366,8 +367,8 @@ function dashboardLocals(overrides) {
   check('dashboard still has the Sales trend chart', has(dash.text, 'Sales trend'));
   check('dashboard still has Top-selling products', has(dash.text, 'Top-selling products'));
   check('dashboard still has Recent pending orders', has(dash.text, 'Recent pending orders'));
-  check('dashboard "View pending orders" link still points at /admin/orders?status=Pending',
-    has(dash.text, '/admin/orders?status=Pending'));
+  check('dashboard "View pending orders" link points straight at /admin/invoices?status=Pending (fix/admin-fix2)',
+    has(dash.text, '/admin/invoices?status=Pending'));
 
   // (9) Direct EJS renders.
   console.log('Direct EJS renders');

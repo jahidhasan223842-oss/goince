@@ -49,10 +49,28 @@ async function getDeliveryCharges() {
     const found = rows.find(r => r.setting_key === key);
     return found ? parseFloat(found.setting_value) : fallback;
   };
-  return {
+  const charges = {
     inside_dhaka: get('delivery_charge_inside', 60),
     outside_dhaka: get('delivery_charge_outside', 120)
   };
+  // ONE source of truth (fix/admin-fix2): the Delivery Zones page is
+  // what checkout actually charges, so an active Inside/Outside
+  // Dhaka zone row WINS over the Settings charge everywhere this
+  // helper feeds (product page, cart, homepage badges, checkout).
+  // Before, the product page could show the Settings charge while
+  // checkout charged the zone charge — silent divergence. The
+  // Settings charges are now only the fallback for when no such
+  // zone row exists (and the chat canned-reply amounts follow the
+  // same zone-wins rule in lib/chat-shop-api.js).
+  try {
+    const [zones] = await db.query(
+      "SELECT slug, charge FROM delivery_zones WHERE is_active = 1 AND slug IN ('inside_dhaka', 'outside_dhaka')");
+    for (const z of zones || []) {
+      const n = parseFloat(z.charge);
+      if (Number.isFinite(n) && n >= 0) charges[z.slug] = n;
+    }
+  } catch (e) { /* zones table missing — Settings charges stand */ }
+  return charges;
 }
 
 // Admin-er "Payment Methods" page theke active (bKash/Nagad/Rocket/etc) gulo load kora
@@ -1696,6 +1714,14 @@ router.get('/checkout', async (req, res) => {
   const pointsValue = loyaltyEnabled ? ret.redeemValueForPoints(pointsBalance, retentionSettings.loyalty_redeem_points, retentionSettings.loyalty_redeem_taka) : 0;
   // feat/checkout-admin-controls: COD shows only when the global
   // switch is ON *and* every product in the cart allows COD.
+  // COD precedence (fix/admin-fix2, one rule everywhere):
+  //   1. Payment Mode = Gateway only (gateway configured) hides COD
+  //      and every manual method — see views/checkout.ejs + the
+  //      allowedMethods check on POST below.
+  //   2. Settings > Checkout "Allow Cash on Delivery" OFF hides COD
+  //      for every product.
+  //   3. A product with COD off hides COD when it is in the cart.
+  // COD shows only when none of the three blocks it.
   const codAllowed = flags.codAllowed && cs.isOn(checkoutSettings, 'checkout_cod_allowed');
   res.render('checkout', { cart, subtotal, coupon, discount, deliveryCharges, deliveryZones, deliveryCharge, total, paymentMethods, gateway, expressGateway: req.query.pay === 'gateway', allFreeShipping: flags.allFreeShipping, codAllowed, error: null, prefill, form, bdDistricts: { districts: DISTRICTS, areas: AREAS }, isLoggedIn: !!req.session.userId, siteName: 'Goince', pointsBalance, pointsValue, pointsDiscount: 0, loyaltyEnabled, pointsRedeemPoints: retentionSettings.loyalty_redeem_points, pointsRedeemTaka: retentionSettings.loyalty_redeem_taka, pointsMaxRedeem: retentionSettings.loyalty_max_redeem_taka, checkoutSettings: cs.viewModel(checkoutSettings) });
 });
@@ -1763,13 +1789,16 @@ router.post('/checkout', async (req, res) => {
   };
   // Gateway option: sudhu jodi gateway enable + configure kora thake
   const gatewayMethodName = 'Online Payment (Gateway)';
-  const allowedMethods = ['Cash on Delivery', ...paymentMethods.map(m => m.method_name)];
-  if (gateway.configured && (gateway.mode === 'gateway' || gateway.mode === 'both')) allowedMethods.push(gatewayMethodName);
-  // Gateway mode-e manual method (COD chara) off thake
-  if (gateway.mode === 'gateway' && gateway.configured) {
-    const idx = allowedMethods.indexOf('Cash on Delivery');
-    if (idx >= 0) allowedMethods.splice(idx, 1);
-  }
+  // COD/manual precedence step 1 (fix/admin-fix2): Gateway-only mode
+  // (gateway configured) means ONLY the gateway method is accepted —
+  // the checkout view hides COD + manual methods in this mode, and
+  // the POST now refuses them too instead of silently accepting a
+  // method the customer was never shown.
+  const gatewayOnly = gateway.configured && gateway.mode === 'gateway';
+  const allowedMethods = gatewayOnly
+    ? [gatewayMethodName]
+    : ['Cash on Delivery', ...paymentMethods.map(m => m.method_name)];
+  if (!gatewayOnly && gateway.configured && gateway.mode === 'both') allowedMethods.push(gatewayMethodName);
   const selectedMethod = payment_method || 'Cash on Delivery';
   if (!allowedMethods.includes(selectedMethod)) {
     return renderCheckoutError('Invalid payment method.');

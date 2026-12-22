@@ -68,7 +68,7 @@
   <% /* Brand + breadcrumb root: link to the first page this admin can
        actually open (same rule as the login landing page) — a staff admin
        without dashboard.view must never see a Dashboard link that 403s. */ %>
-  <% const _landing = _can('dashboard.view') ? '/admin/dashboard' : _can('orders.view') ? '/admin/orders' : _can('products.view') ? '/admin/products' : '/admin/dashboard'; %>
+  <% const _landing = _can('dashboard.view') ? '/admin/dashboard' : _can('orders.view') ? '/admin/invoices' : _can('products.view') ? '/admin/products' : '/admin/dashboard'; %>
   <% const _rootLabel = _can('dashboard.view') ? 'Dashboard' : 'Admin'; %>
   <% const _path = (typeof adminCurrentPath === 'string' && adminCurrentPath) ? adminCurrentPath : '/admin/dashboard'; %>
   <% const _crumbDefs = [
@@ -77,7 +77,7 @@
     ['/admin/search', 'Search results', null],
     ['/admin/products/add', 'Products', 'Add New Product'],
     ['/admin/products/import', 'Products', 'Import Products'],
-    ['/admin/products', 'Products', 'Products'],
+    ['/admin/products', null, 'Products'],
     ['/admin/attributes', 'Products', 'Attributes'],
     ['/admin/stock-alerts', 'Products', 'Stock Alerts'],
     ['/admin/categories', 'Shop', 'Categories'],
@@ -215,7 +215,7 @@
               <% if (Number(_notif.total || 0) === 0) { %>
                 <p class="admin-dropdown-empty">Nothing needs attention right now.</p>
               <% } else { %>
-                <% if (_can('orders.view') && Number(_notif.pendingOrders || 0) > 0) { %><a href="/admin/orders?status=Pending">🛒 <strong><%= Number(_notif.pendingOrders) %> pending order(s)</strong><span>View pending orders →</span></a><% } %>
+                <% if (_can('orders.view') && Number(_notif.pendingOrders || 0) > 0) { %><a href="/admin/invoices?status=Pending">🛒 <strong><%= Number(_notif.pendingOrders) %> pending order(s)</strong><span>View pending orders →</span></a><% } %>
                 <% if (_can('activity.view') && Number(_notif.phoneQueue || 0) > 0) { %><a href="/admin/activity">📞 <strong><%= Number(_notif.phoneQueue) %> order(s) waiting for a phone call</strong><span>Open Calls &amp; Activity →</span></a><% } %>
                 <% if (_can('messages.manage') && Number(_notif.unreadMessages || 0) > 0) { %><a href="/admin/messages">✉️ <strong><%= Number(_notif.unreadMessages) %> unread message(s)</strong><span>Read messages →</span></a><% } %>
                 <% if (_can('reviews.manage') && Number(_notif.pendingReviews || 0) > 0) { %><a href="/admin/reviews">⭐ <strong><%= Number(_notif.pendingReviews) %> review(s) waiting for approval</strong><span>Review them →</span></a><% } %>

@@ -1,7 +1,7 @@
 <%- include('../partials/admin-header') %>
 
 <h1>Delivery Zones</h1>
-<p class="field-hint">At checkout, customers choose one of these zones — each zone has its own delivery charge. You can add a new zone here (e.g. Chittagong, Sylhet, or any other area). Zones that are turned off will not appear at checkout. Delivery days are set in Settings → Delivery → Product Page Delivery Info, and every place on the site shows those days.</p>
+<p class="field-hint">This page is the ONE place that decides delivery charges — at checkout, customers choose one of these zones and pay its charge, and the product page/cart show the same Inside/Outside Dhaka charges (the Settings → Delivery amounts are only a fallback when no such zone exists). You can add a new zone here (e.g. Chittagong, Sylhet, or any other area). Zones that are turned off will not appear at checkout. Delivery days are set in <a href="/admin/settings?tab=delivery">Settings → Delivery</a> → Product Page Delivery Info, and every place on the site shows those days.</p>
 <% if (typeof zoneMsg !== 'undefined' && zoneMsg) { %><p class="success-msg" style="text-align:left;"><%= zoneMsg %></p><% } %>
 <% if (typeof zoneErr !== 'undefined' && zoneErr) { %><p class="error-msg" style="text-align:left;"><%= zoneErr %></p><% } %>
 

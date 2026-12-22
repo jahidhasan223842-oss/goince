@@ -27,7 +27,7 @@
 <% const _share = (n, total) => total > 0 ? Math.round((Number(n) / total) * 1000) / 10 : 0; %>
 
 <h1>📈 Analytics</h1>
-<p class="field-hint">Real numbers only — nothing here is estimated or made up, except "Online now", which is labelled as an estimate. Visitors are counted from <strong><%= countingFrom %></strong> (the day visit counting started); a period before that honestly shows 0 for the visitor rows. Orders, searches and revenue are counted from their own tables, as before.</p>
+<p class="field-hint">Real numbers only — nothing here is estimated or made up, except "Online now", which is labelled as an estimate. Visitors are counted from <strong><%= countingFrom %></strong> (the day visit counting started); a period before that honestly shows 0 for the visitor rows. Orders, searches and revenue are counted from their own tables, as before. Known bots (search crawlers, WhatsApp/Telegram previews, headless and uptime checkers) are not counted as visitors; older rows stored no browser details, so counts from before that filter may include some bots. "Unknown" country/city rows are merged into one bucket.</p>
 
 <div class="analytics-panel analytics-live-panel">
   <span><span class="analytics-live-dot" aria-hidden="true"></span><strong>Online now: <span id="live-now"><%= _live %></span></strong></span>

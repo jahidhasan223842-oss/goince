@@ -5,9 +5,15 @@
   <span><a href="#add-category" class="btn-primary">+ Add Category</a></span>
 </div>
 <p class="field-hint">Categories group your products on the shop. Add a photo, set the order, hide a category without deleting it, or mark it as featured for the homepage. Click ▼ on a category to see the sub-categories inside it — nesting is unlimited.</p>
+<% if (typeof catErr !== 'undefined' && catErr) { %><p class="error-msg" style="text-align:left;"><%= catErr %></p><% } %>
 
+<% /* fix/admin-fix2: the long add form starts collapsed so the
+     category list is what you see first; "+ Add Category" (or a
+     ?parent= sub-category link) opens it. No-JS: the summary itself
+     is the toggle. */ %>
+<details class="admin-add-details" id="add-category-details"<%= (typeof selectedParent !== 'undefined' && selectedParent) ? ' open' : '' %>>
+<summary>➕ Add New Category</summary>
 <form id="add-category" action="/admin/categories/add<%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide" enctype="multipart/form-data"><%- include('../partials/csrf-field') %>
-  <h3>➕ Add New Category</h3>
   <label>Category Name</label>
   <input type="text" name="name" placeholder="e.g. Fashion, or Men's Shirt" required>
   <label>URL Slug</label>
@@ -50,6 +56,13 @@
   <label style="display:flex;align-items:center;gap:8px;font-weight:normal;"><input type="checkbox" name="is_featured" value="1"> ⭐ Featured on homepage (main categories only — shows first)</label>
   <button type="submit" class="btn-primary">Add Category</button>
 </form>
+</details>
+<script>
+(function(){var d=document.getElementById('add-category-details');if(!d)return;
+function openIfHash(){if(location.hash==='#add-category'||location.hash==='#add-category-details')d.open=true;}
+openIfHash();window.addEventListener('hashchange',openIfHash);
+document.querySelectorAll('a[href="#add-category"]').forEach(function(a){a.addEventListener('click',function(){d.open=true;});});})();
+</script>
 
 <form method="GET" action="/admin/categories" class="admin-search-form" style="margin-top:24px;">
   <input type="text" name="q" value="<%= q || '' %>" placeholder="Search categories by name...">

@@ -258,7 +258,7 @@ async function waitForServer(tries = 50) {
   check('bell badge shows total 9 (1 pending + 2 queue + 3 unread + 2 reviews + 0 unread chats + 1 pending return)',
     has(dash.text, 'admin-bell-badge">9'), 'badge not found');
   check('bell menu lists pending orders, phone queue and unread messages',
-    has(dash.text, '/admin/orders?status=Pending') && has(dash.text, '/admin/activity') &&
+    has(dash.text, '/admin/invoices?status=Pending') && has(dash.text, '/admin/activity') &&
     has(dash.text, '/admin/messages') && has(dash.text, 'waiting for a phone call'));
   check('sidebar groups are collapsible buttons (Shop/Sales/Communication/System)',
     has(dash.text, 'admin-nav-group-btn') && has(dash.text, 'data-nav-group="shop"') &&
@@ -354,7 +354,7 @@ async function waitForServer(tries = 50) {
   check('staff sidebar still shows Products, Orders, Activity',
     has(staffProducts.text, '/admin/products') && has(staffProducts.text, '/admin/invoices') && has(staffProducts.text, '/admin/activity'));
   check('staff breadcrumb/brand never link to the dashboard they cannot open',
-    !has(staffProducts.text, 'href="/admin/dashboard"') && has(staffProducts.text, 'href="/admin/orders"'));
+    !has(staffProducts.text, 'href="/admin/dashboard"') && has(staffProducts.text, 'href="/admin/invoices"'));
   check('staff bell has no unread-messages row', !has(staffProducts.text, 'unread message'));
   const staffSearch = await get('/admin/search?q=Rohim');
   check('staff search never shows customer results', !has(staffSearch.text, 'Customers (') && !has(staffSearch.text, '/admin/customers/1'));

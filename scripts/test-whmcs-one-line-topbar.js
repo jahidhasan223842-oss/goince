@@ -40,7 +40,7 @@
 //      theme toggle immediately next to the profile, profile pill last
 //      at the far right edge. Breadcrumb stays below the bar; the mobile
 //      drawer keeps working; no "+" quick-create button (not requested).
-//      At <=1024px the bar wraps and the nav takes a second row inside
+//      At <=1180px the bar wraps (raised from 1024px in fix/admin-fix2: 1131px was already crowded) and the nav takes a second row inside
 //      the same blue bar, so every group stays reachable on narrower
 //      windows; at <=768px the drawer takes over as before.
 //   3. The menu dropdowns have no colour and do not float up enough.
@@ -136,11 +136,11 @@ const mobileAdmin = (() => {
   return css.slice(start, end < 0 ? css.length : end);
 })();
 const narrowBlock = (() => {
-  // Several @media (max-width: 1024px) blocks exist (shop first) — take
+  // The admin wrap block is @media (max-width: 1180px) since fix/admin-fix2 — take
   // the one that holds the admin top bar rules.
   let from = 0;
   for (;;) {
-    const start = css.indexOf('@media (max-width: 1024px)', from);
+    const start = css.indexOf('@media (max-width: 1180px)', from);
     if (start < 0) return '';
     const open = css.indexOf('{', start);
     let d = 0;
@@ -308,10 +308,10 @@ check('dark theme: the bar stays the same deep teal and the nav has no separate 
 check('dark theme: the bar avatar is a white circle with a teal letter (same as light)',
   /\[data-theme="dark"\] \.admin-topbar \.admin-user-btn \.admin-user-avatar\s*\{\s*background:\s*#fff;\s*color:\s*var\(--admin-topbar\);/.test(css),
   'dark bar avatar override missing');
-check('narrow windows (<=1024px): the bar wraps and the nav takes a second row inside it',
+check('narrow windows (<=1180px, so 1131px included): the bar wraps and the nav takes a second row inside it',
   /\.admin-topbar\s*\{\s*flex-wrap:\s*wrap;/.test(narrowBlock)
   && /\.admin-topnav\s*\{\s*flex:\s*1 1 100%;/.test(narrowBlock),
-  '1024px wrap rules missing');
+  '1180px wrap rules missing');
 check('mobile (<=768px) still hides the nav row and uses the drawer',
   /\.admin-topnav\s*\{\s*display:\s*none;/.test(mobileAdmin)
   && /\.admin-sidebar\s*\{[^}]*display:\s*flex;/.test(mobileAdmin),
