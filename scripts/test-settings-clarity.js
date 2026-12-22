@@ -390,8 +390,9 @@ function fieldHint(html, field, positions) {
       && html.includes('<section class="settings-panel is-active" id="settings-panel-shop"'));
     check('no-JS: rendered HTML has no inline display:none anywhere',
       !/display:\s*none/.test(html));
-    check('no-JS: no panel carries a hidden attribute in the rendered HTML',
-      !/<section class="settings-panel[^>]*hidden/.test(html));
+    check('no-JS: non-active panels hidden + noscript unhides (fix/settings-sticky-save)',
+      (html.match(/<section class="settings-panel[^>]* hidden>/g) || []).length === 6
+      && html.includes('<noscript><style>.settings-panel[hidden]'));
     check('no-JS: the EJS source has no display:none in the tab markup either',
       !/display:\s*none/.test(settingsEjs));
 
@@ -439,12 +440,14 @@ function fieldHint(html, field, positions) {
       'settings-card', 'settings-card--danger', 'settings-card--security', 'settings-save-bar',
       'settings-inline-fields', 'settings-actions', 'settings-strength',
       'settings-status', 'settings-status--ok', 'settings-status--warn', 'settings-status--bad',
-      'settings-stat-grid', 'settings-stat', 'settings-stat-label']);
+      'settings-stat-grid', 'settings-stat', 'settings-stat-label',
+      // fix/settings-sticky-save: breadcrumb + preview row.
+      'settings-breadcrumb', 'settings-preview']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: only known admin classes are used (fix/admin-fix2 classes allowed)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');
-    check('css: no <style> block was added to settings.ejs',
-      !/<style/.test(settingsEjs));
+    check('css: only the noscript unhide <style> block in settings.ejs',
+      (settingsEjs.match(/<style/g) || []).length === 1 && settingsEjs.includes('<noscript><style>'));
     check('css: the file still uses the existing muted help-text markup (field-hint) for every note',
       (settingsEjs.match(/<p class="field-hint"/g) || []).length >= 80);
   }

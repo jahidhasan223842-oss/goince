@@ -91,7 +91,11 @@
     // Switch the visible panel. updateHash writes the hash with
     // replaceState, which never scrolls the page (unlike setting
     // location.hash or following an anchor).
-    function activate(id, updateHash) {
+    var crumb = null;
+    try { crumb = document.getElementById('settings-breadcrumb-tab'); } catch (e) { crumb = null; }
+    var TAB_LABELS = { shop: 'Shop', payments: 'Payments', checkout: 'Checkout', customers: 'Customers', delivery: 'Delivery', messages: 'Messages', system: 'System' };
+
+    function activate(id, updateHash, scrollTop) {
       if (ids.indexOf(id) === -1) id = DEFAULT_TAB;
       current = id;
       var j;
@@ -99,7 +103,16 @@
         tabs[j].setAttribute('aria-selected', tabs[j].getAttribute('data-settings-tab') === id ? 'true' : 'false');
       }
       for (j = 0; j < panels.length; j++) {
-        panels[j].classList.toggle('is-active', panels[j].getAttribute('data-settings-panel') === id);
+        var isActive = panels[j].getAttribute('data-settings-panel') === id;
+        panels[j].classList.toggle('is-active', isActive);
+        // Only the active panel (and its sticky save bar) may paint:
+        // hidden removes non-active panels from layout entirely, so
+        // their save bars can never stack over the active one.
+        panels[j].hidden = !isActive;
+      }
+      if (crumb) { try { crumb.textContent = TAB_LABELS[id] || id; } catch (e) {} }
+      if (scrollTop) {
+        try { window.scrollTo(0, 0); } catch (e) {}
       }
       syncTabField(id);
       if (updateHash) {
@@ -115,7 +128,7 @@
     for (i = 0; i < tabs.length; i++) {
       (function (tab) {
         var id = tab.getAttribute('data-settings-tab');
-        tab.addEventListener('click', function () { activate(id, true); });
+        tab.addEventListener('click', function () { activate(id, true, true); });
         // Arrow keys move between tabs (Enter/Space already fire a
         // click on a real <button>); focus follows the new tab.
         tab.addEventListener('keydown', function (ev) {
@@ -124,7 +137,7 @@
           var next = ev.key === 'ArrowRight'
             ? ids[(at + 1) % ids.length]
             : ids[(at - 1 + ids.length) % ids.length];
-          activate(next, true);
+          activate(next, true, true);
           var nextTab = tabEl(next);
           if (nextTab && typeof nextTab.focus === 'function') nextTab.focus();
           if (ev.preventDefault) ev.preventDefault();
@@ -134,7 +147,7 @@
 
     // Back/forward buttons change the hash — follow it.
     if (typeof window.addEventListener === 'function') {
-      window.addEventListener('hashchange', function () { activate(tabFromHash() || DEFAULT_TAB, false); });
+      window.addEventListener('hashchange', function () { activate(tabFromHash() || DEFAULT_TAB, false, true); });
     }
 
     container.classList.add('settings-tabs--js');

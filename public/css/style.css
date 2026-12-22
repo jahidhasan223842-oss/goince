@@ -6927,3 +6927,27 @@ html[data-theme="dark"] .settings-status--bad { color:#f87171; }
   .settings-inline-fields { flex-direction:column; }
 }
 @media (prefers-reduced-motion:reduce) { #chat-pass-strength-bar { transition:none; } }
+
+/* fix/settings-sticky-save — live faults after PR #235.
+   Only the active panel's save bar may paint (all seven sticky bars
+   stacked, System last on top, would submit the wrong section);
+   clean preview thumbnails; per-tab breadcrumb; no horizontal
+   scrollbar on the settings page. */
+.settings-panel[hidden] { display:none !important; }
+.settings-panel:not(.is-active) .settings-save-bar { display:none !important; }
+.settings-breadcrumb { margin:0 0 10px; font-size:13.5px; color:var(--text-muted); }
+.settings-breadcrumb a { color:var(--admin-blue, var(--accent)); text-decoration:none; }
+.settings-breadcrumb [aria-current="page"] { color:var(--text-strong, var(--text)); font-weight:700; }
+.settings-preview { display:flex; align-items:center; gap:12px; margin:6px 0 2px; padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:12px; }
+.settings-preview .admin-image-preview--square { width:48px; height:48px; flex:0 0 auto; }
+.settings-preview .admin-image-preview--social { width:114px; height:60px; flex:0 0 auto; }
+.settings-preview span { font-size:13px; font-weight:650; color:var(--text-muted); }
+.admin-content .settings-form, .settings-tabs, .settings-panel, .settings-card { min-width:0; max-width:100%; box-sizing:border-box; }
+.admin-content .settings-form { overflow-x:clip; }
+.settings-card .table-responsive { overflow-x:clip; }
+.settings-card .admin-table { min-width:0; width:100%; }
+.settings-card .admin-table th, .settings-card .admin-table td { overflow-wrap:anywhere; }
+@media (max-width:768px) {
+  .settings-form .settings-tablist { flex-wrap:wrap; overflow-x:visible; }
+  .settings-form .settings-tab { flex:1 1 30%; }
+}
