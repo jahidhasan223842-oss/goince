@@ -674,8 +674,7 @@ a { text-decoration: none; color: inherit; }
   .checkout-summary { position: static; }
 }
 
-/* =========================================================
-   Checkout beautiful design (fix/checkout-beautiful-design)
+/* ==================================================   Checkout beautiful design (fix/checkout-beautiful-design)
    ---------------------------------------------------------
    The checkout page is plain no more: a navy + gold branded
    hero band, a clear step flow, section cards inside a white
@@ -1702,8 +1701,7 @@ body.mini-cart-open { overflow: hidden; }
 @media (max-width:650px) { .admin-content { padding:16px; }.analytics-kpi-grid { gap:9px; }.analytics-kpi { padding:13px; }.analytics-kpi-value { font-size:23px; }.analytics-filter { align-items:stretch; }.analytics-filter-presets { width:100%; }.analytics-filter-btn { flex:1; }.analytics-filter label { flex:1; min-width:130px; flex-direction:column; align-items:stretch; }.analytics-filter input[type=date] { width:100%; box-sizing:border-box; }.analytics-apply-btn { flex:1; }.analytics-panel { padding:14px; }.analytics-chart { gap:2px; height:180px; }.analytics-bar-value { font-size:8px; }.analytics-legend-note { display:none; } }
 
 
-/* =========================================================
-   GOINCE ADMIN — LIGHT / DARK THEME
+/* ==================================================   GOINCE ADMIN — LIGHT / DARK THEME
    WHMCS look (fix/whmcs-light-theme): the admin LIGHT theme is the
    WHMCS admin look — light grey content (#eef1f5), white cards,
    slate sidebar (#2c3e50), white top bar, WHMCS-blue primary
@@ -2192,8 +2190,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   outline: none;
 }
 
-/* =========================================================
-   ADMIN HOVER SYSTEM (PR #50) — one hover language for the
+/* ==================================================   ADMIN HOVER SYSTEM (PR #50) — one hover language for the
    whole admin panel, so every option feels the same and a new
    option gets it automatically.
    CONVENTION for new admin pages (no extra CSS needed):
@@ -2319,8 +2316,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   }
 }
 
-/* =========================================================
-   WHMCS-STYLE ADMIN SHELL (fix/whmcs-style-admin) — the admin
+/* ==================================================   WHMCS-STYLE ADMIN SHELL (fix/whmcs-style-admin) — the admin
    panel feels like WHMCS: ONE blue top bar (fix/whmcs-one-line-topbar
    — logo + nav dropdown buttons + search icon + bell + View Site globe
    + theme toggle + profile pill, all on one line; WHMCS has NO left
@@ -2392,8 +2388,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    the bar — the 🔍 icon opens this form as a panel under the icon
    (desktop) or a full-width row under the bar (mobile, see below).
    The form is hidden until .open; the submit button inside stays blue. */
-/* =========================================================
-   DROPDOWN MOTION (fix/dropdown-animations, reworked in
+/* ==================================================   DROPDOWN MOTION (fix/dropdown-animations, reworked in
    fix/dropdown-close-premium) — one motion language for the
    three top-bar panels (search form here, .admin-dropdown-menu
    below, .admin-topnav-menu further down):
@@ -4012,8 +4007,7 @@ html:not([data-theme="dark"]) .admin-content .queue-page a:not(.btn-primary):not
 .mega-menu-footer a { display: inline-block; padding: 6px 14px; border-radius: 8px; color: var(--accent-text); font-weight: 700; font-size: 14px; margin: 0 !important; transition: transform .18s ease, background-color .18s ease, color .18s ease, box-shadow .18s ease; }
 .mega-menu-empty { color: var(--text-muted); font-size: 14px; padding: 8px 0; }
 
-/* =========================================================
-   MEGA MENU ITEM HOVER — DARK GOLD LIFT
+/* ==================================================   MEGA MENU ITEM HOVER — DARK GOLD LIFT
    (fix/shop-mega-menu-compact)
    Donal: title-ta (Home Appliances (3)) hover-e onek ta upore
    uthbe, ar garo sonali (dark gold) rong thakbe. Hover kora
@@ -4069,8 +4063,7 @@ html:not([data-theme="dark"]) .admin-content .queue-page a:not(.btn-primary):not
 .mega-col.open .mega-col-toggle .mega-col-caret { transform: rotate(180deg); }
 .mega-col-toggle:focus-visible { outline-offset: 2px; }
 
-/* =========================================================
-   SHOP HEADER HOVER (fix/shop-header-hover)
+/* ==================================================   SHOP HEADER HOVER (fix/shop-header-hover)
    Donal: dokan-er menu bar-e hover-e rong paltay na — admin
    panel-er moto koro, ar sundor kore extra effect dao.
    SHOP ONLY — admin top bar / admin dropdown alada system,
@@ -4593,8 +4586,7 @@ body.account-modal-open { overflow: hidden; }
   .queue-panel { animation: none; }
 }
 
-/* =========================================================
-   MOBILE FRIENDLY (fix/mobile-friendly)
+/* ==================================================   MOBILE FRIENDLY (fix/mobile-friendly)
    Shob rule choto screen-er jonno (max-width: 768px / 480px) —
    desktop layout ekdom ager motoi thakbe. Hover: touch device-e tap
    korle :hover lege thake (PR #51) — tai admin hover rules
@@ -4930,8 +4922,7 @@ img, video { max-width: 100%; }
   .main-nav .btn-nav-solid:hover { box-shadow: none; }
 }
 
-/* =========================================================
-   MOBILE HEADER + CATEGORY STRIP (fix/mobile-header-categories)
+/* ==================================================   MOBILE HEADER + CATEGORY STRIP (fix/mobile-header-categories)
    Shudhu mobile (≤768px) — desktop (769px+) ekdom ager motoi.
    Mobile header: ☰ hamburger + logo + 🔍 search icon + cart icon
    (ek line); search bar sob somoy dekhay na — 🔍 chaple niche
@@ -5089,8 +5080,7 @@ img, video { max-width: 100%; }
   .cat-pill-wrap:hover .cat-pill-menu, .cat-pill-wrap:focus-within .cat-pill-menu { display: none; visibility: hidden; }
 }
 
-/* =========================================================
-   PROFESSIONAL POLISH 2 (fix/professional-polish-2)
+/* ==================================================   PROFESSIONAL POLISH 2 (fix/professional-polish-2)
    One button family, one date/currency style, real empty
    states — see the PR body for the page-by-page list.
    ========================================================= */
@@ -5210,8 +5200,7 @@ img, video { max-width: 100%; }
    "Proceed to Checkout" button can always be scrolled clear of it. */
 @media (max-width: 1024px) { .cart-summary { margin-bottom: 130px; } }
 
-/* =========================================================
-   Animations & delight (feat/animations-delight, A1–A9)
+/* ==================================================   Animations & delight (feat/animations-delight, A1–A9)
    Notun rong NEI — shudhu age thekei thaka palette: sonali
    (var(--accent)), navy, sobuj (var(--success)), mint foot,
    burgundy (via --pill-burgundy), lal badge
@@ -5330,8 +5319,7 @@ img, video { max-width: 100%; }
   .order-confetti { display: none; }
 }
 
-/* =========================================================
-   Batch 2 — cart & buying (feat/cart-buying, PR #82)
+/* ==================================================   Batch 2 — cart & buying (feat/cart-buying, PR #82)
    B2 sticky buy bar · B3 Buy Now · B4 per-product free
    delivery badge · B5 drawer steppers (JS only — notun CSS
    lage ni, shudhu drawer-er free-delivery line) · B6 sticky
@@ -5611,8 +5599,7 @@ img, video { max-width: 100%; }
   .search-picker-input, .search-picker-list, .search-picker-option { transition: none; animation: none; }
 }
 
-/* =========================================================
-   ADMIN DASHBOARD + WHOLE-ADMIN COLOURS (fix/admin-dashboard-colors)
+/* ==================================================   ADMIN DASHBOARD + WHOLE-ADMIN COLOURS (fix/admin-dashboard-colors)
    Donal's screenshots: the dashboard quick-action buttons, the
    date-range controls, the stat/KPI cards, the admin top bar and
    the dashboard tables all sat on the same flat background, and
@@ -6603,8 +6590,7 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
 .glc-csat-reason { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(139,92,246,.55); background: rgba(15,23,48,.92); color: #f1f5ff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .glc-csat-reason.is-selected { background: var(--glc-neon-grad, linear-gradient(120deg, #0e7490, #6d28d9, #a21caf)); border-color: rgba(103,232,249,.8); color: #fff; }
 
-/* =========================================================
-   MOBILE LIVE CHAT AUDIT (fix/chat-mobile-audit)
+/* ==================================================   MOBILE LIVE CHAT AUDIT (fix/chat-mobile-audit)
    Owner screenshot: the widget header crushed Goince /
    Online / reply-time word-by-word into a huge tall column,
    logo and buttons squeezed. Root cause: one flex row held
@@ -6797,8 +6783,7 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
   .admin-content .btn-sm { min-height: 44px; }
 }
 
-/* =========================================================
-   fix/admin-fix2 — admin messy-fix sweep.
+/* ==================================================   fix/admin-fix2 — admin messy-fix sweep.
    - Topbar compacts BEFORE it crowds (<=1280px), then wraps at
      <=1180px (rule above), so ~1131px is never squeezed.
    - Dashboard/settings text wraps instead of truncating.
@@ -6958,6 +6943,31 @@ html[data-theme="dark"] .settings-status--bad { color:#f87171; }
   .settings-form .settings-tab { flex:1 1 30%; }
 }
 
+/* fix/settings-fix5 audit: one accent, sensible widths, hierarchy */
+.settings-form input[type="number"]{max-width:190px}
+.settings-form input[type="text"],.settings-form input[type="url"],.settings-form input[type="email"],.settings-form input[type="password"],.settings-form select{max-width:560px}
+.settings-form textarea{max-width:720px}
+.settings-form input[type="file"]{max-width:560px}
+.settings-form ::placeholder{color:var(--text-muted);opacity:.65;font-style:italic}
+.settings-panel-title{font-size:22px;font-weight:800}
+.settings-card>h3{font-size:16.5px;font-weight:750}
+.settings-card h4{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
+.settings-form .field-hint{font-size:12.5px;line-height:1.5}
+.settings-details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.settings-example{background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;padding:10px 12px}
+.settings-warn{border-left:3px solid var(--danger);padding:8px 12px;background:var(--bg);border-radius:8px}
+.settings-dirty{color:var(--danger)!important;font-weight:700}
+.settings-form .settings-tablist{top:56px}
+#admin-pass-strength-bar{height:100%;width:0;background:#dc2626;transition:width .2s}
+@media (max-width:480px){
+ .settings-form .settings-tablist{top:52px}
+ .settings-card{padding:16px 14px}
+ .settings-form input,.settings-form select,.settings-form textarea{max-width:100%}
+ .settings-panel-save--bottom{flex-direction:column;align-items:stretch}
+ .settings-panel-save span{display:block;text-align:center}
+ .settings-stat-grid{grid-template-columns:1fr 1fr}
+ .settings-preview .admin-image-preview--social{width:96px;height:50px}
+}
 /* Profile beauty (feat/profile-beauty): match Settings cards */
 .admin-profile-page{max-width:1080px}
 .admin-profile-nav{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:10px;box-shadow:0 10px 30px var(--shadow-sm)}

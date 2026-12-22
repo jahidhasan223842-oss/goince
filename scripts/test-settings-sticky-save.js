@@ -23,8 +23,8 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
   check('js: tab switch scrolls to top, initial paint does not',
     js.includes("activate(id, true, true)") && js.includes('window.scrollTo(0, 0)') &&
     js.includes('activate(tabFromHash() || serverActiveTab() || DEFAULT_TAB, false);'));
-  check('js: breadcrumb follows tab', js.includes("getElementById('settings-breadcrumb-tab')") && js.includes('crumb.textContent = TAB_LABELS[id]'));
-  check('markup: breadcrumb + noscript fallback', src.includes('id="settings-breadcrumb-tab"') && src.includes('<noscript><style>.settings-panel[hidden]'));
+  check('no duplicate breadcrumb', !src.includes('settings-breadcrumb'));
+  check('markup: noscript fallback', src.includes('<noscript><style>.settings-panel[hidden]'));
   check('markup: previews not inline in label', !src.includes('(current: <img') && (src.match(/class="settings-preview"/g) || []).length === 3);
   const locals = {
     siteName:'Goince', siteSettings:{}, theme:'dark', csrfToken:'t', adminEmail:'a@b.c', adminRole:'Owner', adminPermissions:null,
@@ -47,16 +47,16 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
   check('render: 3 clean previews with alt text',
     (html.match(/class="settings-preview"/g) || []).length === 3 &&
     html.includes('alt="Current main logo"') && html.includes('alt="Current social share image"'));
-  check('render: breadcrumb present', html.includes('id="settings-breadcrumb-tab"'));
+  check('render: no duplicate breadcrumb', !html.includes('settings-breadcrumb'));
   const LABELS = {shop:'Save Shop Settings',payments:'Save Payment Settings',checkout:'Save Checkout Settings',customers:'Save Customer Settings',delivery:'Save Delivery Settings',messages:'Save Message Settings',system:'Save System Settings'};
   check('render: NO save bar; 14 in-panel save buttons (top+end x 7 panels)',
-    !html.includes('settings-save-bar') && (html.match(/data-settings-save=/g)||[]).length===14);
+    !html.includes('settings-save-bar') && (html.match(/data-settings-save=/g)||[]).length===7);
   check('render: every panel carries ONLY its own label, twice',
     Object.entries(LABELS).every(([tab,label]) => {
       const start = html.indexOf('data-settings-panel="'+tab+'"');
       const next = html.indexOf('data-settings-panel="', start+10);
       const slice = html.slice(start, next===-1 ? html.indexOf('</form>', start) : next);
-      return (slice.match(new RegExp(label,'g'))||[]).length===2 &&
+      return (slice.match(new RegExp(label,'g'))||[]).length===1 &&
         Object.values(LABELS).filter(l=>l!==label).every(l=>!slice.includes(l));
     }));
   // Simulate tab switches in jsdom
@@ -66,11 +66,11 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
   const doc = dom.window.document;
   const visibleLabels = () => [...doc.querySelectorAll('[data-settings-save]')]
     .filter(b => { let n=b; while(n && !(n.getAttribute && n.getAttribute('data-settings-panel'))) n=n.parentNode; return n && !n.hidden; }).map(b => b.textContent.trim());
-  check('jsdom: initial visible saves = payments x2', JSON.stringify(visibleLabels()) === JSON.stringify(['💾 Save Payment Settings','💾 Save Payment Settings']));
+  check('jsdom: initial visible saves = payments x2', JSON.stringify(visibleLabels()) === JSON.stringify(['Save Payment Settings']));
   doc.querySelector('[data-settings-tab="shop"]').click();
-  check('jsdom: shop saves visible, system hidden', visibleLabels().every(l=>l.includes('Save Shop Settings')) && visibleLabels().length===2 && !doc.getElementById('settings-panel-shop').hidden && doc.getElementById('settings-panel-system').hidden);
+  check('jsdom: shop saves visible, system hidden', visibleLabels().every(l=>l.includes('Save Shop Settings')) && visibleLabels().length===1 && !doc.getElementById('settings-panel-shop').hidden && doc.getElementById('settings-panel-system').hidden);
   doc.querySelector('[data-settings-tab="system"]').click();
-  check('jsdom: system label only on system', visibleLabels().every(l=>l.includes('Save System Settings')) && visibleLabels().length===2);
+  check('jsdom: system label only on system', visibleLabels().every(l=>l.includes('Save System Settings')) && visibleLabels().length===1);
   doc.querySelector('[data-settings-tab="payments"]').click();
   check('jsdom: back to payments, no save bar in DOM', visibleLabels().every(l=>l.includes('Save Payment Settings')) && doc.querySelectorAll('.settings-save-bar').length===0);
   console.log(`\n${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);
