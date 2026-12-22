@@ -160,3 +160,31 @@
        stays visible and the form saves as before. */
   }
 })();
+// fix/settings-fix5: dirty tracking, gateway collapse, guest warning
+(function(){try{
+var form=document.querySelector('.settings-form');if(!form)return;
+var dirty={};
+function panelOf(el){var p=el.closest?el.closest('[data-settings-panel]'):null;return p?p.getAttribute('data-settings-panel'):null;}
+form.addEventListener('input',function(e){var id=panelOf(e.target);if(!id)return;dirty[id]=true;
+var p=document.querySelector('[data-settings-panel="'+id+'"]');if(!p)return;
+var d=p.querySelector('.settings-dirty'),c=p.querySelector('.settings-clean');
+if(d)d.hidden=false;if(c)c.hidden=true;});
+form.addEventListener('submit',function(){dirty={};});
+window.addEventListener('beforeunload',function(e){if(Object.keys(dirty).length){e.preventDefault();e.returnValue='';}});
+document.querySelectorAll('[data-settings-tab]').forEach(function(t){
+t.addEventListener('click',function(e){
+var cur=document.querySelector('.settings-panel.is-active');
+var id=cur?cur.getAttribute('data-settings-panel'):null;
+if(id&&dirty[id]&&t.getAttribute('data-settings-tab')!==id){
+if(!window.confirm('You have unsaved changes in this section. Switch tab anyway? Your changes stay typed but are not saved.')){e.stopImmediatePropagation();e.preventDefault();}}},true);});
+function gateway(){var prov=form.querySelector('[name="gateway_provider"]'),en=form.querySelector('[name="gateway_enabled"]'),box=form.querySelector('[data-gateway-fields]');
+if(!box)return;var show=prov&&prov.value!=='none'&&en&&en.checked;box.hidden=!show;}
+form.addEventListener('change',function(e){if(e.target.name==='gateway_provider'||e.target.name==='gateway_enabled')gateway();
+if(e.target.name==='checkout_guest_allowed'){var w=form.querySelector('[data-guest-warn]');if(w)w.hidden=e.target.checked;}});
+gateway();
+var g=form.querySelector('[name="checkout_guest_allowed"]'),w=form.querySelector('[data-guest-warn]');if(g&&w)w.hidden=g.checked;
+var pw=document.getElementById('secret-new-password'),bar=document.getElementById('admin-pass-strength-bar'),txt=document.getElementById('admin-pass-strength-text');
+if(pw&&bar&&txt)pw.addEventListener('input',function(){var v=pw.value,sc=0;if(v.length>=6)sc++;if(v.length>=10)sc++;if(/[a-z]/.test(v)&&/[A-Z]/.test(v))sc++;if(/\d/.test(v))sc++;if(/[^A-Za-z0-9]/.test(v))sc++;
+var L=['Too weak','Weak','Fair','Good','Strong','Very strong'],C=['#dc2626','#dc2626','#f59e0b','#f59e0b','#16a34a','#16a34a'];
+bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password strength: '+(v?L[sc]:'—');});
+}catch(e){}})();

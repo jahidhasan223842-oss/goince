@@ -246,7 +246,7 @@ const settingsLocals = {
   check('sticky: the Settings intro no longer promises a button at the top while scrolling',
     !settingsEjs.includes('stays at the top while you scroll'));
   check('sticky: Settings has in-panel Save buttons top+end per panel (7 panels, 14 buttons, fix/settings-fix4)',
-    (settingsEjs.match(/💾 Save \w+ Settings/g) || []).length === 14);
+    (settingsEjs.match(/Save \w+ Settings/g) || []).length === 7);
   check('sticky: Add/Edit Product has the same bar as the first child of the main form',
     addProductEjs.indexOf('sticky-save-bar') > addProductEjs.indexOf('id="product-main-form"')
     && addProductEjs.slice(addProductEjs.indexOf('id="product-main-form"'), addProductEjs.indexOf('sticky-save-bar')).indexOf('collapsible-section') === -1);

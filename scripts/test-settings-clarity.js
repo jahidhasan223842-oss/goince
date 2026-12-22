@@ -439,7 +439,7 @@ function fieldHint(html, field, positions) {
       'settings-page-head', 'settings-page-badge', 'settings-form', 'settings-panel-desc',
       'settings-card', 'settings-card--danger', 'settings-card--security',
       // fix/settings-fix4: in-panel save rows replace the sticky bar.
-      'settings-panel-save', 'settings-panel-save--top', 'settings-panel-save--bottom', 'settings-panel-save-btn',
+      'settings-panel-save', 'settings-panel-save--bottom', 'settings-panel-save-btn', 'settings-details', 'settings-dirty', 'settings-clean', 'settings-warn', 'settings-example',
       'settings-inline-fields', 'settings-actions', 'settings-strength',
       'settings-status', 'settings-status--ok', 'settings-status--warn', 'settings-status--bad',
       'settings-stat-grid', 'settings-stat', 'settings-stat-label',
