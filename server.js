@@ -1,14 +1,19 @@
 // Goince E-commerce - Main Server File
-// fix/process-cause: cap the libuv thread pool at 2 (default 4).
-// CloudLinux counts threads toward the cPanel "Number of
-// Processes" limit, and the host runs several workers of this
-// app — every pool thread is multiplied by the worker count.
-// 2 is plenty here (fs/dns/crypto queue briefly; image work has
-// its own libvips thread). Must be set before anything uses the
-// pool, so it is the first statement; a value set by the host
-// (cPanel Node app environment) always wins. Note: a value in
-// .env cannot apply — dotenv loads after this line.
-if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '2';
+// fix/process-cause + fix/process-fix3: cap the libuv thread
+// pool at 1 (default 4; PR #232 set 2, cPanel still showed
+// 87/100, so one more thread per worker goes). CloudLinux
+// counts threads toward the cPanel "Number of Processes"
+// limit, and the host runs several workers of this app — every
+// pool thread is multiplied by the worker count. Measured
+// (Node 24, after one fs read): pool 4 = 11 threads, 2 = 9,
+// 1 = 8. 1 is enough here: bcrypt is bcryptjs (pure JS, no
+// pool), image work has its own libvips thread, and fs/dns
+// queue briefly at this shop's traffic. Must be set before
+// anything uses the pool, so it is the first statement; a
+// value set by the host (cPanel Node app environment) always
+// wins. Note: a value in .env cannot apply — dotenv loads
+// after this line.
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '1';
 require('dotenv').config();
 const express = require('express');
 require('express-async-errors'); // Eta thakle kono route e async error hole
@@ -1472,6 +1477,25 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 // (stuck client, slow-loris) held its worker for Node's default
 // 300s, and the host spawned replacement workers. 120s to
 // receive a whole request (uploads here are <=5MB) and 60s for
-// headers is generous; keep-alive stays at Node's 5s default.
+// headers is generous.
 server.requestTimeout = 120000;
 server.headersTimeout = 60000;
+// fix/process-fix3: free the entry process sooner after a
+// response (Node default keep-alive 5s). LiteSpeed proxies
+// each visitor connection; a shorter idle hold means fewer
+// workers look busy and fewer replacements get spawned.
+server.keepAliveTimeout = 2000;
+// fix/process-fix3: idle/old/high-request workers exit
+// gracefully so the host respawns a fresh lean worker instead
+// of piling up thread-heavy old ones (LiteSpeed gives the
+// account no worker-count knob; see lib/worker-recycle.js).
+// Never while a request or a tracked helper job is running.
+try {
+  const { createWorkerRecycler } = require('./lib/worker-recycle');
+  const processControl = require('./lib/process-control');
+  createWorkerRecycler({
+    canRecycle: () => processControl.listChildren().length === 0,
+  }).attach(server);
+} catch (e) {
+  console.error('Worker recycle init failed (continuing without it):', e.message);
+}

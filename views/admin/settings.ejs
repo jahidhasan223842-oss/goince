@@ -567,6 +567,7 @@
     <% } else { %>
     <p class="field-hint">Only the Owner can restart the app or stop helper jobs.</p>
     <% } %>
+    <p class="field-hint" style="margin-top:12px;">Idle or old workers now exit on their own and the host starts a fresh lean one, so thread-heavy old workers do not pile up. One more cut needs a host setting: in cPanel → Setup Node.js App → Environment variables, add <strong>NODE_OPTIONS</strong> = <strong>--v8-pool-size=1</strong> and restart the app (about 2 fewer threads per worker).</p>
     <p class="field-hint" style="margin-top:12px;"><strong>Honest limit:</strong> this page can only restart this app and stop jobs this app started. If cPanel shows “Number Of Processes 100/100”, remember the host counts THREADS too: this worker's threads (above) are multiplied by however many workers the host runs, plus cPanel/cron jobs. Stuck processes belonging to the whole hosting account — only host support can kill them. Restarting here may not clear that limit.</p>
 
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save System Settings</button>

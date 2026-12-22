@@ -4,7 +4,7 @@
 // bare Node 7 threads, +require('sharp') 11, +one conversion 14.
 // 8 workers x 11 = 88 ~= the observed 89. Pins the fixes:
 //  1. sharp loads lazily (not at require time), still converts
-//  2. UV_THREADPOOL_SIZE defaults to 2 in shop + chat entrypoints
+//  2. UV_THREADPOOL_SIZE defaults to 1 in shop + chat entrypoints (fix3)
 //  3. DB pools: bounded queue + idle release (shop + chat)
 //  4. boot migrations: one worker per server.js version claims,
 //     others skip; deploy/24h/force re-runs; fs failure open
@@ -87,20 +87,20 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
       require(${JSON.stringify(path.join(root, 'config/upload.js'))});
       require(${JSON.stringify(path.join(root, 'lib/admin-profile.js'))});
       console.log(threads());
-    `], { env: { ...process.env, UV_THREADPOOL_SIZE: '2' } }).toString().trim();
-    check('threads: upload+profile config load adds no sharp threads (<=9 with UV=2)',
+    `], { env: { ...process.env, UV_THREADPOOL_SIZE: '1' } }).toString().trim();
+    check('threads: upload+profile config load adds no sharp threads (<=9 with UV=1)',
       Number(out) <= 9, 'threads=' + out);
   }
 
   // ---- 2. UV threadpool default ----
-  check('uv: shop server defaults UV_THREADPOOL_SIZE=2 before dotenv',
-    read('server.js').indexOf("process.env.UV_THREADPOOL_SIZE = '2'")
+  check('uv: shop server defaults UV_THREADPOOL_SIZE=1 before dotenv',
+    read('server.js').indexOf("process.env.UV_THREADPOOL_SIZE = '1'")
       < read('server.js').indexOf("require('dotenv')"));
-  check('uv: chat server defaults UV_THREADPOOL_SIZE=2 before requires',
-    read('chat-service/server.js').indexOf("process.env.UV_THREADPOOL_SIZE = '2'")
+  check('uv: chat server defaults UV_THREADPOOL_SIZE=1 before requires',
+    read('chat-service/server.js').indexOf("process.env.UV_THREADPOOL_SIZE = '1'")
       < read('chat-service/server.js').indexOf("require('express')"));
-  check('uv: ecosystem (PM2) sets UV_THREADPOOL_SIZE=2',
-    read('ecosystem.config.js').includes("UV_THREADPOOL_SIZE: '2'"));
+  check('uv: ecosystem (PM2) sets UV_THREADPOOL_SIZE=1',
+    read('ecosystem.config.js').includes("UV_THREADPOOL_SIZE: '1'"));
   check('uv: host-set value wins (only set when unset)',
     read('server.js').includes('if (!process.env.UV_THREADPOOL_SIZE)')
     && read('chat-service/server.js').includes('if (!process.env.UV_THREADPOOL_SIZE)'));
