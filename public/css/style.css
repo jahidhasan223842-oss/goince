@@ -6781,3 +6781,16 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
   .glc-card-img { width: 60px; height: 60px; }
   .glc-card-buy, .glc-card-view { flex: 1; justify-content: center; text-align: center; }
 }
+
+/* fix/admin-audit-clarity: readable tap targets + tidy settings tabs.
+   Small buttons/tabs were ~30-36px tall (hard to tap on a phone);
+   settings tabs wrapped into a messy multi-row pile on mobile. */
+.admin-content .btn-sm { min-height: 40px; padding: 9px 14px; }
+.settings-tab { min-height: 44px; padding: 10px 18px; }
+.admin-topnav-menu-link { min-height: 44px; }
+@media (max-width: 768px) {
+  .settings-tablist { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; scrollbar-width: none; }
+  .settings-tablist::-webkit-scrollbar { display: none; }
+  .settings-tab { flex: 0 0 auto; white-space: nowrap; }
+  .admin-content .btn-sm { min-height: 44px; }
+}

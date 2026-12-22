@@ -173,8 +173,8 @@ const TABS = [
   { id: 'checkout', label: '🛒 Checkout', desc: 'What the checkout page shows, asks for and requires.' },
   { id: 'customers', label: '🎯 Customers', desc: 'Loyalty points, referrals, win-back offers and customer emails.' },
   { id: 'delivery', label: '📦 Delivery', desc: 'Delivery charges, courier booking and the product page delivery box.' },
-  { id: 'messages', label: '💬 Messages', desc: 'SMS notifications and WhatsApp Business messages.' },
-  { id: 'system', label: '⚙️ System', desc: 'Database backups.' },
+  { id: 'messages', label: '💬 Messages', desc: 'Live chat, SMS notifications and WhatsApp messages.' },
+  { id: 'system', label: '⚙️ System', desc: 'Database backups and the server process.' },
 ];
 
 // Distinctive markers that must sit inside the named panel.
@@ -183,13 +183,13 @@ const PANEL_MARKERS = {
   // Payments holds the gateway only now — checkout controls and the
   // delivery sections are their own tabs again.
   payments: ['name="payment_mode"', 'name="gateway_store_id"', 'Mobile Banking Numbers', '/admin/payment-methods'],
-  checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout — Fields, Sections',
+  checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout Options',
     'name="checkout_show_order_summary"', 'name="checkout_cod_allowed"'],
-  customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Retention — Loyalty Points'],
+  customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Repeat Customers'],
   delivery: ['name="delivery_charge_inside"', 'name="delivery_charge_outside"', 'name="courier_provider"',
     'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info',
     'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
-  messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Business API'],
+  messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Invoice Sending'],
   system: ['name="backup_retention_days"', 'Database Backups'],
 };
 
@@ -457,13 +457,13 @@ function runScenario(opts) {
       (html.match(/<form action="\/admin\/settings[?"]/g) || []).length === 1
       && TABS.every((t) => mainForm.includes(`data-settings-panel="${t.id}"`)));
     check('one form: a Save button at the bottom of EVERY panel (7 total — one per tab, no top bar)',
-      (html.match(/💾 Save Settings/g) || []).length === 7
+      (html.match(/💾 Save \w+ Settings/g) || []).length === 7
       && TABS.every((t) => panelSlice(html, t.id).includes('type="submit"')
-        && panelSlice(html, t.id).includes('💾 Save Settings')));
+        && /💾 Save \w+ Settings/.test(panelSlice(html, t.id))));
     check('one form: NO duplicate Save button sits after the last panel (the form-bottom duplicate stays removed)',
-      html.lastIndexOf('💾 Save Settings') < html.lastIndexOf('</section>')
-      && html.lastIndexOf('💾 Save Settings') > html.lastIndexOf('settings-panel-system')
-      && mainForm.includes('💾 Save Settings'));
+      html.lastIndexOf('💾 Save System Settings') < html.lastIndexOf('</section>')
+      && html.lastIndexOf('💾 Save System Settings') > html.lastIndexOf('settings-panel-system')
+      && mainForm.includes('💾 Save System Settings'));
     check('one form: tab buttons are type="button" (clicking a tab never submits)',
       (html.match(/<button type="button" class="settings-tab"/g) || []).length === 7);
 

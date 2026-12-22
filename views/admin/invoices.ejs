@@ -1,7 +1,7 @@
 <%- include('../partials/admin-header') %>
 
 <h1>🛒 Orders</h1>
-<p class="field-hint">Every order is an invoice — open one to update its status, record a payment, or send it to the customer.</p>
+<p class="field-hint">Open an order to update its status, record a payment, or send the invoice to the customer.</p>
 
 <% const _statusRows = (typeof statusRows !== 'undefined' && statusRows) ? statusRows : []; %>
 <% const _statusFilter = (typeof statusFilter !== 'undefined' && statusFilter) ? statusFilter : ''; %>
@@ -33,15 +33,15 @@
   <% }) %>
 </div>
 
-<p><strong><%= totalCount %></strong> <%= Number(totalCount) === 1 ? 'invoice' : 'invoices' %><%= _statusFilter ? ' with status ' + _statusFilter : '' %> — page <%= page %> of <%= totalPages %>
+<p><strong><%= totalCount %></strong> <%= Number(totalCount) === 1 ? 'order' : 'orders' %><%= _statusFilter ? ' with status ' + _statusFilter : '' %> — page <%= page %> of <%= totalPages %>
 &nbsp; <a href="/admin/orders/export?tab=<%= tab %><%= _statusQs %>" class="btn-secondary">⇩ Export Orders CSV</a>
-&nbsp; <a href="/admin/invoices/export?tab=<%= tab %><%= _statusQs %>" class="btn-secondary">⇩ Export Invoices CSV</a></p>
+</p>
 <p class="field-hint">The CSV contains the same filtered list shown here (payment tab + status filter).</p>
 
 <% if (!rows.length) { %>
   <div class="empty-state">
     <span class="empty-state-icon">🧾</span>
-    <strong>No invoices in this view</strong>
+    <strong>No orders in this view</strong>
     <p>Try a different filter, or clear the status filter above.</p>
   </div>
 <% } else { %>
