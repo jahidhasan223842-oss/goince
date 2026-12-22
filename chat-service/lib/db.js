@@ -13,7 +13,12 @@ const pool = mysql.createPool({
   port: process.env.CHAT_DB_PORT ? Number(process.env.CHAT_DB_PORT) : 3306,
   waitForConnections: true,
   connectionLimit: 5,
-  queueLimit: 0,
+  // fix/process-cause: bounded queue (was 0 = unbounded, so a
+  // slow burst piled requests up and the host spawned more
+  // workers) + idle connections released down to 2 after 30s.
+  queueLimit: 50,
+  maxIdle: 2,
+  idleTimeout: 30000,
   charset: 'utf8mb4',
 });
 

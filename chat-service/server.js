@@ -43,6 +43,12 @@
 // a `require.main === module` guard; see the startup block below.
 'use strict';
 
+// fix/process-cause: cap the libuv thread pool at 2 (default 4)
+// — threads count toward the host's cPanel process limit and
+// multiply by the worker count. Set before anything uses the
+// pool; a host-set value always wins (.env loads too late).
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '2';
+
 const crypto = require('crypto');
 const fs = require('fs');
 const express = require('express');

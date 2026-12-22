@@ -6,7 +6,10 @@ module.exports = {
     script: 'server.js',
     instances: 1,
     exec_mode: 'fork',
-    env: { NODE_ENV: 'production', PORT: 3000 },
+    // UV_THREADPOOL_SIZE=2: libuv pool threads count toward the
+    // host process limit; 2 is plenty for this shop (server.js
+    // also defaults it when the host does not set it).
+    env: { NODE_ENV: 'production', PORT: 3000, UV_THREADPOOL_SIZE: '2' },
     max_restarts: 10,
     error_file: './logs/err.log',
     out_file: './logs/out.log',

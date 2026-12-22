@@ -2,11 +2,11 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const sharp = require('sharp');
-// Resource fix: libvips spawns a thread pool per operation and the
-// shared host counts threads toward the process limit (100/100).
-// One thread + no operation cache is plenty for product photos.
-try { sharp.concurrency(1); sharp.cache(false); } catch (e) { /* older sharp */ }
+// fix/process-cause: sharp is loaded lazily on the first image
+// conversion (lib/lazy-sharp.js) — requiring it at boot added
+// ~4 libvips threads to EVERY host worker, and threads count
+// toward the cPanel process limit (100/100).
+const { getSharp } = require('../lib/lazy-sharp');
 
 // WebP quality: 80 — chobi porishkar thake, file size-o onek choto hoy.
 const WEBP_QUALITY = 80;
@@ -49,7 +49,7 @@ async function convertOneFileToWebP(file) {
   const ext = path.extname(file.filename).toLowerCase();
   if (ext === '.webp') return;
   const webpPath = file.path.replace(/\.[^.]+$/, '.webp');
-  await sharp(file.path).webp({ quality: WEBP_QUALITY }).toFile(webpPath);
+  await getSharp()(file.path).webp({ quality: WEBP_QUALITY }).toFile(webpPath);
   const stat = fs.statSync(webpPath);
   fs.unlinkSync(file.path);
   file.filename = path.basename(webpPath);

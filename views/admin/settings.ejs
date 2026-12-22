@@ -552,6 +552,7 @@
       <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Uptime</div><strong style="font-size:18px;"><%= _ps.uptimeText %></strong></div>
       <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Memory</div><strong style="font-size:18px;"><%= _ps.memoryMb %> MB</strong></div>
       <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Process ID</div><strong style="font-size:18px;"><%= _ps.pid %></strong></div>
+      <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Threads (this worker)</div><strong style="font-size:18px;"><%= (_ps.threads == null ? '—' : _ps.threads) %></strong></div>
       <div style="border:1px solid var(--border); border-radius:10px; padding:12px;"><div class="field-hint" style="margin:0;">Node</div><strong style="font-size:18px;"><%= _ps.nodeVersion %></strong></div>
     </div>
     <p class="field-hint"><strong>Helper jobs running now:</strong>
@@ -566,7 +567,7 @@
     <% } else { %>
     <p class="field-hint">Only the Owner can restart the app or stop helper jobs.</p>
     <% } %>
-    <p class="field-hint" style="margin-top:12px;"><strong>Honest limit:</strong> this page can only restart this app and stop jobs this app started. If cPanel shows “Number Of Processes 100/100”, those stuck processes belong to the whole hosting account — only host support can kill them. Restarting here may not clear that limit.</p>
+    <p class="field-hint" style="margin-top:12px;"><strong>Honest limit:</strong> this page can only restart this app and stop jobs this app started. If cPanel shows “Number Of Processes 100/100”, remember the host counts THREADS too: this worker's threads (above) are multiplied by however many workers the host runs, plus cPanel/cron jobs. Stuck processes belonging to the whole hosting account — only host support can kill them. Restarting here may not clear that limit.</p>
 
     <button type="submit" class="btn-primary" style="padding:14px 32px; font-size:16px; width:100%;">💾 Save System Settings</button>
     </section>

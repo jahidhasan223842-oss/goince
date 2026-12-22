@@ -148,9 +148,11 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
     read('routes/admin.js').includes('invalidateSiteChrome'));
   check('chat settings webhook invalidates cache',
     read('lib/chat-shop-api.js').includes('invalidateSiteChrome'));
-  check('sharp: one thread, no cache (upload + profile)',
-    read('config/upload.js').includes('sharp.concurrency(1)')
-    && read('lib/admin-profile.js').includes('sharp.concurrency(1)'));
+  check('sharp: one thread, no cache, loaded lazily (fix/process-cause)',
+    read('lib/lazy-sharp.js').includes('sharp.concurrency(1)')
+    && read('lib/lazy-sharp.js').includes('sharp.cache(false)')
+    && !read('config/upload.js').includes("require('sharp')")
+    && !read('lib/admin-profile.js').includes("require('sharp')"));
   const chat = read('chat-service/server.js');
   check('chat: since_id pushed into SQL', chat.includes("sinceSql") && chat.includes('getMessages(current.id,'));
   check('chat: listConversations raw reuse (no double whole-table query)',
