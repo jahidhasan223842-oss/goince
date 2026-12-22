@@ -20,7 +20,12 @@ const pool = mysql.createPool({
   port: process.env.SHOP_DB_PORT ? Number(process.env.SHOP_DB_PORT) : 3306,
   waitForConnections: true,
   connectionLimit: 2,
-  queueLimit: 0,
+  // fix/process-cause: bounded queue (was 0 = unbounded) +
+  // idle connection released after 30s; this pool only serves
+  // admin-login checks.
+  queueLimit: 10,
+  maxIdle: 1,
+  idleTimeout: 30000,
   charset: 'utf8mb4',
 });
 

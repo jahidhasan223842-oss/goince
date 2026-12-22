@@ -1,4 +1,14 @@
 // Goince E-commerce - Main Server File
+// fix/process-cause: cap the libuv thread pool at 2 (default 4).
+// CloudLinux counts threads toward the cPanel "Number of
+// Processes" limit, and the host runs several workers of this
+// app — every pool thread is multiplied by the worker count.
+// 2 is plenty here (fs/dns/crypto queue briefly; image work has
+// its own libvips thread). Must be set before anything uses the
+// pool, so it is the first statement; a value set by the host
+// (cPanel Node app environment) always wins. Note: a value in
+// .env cannot apply — dotenv loads after this line.
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '2';
 require('dotenv').config();
 const express = require('express');
 require('express-async-errors'); // Eta thakle kono route e async error hole
@@ -69,7 +79,22 @@ const SITE_SETTING_DEFAULTS = {
 // ---------- Auto-create tables needed by newer features ----------
 // Runs on every start and does nothing if the table already exists, so a new
 // feature's table never has to be created by hand on the live database.
+// fix/process-cause: the host runs several workers of this app and
+// EVERY worker used to run all 14 boot blocks (~112 queries) at
+// once, queueing first requests behind migrations and making the
+// host spawn still more workers. lib/boot-gate.js lets one worker
+// per server.js version run them; the rest skip to serving. A
+// deploy re-runs them once; after 24h the next worker re-runs
+// them once; GOINCE_BOOT_MIGRATIONS=always forces a run.
+const RUN_BOOT_MIGRATIONS = (() => {
+  try {
+    const version = crypto.createHash('sha256')
+      .update(require('fs').readFileSync(__filename)).digest('hex').slice(0, 16);
+    return require('./lib/boot-gate').claimBootMigrations({ appRoot: __dirname, version });
+  } catch (e) { return true; }
+})();
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     // Live Chat Connection keys (Admin > Settings > Messages):
@@ -361,6 +386,7 @@ const SITE_SETTING_DEFAULTS = {
 // every start, so the live deploy needs no manual step. The documented
 // source of the schema is sql/product_page_batch.sql.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     await db.query(`CREATE TABLE IF NOT EXISTS product_questions (
@@ -432,6 +458,7 @@ const SITE_SETTING_DEFAULTS = {
 // Staff roles: owner / manager / staff. Default 'owner' — ekhonkar ekmatro
 // admin (admin@goince.com) Owner-i thakbe.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     const [cols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admins'");
@@ -452,6 +479,7 @@ const SITE_SETTING_DEFAULTS = {
 // `role` string, so nothing changes for them. Everything is defensive —
 // a missing table/column only logs, the server never crashes on it.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     const { SYSTEM_ROLE_PERMISSIONS } = require('./lib/permissions');
@@ -499,6 +527,7 @@ const SITE_SETTING_DEFAULTS = {
 //   admins.display_name — shown name (falls back to the email local part).
 //   admins.phone — optional Bangladeshi mobile number.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     const [cols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admins'");
@@ -531,6 +560,7 @@ const SITE_SETTING_DEFAULTS = {
 //     two_factor_backup_codes = NULL, two_factor_failed_attempts = 0,
 //     two_factor_locked_until = NULL WHERE email = 'admin@goince.com';
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     const [cols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admins'");
@@ -551,6 +581,7 @@ const SITE_SETTING_DEFAULTS = {
 //   users.photo_url — customer profile photo path
 //   (/uploads/customer-photo-….webp).
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     const [cols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'");
@@ -570,6 +601,7 @@ const SITE_SETTING_DEFAULTS = {
 // deploy needs no manual step. The documented source of the schema
 // is sql/retention.sql.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     await db.query(`CREATE TABLE IF NOT EXISTS loyalty_points (
@@ -692,6 +724,7 @@ const SITE_SETTING_DEFAULTS = {
 // sql/size_type_presets.sql. Deleting a preset row never touches
 // product_options — products keep their stored sizes.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     await db.query(`CREATE TABLE IF NOT EXISTS size_type_presets (
@@ -719,6 +752,7 @@ const SITE_SETTING_DEFAULTS = {
 // retention tables above: CREATE TABLE IF NOT EXISTS on every start,
 // guarded column adds — the documented source is sql/admin_ops.sql.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     await db.query(`CREATE TABLE IF NOT EXISTS sessions (
@@ -880,7 +914,10 @@ const SITE_SETTING_DEFAULTS = {
 // too (lib/backups.js scheduleDailyBackups): one backup shortly
 // after boot when today has none yet, then every 24h.
 (async () => {
-  try {
+  // Migrations gated (see RUN_BOOT_MIGRATIONS above); the backup
+  // schedule below still runs in every worker — its own lock
+  // picks the single runner.
+  if (RUN_BOOT_MIGRATIONS) try {
     const db = require('./config/db');
     await db.query(`CREATE TABLE IF NOT EXISTS gateway_payment_attempts (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -937,6 +974,7 @@ const SITE_SETTING_DEFAULTS = {
 //   (Open / Answered / Closed); is_read stays in sync (Open = unread).
 //   Old messages are backfilled: is_read=1 -> 'answered', else 'open'.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     const colsOf = async (table) => {
@@ -963,6 +1001,7 @@ const SITE_SETTING_DEFAULTS = {
 // kichu change hoy na (email/password change korte hobe Forgot Password
 // diye, .env change kore na).
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     const bcrypt = require('bcryptjs');
@@ -987,6 +1026,7 @@ const SITE_SETTING_DEFAULTS = {
 // Settings/product table na thakle ba query fail korle shudhu log hobe,
 // server crash korbe na — live site-er kono khoti hobe na.
 (async () => {
+  if (!RUN_BOOT_MIGRATIONS) return;
   try {
     const db = require('./config/db');
     await fixHeroCopy(db);
@@ -1425,6 +1465,13 @@ app.use((err, req, res, next) => {
 
 // ---------- Start Server ----------
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Goince server running at http://localhost:${PORT}`);
 });
+// fix/process-cause: a request that never finishes arriving
+// (stuck client, slow-loris) held its worker for Node's default
+// 300s, and the host spawned replacement workers. 120s to
+// receive a whole request (uploads here are <=5MB) and 60s for
+// headers is generous; keep-alive stays at Node's 5s default.
+server.requestTimeout = 120000;
+server.headersTimeout = 60000;

@@ -17,6 +17,7 @@ class MysqlSessionStore extends session.Store {
     this.db = db;
     this.memory = new Map(); // fallback: sid -> { data, expiresAt }
     this._lastPruneAt = 0;
+    this._lastTouchAt = new Map(); // sid -> ms of last DB expiry write
   }
 
   _memoryGet(sid) {
@@ -86,7 +87,21 @@ class MysqlSessionStore extends session.Store {
 
   touch(sid, sess, callback) {
     // Refresh expiry only; set() already keeps data current.
-    this.set(sid, sess, callback);
+    // fix/process-cause: rolling sessions touch on EVERY
+    // request, so console/widget polling wrote the session row
+    // every few seconds per agent. The expiry is 12h — writing
+    // it at most once per 5 minutes per session keeps the
+    // rolling behaviour and drops ~99% of those writes.
+    const done = callback || (() => {});
+    const now = Date.now();
+    if (now - (this._lastTouchAt.get(sid) || 0) < 5 * 60 * 1000) return done();
+    this._lastTouchAt.set(sid, now);
+    if (this._lastTouchAt.size > 1000) {
+      for (const [k, t] of this._lastTouchAt) {
+        if (now - t >= 5 * 60 * 1000) this._lastTouchAt.delete(k);
+      }
+    }
+    this.set(sid, sess, done);
   }
 }
 
