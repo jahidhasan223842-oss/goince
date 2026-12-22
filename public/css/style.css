@@ -6892,9 +6892,15 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
 .settings-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
 .settings-actions .btn-primary, .settings-actions .btn-secondary,
 .settings-card > .btn-primary, .settings-card > .btn-secondary { min-height:48px; padding:12px 24px; border-radius:11px; font-size:15px; align-self:flex-start; }
-.settings-save-bar { position:sticky; bottom:14px; z-index:24; display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:4px; padding:12px 14px 12px 20px; background:var(--surface); border:1px solid var(--border); border-radius:16px; box-shadow:0 16px 38px var(--shadow-md); }
-.settings-save-bar span { color:var(--text-muted); font-size:13.5px; line-height:1.45; }
-.settings-save-bar .btn-primary { flex:0 0 auto; min-height:50px; padding:13px 30px; border-radius:12px; font-size:15.5px; }
+/* fix/settings-fix4: no sticky save bar (its label kept showing
+   System on every tab live). Each panel carries its own Save
+   button, hard-coded with that section's name, at the top and
+   the end of the panel - a wrong label is impossible. */
+.settings-panel-save { display:flex; align-items:center; gap:14px; }
+.settings-panel-save--top { justify-content:flex-end; margin:2px 0 16px; }
+.settings-panel-save--bottom { justify-content:space-between; margin-top:4px; padding:12px 14px 12px 20px; background:var(--surface); border:1px solid var(--border); border-radius:16px; box-shadow:0 10px 30px var(--shadow-sm); }
+.settings-panel-save span { color:var(--text-muted); font-size:13.5px; line-height:1.45; }
+.settings-panel-save .btn-primary { flex:0 0 auto; min-height:50px; padding:13px 30px; border-radius:12px; font-size:15.5px; }
 .settings-stat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin:10px 0; }
 .settings-stat { padding:14px; border:1px solid var(--border); border-radius:13px; background:var(--bg); }
 .settings-stat-label { margin:0 0 4px; color:var(--text-muted); font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
@@ -6919,9 +6925,10 @@ html[data-theme="dark"] .settings-status--bad { color:#f87171; }
   .settings-form .settings-tab { flex:0 0 auto; min-height:46px; padding:10px 13px; }
   .settings-card { padding:19px 16px 21px; border-radius:15px; }
   .settings-panel-title { font-size:22px; }
-  .settings-save-bar { bottom:10px; padding:10px; }
-  .settings-save-bar span { display:none; }
-  .settings-save-bar .btn-primary { flex:1; width:100%; }
+  .settings-panel-save--top { justify-content:stretch; }
+  .settings-panel-save--bottom { padding:10px; }
+  .settings-panel-save span { display:none; }
+  .settings-panel-save .btn-primary { flex:1; width:100%; }
   .settings-actions .btn-primary, .settings-actions .btn-secondary,
   .settings-card > .btn-primary, .settings-card > .btn-secondary { width:100%; align-self:stretch; }
   .settings-inline-fields { flex-direction:column; }
@@ -6934,7 +6941,6 @@ html[data-theme="dark"] .settings-status--bad { color:#f87171; }
    clean preview thumbnails; per-tab breadcrumb; no horizontal
    scrollbar on the settings page. */
 .settings-panel[hidden] { display:none !important; }
-.settings-panel:not(.is-active) .settings-save-bar { display:none !important; }
 .settings-breadcrumb { margin:0 0 10px; font-size:13.5px; color:var(--text-muted); }
 .settings-breadcrumb a { color:var(--admin-blue, var(--accent)); text-decoration:none; }
 .settings-breadcrumb [aria-current="page"] { color:var(--text-strong, var(--text)); font-weight:700; }
