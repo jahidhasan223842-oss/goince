@@ -6957,3 +6957,20 @@ html[data-theme="dark"] .settings-status--bad { color:#f87171; }
   .settings-form .settings-tablist { flex-wrap:wrap; overflow-x:visible; }
   .settings-form .settings-tab { flex:1 1 30%; }
 }
+
+/* Profile beauty (feat/profile-beauty): match Settings cards */
+.admin-profile-page{max-width:1080px}
+.admin-profile-nav{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:10px;box-shadow:0 10px 30px var(--shadow-sm)}
+.admin-profile-nav a{min-height:44px;display:flex;align-items:center;border-radius:11px}
+.admin-profile-card{border-radius:18px;padding:24px 26px 26px;box-shadow:0 10px 30px var(--shadow-sm);margin-top:18px}
+.admin-profile-card h2{font-size:19px;letter-spacing:-.01em;margin-bottom:4px}
+.admin-profile-hero{box-shadow:0 10px 30px var(--shadow-sm),inset 4px 0 0 var(--accent)}
+.admin-profile-hero .admin-profile-avatar{width:84px;height:84px;font-size:34px}
+.admin-profile-name{font-size:22px}
+.admin-profile-card .admin-form{gap:8px;max-width:560px}
+.admin-profile-card .admin-form label{font-weight:700;font-size:14px;margin-top:10px}
+.admin-profile-card .admin-form input[type="text"],.admin-profile-card .admin-form input[type="email"],.admin-profile-card .admin-form input[type="tel"],.admin-profile-card .admin-form input[type="password"]{min-height:48px;border-radius:11px;width:100%;box-sizing:border-box}
+.admin-profile-card .btn-primary,.admin-profile-card .btn-danger,.admin-profile-card .btn-secondary{min-height:48px;padding:12px 24px;border-radius:11px;font-size:15px}
+.profile-pw-toggle{align-self:flex-start;margin-top:6px;min-height:40px!important;padding:8px 16px!important}
+.two-factor-codes-box{border-radius:14px;padding:18px}
+@media(max-width:768px){.admin-profile-card{padding:18px}.admin-profile-nav{border-radius:14px}.admin-profile-card .admin-form{max-width:none}.admin-profile-card .btn-primary{width:100%}}
