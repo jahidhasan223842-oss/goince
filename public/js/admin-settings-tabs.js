@@ -7,7 +7,7 @@
 // opens its own tab now.) No-JS fallback: panels are visible in
 // plain HTML/CSS by default and are hidden ONLY once this script adds
 // .settings-tabs--js to the container, so with JavaScript off every
-// panel shows and the single Save button still saves everything.
+// panel shows and each panel's own Save button saves everything.
 // The active tab is remembered in the URL hash (#tab=payments) so
 // refresh and back-button keep the tab; localStorage is deliberately
 // NOT used (the hash is shareable). Every tab switch also writes the
@@ -105,18 +105,12 @@
       for (j = 0; j < panels.length; j++) {
         var isActive = panels[j].getAttribute('data-settings-panel') === id;
         panels[j].classList.toggle('is-active', isActive);
-        // Only the active panel (and its sticky save bar) may paint:
-        // hidden removes non-active panels from layout entirely, so
-        // their save bars can never stack over the active one.
+        // Only the active panel may paint: hidden removes non-active
+        // panels from layout entirely, so only the active panel's own
+        // Save buttons (hard-coded label inside that panel) are seen.
         panels[j].hidden = !isActive;
       }
       if (crumb) { try { crumb.textContent = TAB_LABELS[id] || id; } catch (e) {} }
-      // Single save bar: label always matches the active tab.
-      try {
-        var saveBtn = document.getElementById('settings-save-btn');
-        var SAVE_LABELS = { shop: 'Save Shop Settings', payments: 'Save Payment Settings', checkout: 'Save Checkout Settings', customers: 'Save Customer Settings', delivery: 'Save Delivery Settings', messages: 'Save Message Settings', system: 'Save System Settings' };
-        if (saveBtn && SAVE_LABELS[id]) saveBtn.textContent = '💾 ' + SAVE_LABELS[id];
-      } catch (e) {}
       if (scrollTop) {
         try { window.scrollTo(0, 0); } catch (e) {}
       }
