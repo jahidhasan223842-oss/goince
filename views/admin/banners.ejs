@@ -5,7 +5,7 @@
 </div>
 <p class="field-hint">Banners show on the homepage below the hero, in order. Use a wide image (1200×400 recommended). Only active banners are shown.</p>
 
-<form action="<%= editing ? '/admin/banners/edit/' + editing.id : '/admin/banners/add' %><%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form" enctype="multipart/form-data"><%- include('../partials/csrf-field') %>
+<form action="<%= editing ? '/admin/banners/edit/' + editing.id : '/admin/banners/add' %><%- typeof csrfToken !== 'undefined' && csrfToken ? '?_csrf=' + csrfToken : '' %>" method="POST" class="admin-form admin-form--wide" enctype="multipart/form-data"><%- include('../partials/csrf-field') %>
   <h3><%= editing ? '✏️ Edit Banner' : '➕ Add New Banner' %></h3>
   <label>Title</label>
   <input type="text" name="title" value="<%= editing ? editing.title : '' %>" required>

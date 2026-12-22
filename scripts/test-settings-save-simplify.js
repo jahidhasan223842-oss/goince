@@ -230,8 +230,13 @@ const settingsLocals = {
       Object.assign({}, adminBaseLocals, settingsLocals, { shopPhone: '' }));
     const emptyMain = htmlEmpty.slice(htmlEmpty.indexOf('<form action="/admin/settings'), htmlEmpty.indexOf('</form>', htmlEmpty.indexOf('<form action="/admin/settings')));
     const relativeUrls = (emptyMain.match(/<input type="url"[^>]*value="\/(icons|uploads)\//g) || []).length;
+    // fix/admin-fix2: Change Admin Password inputs sit in the System
+    // panel but belong to their own detached form (form="..."), so
+    // their `required` can never block a Settings save — exclude
+    // them; every MAIN-form field must still have no required.
+    const emptyMainOwn = emptyMain.replace(/<input[^>]*form="change-admin-password-form"[^>]*>/g, '');
     check('render: with an empty phone the form has no `required` attribute and no type="url" with a relative value',
-      !/ required[ >]/.test(emptyMain) && relativeUrls === 0
+      !/ required[ >]/.test(emptyMainOwn) && relativeUrls === 0
       && emptyMain.includes('<input type="text" name="logo_url" value="/icons/icon-192.png"'));
   } catch (e) { check('render: with an empty phone the form has no silent blocker', false, String(e && e.message)); }
 

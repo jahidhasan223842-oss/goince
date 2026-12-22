@@ -313,7 +313,7 @@ const cases = [
   { view: 'dashboard', need: 'admin-topbar-theme-btn', locals: dashLocals },
   { view: 'dashboard', need: 'admin-menu-btn', locals: dashLocals },
   { view: 'dashboard', need: 'Calls &amp; Activity', locals: dashLocals },
-  { view: 'dashboard', need: '/admin/orders?status=Pending', locals: dashLocals },
+  { view: 'dashboard', need: '/admin/invoices?status=Pending', locals: dashLocals },
   { view: 'invoices', need: 'order-status-pill', locals: { tab: 'all', page: 1, totalPages: 1, totalCount: 1, rows: [{ id: 35, customer_name: 'Jahid', phone: '01810000001', total_amount: 370, status: 'Pending', payment_status: 'Unpaid', created_at: new Date() }], _statusRows: [{ status: 'Pending', count: 1 }], _statusFilter: null, _statusQs: '', _totalOrdersAll: 1 } },
   { view: 'invoices', need: 'class="table-responsive"', locals: { tab: 'all', page: 1, totalPages: 1, totalCount: 1, rows: [{ id: 35, customer_name: 'Jahid', phone: '01810000001', total_amount: 370, status: 'Pending', payment_status: 'Unpaid', created_at: new Date() }], _statusRows: [{ status: 'Pending', count: 1 }], _statusFilter: null, _statusQs: '', _totalOrdersAll: 1 } },
   { view: 'activity', need: 'btn-call', locals: { tab: 'phone', page: 1, totalPages: 1, totalCount: 1, perPage: 20, phoneTotal: 1, activityTotal: 0, phoneRows: [{ id: 1, customer_name: 'Caller', phone: '01810000001', total_amount: 370, created_at: new Date() }], activityRows: [] } },

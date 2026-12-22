@@ -1300,8 +1300,14 @@ app.use(async (req, res, next) => {
     // session + visit row. Crawlers are already excluded from
     // live/details analytics; skip their visit row too (the funnel
     // then counts people, not bots).
+    // fix/admin-fix2: skip the BROADER bot list (isBot), not just
+    // crawlers — WhatsApp/Telegram link previews, headless browsers
+    // and uptime checkers were still creating visit rows and
+    // inflating the visitor counts. Admin pages are excluded above
+    // anyway, so a headless admin tool loses nothing. Historical
+    // rows store no user-agent and cannot be re-filtered.
     if (req.session && req.sessionID && req.method === 'GET' && !req.path.startsWith('/admin') && !req.path.startsWith('/api/')
-      && !va.isCrawler(req.get ? req.get('User-Agent') : '')) {
+      && !va.isBot(req.get ? req.get('User-Agent') : '')) {
       const dhakaDay = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       if (req.session.visitLoggedDay !== dhakaDay) {
         req.session.visitLoggedDay = dhakaDay;

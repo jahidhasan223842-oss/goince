@@ -29,6 +29,8 @@ const chatService = require('../lib/chat-service');
 const chatLogin = require('../lib/chat-login');
 const chatConn = require('../lib/chat-connection');
 const processControl = require('../lib/process-control');
+const dupGuard = require('../lib/duplicate-guard');
+const { normalizeBdPhone, formatBdPhoneIntl } = require('../lib/bd-phone');
 
 // Rich-text descriptions (fix/product-rich-text-editor): the long
 // Description and the Short Description are edited as HTML and the
@@ -2090,6 +2092,17 @@ router.post('/categories/add', requireAdmin, requirePermission('categories.manag
       const [[parent]] = await db.query('SELECT id FROM categories WHERE id = ?', [f.parent_id]);
       if (!parent) f.parent_id = null;
     }
+    // Duplicate guard (fix/admin-fix2): same name under the same
+    // parent (case/space-insensitive) is refused with a friendly
+    // message. Existing duplicates are never deleted/merged here —
+    // that stays the owner's decision.
+    const [siblings] = await db.query(
+      'SELECT id, name FROM categories WHERE ' + (f.parent_id ? 'parent_id = ?' : 'parent_id IS NULL'),
+      f.parent_id ? [f.parent_id] : []);
+    if (dupGuard.findDuplicateName(siblings, f.name)) {
+      if (req.body.from === 'quick-add') return res.redirect('back');
+      return res.redirect('/admin/categories?err=duplicate-category&name=' + encodeURIComponent(f.name) + '#add-category');
+    }
     const slug = await uniqueCategorySlug(f.slug || f.name);
     const image = categoryImage(req, null);
     const banner = categoryBanner(req, null);
@@ -2161,9 +2174,12 @@ router.get('/categories', requireAdmin, requirePermission('categories.manage'), 
     let selectedParent = null;
     const parentParam = parseInt(req.query.parent, 10);
     if (!isNaN(parentParam) && byId.get(parentParam)) selectedParent = parentParam;
+    const catErr = req.query.err === 'duplicate-category'
+      ? `A category named "${String(req.query.name || '').slice(0, 80)}" already exists here — nothing was added. Edit the existing one, or use a different name.`
+      : null;
     res.render('admin/categories', {
       categories, mains: roots.filter(r => !r.parent_id), treeRoots: roots.filter(r => !r.isOrphan), orphanSubs: orphans,
-      searchExtras, allCategories: flat, q, visibility, selectedParent, siteName: 'Goince'
+      searchExtras, allCategories: flat, q, visibility, selectedParent, catErr, siteName: 'Goince'
     });
   } catch (err) {
     console.error('Category list error:', err);
@@ -2208,6 +2224,18 @@ router.post('/categories/edit/:id', requireAdmin, requirePermission('categories.
       const node = byId.get(+req.params.id);
       const parent = byId.get(f.parent_id);
       if (!parent || (node && node.descendantIds.includes(f.parent_id))) f.parent_id = old.parent_id;
+    }
+    // Duplicate guard (fix/admin-fix2): renaming/moving INTO a name
+    // a sibling already has is refused; keeping the current name is
+    // always allowed, so pre-existing duplicates stay editable.
+    if (dupGuard.normalizeNameKey(f.name) !== dupGuard.normalizeNameKey(old.name)
+      || (f.parent_id || null) !== (old.parent_id || null)) {
+      const [siblings] = await db.query(
+        'SELECT id, name FROM categories WHERE ' + (f.parent_id ? 'parent_id = ?' : 'parent_id IS NULL'),
+        f.parent_id ? [f.parent_id] : []);
+      if (dupGuard.findDuplicateName(siblings, f.name, { excludeId: req.params.id })) {
+        return res.redirect('/admin/categories?err=duplicate-category&name=' + encodeURIComponent(f.name));
+      }
     }
     const slug = await uniqueCategorySlug(f.slug || f.name, req.params.id);
     const image = categoryImage(req, old.image_url);
@@ -2433,6 +2461,17 @@ router.post('/categories/import', requireAdmin, requirePermission('categories.ma
               if (parentId === null && pass === 0) { nextPending.push(cols); continue; }
             }
             try {
+              // Duplicate guard (fix/admin-fix2): an imported row
+              // whose name a sibling already has is skipped, never
+              // duplicated (existing rows are left untouched).
+              const [siblings] = await db.query(
+                'SELECT id, name FROM categories WHERE ' + (parentId ? 'parent_id = ?' : 'parent_id IS NULL'),
+                parentId ? [parentId] : []);
+              if (dupGuard.findDuplicateName(siblings, name)) {
+                skipped++;
+                errors.push('Row "' + name + '": a category with this name already exists here — skipped.');
+                continue;
+              }
               const slug = await uniqueCategorySlug(get('slug') || name);
               let sortOrder = parseInt(get('sort_order'), 10);
               if (isNaN(sortOrder)) {
@@ -2591,10 +2630,15 @@ router.get('/invoices', requireAdmin, requirePermission('orders.view'), async (r
     [statusRows] = await db.query(
       'SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC');
   } catch (e) { statusRows = []; }
+  // fix/admin-fix2: merge case/space variants ('pending' + 'Pending')
+  // into ONE pill with the combined count, and filter
+  // case-insensitively so the pill count and the list always agree.
+  statusRows = ops.mergeOrderStatusRows(statusRows);
   const totalOrdersAll = statusRows.reduce((s, r) => s + Number(r.count || 0), 0);
+  const requestedStatus = ops.canonicalOrderStatus(req.query.status);
   const allowedStatuses = new Set([...ORDER_STATUSES, ...statusRows.map(r => String(r.status))]);
-  const statusFilter = allowedStatuses.has(String(req.query.status || '')) ? String(req.query.status) : '';
-  if (statusFilter) { where.push('status = ?'); params.push(statusFilter); }
+  const statusFilter = allowedStatuses.has(requestedStatus) ? requestedStatus : '';
+  if (statusFilter) { where.push('LOWER(TRIM(status)) = LOWER(?)'); params.push(statusFilter); }
   const whereSql = where.length ? ' WHERE ' + where.join(' AND ') : '';
   const [[countRow]] = await db.query('SELECT COUNT(*) AS cnt FROM orders' + whereSql, params);
   const totalCount = Number(countRow.cnt || 0);
@@ -2611,6 +2655,7 @@ router.get('/invoices', requireAdmin, requirePermission('orders.view'), async (r
   } catch (e) { /* table not migrated yet */ }
   const rows = orders.map(o => ({
     ...o,
+    status: ops.canonicalOrderStatus(o.status) || o.status,
     invoiceNo: invoiceNo(o.id),
     paid: paidAmount(o, advancesByOrder[o.id] || 0),
     due: dueAmount(o, advancesByOrder[o.id] || 0),
@@ -3123,11 +3168,23 @@ router.post('/customers/add', requireAdmin, requirePermission('customers.manage'
         customer: null, error: 'An account already exists with this email.', siteName: 'Goince'
       });
     }
+    // Duplicate guard (fix/admin-fix2): same name + same phone
+    // (01… and +8801… count as one number) is refused. Existing
+    // duplicates are never merged/deleted here.
+    const [sameName] = await db.query('SELECT id, name, phone FROM users');
+    const dupCustomer = dupGuard.findDuplicateCustomer(sameName, { name, phone });
+    if (dupCustomer) {
+      return res.render('admin/add-customer', {
+        customer: null,
+        error: `A customer named "${dupCustomer.name}" with this phone number already exists — nothing was added. Open that customer instead of creating a second copy.`,
+        siteName: 'Goince'
+      });
+    }
 
     const hashedPassword = await bcrypt.hash(password, 10);
     await db.query(
       'INSERT INTO users (name, email, password, phone, address) VALUES (?, ?, ?, ?, ?)',
-      [name.trim(), email.trim().toLowerCase(), hashedPassword, phone || null, address || null]
+      [name.trim(), email.trim().toLowerCase(), hashedPassword, phone ? (normalizeBdPhone(phone) || phone.trim()) : null, address || null]
     );
     res.redirect('/admin/customers');
   } catch (err) {
@@ -3163,19 +3220,38 @@ router.post('/customers/edit/:id', requireAdmin, requirePermission('customers.ma
         customer: rows[0], error: 'Another account already exists with this email.', siteName: 'Goince'
       });
     }
+    // Duplicate guard (fix/admin-fix2): editing INTO another
+    // customer's name+phone is refused; keeping the current
+    // name+phone is always allowed (old duplicates stay editable).
+    const [[selfRow]] = await db.query('SELECT id, name, phone FROM users WHERE id = ?', [id]);
+    const identityChanged = !selfRow
+      || dupGuard.normalizeNameKey(name) !== dupGuard.normalizeNameKey(selfRow.name)
+      || normalizeBdPhone(phone) !== normalizeBdPhone(selfRow.phone);
+    if (identityChanged) {
+      const [allCustomers] = await db.query('SELECT id, name, phone FROM users');
+      const dupCustomer = dupGuard.findDuplicateCustomer(allCustomers, { name, phone }, { excludeId: id });
+      if (dupCustomer) {
+        const [rows] = await db.query('SELECT * FROM users WHERE id = ?', [id]);
+        return res.render('admin/add-customer', {
+          customer: rows[0],
+          error: `A customer named "${dupCustomer.name}" with this phone number already exists — nothing was changed.`,
+          siteName: 'Goince'
+        });
+      }
+    }
 
     if (password && password.trim()) {
       // If the password should also be changed
       const hashedPassword = await bcrypt.hash(password, 10);
       await db.query(
         'UPDATE users SET name=?, email=?, phone=?, address=?, password=? WHERE id=?',
-        [name.trim(), email.trim().toLowerCase(), phone || null, address || null, hashedPassword, id]
+        [name.trim(), email.trim().toLowerCase(), phone ? (normalizeBdPhone(phone) || phone.trim()) : null, address || null, hashedPassword, id]
       );
     } else {
       // If the password field is left blank, the old password stays
       await db.query(
         'UPDATE users SET name=?, email=?, phone=?, address=? WHERE id=?',
-        [name.trim(), email.trim().toLowerCase(), phone || null, address || null, id]
+        [name.trim(), email.trim().toLowerCase(), phone ? (normalizeBdPhone(phone) || phone.trim()) : null, address || null, id]
       );
     }
     res.redirect('/admin/customers');
@@ -3420,7 +3496,10 @@ router.post('/chats/:id/reply', requireAdmin, requirePermission('chats.manage'),
 router.get('/payment-methods', requireAdmin, requirePermission('payment-methods.manage'), async (req, res) => {
   try {
     const [methods] = await db.query('SELECT * FROM payment_methods ORDER BY sort_order, id');
-    res.render('admin/payment-methods', { methods, siteName: 'Goince' });
+    const pmErr = req.query.err === 'duplicate-method'
+      ? `A payment method named "${String(req.query.name || '').slice(0, 80)}" already exists — nothing was added or changed. Edit the existing one instead.`
+      : null;
+    res.render('admin/payment-methods', { methods, pmErr, siteName: 'Goince' });
   } catch (err) {
     console.error('Payment methods list error:', err);
     res.status(500).send(`
@@ -3440,6 +3519,13 @@ router.post('/payment-methods/add', requireAdmin, requirePermission('payment-met
   const number = (req.body.number || '').trim() || null;
 
   if (methodName) {
+    // Duplicate guard (fix/admin-fix2): one method per name
+    // (case/space-insensitive) — checkout would otherwise show two
+    // identical choices. Existing rows are never merged here.
+    const [existingMethods] = await db.query('SELECT id, method_name FROM payment_methods');
+    if (dupGuard.findDuplicateName(existingMethods, methodName, { nameOf: (r) => r.method_name })) {
+      return res.redirect('/admin/payment-methods?err=duplicate-method&name=' + encodeURIComponent(methodName));
+    }
     const [[maxOrder]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM payment_methods');
     await db.query(
       'INSERT INTO payment_methods (method_name, number, payment_type, instructions, sort_order) VALUES (?, ?, ?, ?, ?)',
@@ -3452,6 +3538,14 @@ router.post('/payment-methods/add', requireAdmin, requirePermission('payment-met
 router.post('/payment-methods/edit/:id', requireAdmin, requirePermission('payment-methods.manage'), async (req, res) => {
   const methodName = (req.body.method_name || '').trim();
   const number = (req.body.number || '').trim() || null;
+  if (methodName) {
+    const [existingMethods] = await db.query('SELECT id, method_name FROM payment_methods');
+    const [[selfMethod]] = await db.query('SELECT method_name FROM payment_methods WHERE id = ?', [req.params.id]);
+    if ((!selfMethod || dupGuard.normalizeNameKey(methodName) !== dupGuard.normalizeNameKey(selfMethod.method_name))
+      && dupGuard.findDuplicateName(existingMethods, methodName, { nameOf: (r) => r.method_name, excludeId: req.params.id })) {
+      return res.redirect('/admin/payment-methods?err=duplicate-method&name=' + encodeURIComponent(methodName));
+    }
+  }
   await db.query('UPDATE payment_methods SET method_name = ?, number = ?, payment_type = ?, instructions = ? WHERE id = ?', [methodName, number, (req.body.payment_type || 'send_money'), (req.body.instructions || '').trim() || null, req.params.id]);
   res.redirect('/admin/payment-methods');
 });
@@ -3489,6 +3583,7 @@ router.get('/delivery-zones', requireAdmin, requirePermission('delivery-zones.ma
     req.query.saved === 'band-toggled' ? 'Weight band updated.' :
     req.query.saved === 'band-deleted' ? 'Weight band deleted.' : null;
   const zoneErr = req.query.err === 'zone-invalid' ? 'Zone name and charge are both needed — nothing was saved.' :
+    req.query.err === 'zone-duplicate' ? `A delivery zone named "${String(req.query.name || '').slice(0, 80)}" already exists — nothing was added or changed. Edit the existing zone instead.` :
     req.query.err === 'band-invalid' ? 'Weight band needs a weight and a charge — nothing was added.' : null;
   res.render('admin/delivery-zones', { zones, bands, zoneMsg, zoneErr, siteName: 'Goince' });
 });
@@ -3525,6 +3620,12 @@ router.post('/delivery-zones/add', requireAdmin, requirePermission('delivery-zon
   const charge = parseFloat(req.body.charge);
   const deliveryTime = (req.body.delivery_time || '').trim() || null;
   if (name && !isNaN(charge)) {
+    // Duplicate guard (fix/admin-fix2): one zone per name
+    // (case/space-insensitive); existing rows are never merged.
+    const [existingZones] = await db.query('SELECT id, name FROM delivery_zones');
+    if (dupGuard.findDuplicateName(existingZones, name)) {
+      return res.redirect('/admin/delivery-zones?err=zone-duplicate&name=' + encodeURIComponent(name));
+    }
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Date.now();
     const [[maxOrder]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM delivery_zones');
     const [zres] = await db.query('INSERT INTO delivery_zones (name, slug, charge, delivery_time, sort_order) VALUES (?, ?, ?, ?, ?)',
@@ -3540,6 +3641,12 @@ router.post('/delivery-zones/edit/:id', requireAdmin, requirePermission('deliver
   const name = (req.body.name || '').trim();
   const charge = parseFloat(req.body.charge);
   if (name && !isNaN(charge)) {
+    const [existingZones] = await db.query('SELECT id, name FROM delivery_zones');
+    const [[selfZone]] = await db.query('SELECT name FROM delivery_zones WHERE id = ?', [req.params.id]);
+    if ((!selfZone || dupGuard.normalizeNameKey(name) !== dupGuard.normalizeNameKey(selfZone.name))
+      && dupGuard.findDuplicateName(existingZones, name, { excludeId: req.params.id })) {
+      return res.redirect('/admin/delivery-zones?err=zone-duplicate&name=' + encodeURIComponent(name) + '#zone-' + req.params.id);
+    }
     // fix/delivery-days-follow-setting: the form no longer sends a
     // delivery time (days come from Settings > Delivery) — only
     // overwrite the stored value when one is actually posted.
@@ -3586,7 +3693,10 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
   // The requested tab, when the admin may open it — otherwise their
   // first allowed tab (never a tab they lack).
   const requestedTab = saveSettings.settingsTabFrom(req.query.tab);
-  const firstTab = allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop');
+  // fix/admin-fix2: the Change Admin Password card lives in the
+  // System tab now — its ?pw= result must land there, not on Shop.
+  const pwTab = req.query.pw && allowedTabs.includes('system') ? 'system' : null;
+  const firstTab = pwTab || (allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop'));
   const [rows] = await db.query(
     "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'chat_service_url', 'chat_service_secret', 'chat_connection_status', 'chat_connection_status_at', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
   );
@@ -3636,7 +3746,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     processFlash: req.query.process || '',
     isOwnerAdmin: processControl.isOwnerSession(req),
     chatConnection,
-    shopPhone: get('shop_phone', ''),
+    shopPhone: formatBdPhoneIntl(get('shop_phone', '')),
     deliveryChargeInside: get('delivery_charge_inside', '60'),
     deliveryChargeOutside: get('delivery_charge_outside', '120'),
     heroTitle: get('hero_title', ''),
@@ -4019,7 +4129,9 @@ router.post('/settings/change-password', requireAdmin, async (req, res) => {
   // page posts this SAME endpoint with return_to=/admin/profile, so the
   // admin lands back on their profile. Only same-site /admin paths.
   const returnTo = (typeof req.body.return_to === 'string' && /^\/admin\/[A-Za-z0-9/_-]*$/.test(req.body.return_to)) ? req.body.return_to : '/admin/settings';
-  const done = (code) => res.redirect(returnTo + '?pw=' + code);
+  // fix/admin-fix2: from Settings, land back on the System tab
+  // (where the Change Admin Password card now lives).
+  const done = (code) => res.redirect(returnTo + (returnTo === '/admin/settings' ? '?tab=system&pw=' : '?pw=') + code);
   if ((new_password || '').length < 6) return done('short');
   if (new_password !== confirm_password) return done('mismatch');
   let adminRow = null;
@@ -4173,7 +4285,7 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   if (!saveSettings.canSaveSettingsTab(getPermissions(req), activeTab)) {
     return res.status(403).render('admin/no-access', { siteName: 'Goince', role: getRole(req) });
   }
-  const shopPhone = (req.body.shop_phone || '').trim();
+  const shopPhone = formatBdPhoneIntl(req.body.shop_phone || '');
   // fix/settings-save-simplify: the phone is the one field that must
   // be filled in (footer + WhatsApp button). The browser `required`
   // on it used to block every save silently from a hidden tab, so the

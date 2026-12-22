@@ -22,9 +22,9 @@
 //   1. CLOSE LOGIC (all in admin-dropdowns.js): mouseenter opens a
 //      top-nav group and closes the others; mouseleave closes it
 //      after a 150ms grace unless it was latched by a click;
-//      click toggles the latch, and clicking the same button while
-//      hovering closes it without hover instantly re-opening it (no
-//      new mouseenter fires while the pointer stays put); Esc closes
+//      click latches a hover/focus-opened menu (one-click switching,
+//      fix/admin-fix2 — it used to toggle it shut, so switching menus
+//      took two clicks) and only closes an already-latched menu; Esc closes
 //      every open menu + the search panel and returns focus to the
 //      button that opened it (guarded so its own focusin does not
 //      reopen the menu); hovering the Dashboard link closes any open
@@ -512,17 +512,23 @@ function buildDoc() {
     !isOpen(els.shopMenu) && els.shopWrap._adminLatched === false,
     'second click did not close the latched menu');
 
-  // 8e. Click-toggle while hovering (live bug #4): the click closes
-  // the hover-opened menu and hover does NOT instantly re-open it.
+  // 8e. One-click switching (fix/admin-fix2, the two-clicks bug):
+  // hover opens Shop, the click LATCHES it (does not toggle it shut),
+  // then ONE click on Sales switches straight to Sales.
   fire(els.shopWrap, 'mouseenter', {}, false);
   mouseClick(els.shopBtn);
-  check('clicking the Shop button while hovering closes the menu',
-    !isOpen(els.shopMenu),
-    'click-toggle while hovering did not close the menu');
-  await sleep(120);
-  check('hover does NOT instantly re-open the menu after a click-close',
-    !isOpen(els.shopMenu),
-    'menu re-opened on its own after the click-close');
+  check('clicking the hover-opened Shop button latches it open (one click)',
+    isOpen(els.shopMenu) && els.shopWrap._adminLatched === true,
+    'click on hover-opened menu did not latch it');
+  fire(els.salesWrap, 'mouseenter', {}, false);
+  mouseClick(els.salesBtn);
+  check('one click switches from latched Shop to Sales',
+    isOpen(els.salesMenu) && !isOpen(els.shopMenu) && els.salesWrap._adminLatched === true,
+    'switching menus needed a second click');
+  mouseClick(els.salesBtn);
+  check('clicking the latched Sales button closes it',
+    !isOpen(els.salesMenu),
+    'latched menu did not close on click');
   fire(els.shopWrap, 'mouseenter', {}, false);
   check('hovering again after a click-close still opens the menu (normal behaviour)',
     isOpen(els.shopMenu),

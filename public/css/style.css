@@ -3081,7 +3081,7 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
    dropdown buttons ON the blue top bar — not a separate slate row under
    it. It flexes to fill the space between the brand and the right-hand
    group, and it must NOT clip (no overflow here): the dropdown menus
-   hang below the bar, and any overflow would cut them off. At ≤1024px
+   hang below the bar, and any overflow would cut them off. At ≤1180px
    the bar wraps and the nav takes a full second row (see below), so
    every group stays reachable on narrower windows. */
 .admin-topnav {
@@ -3243,11 +3243,13 @@ html:not([data-theme="dark"]) body.admin-login-body { --surface: #f7f9fb; }
   transform: translateY(-1px) scale(.98);
   filter: brightness(.96);
 }
-@media (max-width: 1024px) {
-  /* Narrow window (fix/whmcs-one-line-topbar): the bar wraps — the nav
-     takes a full second row inside the same blue bar, so every group
-     stays reachable instead of being clipped or pushed off. The View
-     Site globe hides here (it also lives in the drawer). */
+@media (max-width: 1180px) {
+  /* Narrow window (fix/whmcs-one-line-topbar; breakpoint raised from
+     1024px in fix/admin-fix2 — at 1131px the one-line bar was already
+     crowded/clipped): the bar wraps — the nav takes a full second row
+     inside the same blue bar, so every group stays reachable instead
+     of being clipped or pushed off. The View Site globe hides here
+     (it also lives in the drawer). */
   .admin-topbar { flex-wrap: wrap; row-gap: 0; }
   .admin-topnav { flex: 1 1 100%; order: 10; padding: 0 8px; border-top: 1px solid rgba(255, 255, 255, .25); }
   [data-theme="dark"] .admin-topnav { border-top-color: rgba(255, 255, 255, .25); }
@@ -6794,3 +6796,55 @@ body.glc-call-popup-page .glc-call-card { width: 100vw; height: 100dvh; border-r
   .settings-tab { flex: 0 0 auto; white-space: nowrap; }
   .admin-content .btn-sm { min-height: 44px; }
 }
+
+/* =========================================================
+   fix/admin-fix2 — admin messy-fix sweep.
+   - Topbar compacts BEFORE it crowds (<=1280px), then wraps at
+     <=1180px (rule above), so ~1131px is never squeezed.
+   - Dashboard/settings text wraps instead of truncating.
+   - One field width language in admin forms.
+   - Secret fields: masked input + Show/Hide toggle on one row.
+   - Social/logo previews keep their aspect ratio (contain).
+   ========================================================= */
+@media (max-width: 1280px) {
+  .admin-topbar { gap: 8px; padding: 0 10px; }
+  .admin-topbar-brand { font-size: 15px; }
+  .admin-topnav-link, .admin-topnav-btn { padding: 0 9px; font-size: 13px; gap: 4px; }
+  .admin-topbar-right { gap: 8px; }
+  .admin-topbar-search-btn, .admin-topbar-icon-link, .admin-bell-btn { width: 40px; height: 40px; }
+  .admin-user-btn { padding: 6px 9px; }
+  .admin-user-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 1180px) {
+  .admin-user-name { display: none; }
+}
+/* Wrap, never truncate, dashboard + settings text. */
+.analytics-kpi-label, .analytics-kpi-foot, .analytics-panel-heading p,
+.analytics-attention-row strong, .analytics-attention-row span,
+.field-hint, .admin-content label { overflow-wrap: anywhere; }
+.analytics-catbar-name { flex: 0 1 160px; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.analytics-low-stock-list > div span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.analytics-table td, .admin-table td { overflow-wrap: anywhere; }
+.product-name-cell { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* Consistent field widths: every admin form field fills its column
+   (checkbox/radio/file keep their natural size). Inline width styles
+   in old markup say 100% too, so they agree instead of fighting. */
+.admin-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]),
+.admin-form select, .admin-form textarea,
+.settings-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]),
+.settings-panel select, .settings-panel textarea {
+  width: 100%; box-sizing: border-box;
+}
+/* Secret field row (masked value + Show/Hide). The input flexes, the
+   toggle keeps a tap-friendly size; on phones they stay on one row. */
+.secret-field-row { display: flex; gap: 8px; align-items: stretch; }
+.secret-field-row input { flex: 1 1 auto; min-width: 0; width: auto; }
+.secret-toggle-btn { flex: 0 0 auto; min-height: 44px; padding: 10px 16px; }
+/* Logo / favicon / social previews: never stretched. */
+.admin-image-preview { object-fit: contain; vertical-align: middle; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
+.admin-image-preview--square { width: 32px; height: 32px; aspect-ratio: 1 / 1; }
+.admin-image-preview--social { width: 114px; height: 60px; aspect-ratio: 1200 / 630; }
+/* Collapsed add-form (Categories): summary reads as the form heading. */
+.admin-add-details > summary { cursor: pointer; font-weight: 700; font-size: 17px; padding: 6px 0; min-height: 44px; display: flex; align-items: center; }
+.admin-add-details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 24px 20px; box-shadow: 0 8px 24px var(--shadow-sm); }
+.admin-add-details .admin-form { box-shadow: none; border: none; padding: 8px 0 0; }

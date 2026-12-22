@@ -327,7 +327,7 @@ check('KPI per-card hover beats the generic --table-hover card hover (0,3,0 vs 0
 console.log('Quick-action buttons — one accent tint per button (fix/admin-dashboard-hover-fixes)');
 const QA = {
   add: { label: '＋ Add Product', href: '/admin/products', light: ['#fbe6ac', '#f2cd74'], dark: ['#40300f', '#574014'] },
-  orders: { label: '🛒 View Orders', href: '/admin/orders', light: ['#cfe2fa', '#a9c8ef'], dark: ['#16294d', '#1e3f5e'] },
+  orders: { label: '🛒 View Orders', href: '/admin/invoices', light: ['#cfe2fa', '#a9c8ef'], dark: ['#16294d', '#1e3f5e'] },
   activity: { label: '📞 Calls & Activity', href: '/admin/activity', light: ['#b7dfc4', '#97d0a9'], dark: ['#142e1d', '#1e4029'] },
   messages: { label: '✉️ Messages', href: '/admin/messages', light: ['#ddd0f6', '#d0bef2'], dark: ['#2b1f4a', '#382a5e'] },
   homepage: { label: '⚙️ Edit Homepage', href: '/admin/settings', light: ['#bfe9de', '#93d3c2'], dark: ['#0d3330', '#183f3a'] },
@@ -989,7 +989,7 @@ function dashboardLocals(overrides) {
     check('quick actions still render (all six links, same hrefs)',
       html.includes('＋ Add Product') && html.includes('View Orders') && html.includes('Calls &amp; Activity')
       && html.includes('Messages') && html.includes('Edit Homepage') && html.includes('View Site')
-      && html.includes('href="/admin/products"') && html.includes('href="/admin/orders"'),
+      && html.includes('href="/admin/products"') && html.includes('href="/admin/invoices"'),
       'a quick-action link changed');
     for (const [key, def] of Object.entries(QA)) {
       check(`quick action "${def.label}" renders with its qa-${key} class`,

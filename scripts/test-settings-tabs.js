@@ -183,9 +183,9 @@ const PANEL_MARKERS = {
   // Payments holds the gateway only now — checkout controls and the
   // delivery sections are their own tabs again.
   payments: ['name="payment_mode"', 'name="gateway_store_id"', 'Mobile Banking Numbers', '/admin/payment-methods'],
-  checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout Options',
+  checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Fields, Sections',
     'name="checkout_show_order_summary"', 'name="checkout_cod_allowed"'],
-  customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Repeat Customers'],
+  customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Loyalty, Referrals'],
   delivery: ['name="delivery_charge_inside"', 'name="delivery_charge_outside"', 'name="courier_provider"',
     'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info',
     'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
@@ -431,8 +431,9 @@ function runScenario(opts) {
     check('panel delivery: no checkout / payment fields leak into Delivery',
       !panelSlice(html, 'delivery').includes('name="checkout_email_mode"')
       && !panelSlice(html, 'delivery').includes('name="payment_mode"'));
-    check('panel delivery: link card to the Delivery Zones page sits in Delivery (charges moved with it)',
-      panelSlice(html, 'delivery').includes('<a href="/admin/delivery-zones">Delivery Zones page</a>'));
+    check('panel delivery: Delivery Zones link sits in Delivery (one home for charges, fix/admin-fix2)',
+      panelSlice(html, 'delivery').includes('<a href="/admin/delivery-zones">Open Delivery Zones')
+      && panelSlice(html, 'delivery').includes('one place that decides the charge'));
     check('panel payments: Mobile Banking stays a link card to the Payment Methods page',
       panelSlice(html, 'payments').includes('class="settings-link-card"')
       && panelSlice(html, 'payments').includes('<a href="/admin/payment-methods">Payment Methods page</a>'));
@@ -452,7 +453,7 @@ function runScenario(opts) {
     // ---------- 5. ONE form, Save button per panel ----------
     const mainForm = mainFormSlice(html);
     const mainClose = html.indexOf('</form>', html.indexOf('<form action="/admin/settings'));
-    const pwOpen = html.indexOf('<form action="/admin/settings/change-password"');
+    const pwOpen = html.indexOf('action="/admin/settings/change-password"');
     check('one form: exactly one settings form, and all 7 panels sit inside it',
       (html.match(/<form action="\/admin\/settings[?"]/g) || []).length === 1
       && TABS.every((t) => mainForm.includes(`data-settings-panel="${t.id}"`)));
@@ -481,16 +482,18 @@ function runScenario(opts) {
     check('no-JS: the tab script is included from settings.ejs with the repo assetUrl pattern',
       settingsEjs.includes("assetUrl('/js/admin-settings-tabs.js')"));
 
-    // ---------- 7. Change Password stays a separate form ----------
+    // ---------- 7. Change Password: card in System panel, form detached ----------
     check('password: the Change Password form starts AFTER the main </form> (never nested)',
       mainClose > 0 && pwOpen > mainClose);
     check('password: exactly one change-password form, with the same action + fields + CSRF',
-      (html.match(/<form action="\/admin\/settings\/change-password"/g) || []).length === 1
+      (html.match(/action="\/admin\/settings\/change-password"/g) || []).length === 1
       && html.includes('name="current_password"') && html.includes('name="new_password"')
       && html.includes('name="confirm_password"')
       && html.slice(pwOpen).includes('name="_csrf" value="test-csrf"'));
-    check('password: the password card still renders below the tabbed form',
-      html.indexOf('Change Admin Password') > mainClose);
+    check('password: the password card renders ONLY inside the System panel (fix/admin-fix2)',
+      panelSlice(html, 'system').includes('Change Admin Password')
+      && !panelSlice(html, 'shop').includes('Change Admin Password')
+      && html.indexOf('Change Admin Password') < mainClose);
 
     // ---------- 8. Nothing else changed (source guards) ----------
     check('routes: POST /admin/settings + change-password handlers still exist (this PR changes the settings handler on purpose — same-tab return)',

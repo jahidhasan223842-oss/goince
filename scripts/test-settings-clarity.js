@@ -337,11 +337,11 @@ function fieldHint(html, field, positions) {
       /Free Delivery/.test(hintOf('product_delivery_show_charge')));
 
     // ---------- 4. Advanced fields are marked ----------
-    const unmarked = ADVANCED_FIELDS.filter((n) => !/^Advanced/.test(hintOf(n) || ''));
+    const unmarked = ADVANCED_FIELDS.filter((n) => !/^(Advanced|Secret)/.test(hintOf(n) || ''));
     check(`advanced: all ${ADVANCED_FIELDS.length} technical/key fields are marked "Advanced" in their help line`,
       unmarked.length === 0, unmarked.length ? 'unmarked: ' + unmarked.join(', ') : '');
-    check('advanced: advanced hints say the shop works fine without the key',
-      ADVANCED_FIELDS.filter((n) => /shop works (fine )?without it/.test(hintOf(n) || '')).length >= 10);
+    check('advanced: secret hints say blank keeps the saved one (deduped, fix/admin-fix2)',
+      ADVANCED_FIELDS.filter((n) => /Blank keeps the saved one/.test(hintOf(n) || '')).length >= 5);
 
     // ---------- 5. Every section has its description ----------
     const mainFormStart = html.indexOf('<form action="/admin/settings');
@@ -367,10 +367,10 @@ function fieldHint(html, field, positions) {
     }
     check(`sections: all ${headings.length} section headings (h3/h4) have a description line before their first field`,
       noDesc.length === 0, noDesc.length ? 'no description: ' + noDesc.join(' | ') : '');
-    check('sections: the Mobile Banking link card still has its description line',
-      mainForm.includes('The bKash, Nagad and Rocket numbers customers send money to are managed on a separate page'));
-    check('sections: the Delivery Zones link card still has its description line',
-      mainForm.includes('Delivery zones and their charges live on the <a href="/admin/delivery-zones">Delivery Zones page</a>'));
+    check('sections: the Mobile Banking link card names its one home (fix/admin-fix2)',
+      mainForm.includes('managed in ONE place only'));
+    check('sections: Delivery tab names Delivery Zones as the one charge home (fix/admin-fix2)',
+      mainForm.includes('one place that decides the charge'));
     check('sections: the Change Password card still has its description line',
       html.includes('Change the password you use to sign in to the admin panel.'));
 
@@ -397,7 +397,7 @@ function fieldHint(html, field, positions) {
 
     // ---------- 8. Change Password still a separate form ----------
     const mainClose = html.indexOf('</form>', mainFormStart);
-    const pwOpen = html.indexOf('<form action="/admin/settings/change-password"');
+    const pwOpen = html.indexOf('action="/admin/settings/change-password"');
     check('password: the Change Password form starts AFTER the main </form> (never nested)',
       mainClose > 0 && pwOpen > mainClose);
     check('password: its three fields each have a help line too',
@@ -430,9 +430,12 @@ function fieldHint(html, field, positions) {
       // admin secondary-button class (public/css/style.css), used by
       // the Chat Login card's Remove action — not a new class.
       'btn-secondary',
+      // fix/admin-fix2: masked secret row + toggle, image previews.
+      'secret-field-row', 'secret-toggle-btn', 'admin-image-preview',
+      'admin-image-preview--square', 'admin-image-preview--social',
       'sticky-save-bar', 'error-msg']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
-    check('css: no new CSS class was invented (existing admin classes only)',
+    check('css: only known admin classes are used (fix/admin-fix2 classes allowed)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');
     check('css: no <style> block was added to settings.ejs',
       !/<style/.test(settingsEjs));

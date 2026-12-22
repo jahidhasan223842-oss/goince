@@ -17,9 +17,14 @@
 //     open by a click. On touch devices a tap only toggles the latch
 //     — a tap also fires mouseenter, which would open the menu and
 //     then the click would instantly close it again.
-//   - Click: toggles the latch. Clicking the same button while
-//     hovering closes the menu and hover does NOT instantly re-open
-//     it — no new mouseenter fires while the pointer stays put.
+//   - Click: ONE click always lands on the menu you clicked
+//     (fix/admin-fix2, the two-clicks bug): hover already opened the
+//     menu under the pointer, so clicking it LATCHES it open instead
+//     of toggling it shut — switching from a latched Shop menu to
+//     Sales used to open Sales on hover and then close it on the
+//     click, forcing a second click. Clicking a menu that is
+//     already latched closes it; clicking a closed menu opens +
+//     latches it.
 //   - Keyboard: focusin opens the top-nav menu (replaces the old CSS
 //     :focus-within) — but ONLY for keyboard focus (:focus-visible):
 //     a mouse click also focuses the button, and that focusin must
@@ -134,16 +139,24 @@
       if (form && form.classList.contains('open')) open = true;
       return open;
     }
-    // Click-toggle shared by the bell/profile buttons and the top-nav
-    // buttons. A menu that keyboard focusin just opened is LATCHED by
-    // the click instead of toggled shut — otherwise Tab + Enter would
-    // open the menu and instantly close it again.
-    function toggleMenu(btn) {
+    // Click handling shared by the bell/profile buttons and the
+    // top-nav buttons. Bell/profile are click-only, so a plain
+    // toggle is right there. Top-nav menus also open on hover /
+    // keyboard focus, so for them a click on an open-but-unlatched
+    // menu LATCHES it (one-click switching, fix/admin-fix2) and only
+    // a click on an already-latched menu closes it. This also keeps
+    // Tab + Enter working: focusin opened the menu, Enter latches
+    // it instead of toggling it shut.
+    function toggleMenu(btn, isTopnav) {
       var menu = menuForBtn(btn);
       if (!menu) return;
       var wrap = wrapForBtn(btn);
       if (wrap && wrap._adminOpenedByFocus) {
         wrap._adminOpenedByFocus = false;
+        openMenu(btn, true);
+        return;
+      }
+      if (isTopnav && menu.classList.contains('open') && !(wrap && wrap._adminLatched)) {
         openMenu(btn, true);
         return;
       }
@@ -174,7 +187,7 @@
       var menu = menuForBtn(btn);
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
-        toggleMenu(btn);
+        toggleMenu(btn, true);
       });
       if (!wrap || !menu) return;
       if (hoverCapable) {
