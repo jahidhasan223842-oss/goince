@@ -6984,3 +6984,26 @@ html[data-theme="dark"] .settings-status--bad { color:#f87171; }
 .profile-pw-toggle{align-self:flex-start;margin-top:6px;min-height:40px!important;padding:8px 16px!important}
 .two-factor-codes-box{border-radius:14px;padding:18px}
 @media(max-width:768px){.admin-profile-card{padding:18px}.admin-profile-nav{border-radius:14px}.admin-profile-card .admin-form{max-width:none}.admin-profile-card .btn-primary{width:100%}}
+
+/* Profile Midnight Neon (feat/profile-neon, owner Demo 2): colours/style
+   ONLY — no layout, size, spacing or structure change from PR #239.
+   Deep navy + cyan-to-violet gradient accents. Light theme keeps its
+   light cards with neon accents; dark theme goes full midnight. */
+.admin-profile-nav,.admin-profile-card{border-color:rgba(34,211,238,.35);box-shadow:0 10px 30px rgba(8,47,73,.12),0 0 0 1px rgba(168,85,247,.08)}
+.admin-profile-hero{box-shadow:0 10px 30px rgba(8,47,73,.14),inset 4px 0 0 #22d3ee,inset 0 3px 0 #a855f7}
+.admin-profile-hero .admin-profile-avatar{background:linear-gradient(135deg,#22d3ee,#a855f7);color:#fff;box-shadow:0 6px 18px rgba(34,211,238,.45)}
+.admin-profile-card h2{color:var(--text-strong)}
+.admin-profile-nav a.is-active{background:linear-gradient(90deg,rgba(34,211,238,.16),rgba(168,85,247,.16));border-color:rgba(34,211,238,.45);border-left-color:#22d3ee;color:var(--text-strong)}
+.admin-profile-nav a:focus-visible{outline-color:#22d3ee}
+.admin-profile-role-badge{background:linear-gradient(90deg,#0891b2,#9333ea);color:#fff}
+.admin-profile-card .btn-primary{background:linear-gradient(90deg,#0891b2,#7c3aed);color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(124,58,237,.30)}
+.admin-profile-card .btn-primary:hover{background:linear-gradient(90deg,#06b6d4,#9333ea);color:#fff}
+.admin-profile-card .admin-form input:focus{border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.25);outline:none}
+.two-factor-codes-box{border-color:rgba(168,85,247,.40)}
+html[data-theme="dark"] .admin-profile-nav,html[data-theme="dark"] .admin-profile-card{background:linear-gradient(160deg,#0b1226,#111c3a);border-color:rgba(34,211,238,.35);color:#e5e7eb;box-shadow:0 12px 34px rgba(0,0,0,.45),0 0 18px rgba(34,211,238,.08)}
+html[data-theme="dark"] .admin-profile-card h2,html[data-theme="dark"] .admin-profile-name{color:#f8fafc}
+html[data-theme="dark"] .admin-profile-label,html[data-theme="dark"] .admin-profile-field{color:#cbd5e1}
+html[data-theme="dark"] .admin-profile-nav a{color:#cbd5e1}
+html[data-theme="dark"] .admin-profile-nav a.is-active{background:linear-gradient(90deg,rgba(34,211,238,.22),rgba(168,85,247,.22));color:#fff;border-color:rgba(34,211,238,.55)}
+html[data-theme="dark"] .admin-profile-card .admin-form input{background:#0b1226;border-color:rgba(148,163,184,.45);color:#f1f5f9}
+html[data-theme="dark"] .two-factor-codes-box{background:#0b1226;border-color:rgba(168,85,247,.45);color:#e5e7eb}
