@@ -111,6 +111,12 @@
         panels[j].hidden = !isActive;
       }
       if (crumb) { try { crumb.textContent = TAB_LABELS[id] || id; } catch (e) {} }
+      // Single save bar: label always matches the active tab.
+      try {
+        var saveBtn = document.getElementById('settings-save-btn');
+        var SAVE_LABELS = { shop: 'Save Shop Settings', payments: 'Save Payment Settings', checkout: 'Save Checkout Settings', customers: 'Save Customer Settings', delivery: 'Save Delivery Settings', messages: 'Save Message Settings', system: 'Save System Settings' };
+        if (saveBtn && SAVE_LABELS[id]) saveBtn.textContent = '💾 ' + SAVE_LABELS[id];
+      } catch (e) {}
       if (scrollTop) {
         try { window.scrollTo(0, 0); } catch (e) {}
       }

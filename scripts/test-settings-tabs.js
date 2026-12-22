@@ -440,8 +440,8 @@ function runScenario(opts) {
 
     // ---------- 5. NO sticky save bar on Settings + hidden tab field + server active tab ----------
     const mainFormHtml = mainFormSlice(html);
-    check('sticky: each Settings tab has its own bottom sticky save bar (feat/settings-beauty)',
-      (settingsEjs.match(/class="settings-save-bar"/g) || []).length === 7 && mainFormHtml.includes('settings-save-bar'));
+    check('sticky: ONE bottom sticky save bar for all tabs (fix/settings-fix3)',
+      (settingsEjs.match(/class="settings-save-bar"/g) || []).length === 1 && mainFormHtml.includes('settings-save-bar'));
     check('sticky: the "stays at the top while you scroll" wording is gone from the page intro',
       !html.includes('stays at the top while you scroll'));
     check('sticky: the hidden settings_tab field renders first in the form (default shop)',
@@ -457,14 +457,8 @@ function runScenario(opts) {
     check('one form: exactly one settings form, and all 7 panels sit inside it',
       (html.match(/<form action="\/admin\/settings[?"]/g) || []).length === 1
       && TABS.every((t) => mainForm.includes(`data-settings-panel="${t.id}"`)));
-    check('one form: a Save button at the bottom of EVERY panel (7 total — one per tab, no top bar)',
-      (html.match(/💾 Save \w+ Settings/g) || []).length === 7
-      && TABS.every((t) => panelSlice(html, t.id).includes('type="submit"')
-        && /💾 Save \w+ Settings/.test(panelSlice(html, t.id))));
-    check('one form: NO duplicate Save button sits after the last panel (the form-bottom duplicate stays removed)',
-      html.lastIndexOf('💾 Save System Settings') < html.lastIndexOf('</section>')
-      && html.lastIndexOf('💾 Save System Settings') > html.lastIndexOf('settings-panel-system')
-      && mainForm.includes('💾 Save System Settings'));
+    check('one form: exactly ONE save bar, label updates per tab (fix/settings-fix3)',
+      (html.match(/class="settings-save-bar"/g) || []).length === 1 && html.includes('id="settings-save-btn"'));
     check('one form: tab buttons are type="button" (clicking a tab never submits)',
       (html.match(/<button type="button" class="settings-tab"/g) || []).length === 7);
 

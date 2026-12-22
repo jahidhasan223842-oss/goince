@@ -46,5 +46,19 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
     (html.match(/class="settings-preview"/g) || []).length === 3 &&
     html.includes('alt="Current main logo"') && html.includes('alt="Current social share image"'));
   check('render: breadcrumb present', html.includes('id="settings-breadcrumb-tab"'));
+  check('render: exactly ONE save bar, label=payments', (html.match(/class="settings-save-bar"/g)||[]).length===1 && html.includes('Save Payment Settings') && !html.includes('Save System Settings'));
+  // Simulate tab switches in jsdom
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM(html, { url: 'https://goince.com/admin/settings', runScripts: 'outside-only' });
+  dom.window.eval(js);
+  const doc = dom.window.document;
+  const label = () => doc.getElementById('settings-save-btn').textContent;
+  check('jsdom: initial label payments', label().includes('Save Payment Settings'));
+  doc.querySelector('[data-settings-tab="shop"]').click();
+  check('jsdom: shop label + panel', label().includes('Save Shop Settings') && !doc.getElementById('settings-panel-shop').hidden && doc.getElementById('settings-panel-system').hidden);
+  doc.querySelector('[data-settings-tab="system"]').click();
+  check('jsdom: system label only on system', label().includes('Save System Settings'));
+  doc.querySelector('[data-settings-tab="payments"]').click();
+  check('jsdom: back to payments, one bar', label().includes('Save Payment Settings') && doc.querySelectorAll('.settings-save-bar').length===1);
   console.log(`\n${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

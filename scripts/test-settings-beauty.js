@@ -15,7 +15,7 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
   check('grouped cards (>=18)', (src.match(/class="settings-card/g) || []).length >= 18);
   check('danger zone separated', src.includes('settings-card settings-card--danger'));
   check('security cards separated', (src.match(/settings-card--security/g) || []).length === 2);
-  check('7 sticky save bars, one per tab', (src.match(/class="settings-save-bar"/g) || []).length === 7);
+  check('ONE sticky save bar for all tabs', (src.match(/class="settings-save-bar"/g) || []).length === 1);
   check('panel descriptions', (src.match(/settings-panel-desc/g) || []).length === 7);
   check('secrets still masked blank-keeps', (src.match(/type="password"/g) || []).length >= 10 && src.includes('leave blank to keep the current one'));
   check('css: sticky tab bar', /\.settings-form \.settings-tablist \{ position:sticky/.test(css));
@@ -37,8 +37,8 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
     logoUrl:'', faviconUrl:'', ogImageUrl:'', retention:{}, products:[], message:null, pwMessage:null,
   };
   const html = await renderFile(path.join(root,'views/admin/settings.ejs'), locals);
-  check('render: 7 panels + 7 save bars', (html.match(/data-settings-panel=/g)||[]).length===7 && (html.match(/class="settings-save-bar"/g)||[]).length===7);
+  check('render: 7 panels + ONE save bar', (html.match(/data-settings-panel=/g)||[]).length===7 && (html.match(/class="settings-save-bar"/g)||[]).length===1);
   check('render: balanced section tags', (html.match(/<section/g)||[]).length === (html.match(/<\/section>/g)||[]).length);
-  check('render: save buttons keep names', ['Shop','Payment','Checkout','Customer','Delivery','Message','System'].every(n=>html.includes(`💾 Save ${n} Settings`)));
+  check('render: single save button label matches active tab', (html.match(/💾 Save \w+ Settings/g)||[]).length===1);
   console.log(`\n${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
