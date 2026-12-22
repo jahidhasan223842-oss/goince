@@ -376,7 +376,7 @@ function fieldHint(html, field, positions) {
 
     // ---------- 6. Page intro ----------
     check('intro: the page intro line renders ("nothing changes until you do")',
-      html.includes('This page controls how your shop looks and works')
+      html.includes('Control how your shop looks and works')
       && html.includes('nothing changes until you do'));
     check('intro: the old misleading intro is gone ("appear … right away" promised changes without saving)',
       !html.includes('Changes made here appear on the homepage and footer right away'));
@@ -433,7 +433,13 @@ function fieldHint(html, field, positions) {
       // fix/admin-fix2: masked secret row + toggle, image previews.
       'secret-field-row', 'secret-toggle-btn', 'admin-image-preview',
       'admin-image-preview--square', 'admin-image-preview--social',
-      'sticky-save-bar', 'error-msg']);
+      'sticky-save-bar', 'error-msg',
+      // feat/settings-beauty: page head, cards, save bar, stats, status.
+      'settings-page-head', 'settings-page-badge', 'settings-form', 'settings-panel-desc',
+      'settings-card', 'settings-card--danger', 'settings-card--security', 'settings-save-bar',
+      'settings-inline-fields', 'settings-actions', 'settings-strength',
+      'settings-status', 'settings-status--ok', 'settings-status--warn', 'settings-status--bad',
+      'settings-stat-grid', 'settings-stat', 'settings-stat-label']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: only known admin classes are used (fix/admin-fix2 classes allowed)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');

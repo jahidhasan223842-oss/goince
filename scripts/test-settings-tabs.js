@@ -401,7 +401,7 @@ function runScenario(opts) {
       TABS.every((t) => {
         const slice = panelSlice(html, t.id);
         return slice.includes(`<h2 class="settings-panel-title">${t.label}</h2>`)
-          && slice.includes(`<p class="field-hint">${t.desc}</p>`);
+          && slice.includes(`<p class="settings-panel-desc">${t.desc}</p>`);
       }));
     check('tabs: Shop is the default active tab in the static HTML (aria-selected true, panel is-active)',
       html.includes('id="settings-tab-shop" role="tab" aria-selected="true"')
@@ -435,13 +435,13 @@ function runScenario(opts) {
       panelSlice(html, 'delivery').includes('<a href="/admin/delivery-zones">Open Delivery Zones')
       && panelSlice(html, 'delivery').includes('one place that decides the charge'));
     check('panel payments: Mobile Banking stays a link card to the Payment Methods page',
-      panelSlice(html, 'payments').includes('class="settings-link-card"')
+      panelSlice(html, 'payments').includes('settings-link-card')
       && panelSlice(html, 'payments').includes('<a href="/admin/payment-methods">Payment Methods page</a>'));
 
     // ---------- 5. NO sticky save bar on Settings + hidden tab field + server active tab ----------
     const mainFormHtml = mainFormSlice(html);
-    check('sticky: Settings has NO sticky save bar any more (donal asked for the top button to go)',
-      !settingsEjs.includes('sticky-save-bar') && !mainFormHtml.includes('sticky-save-bar'));
+    check('sticky: each Settings tab has its own bottom sticky save bar (feat/settings-beauty)',
+      (settingsEjs.match(/settings-save-bar/g) || []).length === 7 && mainFormHtml.includes('settings-save-bar'));
     check('sticky: the "stays at the top while you scroll" wording is gone from the page intro',
       !html.includes('stays at the top while you scroll'));
     check('sticky: the hidden settings_tab field renders first in the form (default shop)',
