@@ -4074,10 +4074,13 @@ router.post('/settings/chat-connection', requireAdmin,
   requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
     const url = chatConn.normalizeChatUrl(req.body.chat_service_url);
     if (url === null) return chatConnDone(res, 'badurl');
-    const pairs = [
-      ['chat_service_url', url],
-      ['live_chat_enabled', req.body.live_chat_enabled === '1' ? '1' : '0'],
-    ];
+    const pairs = [['chat_service_url', url]];
+    // On/off lives in ONE place (the Messages tab tick). Only change it
+    // here when a caller actually sends the field — saving the
+    // connection must never silently switch live chat off.
+    if (req.body.live_chat_enabled !== undefined) {
+      pairs.push(['live_chat_enabled', req.body.live_chat_enabled === '1' ? '1' : '0']);
+    }
     const secret = String(req.body.chat_service_secret || '').trim();
     if (secret) pairs.push(['chat_service_secret', secret]);
     for (const [k, v] of pairs) {
@@ -4086,7 +4089,7 @@ router.post('/settings/chat-connection', requireAdmin,
     await chatService.refreshChatConnection(db, true);
     if (req.app && req.app.locals.invalidateSiteChrome) req.app.locals.invalidateSiteChrome();
     await audit(req, 'settings.chat-connection.save', 'settings', null,
-      { url, enabled: pairs[1][1] === '1', secretChanged: !!secret });
+      { url, secretChanged: !!secret });
     return chatConnDone(res, 'saved');
   });
 router.post('/settings/chat-connection/test', requireAdmin,

@@ -13,7 +13,7 @@
   <% if (typeof childCount !== 'undefined' && childCount > 0) { %>
   <p class="field-hint">This category has <%= childCount %> sub-categor<%= childCount == 1 ? 'y' : 'ies' %> — they will move with it if you change its parent.</p>
   <% } %>
-  <label>Parent Category — pick any category to make this its sub-category (leave blank for a Main Category)</label>
+  <label>Parent Category</label>
   <select name="parent_id">
     <option value="">-- None (Main Category) --</option>
     <% (typeof allCategories !== 'undefined' ? allCategories : []).forEach(cat => { %>
@@ -26,7 +26,7 @@
   <% if (category.image_url) { %><p class="field-hint">Current image: <a href="<%= category.image_url %>" target="_blank"><img src="<%= category.image_url %>" class="admin-thumb" style="vertical-align:middle;" onerror="this.src='/uploads/no-image.png'"></a> (leave empty to keep it)</p><% } %>
   <label>Or image link (URL)</label>
   <input type="text" name="image_url" value="<%= category.image_url || '' %>" placeholder="https://...">
-  <label>Banner — upload a new wide image (shown at the top of this category's shop page)</label>
+  <label>Category Banner Image</label>
   <input type="file" name="banner" accept="image/*">
   <% if (category.banner_url) { %><p class="field-hint">Current banner: <a href="<%= category.banner_url %>" target="_blank"><img src="<%= category.banner_url %>" style="max-width:320px; border-radius:8px; vertical-align:middle;" onerror="this.src='/uploads/no-image.png'"></a> (leave empty to keep it)</p><% } %>
   <label>Or banner link (URL) — wide image, 1200×400 recommended</label>
