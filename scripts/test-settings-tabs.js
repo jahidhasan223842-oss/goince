@@ -441,7 +441,7 @@ function runScenario(opts) {
     // ---------- 5. NO sticky save bar on Settings + hidden tab field + server active tab ----------
     const mainFormHtml = mainFormSlice(html);
     check('sticky: each Settings tab has its own bottom sticky save bar (feat/settings-beauty)',
-      (settingsEjs.match(/settings-save-bar/g) || []).length === 7 && mainFormHtml.includes('settings-save-bar'));
+      (settingsEjs.match(/class="settings-save-bar"/g) || []).length === 7 && mainFormHtml.includes('settings-save-bar'));
     check('sticky: the "stays at the top while you scroll" wording is gone from the page intro',
       !html.includes('stays at the top while you scroll'));
     check('sticky: the hidden settings_tab field renders first in the form (default shop)',
@@ -471,8 +471,9 @@ function runScenario(opts) {
     // ---------- 6. No-JS fallback ----------
     check('no-JS: rendered HTML has no inline display:none anywhere',
       !/display:\s*none/.test(html));
-    check('no-JS: no panel carries a hidden attribute in the rendered HTML',
-      !/<section class="settings-panel[^>]*hidden/.test(html));
+    check('no-JS: non-active panels render hidden, noscript unhides all (fix/settings-sticky-save)',
+      (html.match(/<section class="settings-panel[^>]* hidden>/g) || []).length === 6
+      && html.includes('<noscript><style>.settings-panel[hidden]{display:block!important}'));
     check('no-JS: the EJS source has no display:none in the tab markup either',
       !/display:\s*none/.test(settingsEjs));
     check('no-JS: hiding is JS-only — CSS hides panels ONLY under .settings-tabs--js',

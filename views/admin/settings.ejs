@@ -1,5 +1,6 @@
 <%- include('../partials/admin-header') %>
 
+<nav class="settings-breadcrumb" aria-label="Breadcrumb"><a href="/admin/dashboard">Dashboard</a><span aria-hidden="true"> / </span><span>Settings</span><span aria-hidden="true"> / </span><span id="settings-breadcrumb-tab" aria-current="page">Shop</span></nav>
 <div class="settings-page-head"><div><h1>Settings</h1><p>Control how your shop looks and works. Choose a section, make your changes, then save that section — nothing changes until you do.</p></div><span class="settings-page-badge">Changes apply after saving</span></div>
 
 <% if (message) { %><p class="success-msg"><%= message %></p><% } %>
@@ -24,7 +25,7 @@
 <% if (_tabVisible('messages')) { %>      <button type="button" class="settings-tab" id="settings-tab-messages" role="tab" aria-selected="<%= _activeTab === 'messages' ? 'true' : 'false' %>" aria-controls="settings-panel-messages" data-settings-tab="messages">💬 Messages</button><% } %>
 <% if (_tabVisible('system')) { %>      <button type="button" class="settings-tab" id="settings-tab-system" role="tab" aria-selected="<%= _activeTab === 'system' ? 'true' : 'false' %>" aria-controls="settings-panel-system" data-settings-tab="system">⚙️ System</button><% } %>
     </div>
-<% if (_tabVisible('shop')) { %>    <section class="settings-panel<%= _activeTab === 'shop' ? ' is-active' : '' %>" id="settings-panel-shop" role="tabpanel" aria-labelledby="settings-tab-shop" data-settings-panel="shop" tabindex="0">
+<% if (_tabVisible('shop')) { %>    <section class="settings-panel<%= _activeTab === 'shop' ? ' is-active' : '' %>" id="settings-panel-shop" role="tabpanel" aria-labelledby="settings-tab-shop" data-settings-panel="shop" tabindex="0"<%- _activeTab === 'shop' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">🏪 Shop</h2>
       <p class="settings-panel-desc">Logo, shop details and homepage hero.</p>
     <section class="settings-card">
@@ -40,19 +41,19 @@
       </tbody>
     </table>
     </div>
-    <label>Main Logo <% if (logoUrl) { %>(current: <img src="<%= logoUrl %>" alt="" class="admin-image-preview admin-image-preview--square">)<% } else { %>(not set — using the default icon)<% } %></label>
+    <label>Main Logo</label><% if (logoUrl) { %><div class="settings-preview"><img src="<%= logoUrl %>" alt="Current main logo" class="admin-image-preview admin-image-preview--square"><span>Current logo</span></div><% } else { %><p class="field-hint">Not set — using the default icon.</p><% } %>
     <input type="file" name="logo_file" accept="image/png,image/jpeg,image/webp">
     <p class="field-hint">Upload a square image — 512×512 PNG works best. Use a light, white or gold logo: the shop header is dark navy and the admin top bar is deep teal, so a dark logo will not be readable on either.</p>
     <label>…or Main Logo link (URL)</label>
     <input type="text" name="logo_url" value="<%= logoUrl %>" placeholder="https://example.com/logo.png">
     <p class="field-hint">Or paste the web address (link) of a logo image instead. If you upload a file above, the file is used and this link is ignored.</p>
-    <label>Favicon <% if (faviconUrl) { %>(current: <img src="<%= faviconUrl %>" alt="" class="admin-image-preview admin-image-preview--square">)<% } else { %>(not set — using the default icon)<% } %></label>
+    <label>Favicon</label><% if (faviconUrl) { %><div class="settings-preview"><img src="<%= faviconUrl %>" alt="Current favicon" class="admin-image-preview admin-image-preview--square"><span>Current favicon</span></div><% } else { %><p class="field-hint">Not set — using the default icon.</p><% } %>
     <input type="file" name="favicon_file" accept="image/png,image/jpeg,image/webp">
     <p class="field-hint">The small icon shown in the browser tab. Upload a square image — 192×192 PNG works best.</p>
     <label>…or Favicon link (URL)</label>
     <input type="text" name="favicon_url" value="<%= faviconUrl %>" placeholder="https://example.com/favicon.png">
     <p class="field-hint">Or paste the web address (link) of the icon image instead. If you upload a file above, the file is used and this link is ignored.</p>
-    <label>Social Share Image <% if (ogImageUrl) { %>(current: <img src="<%= ogImageUrl %>" alt="" class="admin-image-preview admin-image-preview--social">)<% } else { %>(not set — using the default image)<% } %></label>
+    <label>Social Share Image</label><% if (ogImageUrl) { %><div class="settings-preview"><img src="<%= ogImageUrl %>" alt="Current social share image" class="admin-image-preview admin-image-preview--social"><span>Current social share image</span></div><% } else { %><p class="field-hint">Not set — using the default image.</p><% } %>
     <input type="file" name="og_file" accept="image/png,image/jpeg,image/webp">
     <p class="field-hint">The image shown when someone shares a shop link on Facebook or WhatsApp. Upload a wide image — 1200×630 works best. The preview above keeps the real 1200×630 shape (never stretched); a different-shaped image will show with empty space around it here and may be cropped by Facebook.</p>
     <label>…or Social Image link (URL)</label>
@@ -119,7 +120,7 @@
 
       <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Shop Settings</button></div></section>
 <% } %>
-<% if (_tabVisible('payments')) { %>    <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0">
+<% if (_tabVisible('payments')) { %>    <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0"<%- _activeTab === 'payments' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">💳 Payments</h2>
       <p class="settings-panel-desc">Payment methods and online payment gateway.</p>
   <section class="settings-card settings-link-card">
@@ -166,7 +167,7 @@
 
       <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Payment Settings</button></div></section>
 <% } %>
-<% if (_tabVisible('checkout')) { %>    <section class="settings-panel<%= _activeTab === 'checkout' ? ' is-active' : '' %>" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0">
+<% if (_tabVisible('checkout')) { %>    <section class="settings-panel<%= _activeTab === 'checkout' ? ' is-active' : '' %>" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0"<%- _activeTab === 'checkout' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">🛒 Checkout</h2>
       <p class="settings-panel-desc">What the checkout page shows, asks for and requires.</p>
     <section class="settings-card">
@@ -217,7 +218,7 @@
 
       <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Checkout Settings</button></div></section>
 <% } %>
-<% if (_tabVisible('customers')) { %>    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0">
+<% if (_tabVisible('customers')) { %>    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0"<%- _activeTab === 'customers' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">🎯 Customers</h2>
       <p class="settings-panel-desc">Loyalty points, referrals, win-back offers and customer emails.</p>
     <section class="settings-card">
@@ -298,7 +299,7 @@
 
       <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Customer Settings</button></div></section>
 <% } %>
-<% if (_tabVisible('delivery')) { %>    <section class="settings-panel<%= _activeTab === 'delivery' ? ' is-active' : '' %>" id="settings-panel-delivery" role="tabpanel" aria-labelledby="settings-tab-delivery" data-settings-panel="delivery" tabindex="0">
+<% if (_tabVisible('delivery')) { %>    <section class="settings-panel<%= _activeTab === 'delivery' ? ' is-active' : '' %>" id="settings-panel-delivery" role="tabpanel" aria-labelledby="settings-tab-delivery" data-settings-panel="delivery" tabindex="0"<%- _activeTab === 'delivery' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">📦 Delivery</h2>
       <p class="settings-panel-desc">Delivery charges, courier booking and the product page delivery box.</p>
     <section class="settings-card">
@@ -395,7 +396,7 @@
 
       <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Delivery Settings</button></div></section>
 <% } %>
-<% if (_tabVisible('messages')) { %>    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0">
+<% if (_tabVisible('messages')) { %>    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0"<%- _activeTab === 'messages' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">💬 Messages</h2>
       <p class="settings-panel-desc">Live chat, SMS notifications and WhatsApp messages.</p>
     <section class="settings-card">
@@ -505,7 +506,7 @@
 
       <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Message Settings</button></div></section>
 <% } %>
-<% if (_tabVisible('system')) { %>    <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0">
+<% if (_tabVisible('system')) { %>    <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0"<%- _activeTab === 'system' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">⚙️ System</h2>
       <p class="settings-panel-desc">Database backups and the server process.</p>
     <section class="settings-card">
@@ -604,6 +605,7 @@ dst.value=src?src.value:'';});});})();
 <% /* fix/admin-fix2: Change Admin Password card sits inside the System panel; its real form lives here (forms cannot nest), inputs point at it with form="...". */ %>
 <form id="change-admin-password-form" action="/admin/settings/change-password" method="POST"><%- include('../partials/csrf-field') %></form>
 
+<noscript><style>.settings-panel[hidden]{display:block!important}.settings-panel .settings-save-bar{position:static}</style></noscript>
 <script src="<%= typeof assetUrl === 'function' ? assetUrl('/js/admin-settings-tabs.js') : '/js/admin-settings-tabs.js' %>"></script>
 
 <%- include('../partials/admin-footer') %>
