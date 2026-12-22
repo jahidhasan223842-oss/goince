@@ -6,10 +6,18 @@ module.exports = {
     script: 'server.js',
     instances: 1,
     exec_mode: 'fork',
-    // UV_THREADPOOL_SIZE=2: libuv pool threads count toward the
-    // host process limit; 2 is plenty for this shop (server.js
-    // also defaults it when the host does not set it).
-    env: { NODE_ENV: 'production', PORT: 3000, UV_THREADPOOL_SIZE: '2' },
+    // Thread cuts (fix/process-fix3): libuv pool threads and
+    // V8 background threads count toward the host process
+    // limit. Measured per worker: pool 2 = 9 threads,
+    // pool 1 = 8, pool 1 + --v8-pool-size=1 = 6. server.js
+    // defaults UV_THREADPOOL_SIZE=1 itself; the V8 flag can
+    // only be set before Node starts, i.e. here (PM2) or as
+    // NODE_OPTIONS in the cPanel Node app environment.
+    env: {
+      NODE_ENV: 'production', PORT: 3000,
+      UV_THREADPOOL_SIZE: '1',
+      NODE_OPTIONS: '--v8-pool-size=1',
+    },
     max_restarts: 10,
     error_file: './logs/err.log',
     out_file: './logs/out.log',

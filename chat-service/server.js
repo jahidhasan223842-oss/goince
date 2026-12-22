@@ -43,11 +43,13 @@
 // a `require.main === module` guard; see the startup block below.
 'use strict';
 
-// fix/process-cause: cap the libuv thread pool at 2 (default 4)
-// — threads count toward the host's cPanel process limit and
-// multiply by the worker count. Set before anything uses the
-// pool; a host-set value always wins (.env loads too late).
-if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '2';
+// fix/process-cause + fix/process-fix3: cap the libuv thread
+// pool at 1 (default 4; PR #232 set 2) — threads count toward
+// the host's cPanel process limit and multiply by the worker
+// count. bcrypt here is bcryptjs (pure JS, no pool), so 1 is
+// enough for fs/dns at this traffic. Set before anything uses
+// the pool; a host-set value always wins (.env loads too late).
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '1';
 
 const crypto = require('crypto');
 const fs = require('fs');
