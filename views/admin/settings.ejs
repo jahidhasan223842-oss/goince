@@ -116,9 +116,7 @@
       <% products.forEach(p => { %><option value="<%= p.id %>" <%= String(heroProductId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
     </select>
     <p class="field-hint">The product photo shown in the homepage banner. Leave it on Best Seller (auto) to always show your top-selling product, or pick one product here.</p>
-      </section>
-
-      <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Shop Settings</button></div></section>
+      </section></section>
 <% } %>
 <% if (_tabVisible('payments')) { %>    <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0"<%- _activeTab === 'payments' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">💳 Payments</h2>
@@ -163,9 +161,7 @@
     <div class="secret-field-row"><input id="secret-gateway-store-password" type="password" name="gateway_store_password" placeholder="leave blank to keep the current one" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-gateway-store-password" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
     <p class="field-hint">Secret — masked, never shown again after saving. Blank keeps the saved one.</p>
     <p class="field-hint">⚠️ To accept real payments, you need a merchant account with SSLCommerz and its Store ID + Store Password saved here. Only SSLCommerz has a live payment flow — ShurjoPay / bKash PGW show no payment option until their flow is built. When a customer pays, the order stays <strong>Unpaid</strong> until SSLCommerz itself confirms the payment (server-side validation) — a callback alone never marks an order paid. Use <strong>Sandbox (test)</strong> with SSLCommerz's test credentials to try the flow without real money; switch to <strong>Live</strong> only with your real merchant credentials.</p>
-      </section>
-
-      <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Payment Settings</button></div></section>
+      </section></section>
 <% } %>
 <% if (_tabVisible('checkout')) { %>    <section class="settings-panel<%= _activeTab === 'checkout' ? ' is-active' : '' %>" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0"<%- _activeTab === 'checkout' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">🛒 Checkout</h2>
@@ -214,9 +210,7 @@
     <p class="field-hint">The smallest order total in taka (৳) a customer must reach before they can place an order. Checked when the checkout page opens and again when they place the order. 0 means no minimum — any order size is allowed.</p>
     <label><input type="checkbox" name="checkout_order_notes_enabled" value="1" <%= _cv('checkout_order_notes_enabled', '0') === '1' ? 'checked' : '' %>> Show an Order Notes field at checkout (optional for the customer; the note is stored with the order and shown on the admin order page)</label>
     <p class="field-hint">Tick to show an "Order Notes" box where the customer can leave a message with their order. The note is saved with the order and shown on the admin order page.</p>
-      </section>
-
-      <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Checkout Settings</button></div></section>
+      </section></section>
 <% } %>
 <% if (_tabVisible('customers')) { %>    <section class="settings-panel<%= _activeTab === 'customers' ? ' is-active' : '' %>" id="settings-panel-customers" role="tabpanel" aria-labelledby="settings-tab-customers" data-settings-panel="customers" tabindex="0"<%- _activeTab === 'customers' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">🎯 Customers</h2>
@@ -295,9 +289,7 @@
     <div class="secret-field-row"><input id="secret-vapid-private-key" type="password" name="vapid_private_key" placeholder="leave blank to keep the current one" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-vapid-private-key" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
     <p class="field-hint">Secret — masked, never shown again after saving. Blank keeps the saved one.</p>
     <p class="field-hint">A key pair is made once by a developer (a "VAPID key pair") — paste the public key above and the private key here. Until BOTH keys are saved and push is enabled, the customer subscribe prompt stays off and never errors. (The admin order alerts use a separate server key — this pair is only for customers.)</p>
-      </section>
-
-      <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Customer Settings</button></div></section>
+      </section></section>
 <% } %>
 <% if (_tabVisible('delivery')) { %>    <section class="settings-panel<%= _activeTab === 'delivery' ? ' is-active' : '' %>" id="settings-panel-delivery" role="tabpanel" aria-labelledby="settings-tab-delivery" data-settings-panel="delivery" tabindex="0"<%- _activeTab === 'delivery' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">📦 Delivery</h2>
@@ -392,9 +384,7 @@
     <p class="field-hint">Shows the "Order in the next X hours — get it by [date]" line, counted down to the cut-off hour above. Untick and the line is hidden.</p>
     <label><input type="checkbox" name="product_delivery_show_picker" value="1" <%= _pv('product_delivery_show_picker', '1') === '1' ? 'checked' : '' %>> Show the Delivery area picker (Inside / Outside Dhaka dropdown)</label>
     <p class="field-hint">Shows the "Delivery area" dropdown where customers pick Inside or Outside Dhaka. Untick and the picker is hidden — every customer then sees the Inside Dhaka estimate.</p>
-      </section>
-
-      <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Delivery Settings</button></div></section>
+      </section></section>
 <% } %>
 <% if (_tabVisible('messages')) { %>    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0"<%- _activeTab === 'messages' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">💬 Messages</h2>
@@ -502,9 +492,7 @@
     <label>Invoice Template Name</label>
     <input type="text" name="whatsapp_template_name" value="<%= whatsappTemplateName %>" placeholder="invoice_pdf">
     <p class="field-hint">Advanced — the name of your invoice template in Meta Business Manager, e.g. invoice_pdf. Meta must approve the template first, or the PDF cannot be sent. Leave empty until you have it.</p>
-      </section>
-
-      <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save Message Settings</button></div></section>
+      </section></section>
 <% } %>
 <% if (_tabVisible('system')) { %>    <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0"<%- _activeTab === 'system' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">⚙️ System</h2>
@@ -567,10 +555,11 @@
   <p class="field-hint">Type the new password again, exactly the same, so a typing mistake does not lock you out.</p>
   <button type="submit" form="change-admin-password-form" class="btn-primary">Change Password</button>
 </div>
-      </section>
-
-      <div class="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary">💾 Save System Settings</button></div></section>
+      </section></section>
 <% } %>
+
+    <% const _saveLabels = {shop:'Save Shop Settings',payments:'Save Payment Settings',checkout:'Save Checkout Settings',customers:'Save Customer Settings',delivery:'Save Delivery Settings',messages:'Save Message Settings',system:'Save System Settings'}; %>
+    <div class="settings-save-bar" id="settings-save-bar"><span>Review your changes, then save this section.</span><button type="submit" class="btn-primary" id="settings-save-btn">💾 <%= _saveLabels[_activeTab] %></button></div>
   </div>
 </form>
 
