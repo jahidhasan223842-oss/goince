@@ -58,6 +58,12 @@ function check(name, ok, detail) {
 // plus the 3 chat_login_* names (feat/chat-login-admin-control — the
 // Chat Login card on Messages, each with its own help line).
 const EXPECTED_NAMES = [
+  'whatsapp_number',
+  'whatsapp_float_enabled',
+  'messages_card',
+  'control_source',
+  'chat_service_url',
+  'chat_service_secret',
   'abandoned_cart_cooldown_hours',
   'abandoned_cart_email_enabled',
   'announcement_text',
@@ -295,7 +301,7 @@ function fieldHint(html, field, positions) {
     check('render: every remaining field name renders in the page',
       missingRendered.length === 0, missingRendered.length ? 'missing: ' + missingRendered.join(', ') : '');
     const noHint = EXPECTED_NAMES.filter((n) => {
-      if (n === 'settings_tab') return false; // hidden field — no help line
+      if (n === 'settings_tab' || n === 'control_source' || n === 'messages_card') return false; // hidden / radio group / save buttons — hint sits after the group
       const h = fieldHint(html, n, positions);
       return h === null || h.length < 10;
     });
@@ -451,7 +457,12 @@ function fieldHint(html, field, positions) {
       // fix/checkout-pro: checkout summary card.
       'settings-co-summary', 'settings-co-summary-text',
       // fix/messages-pro: message status + WhatsApp number card.
-      'msg-summary', 'msg-pills', 'msg-pill', 'msg-whatsapp-number', 'msg-current-number', 'msg-wa-link']);
+      'msg-summary', 'msg-pills', 'msg-pill', 'msg-whatsapp-number', 'msg-current-number', 'msg-wa-link',
+      // fix/messages-pro2: per-card save, modal, toast, inline errors.
+      'settings-toast', 'msg-control-source', 'msg-controlled-note', 'msg-card-save',
+      'msg-unsaved', 'field-error', 'msg-pill--inline', 'btn-danger-outline',
+      'msg-modal', 'msg-modal-backdrop', 'msg-modal-box', 'msg-modal-title', 'btn-danger',
+      'is-controlled-elsewhere']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: only known admin classes are used (fix/admin-fix2 classes allowed)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');

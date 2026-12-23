@@ -5,7 +5,7 @@
     <button type="button" class="admin-login-theme-toggle" onclick="toggleGoinceTheme()" title="Dark mode" aria-label="Toggle dark mode">🌙 Dark</button>
     <% const _brand = (typeof brand !== 'undefined' && brand) ? brand : { name: 'Goince Live Chat', logoUrl: null }; %>
     <% const _step2 = (typeof step !== 'undefined' && step === 'two-factor'); %>
-    <% if (_brand.logoUrl) { %><img class="admin-login-logo-img" src="<%= _brand.logoUrl %>" alt="<%= _brand.name %> logo"><% } else { %><span class="admin-login-shield" aria-hidden="true"><%= _step2 ? '🔐' : '💬' %></span><% } %>
+    <% if (_brand.logoUrl) { %><img class="admin-login-logo-img" src="<%= _brand.logoUrl %>" alt="<%= _brand.name %> logo" onerror="this.onerror=null;this.src='/pwa/icon-192.png';"><% } else { %><span class="admin-login-shield" aria-hidden="true"><%= _step2 ? '🔐' : '💬' %></span><% } %>
     <h1><%= _brand.name %></h1>
     <% if (_step2) { %>
     <p class="admin-login-subtitle">Step 2 of 2 — enter the code from your authenticator app</p>

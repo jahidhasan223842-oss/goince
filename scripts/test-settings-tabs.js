@@ -111,6 +111,7 @@ const EXPECTED_NAMES = [
   'instagram_url',
   'logo_file',
   'logo_url',
+  'messages_card',
   'loyalty_earn_per',
   'loyalty_enabled',
   'loyalty_max_redeem_taka',
@@ -173,7 +174,7 @@ const TABS = [
   { id: 'checkout', label: 'Checkout', desc: 'What the checkout page shows, asks for and requires.' },
   { id: 'customers', label: 'Customers', desc: 'Loyalty points, referrals, win-back offers and customer emails.' },
   { id: 'delivery', label: 'Delivery', desc: 'Delivery charges, courier booking and the product page delivery box.' },
-  { id: 'messages', label: 'Messages', desc: 'Live chat, SMS notifications and WhatsApp messages.' },
+  { id: 'messages', label: 'Messages', desc: 'Live chat, WhatsApp button, SMS and WhatsApp invoices. Each card saves only itself.' },
   { id: 'system', label: 'System', desc: 'Database backups and the server process.' },
 ];
 
@@ -441,7 +442,7 @@ function runScenario(opts) {
     // ---------- 5. NO sticky save bar on Settings + hidden tab field + server active tab ----------
     const mainFormHtml = mainFormSlice(html);
     check('sticky: NO save bar; in-panel saves top+end per tab (fix/settings-fix4)',
-      !settingsEjs.includes('settings-save-bar') && (mainFormHtml.match(/data-settings-save=/g) || []).length === 7);
+      !settingsEjs.includes('settings-save-bar') && (mainFormHtml.match(/data-settings-save=/g) || []).length === 6 && (mainFormHtml.match(/name="messages_card"/g) || []).length === 5);
     check('sticky: the "stays at the top while you scroll" wording is gone from the page intro',
       !html.includes('stays at the top while you scroll'));
     check('sticky: the hidden settings_tab field renders first in the form (default shop)',
@@ -458,8 +459,9 @@ function runScenario(opts) {
       (html.match(/<form action="\/admin\/settings[?"]/g) || []).length === 1
       && TABS.every((t) => mainForm.includes(`data-settings-panel="${t.id}"`)));
     check('one form: no save bar; each panel hard-coded own label x2 (fix/settings-fix4)',
-      !html.includes('settings-save-bar') && TABS.every((t) =>
-        (panelSlice(html, t.id).match(new RegExp('data-settings-save="' + t.id + '"', 'g')) || []).length === 1));
+      !html.includes('settings-save-bar') && TABS.filter((t) => t.id !== 'messages').every((t) =>
+        (panelSlice(html, t.id).match(new RegExp('data-settings-save="' + t.id + '"', 'g')) || []).length === 1)
+        && (panelSlice(html, 'messages').match(/name="messages_card"/g) || []).length === 5);
     check('one form: tab buttons are type="button" (clicking a tab never submits)',
       (html.match(/<button type="button" class="settings-tab"/g) || []).length === 7);
 

@@ -18,10 +18,10 @@ const panel=h=>{const a=h.indexOf('data-settings-panel="messages"');return h.sli
 (async()=>{
 let p=panel(await renderFile(path.join(root,'views/admin/settings.ejs'),base));
 check('status summary pills',p.includes('Message Status')&&p.includes('Live Chat: On')&&p.includes('WhatsApp Button: On')&&p.includes('SMS: Not configured')&&p.includes('WhatsApp Invoice: Not configured'));
-check('whatsapp number card: current = shop phone fallback',p.includes('WhatsApp Number — Change It Here')&&p.includes('+8801814697896 (shop phone number)'));
-check('editable in admin + sync note',p.includes('name="whatsapp_number"')&&p.includes('both places stay in sync'));
-check('phone number ID is not number warning',p.includes('not</strong> your phone number')&&p.includes('Meta code — not your phone number'));
-check('each card own save explained',p.includes('Each card below has its own Save button'));
+check('whatsapp number card: current = shop phone fallback',p.includes('WhatsApp Button')&&p.includes('value="+8801814697896"'));
+check('editable in admin + sync note',p.includes('name="whatsapp_number"')&&p.includes('Control From — Choose One Place'));
+check('phone number ID is not number warning',p.includes('Meta code — not your phone number'));
+check('each card own save explained',p.includes('Each card saves only itself'));
 check('secret pills not set', (p.match(/Not set yet/g)||[]).length>=3);
 check('labels for/id',['chat-service-url','chat-login-email','sms-provider','sms-endpoint','whatsapp-phone-number-id'].every(id=>p.includes('for="'+id+'"')&&p.includes('id="'+id+'"')));
 check('no sms-on warning when off',!p.includes('SMS is switched ON but not configured'));
@@ -38,7 +38,7 @@ check('js live pill',js.includes('data-msg-pill'));
 try{const {JSDOM}=require('jsdom');const html=await renderFile(path.join(root,'views/admin/settings.ejs'),base);
 const dom=new JSDOM(html,{url:'https://goince.com/admin/settings#tab=messages',runScripts:'outside-only'});dom.window.eval(js);
 const d=dom.window.document;const t=d.querySelector('[name="live_chat_enabled"]');t.checked=false;t.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
-check('jsdom live chat pill updates',d.querySelector('[data-msg-pill="livechat"]').textContent==='Live Chat: Off');
+check('jsdom live chat pill updates',d.querySelector('[data-msg-pill="livechat"]').textContent==='Live Chat: Off · Unsaved');
 }catch(e){check('jsdom ('+e.message+')',false);}
 console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0);
 })();

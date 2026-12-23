@@ -48,9 +48,9 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
     (html.match(/class="settings-preview"/g) || []).length === 3 &&
     html.includes('alt="Current main logo"') && html.includes('alt="Current social share image"'));
   check('render: no duplicate breadcrumb', !html.includes('settings-breadcrumb'));
-  const LABELS = {shop:'Save Shop Settings',payments:'Save Payment Settings',checkout:'Save Checkout Settings',customers:'Save Customer Settings',delivery:'Save Delivery Settings',messages:'Save Message Settings',system:'Save System Settings'};
+  const LABELS = {shop:'Save Shop Settings',payments:'Save Payment Settings',checkout:'Save Checkout Settings',customers:'Save Customer Settings',delivery:'Save Delivery Settings',system:'Save System Settings'};
   check('render: NO save bar; 14 in-panel save buttons (top+end x 7 panels)',
-    !html.includes('settings-save-bar') && (html.match(/data-settings-save=/g)||[]).length===7);
+    !html.includes('settings-save-bar') && (html.match(/data-settings-save=/g)||[]).length===6 && (html.match(/name="messages_card"/g)||[]).length===5 && !html.includes('Save Message Settings'));
   check('render: every panel carries ONLY its own label, twice',
     Object.entries(LABELS).every(([tab,label]) => {
       const start = html.indexOf('data-settings-panel="'+tab+'"');

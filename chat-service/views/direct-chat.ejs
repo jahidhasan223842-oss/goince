@@ -36,7 +36,7 @@
 </head>
 <body>
 <header class="dc-top">
-  <% if (brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt=""><% } %>
+  <% if (brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt="" onerror="this.onerror=null;this.src='/pwa/icon-192.png';"><% } %>
   <div><b><%= brand.widgetName || shopName %></b>
   <span><%= online ? onlineText : offlineText %> — <%= greeting %></span></div>
 </header>

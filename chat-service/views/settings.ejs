@@ -1173,7 +1173,7 @@
     <div class="chat-agent-row">
       <div class="chat-agent-head">
         <% if (_branding.logoUrl) { %>
-        <img class="chat-brand-logo-preview" src="<%= _branding.logoUrl %>" alt="Current logo">
+        <img class="chat-brand-logo-preview" src="<%= _branding.logoUrl %>" alt="Current logo" onerror="this.onerror=null;this.src='/pwa/icon-192.png';">
         <% } else { %>
         <span class="chat-avatar chat-agent-avatar-preview" aria-hidden="true">💬</span>
         <span class="hint" style="margin:0;">No logo uploaded yet — the default mark is showing.</span>

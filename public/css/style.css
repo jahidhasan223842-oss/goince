@@ -7138,3 +7138,35 @@ html[data-theme="dark"] .settings-pay-pill.is-warn{border-color:#fbbf24;color:#f
 .msg-current-number{font-size:1.05rem;margin:10px 0}
 .msg-wa-link{display:inline-block;text-decoration:none}
 @media(max-width:560px){.msg-pill{width:100%;text-align:center;box-sizing:border-box}.msg-wa-link{display:block;text-align:center}}
+
+/* fix/messages-pro2: Messages tab professional pass */
+#settings-panel-messages .settings-card{padding:18px 20px 20px;margin-bottom:14px;scroll-margin-top:150px}
+#settings-panel-messages .settings-card>h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.msg-pill--inline{display:inline-block;width:auto;padding:2px 10px;font-size:.78rem;vertical-align:middle}
+#settings-panel-messages label .msg-pill{margin-left:2px}
+.msg-card-save{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.msg-card-save .btn-primary{min-height:46px;padding:11px 22px;border-radius:11px;font-size:14.5px}
+.msg-unsaved{color:var(--danger);font-weight:700;font-size:13px}
+#settings-panel-messages .is-controlled-elsewhere{opacity:.55}
+#settings-panel-messages .is-controlled-elsewhere input{cursor:not-allowed}
+#settings-panel-messages .field-error{margin:4px 0 0;color:var(--danger);font-size:13px;font-weight:650;line-height:1.5}
+#settings-panel-messages [aria-invalid="true"]{border-color:var(--danger)!important;outline:2px solid var(--danger);outline-offset:1px}
+.settings-toast{position:sticky;top:118px;z-index:24;border-radius:12px;padding:13px 16px;font-weight:650;box-shadow:0 10px 28px var(--shadow-sm)}
+.btn-danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn-danger-outline{color:var(--danger);border-color:var(--danger)}
+.msg-modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:18px}
+.msg-modal[hidden]{display:none!important}
+.msg-modal-backdrop{position:absolute;inset:0;background:rgba(4,10,24,.62)}
+.msg-modal-box{position:relative;max-width:440px;width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.msg-modal-box h3{margin:0 0 8px;font-size:19px}
+.msg-modal-box p{margin:0 0 6px;color:var(--text-muted);line-height:1.6;font-size:14.5px}
+.msg-modal-box .settings-actions{justify-content:flex-end}
+.msg-modal-box .btn-primary,.msg-modal-box .btn-secondary{min-height:46px;padding:11px 20px;border-radius:11px}
+@media(max-width:560px){
+  .msg-pill{width:auto;text-align:left}
+  #settings-panel-messages .settings-card{padding:16px 14px;scroll-margin-top:132px}
+  .msg-card-save{justify-content:stretch}
+  .msg-card-save .btn-primary{flex:1}
+  .settings-toast{top:108px}
+}
+.msg-modal-title{font-size:19px;font-weight:800;color:var(--text)!important;margin-bottom:8px!important}

@@ -125,8 +125,9 @@ const settingsLocals = {
     adminJs.includes("saveSettings.settingsTabFrom(req.body.settings_tab)"));
   check('route: GET /settings honours ?tab= (checkout / delivery are real tabs again)',
     adminJs.includes('saveSettings.settingsTabFrom(req.query.tab)'));
-  check('route: POST /settings re-renders with activeTab + a tab-named message',
-    adminJs.includes('activeTab,') && adminJs.includes('saveSettings.tabSavedMessage(activeTab)'));
+  check('route: POST /settings redirects back to the same tab with a tab-named message (PRG, no _csrf in URL)',
+    adminJs.includes("res.redirect('/admin/settings?tab=' + activeTab + '&saved=1'")
+    && adminJs.includes('saveSettings.tabSavedMessage(firstTab)'));
   check('route: the old generic message is gone (it never said what was saved)',
     !adminJs.includes("'Settings updated! They will appear on the homepage and footer right away.'"));
   check('route: POST /settings validates the phone server-side (the browser `required` is gone)',
@@ -135,9 +136,8 @@ const settingsLocals = {
     adminJs.includes('if (!phoneError) {')
     && adminJs.includes('A blank phone saves nothing at all'));
   check('route: a blank phone comes back on the SHOP tab with the visible error (not the tab saved from)',
-    adminJs.includes("activeTab: phoneError ? 'shop' : activeTab,")
-    && adminJs.includes('message: phoneError ? null : saveSettings.tabSavedMessage(activeTab),')
-    && adminJs.includes('error: phoneError,'));
+    adminJs.includes("const errTab = activeTab === 'shop' ? 'shop' : activeTab;")
+    && adminJs.includes("'&err=' + (errorCode || 'phone')"));
   check('route: delivery charges keep the pre-existing guard (not a number -> 60 / 120)',
     adminJs.includes('const safeInside = isNaN(deliveryChargeInside) ? 60 : deliveryChargeInside;')
     && adminJs.includes('const safeOutside = isNaN(deliveryChargeOutside) ? 120 : deliveryChargeOutside;'));
@@ -218,7 +218,7 @@ const settingsLocals = {
     const htmlErr = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals, { shopPhone: '', activeTab: 'shop', message: null, error: 'Shop Phone Number (Shop tab) is needed — fill it in, then save again.' }));
     check('render: the blank-phone error shows visibly AND the Shop tab is active (the field lives there)',
-      htmlErr.includes('<p class="error-msg"') && htmlErr.includes('Shop Phone Number (Shop tab) is needed')
+      htmlErr.includes('<p class="error-msg settings-toast"') && htmlErr.includes('Shop Phone Number (Shop tab) is needed')
       && htmlErr.includes('id="settings-tab-shop" role="tab" aria-selected="true"')
       && htmlErr.includes('<section class="settings-panel is-active" id="settings-panel-shop"'));
   } catch (e) { check('render: the blank-phone error shows on the Shop tab', false, String(e && e.message)); }
@@ -246,7 +246,7 @@ const settingsLocals = {
   check('sticky: the Settings intro no longer promises a button at the top while scrolling',
     !settingsEjs.includes('stays at the top while you scroll'));
   check('sticky: Settings has in-panel Save buttons top+end per panel (7 panels, 14 buttons, fix/settings-fix4)',
-    (settingsEjs.match(/Save \w+ Settings/g) || []).length === 7);
+    (settingsEjs.match(/Save \w+ Settings/g) || []).length === 6 && (settingsEjs.match(/name="messages_card"/g) || []).length === 5);
   check('sticky: Add/Edit Product has the same bar as the first child of the main form',
     addProductEjs.indexOf('sticky-save-bar') > addProductEjs.indexOf('id="product-main-form"')
     && addProductEjs.slice(addProductEjs.indexOf('id="product-main-form"'), addProductEjs.indexOf('sticky-save-bar')).indexOf('collapsible-section') === -1);
