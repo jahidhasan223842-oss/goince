@@ -2235,9 +2235,12 @@ function createApp(db, options) {
           'X-Chat-Service-Secret': effectiveServiceSecret(),
         },
         body: JSON.stringify({
-          liveChatEnabled: cfg.propertyActive !== false,
-          whatsappButtonEnabled: cfg.whatsappButtonEnabled !== false,
-          whatsappNumber: cfg.whatsappNumber || '',
+          controlSource: cfg.controlSource === 'chat' ? 'chat' : 'shop',
+          ...(cfg.controlSource === 'chat' ? {
+            liveChatEnabled: cfg.propertyActive !== false,
+            whatsappButtonEnabled: cfg.whatsappButtonEnabled !== false,
+            whatsappNumber: cfg.whatsappNumber || '',
+          } : {}),
         }),
         signal: controller.signal,
       }))
@@ -5557,9 +5560,11 @@ function createApp(db, options) {
       if (body.emailConfigured !== undefined) patch.emailConfigured = body.emailConfigured;
       // Shop admin Messages tick is the same switch as the
       // console Live Chat & WhatsApp card — keep them in step.
-      if (typeof body.liveChatEnabled === 'boolean') patch.propertyActive = body.liveChatEnabled;
-      if (body.whatsappNumber !== undefined) patch.whatsappNumber = String(body.whatsappNumber || '');
-      if (typeof body.whatsappButtonEnabled === 'boolean') patch.whatsappButtonEnabled = body.whatsappButtonEnabled;
+      if (body.controlSource !== undefined) patch.controlSource = body.controlSource === 'chat' ? 'chat' : 'shop';
+      const _shopControls = patch.controlSource !== 'chat';
+      if (_shopControls && typeof body.liveChatEnabled === 'boolean') patch.propertyActive = body.liveChatEnabled;
+      if (_shopControls && body.whatsappNumber !== undefined) patch.whatsappNumber = String(body.whatsappNumber || '');
+      if (_shopControls && typeof body.whatsappButtonEnabled === 'boolean') patch.whatsappButtonEnabled = body.whatsappButtonEnabled;
       const cfg = await updateConfig(patch);
       res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName, emailConfigured: cfg.emailConfigured });
     } catch (err) {
@@ -8728,7 +8733,7 @@ function createApp(db, options) {
       // WhatsApp number lives in the Live Chat & WhatsApp card
       // now; a legacy channels post carrying it still saves +
       // syncs, and a channels save without it never wipes it.
-      if (req.body.whatsapp_number !== undefined) patch.whatsappNumber = String(req.body.whatsapp_number || '').trim();
+      if (cfg.controlSource === 'chat' && req.body.whatsapp_number !== undefined) patch.whatsappNumber = String(req.body.whatsapp_number || '').trim();
       if (req.body.messenger_page_id !== undefined) patch.messengerPageId = String(req.body.messenger_page_id || '').trim();
       if (req.body.instagram_username !== undefined) patch.instagramUsername = String(req.body.instagram_username || '').trim();
       if (req.body.sms_number !== undefined) patch.smsNumber = String(req.body.sms_number || '').trim();
@@ -11267,9 +11272,12 @@ function createApp(db, options) {
       // other sections; handled after widget-behavior so this
       // card's values win over any legacy duplicate field.
       if (body.onoff_present === '1') {
-        patch.propertyActive = body.property_active === '1';
-        patch.whatsappButtonEnabled = body.whatsapp_button_enabled === '1';
-        patch.whatsappNumber = body.whatsapp_number;
+        patch.controlSource = body.control_source === 'chat' ? 'chat' : 'shop';
+        if (patch.controlSource === 'chat') {
+          patch.propertyActive = body.property_active === '1';
+          patch.whatsappButtonEnabled = body.whatsapp_button_enabled === '1';
+          patch.whatsappNumber = body.whatsapp_number;
+        }
         patch.schedulerEnabled = body.scheduler_enabled === '1';
         if (body.shop_connection_secret) patch.shopConnectionSecret = body.shop_connection_secret;
         if (body.clear_shop_connection_secret === '1') patch.shopConnectionSecret = '';
@@ -11378,6 +11386,11 @@ function createApp(db, options) {
         if (patch.transcriptEnabled !== undefined && body.email_transcript_enabled === undefined) patch.emailTranscriptEnabled = patch.transcriptEnabled;
         if (patch.typingPreviewEnabled !== undefined && body.visitor_typing_shown === undefined) patch.visitorTypingShown = patch.typingPreviewEnabled;
       }
+      // feat/control-source: shop controls => console cannot change
+      // live chat / WhatsApp values (master switch itself can).
+      const _curCfg = await getConfig(true).catch(() => ({}));
+      const _effSrc = patch.controlSource || _curCfg.controlSource || 'shop';
+      if (_effSrc !== 'chat') { delete patch.propertyActive; delete patch.whatsappButtonEnabled; delete patch.whatsappNumber; }
       const savedCfg = await updateConfig(patch);
       // Push Live Chat / WhatsApp on/off + number to the shop so
       // its widget script and WhatsApp float match this card.
