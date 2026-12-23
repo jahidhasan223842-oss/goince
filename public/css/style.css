@@ -7030,3 +7030,65 @@ html[data-theme="dark"] .two-factor-codes-box{background:#0b1226;border-color:rg
   .admin-profile-label{width:118px}
   .admin-profile-card .admin-form{max-width:none}
 }
+
+/* fix/visual-fix2: owner audit — remaining Profile+Settings faults.
+   Layout/structure unchanged, Midnight Neon kept. Alignment, width
+   consistency, hierarchy, mobile 360, dark contrast only. */
+/* Page head aligns with the 1080px profile grid (h1/hint/flash were
+   full content width, floating left of the cards on wide screens). */
+.admin-content:has(>.admin-profile-page)>h1,.admin-content:has(>.admin-profile-page)>p.field-hint,.admin-content:has(>.admin-profile-page)>.admin-profile-flash{max-width:1080px}
+.admin-profile-page{margin:0 auto}
+.admin-content:has(>.admin-profile-page)>h1{margin-left:auto;margin-right:auto;font-size:30px;letter-spacing:-.02em}
+.admin-content:has(>.admin-profile-page)>p.field-hint{margin-left:auto;margin-right:auto;font-size:15px;line-height:1.55}
+.admin-profile-flash{margin-left:auto;margin-right:auto;border-radius:12px;padding:12px 16px}
+/* Hero: details column takes remaining width, name wraps safely. */
+.admin-profile-details{flex:1 1 260px}
+.admin-profile-name{overflow-wrap:anywhere;line-height:1.2}
+.admin-profile-hero-note{margin-top:14px;line-height:1.55}
+/* Forms: buttons align with field column, not floating. */
+.admin-profile-card .admin-form button[type="submit"]{justify-self:start}
+.admin-profile-card .field-hint{line-height:1.55;max-width:720px}
+.profile-pw-toggle{min-height:44px!important}
+/* Photo: current row + choose button consistent radius/size. */
+.admin-photo-current-img{width:72px;height:72px}
+.admin-photo-choose{border-radius:11px;min-height:48px;display:inline-flex;align-items:center;justify-content:center}
+.admin-photo-crop-stage{border-radius:14px}
+.two-factor-qr{max-width:100%;height:auto;aspect-ratio:1}
+.two-factor-secret{overflow-wrap:anywhere}
+.admin-profile-recovery summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.admin-profile-recovery-sql{border-radius:10px;max-width:100%;box-sizing:border-box}
+#forgot-password .btn-secondary{display:inline-flex;align-items:center;min-height:48px}
+/* Dark neon: hints/labels/inputs readable on navy. */
+html[data-theme="dark"] .admin-profile-card .field-hint{color:#a8bdd6}
+html[data-theme="dark"] .admin-profile-card .admin-form label{color:#e5e7eb}
+html[data-theme="dark"] .admin-profile-2fa-pill--off{background:rgba(148,163,184,.16);color:#cbd5e1;border-color:rgba(148,163,184,.4)}
+html[data-theme="dark"] .admin-profile-recovery-sql{background:#0b1226;color:#cbd5e1}
+/* Settings: all tabs same field width language as Shop (was half-card
+   on Payments/Checkout/etc.), numbers stay narrow. */
+.settings-form input[type="text"],.settings-form input[type="url"],.settings-form input[type="email"],.settings-form input[type="password"],.settings-form input[type="file"],.settings-form select,.settings-form textarea{max-width:none}
+.settings-form .secret-field-row{max-width:none}
+.settings-preview{flex-wrap:wrap}
+.settings-card .table-responsive{overflow-x:auto}
+.settings-form label:has(>input[type="checkbox"]){align-items:center}
+@media(max-width:768px){
+  .admin-profile-nav{scrollbar-width:none}
+  .admin-profile-nav::-webkit-scrollbar{display:none}
+  .admin-profile-card .btn-primary,.admin-profile-card .btn-danger,.admin-profile-card .btn-secondary{width:100%;justify-content:center;text-align:center}
+  .admin-profile-card .admin-form button[type="submit"]{width:100%}
+  .admin-photo-choose{width:100%}
+  .two-factor-codes-actions .btn-secondary{width:100%}
+}
+@media(max-width:480px){
+  .admin-content:has(>.admin-profile-page)>h1{font-size:26px}
+  .admin-profile-overview{flex-direction:column;align-items:flex-start}
+  .admin-profile-label{width:104px;font-size:11px}
+  .admin-profile-field{gap:8px}
+  .admin-profile-card{padding:18px 14px}
+  .admin-photo-crop-stage{width:100%}
+  .admin-photo-crop-row{flex-direction:column}
+  .two-factor-code-list{columns:1}
+  .two-factor-secret-row{flex-direction:column;align-items:stretch}
+  .settings-form .settings-tab{flex:1 1 30%;padding:10px 6px;font-size:13.5px}
+  .settings-stat-grid{grid-template-columns:1fr 1fr}
+  .settings-preview .admin-image-preview--social{width:96px}
+}
