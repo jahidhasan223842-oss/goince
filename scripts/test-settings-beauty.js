@@ -15,7 +15,7 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
   check('grouped cards (>=18)', (src.match(/class="settings-card/g) || []).length >= 18);
   check('danger zone separated', src.includes('settings-card settings-card--danger'));
   check('security cards separated', (src.match(/settings-card--security/g) || []).length === 2);
-  check('NO sticky save bar; in-panel save top+end per tab (fix/settings-fix4)', !src.includes('settings-save-bar') && (src.match(/data-settings-save=/g) || []).length === 7);
+  check('NO sticky save bar; in-panel save top+end per tab (fix/settings-fix4)', !src.includes('settings-save-bar') && (src.match(/data-settings-save=/g) || []).length === 6 && (src.match(/name="messages_card"/g) || []).length === 5);
   check('panel descriptions', (src.match(/settings-panel-desc/g) || []).length === 7);
   check('secrets still masked blank-keeps', (src.match(/type="password"/g) || []).length >= 10 && src.includes('leave blank to keep the current one'));
   check('css: sticky tab bar', /\.settings-form \.settings-tablist \{ position:sticky/.test(css));
@@ -37,8 +37,8 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
     logoUrl:'', faviconUrl:'', ogImageUrl:'', retention:{}, products:[], message:null, pwMessage:null,
   };
   const html = await renderFile(path.join(root,'views/admin/settings.ejs'), locals);
-  check('render: 7 panels + 7 in-panel saves, no bar', (html.match(/data-settings-panel=/g)||[]).length===7 && (html.match(/data-settings-save=/g)||[]).length===7 && !html.includes('settings-save-bar'));
+  check('render: 7 panels + 7 in-panel saves, no bar', (html.match(/data-settings-panel=/g)||[]).length===7 && (html.match(/data-settings-save=/g)||[]).length===6 && (html.match(/name="messages_card"/g)||[]).length===5 && !html.includes('settings-save-bar'));
   check('render: balanced section tags', (html.match(/<section/g)||[]).length === (html.match(/<\/section>/g)||[]).length);
-  check('render: each section label twice (top+end), 14 total', (html.match(/Save \w+ Settings/g)||[]).length===7);
+  check('render: each section label twice (top+end), 14 total', (html.match(/Save \w+ Settings/g)||[]).length===6);
   console.log(`\n${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

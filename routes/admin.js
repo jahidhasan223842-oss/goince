@@ -28,6 +28,7 @@ const richText = require('../lib/rich-text');
 const chatService = require('../lib/chat-service');
 const chatLogin = require('../lib/chat-login');
 const chatConn = require('../lib/chat-connection');
+const msgSettings = require('../lib/messages-settings');
 const processControl = require('../lib/process-control');
 const dupGuard = require('../lib/duplicate-guard');
 const { normalizeBdPhone, formatBdPhoneIntl, isValidBdPhone } = require('../lib/bd-phone');
@@ -3737,7 +3738,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     chatService.setChatDbSettings(map);
     let stored = null;
     try { stored = JSON.parse(get('chat_connection_status', '') || 'null'); } catch (e) {}
-    if (stored) stored.at = get('chat_connection_status_at', '');
+    if (stored) stored.at = msgSettings.formatDhakaTime(get('chat_connection_status_at', ''));
     const pub = chatConn.publicChatConnection(chatService.chatConnection(), stored);
     pub.flash = req.query.chatconn || '';
     return pub;
@@ -3778,7 +3779,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     pathaoUsername: get('pathao_username', ''),
     pathaoStoreId: get('pathao_store_id', ''),
     whatsappPhoneNumberId: get('whatsapp_phone_number_id', ''),
-    whatsappButtonNumber: get('whatsapp_number', ''),
+    whatsappButtonNumber: formatBdPhoneIntl(get('whatsapp_number', '')),
     whatsappButtonEnabled: get('whatsapp_float_enabled', '1'),
     whatsappTokenSet: !!get('whatsapp_access_token', ''),
     whatsappTemplateName: get('whatsapp_template_name', 'invoice_pdf'),
@@ -3825,8 +3826,10 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     // allowed, else their first allowed tab.
     activeTab: firstTab,
     allowedTabs,
-    message: null,
-    error: null,
+    // fix/messages-pro2: saves redirect back here (PRG) with a code,
+    // so the URL never carries _csrf and the tab is never dropped.
+    message: req.query.saved ? (msgSettings.CARD_LABELS[req.query.card] || saveSettings.tabSavedMessage(firstTab)) : null,
+    error: msgSettings.ERROR_MESSAGES[req.query.err] || null,
     pwMessage: req.query.pw === 'ok' ? 'Password changed successfully!' :
       req.query.pw === 'wrong' ? 'Current password is wrong — password was not changed.' :
       req.query.pw === 'mismatch' ? 'New passwords do not match — password was not changed.' :
@@ -4172,7 +4175,7 @@ router.post('/settings/change-password', requireAdmin, async (req, res) => {
 // Plain urlencoded forms, so the global CSRF middleware reads the
 // hidden _csrf field normally.
 const chatLoginDone = (res, code) =>
-  res.redirect('/admin/settings?tab=messages&chatlogin=' + code);
+  res.redirect('/admin/settings?tab=messages&chatlogin=' + code + '#msg-card-chat-login');
 
 
 // ---------- LIVE CHAT CONNECTION (easy connect from admin) ----------
@@ -4180,7 +4183,7 @@ const chatLoginDone = (res, code) =>
 // secret + enable toggle stored in settings DB (no .env edit, no
 // restart). Test checks /health + a signed request; status stored.
 const chatConnDone = (res, code) =>
-  res.redirect('/admin/settings?tab=messages&chatconn=' + code);
+  res.redirect('/admin/settings?tab=messages&chatconn=' + code + '#msg-card-connection');
 async function saveChatConnStatus(db, result) {
   const at = new Date().toISOString();
   const val = JSON.stringify({ status: result.status, reason: result.reason });
@@ -4206,7 +4209,7 @@ async function tryRepairChatConnection(url, saved) {
 router.post('/settings/chat-connection', requireAdmin,
   requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
     const url = chatConn.normalizeChatUrl(req.body.chat_service_url);
-    if (url === null) return chatConnDone(res, 'badurl');
+    if (url === null || (url && !msgSettings.isHttpsUrl(url) && !/^http:\/\/localhost(:\d+)?$/.test(url))) return chatConnDone(res, 'badurl');
     await chatService.refreshChatConnection(db, true);
     const saved = chatService.chatConnection();
     const secret = String(req.body.chat_service_secret || '').trim();
@@ -4214,6 +4217,7 @@ router.post('/settings/chat-connection', requireAdmin,
     // is exactly how the connection broke. Only a definite
     // secret-mismatch blocks the save; an unreachable chat server
     // still saves (it may simply be restarting).
+    let probeOk = false;
     if (secret && url) {
       const probe = await chatConn.testChatConnection({ url, secret, enabled: true });
       if (!probe.ok && probe.code === 'secret-mismatch') {
@@ -4226,7 +4230,14 @@ router.post('/settings/chat-connection', requireAdmin,
         await saveChatConnStatus(db, probe);
         return chatConnDone(res, 'wrongsecret');
       }
-      if (probe.ok) await saveChatConnStatus(db, probe);
+      if (probe.ok) { probeOk = true; await saveChatConnStatus(db, probe); }
+    }
+    // fix/messages-pro2: unchanged URL + no new secret keeps the
+    // last test result (Connected stays Connected). Only a real
+    // change resets the status to Not tested.
+    const connChanged = url !== (saved.url || '') || (!!secret && secret !== saved.secret);
+    if (connChanged && !probeOk) {
+      await saveChatConnStatus(db, { status: 'not-tested', reason: 'Saved. Press Test Connection to verify.' });
     }
     const pairs = [['chat_service_url', url]];
     if (req.body.live_chat_enabled !== undefined) {
@@ -4347,7 +4358,18 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   // Shop tab, so this check only applies to a Shop-tab save — a
   // Delivery-only admin saving Delivery must not be blocked by a
   // Shop field they cannot even see.
-  const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : (activeTab === 'messages' && req.body.control_source !== 'chat' && String(req.body.whatsapp_number || '').trim() && !isValidBdPhone(req.body.whatsapp_number) ? 'WhatsApp number is not a valid Bangladesh number. Use 01XXXXXXXXX or +8801XXXXXXXXX, or leave it blank to use the shop phone number.' : null);
+  // fix/messages-pro2: each Messages card saves only itself
+  // (messages_card from its own Save button); validation checks
+  // only that card, so one card never blocks or resets another.
+  const messagesCard = activeTab === 'messages' ? msgSettings.cardFrom(req.body.messages_card) : null;
+  let _smsKeySet = false;
+  if (activeTab === 'messages' && (!messagesCard || messagesCard === 'sms')) {
+    try { const [[r]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'sms_api_key'"); _smsKeySet = !!(r && r.setting_value); } catch (e) {}
+  }
+  const msgError = activeTab === 'messages'
+    ? msgSettings.validateMessages(req.body, { card: messagesCard, controlSource: req.body.control_source, smsKeySet: _smsKeySet }) : null;
+  const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : (msgError ? msgError.message : null);
+  const errorCode = activeTab === 'shop' && phoneError ? 'phone' : (msgError ? msgError.code : null);
   // Logo upload: an uploaded file wins; otherwise the URL field value is used; if both are blank, the previous logo stays
   const logoFromFile = (req.files && req.files.logo_file && req.files.logo_file[0]) ? ('/uploads/' + req.files.logo_file[0].filename) : '';
   const faviconFromFile = (req.files && req.files.favicon_file && req.files.favicon_file[0]) ? ('/uploads/' + req.files.favicon_file[0].filename) : '';
@@ -4477,7 +4499,8 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   // field smuggled in from another tab is dropped, never written,
   // and a key with no tab is dropped too (fail closed).
   if (!phoneError) {
-    const toSave = settingsToSave.filter(([key]) => saveSettings.settingsKeyTab(key) === activeTab);
+    const toSave = settingsToSave.filter(([key]) => saveSettings.settingsKeyTab(key) === activeTab
+      && (!messagesCard || msgSettings.CARD_KEYS[messagesCard].includes(key)));
     for (const [key, value] of toSave) {
       await db.query(
         "INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?",
@@ -4505,117 +4528,31 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
           // EMAIL_PASS are set in the shop .env.
           emailConfigured: isEmailConfigured(),
           // Messages-tab live-chat tick = console card switch.
-          ...(activeTab === 'messages'
-            ? { controlSource, ...(_shopControls ? { liveChatEnabled: _lcVal === '1', whatsappNumber: _waNumVal, whatsappButtonEnabled: _waBtnVal === '1' } : {}) } : {}),
+          ...(activeTab === 'messages' && (!messagesCard || ['control', 'whatsapp', 'livechat'].includes(messagesCard))
+            ? { controlSource, ...(_shopControls ? {
+                liveChatEnabled: (!messagesCard || messagesCard !== 'whatsapp' ? _lcVal : (_csCur.live_chat_enabled ?? '1')) === '1',
+                whatsappNumber: (!messagesCard || messagesCard !== 'livechat' ? _waNumVal : (_csCur.whatsapp_number || '')),
+                whatsappButtonEnabled: (!messagesCard || messagesCard !== 'livechat' ? _waBtnVal : (_csCur.whatsapp_float_enabled ?? '1')) === '1',
+              } : {}) } : {}),
         });
         if (!pushed.ok) console.error('Chat shop-config push failed:', pushed.reason);
       } catch (e) { console.error('Chat shop-config push error:', e && e.message); }
     }
   }
 
-  const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
-  const [[gwRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'gateway_store_password'");
-  const gatewayPasswordSet = !!(gwRow && gwRow.setting_value);
-  // Courier secrets: saved or just entered (never shown in the form)
-  const [[sfKeyRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'steadfast_api_key'");
-  const courierSteadfastKeySet = !!((req.body.steadfast_api_key || '').trim() || (sfKeyRow && sfKeyRow.setting_value));
-  const [[paSecRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'pathao_client_secret'");
-  const courierPathaoSecretSet = !!((req.body.pathao_client_secret || '').trim() || (paSecRow && paSecRow.setting_value));
-  const [[paPwRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'pathao_password'");
-  const courierPathaoPasswordSet = !!((req.body.pathao_password || '').trim() || (paPwRow && paPwRow.setting_value));
-  const [[waTokenRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'whatsapp_access_token'");
-  // SMS API key: saved or just entered (never shown in the form)
-  const [[smsKeyRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'sms_api_key'");
-  const [[vapidPrivRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'vapid_private_key'");
-  // Retention re-render values: re-read what was just saved (a form
-  // never echoes the private VAPID key back — only whether one is set).
-  const retention = await ret.getRetentionSettings(db);
-  retention.vapidPrivateKeySet = !!(vapidPrivRow && vapidPrivRow.setting_value);
-  // Checkout re-render values (feat/checkout-admin-controls):
-  // re-read what was just saved, same as Retention above.
-  const checkout = await cs.getCheckoutSettings(db);
-  // Product-page delivery re-render values
-  // (fix/product-delivery-controls): same re-read.
-  const productDelivery = await pd.getProductDeliverySettings(db);
-  res.render('admin/settings', {
-    shopPhone,
-    deliveryChargeInside: safeInside,
-    deliveryChargeOutside: safeOutside,
-    heroTitle: (req.body.hero_title || '').trim(),
-    heroSubtitle: (req.body.hero_subtitle || '').trim(),
-    announcementText: (req.body.announcement_text || '').trim(),
-    shopAddress: (req.body.shop_address || '').trim(),
-    facebookUrl: (req.body.facebook_url || '').trim(),
-    heroProductId: (req.body.hero_product_id || '').trim(),
-    footerAbout: (req.body.footer_about || '').trim(),
-    shopEmail: (req.body.shop_email || '').trim(),
-    footerHours: (req.body.footer_hours || '').trim(),
-    youtubeUrl: (req.body.youtube_url || '').trim(),
-    instagramUrl: (req.body.instagram_url || '').trim(),
-    paymentMode: ['manual', 'gateway', 'both'].includes(req.body.payment_mode) ? req.body.payment_mode : 'manual',
-    gatewayProvider: ['none', 'sslcommerz', 'shurjopay', 'bkash'].includes(req.body.gateway_provider) ? req.body.gateway_provider : 'none',
-    gatewayEnabled: req.body.gateway_enabled === '1' ? '1' : '0',
-    gatewayStoreId: (req.body.gateway_store_id || '').trim(),
-    gatewayMode: req.body.gateway_mode === 'live' ? 'live' : 'sandbox',
-    gatewayPasswordSet,
-    courierProvider: ['none', 'steadfast', 'pathao'].includes(req.body.courier_provider) ? req.body.courier_provider : 'none',
-    courierEnabled: req.body.courier_enabled === '1' ? '1' : '0',
-    courierMode: req.body.courier_mode === 'live' ? 'live' : 'sandbox',
-    courierSteadfastKeySet,
-    courierPathaoSecretSet,
-    courierPathaoPasswordSet,
-    pathaoClientId: (req.body.pathao_client_id || '').trim(),
-    pathaoUsername: (req.body.pathao_username || '').trim(),
-    pathaoStoreId: (req.body.pathao_store_id || '').trim(),
-    whatsappPhoneNumberId: (req.body.whatsapp_phone_number_id || '').trim(),
-    whatsappTokenSet: !!((req.body.whatsapp_access_token || '').trim() || (waTokenRow && waTokenRow.setting_value)),
-    whatsappTemplateName: (req.body.whatsapp_template_name || '').trim() || 'invoice_pdf',
-    logoUrl: logoUrl || '/icons/icon-192.png',
-    faviconUrl: faviconUrl || '/icons/icon-192.png',
-    ogImageUrl: ogImageUrl || '/icons/icon-512.png',
-    retention,
-    checkout,
-    productDelivery,
-    // fix/delivery-days-follow-setting: the hero-subtitle hint
-    // shows the CURRENT delivery days as its example.
-    deliveryDaysShort: pd.deliveryDaysShort(productDelivery),
-    // I2/I12 (feat/payments-messaging): re-render the SMS +
-    // backup values just saved (API key itself never echoed).
-    sms: {
-      provider: ['none', 'generic'].includes(req.body.sms_provider) ? req.body.sms_provider : 'none',
-      enabled: req.body.sms_enabled === '1' ? '1' : '0',
-      apiKeySet: !!((req.body.sms_api_key || '').trim() || (smsKeyRow && smsKeyRow.setting_value)),
-      senderId: (req.body.sms_sender_id || '').trim(),
-      endpoint: (req.body.sms_endpoint || '').trim(),
-      orderStatusEnabled: req.body.sms_order_status_enabled === '1' ? '1' : '0',
-    },
-    // fix/chat-subdomain-service: re-render the live-chat toggle just saved.
-    liveChatEnabled: _lcVal,
-    controlSource,
-    chatConnection: chatConn.publicChatConnection(chatService.chatConnection(), null),
-    // feat/chat-login-admin-control: the Chat Login card re-renders
-    // with the stored email (the main form never changes it).
-    chatLogin: await (async () => {
-      let email = '';
-      try {
-        const [[row]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'chat_login_email'");
-        email = (row && row.setting_value) || '';
-      } catch (e) { email = ''; }
-      return { email, configured: chatService.isChatLoginConfigured(), flash: null };
-    })(),
-    backupRetentionDays: String(Math.min(90, Math.max(1, parseInt(req.body.backup_retention_days, 10) || 14))),
-    products,
-    // fix/settings-save-simplify: a blank phone comes back on the
-    // Shop tab (where the field lives) with the visible error, not
-    // the tab the save came from; a good save names the tab saved.
-    // fix/staff-role-control: the re-render hides the tabs the admin
-    // lacks, same as the GET route.
-    activeTab: phoneError && activeTab === 'shop' ? 'shop' : activeTab,
-    allowedTabs: saveSettings.allowedSettingsTabs(getPermissions(req)),
-    message: phoneError ? null : saveSettings.tabSavedMessage(activeTab),
-    error: phoneError,
-    siteName: 'Goince'
-  });
+  // fix/messages-pro2: POST-redirect-GET. The old re-render left
+  // ?_csrf=... in the address bar, dropped ?tab=, and rebuilt the
+  // connection status as Not connected. Redirecting back to the
+  // same tab (and card) keeps the URL clean, the tab open, the
+  // stored Connected status, and shows a banner at the top.
+  const cardAnchor = messagesCard ? '#msg-card-' + messagesCard : '';
+  if (phoneError) {
+    const errTab = activeTab === 'shop' ? 'shop' : activeTab;
+    return res.redirect('/admin/settings?tab=' + errTab + '&err=' + (errorCode || 'phone')
+      + (messagesCard ? '&card=' + messagesCard : '') + cardAnchor);
+  }
+  return res.redirect('/admin/settings?tab=' + activeTab + '&saved=1'
+    + (messagesCard ? '&card=' + messagesCard : '') + cardAnchor);
 });
 
 // ==================== DATABASE BACKUPS (I12, feat/payments-messaging) ====================

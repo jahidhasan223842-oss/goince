@@ -3,7 +3,7 @@ const ejs=fs.readFileSync('views/admin/settings.ejs','utf8'),admin=fs.readFileSy
 c('editable number+toggle in messages',ejs.includes('name="whatsapp_number"')&&ejs.includes('name="whatsapp_float_enabled"'));
 c('keys owned by messages tab',save.includes("'whatsapp_number', 'whatsapp_float_enabled'"));
 c('save normalized',admin.includes('formatBdPhoneIntl(req.body.whatsapp_number'));
-c('invalid BD rejected',admin.includes('isValidBdPhone(req.body.whatsapp_number)'));
+c('invalid BD rejected',admin.includes('msgSettings.validateMessages')&&require('../lib/messages-settings').validateMessages({whatsapp_number:'123'},{card:'whatsapp'}));
 c('push to chat sync',admin.includes('whatsappButtonEnabled:')&&chat.includes('patch.whatsappNumber'));
 c('shop button uses setting',foot.includes('siteSettings.whatsapp_number'));
 console.log(pass+'/'+(pass+fail));process.exit(fail?1:0);

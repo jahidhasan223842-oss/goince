@@ -92,7 +92,7 @@
     // replaceState, which never scrolls the page (unlike setting
     // location.hash or following an anchor).
     var crumb = null;
-    try { crumb = document.getElementById('settings-breadcrumb-tab'); } catch (e) { crumb = null; }
+    try { crumb = document.getElementById('settings-crumb-tab'); } catch (e) { crumb = null; }
     var TAB_LABELS = { shop: 'Shop', payments: 'Payments', checkout: 'Checkout', customers: 'Customers', delivery: 'Delivery', messages: 'Messages', system: 'System' };
 
     function activate(id, updateHash, scrollTop) {
@@ -111,6 +111,17 @@
         panels[j].hidden = !isActive;
       }
       if (crumb) { try { crumb.textContent = TAB_LABELS[id] || id; } catch (e) {} }
+      // fix/messages-pro2: nav highlight follows the tab too
+      // (Messages tab highlights Messages, not System).
+      try {
+        var navBtns = document.querySelectorAll('.admin-topnav-btn');
+        for (var nb = 0; nb < navBtns.length; nb++) {
+          var label = (navBtns[nb].textContent || '').replace(/[\u25be\s]+$/g, '').trim();
+          navBtns[nb].classList.toggle('is-active',
+            (id === 'messages' && label === 'Messages') ||
+            (id !== 'messages' && label === 'System'));
+        }
+      } catch (e) {}
       if (scrollTop) {
         try { window.scrollTo(0, 0); } catch (e) {}
       }
@@ -154,6 +165,16 @@
     // First paint: the hash wins; otherwise the tab the server
     // rendered active (a save returning to its tab); else Shop.
     activate(tabFromHash() || serverActiveTab() || DEFAULT_TAB, false);
+    // fix/messages-pro2: after a save/test/error redirect the URL
+    // carries #msg-card-<card> — scroll that card into view
+    // (below the sticky tab bar) instead of landing at the top.
+    try {
+      var cardHash = (window.location.hash || '').match(/^#(msg-card-[a-z-]+)$/);
+      if (cardHash) {
+        var cardEl = document.getElementById(cardHash[1]);
+        if (cardEl && cardEl.scrollIntoView) cardEl.scrollIntoView({ block: 'start' });
+      }
+    } catch (e) {}
   } catch (e) {
     /* Tabs are progressive enhancement — a failure here must never
        break the Settings form. Without the JS class every panel
@@ -255,7 +276,251 @@ var L=['Too weak','Weak','Fair','Good','Strong','Very strong'],C=['#dc2626','#dc
 bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password strength: '+(v?L[sc]:'—');});
 }catch(e){}})();
 
-/* fix/messages-pro: live-chat toggle updates Message Status pill */
-(function(){if(typeof document==='undefined'||!document.querySelector)return;var t=document.querySelector('input[name="live_chat_enabled"]'),p=document.querySelector('[data-msg-pill="livechat"]');if(!t||!p)return;t.addEventListener('change',function(){var conn=p.getAttribute('data-lc-connected')==='1';
-p.textContent='Live Chat: '+(!t.checked?'Off':(conn?'On · Connected':'On · Not connected'));
-p.classList.toggle('is-on',t.checked&&conn);p.classList.toggle('is-off',!(t.checked&&conn));});})();
+/* fix/messages-pro2: Messages tab — control-source disabling,
+   live status pills with Unsaved, inline validation, remove-login
+   modal, template preview. Defensive: no-ops without the markup. */
+(function () {
+  'use strict';
+  try {
+    if (typeof document === 'undefined') return;
+    var panel = document.getElementById('settings-panel-messages');
+    if (!panel) return;
+    function q(sel) { return panel.querySelector(sel); }
+    function qa(sel) { return Array.prototype.slice.call(panel.querySelectorAll(sel)); }
+    function field(name) { return panel.querySelector('[name="' + name + '"]'); }
+
+    /* --- inline errors --- */
+    function setError(name, msg) {
+      var box = panel.querySelector('[data-error-for="' + name + '"]');
+      var el = field(name);
+      if (box) { box.textContent = msg || ''; box.hidden = !msg; }
+      if (el) {
+        if (msg) el.setAttribute('aria-invalid', 'true');
+        else el.removeAttribute('aria-invalid');
+      }
+      return !msg;
+    }
+    function bdOk(v) {
+      var p = String(v || '').replace(/[^0-9+]/g, '');
+      if (p.indexOf('+880') === 0) p = '0' + p.slice(4);
+      else if (p.indexOf('880') === 0) p = '0' + p.slice(3);
+      return /^01[3-9][0-9]{8}$/.test(p);
+    }
+    function httpsOk(v) {
+      try { var u = new URL(String(v || '').trim()); return u.protocol === 'https:' && u.hostname.indexOf('.') > 0; }
+      catch (e) { return false; }
+    }
+    var validators = {
+      whatsapp_number: function (el) {
+        var v = el.value.trim();
+        return setError('whatsapp_number', (!v || bdOk(v)) ? '' :
+          'Not a valid Bangladesh number. Use 01XXXXXXXXX or +8801XXXXXXXXX, or leave blank for the shop phone.');
+      },
+      chat_service_url: function (el) {
+        var v = el.value.trim();
+        return setError('chat_service_url', (!v || httpsOk(v)) ? '' :
+          'Must be a full https address, like https://expert.goince.com');
+      },
+      sms_endpoint: function (el) {
+        var v = el.value.trim();
+        return setError('sms_endpoint', (!v || httpsOk(v)) ? '' :
+          'Must be a full https address, like https://api.example.com/send');
+      },
+      whatsapp_phone_number_id: function (el) {
+        var v = el.value.trim();
+        return setError('whatsapp_phone_number_id', (!v || /^\d+$/.test(v)) ? '' :
+          'Numbers only — this is the Meta code, not your phone number.');
+      },
+      whatsapp_template_name: function (el) {
+        var v = el.value.trim();
+        return setError('whatsapp_template_name', (!v || /^[a-z0-9_]+$/.test(v)) ? '' :
+          'Small letters, numbers and underscore only, like invoice_pdf.');
+      },
+      chat_login_email: function (el) {
+        var v = el.value.trim();
+        return setError('chat_login_email', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? '' :
+          'Type a valid email address, like you@example.com.');
+      },
+      chat_login_password: function (el) {
+        return setError('chat_login_password', el.value.length >= 8 ? '' :
+          'At least 8 characters.');
+      },
+      chat_login_password_confirm: function (el) {
+        var pw = field('chat_login_password');
+        return setError('chat_login_password_confirm',
+          (!el.value || (pw && el.value === pw.value)) ? '' :
+          'Passwords do not match — type the same password again.');
+      },
+    };
+    function smsReadyError() {
+      var en = field('sms_enabled');
+      if (!en || !en.checked) return setError('sms_enabled', '');
+      var prov = field('sms_provider');
+      var ep = field('sms_endpoint');
+      var key = field('sms_api_key');
+      var keySaved = !!panel.querySelector('#msg-card-sms .msg-pill.is-on');
+      var ok = prov && prov.value === 'generic' && ep && httpsOk(ep.value) &&
+        ((key && key.value.trim()) || keySaved);
+      return setError('sms_enabled', ok ? '' :
+        'SMS is ON but not ready: choose the provider, add its https web address and API key — or switch SMS off.');
+    }
+    Object.keys(validators).forEach(function (name) {
+      var el = field(name);
+      if (el) el.addEventListener('input', function () {
+        validators[name](el);
+        if (name === 'chat_login_password') {
+          var c = field('chat_login_password_confirm');
+          if (c && c.value) validators.chat_login_password_confirm(c);
+        }
+        if (name === 'sms_endpoint') smsReadyError();
+      });
+    });
+    ['sms_enabled', 'sms_provider'].forEach(function (name) {
+      var el = field(name);
+      if (el) el.addEventListener('change', smsReadyError);
+    });
+    var smsKey = field('sms_api_key');
+    if (smsKey) smsKey.addEventListener('input', smsReadyError);
+
+    /* Block a card save while its fields are invalid. */
+    var CARD_FIELDS = {
+      whatsapp: ['whatsapp_number'],
+      sms: ['sms_endpoint'],
+      invoice: ['whatsapp_phone_number_id', 'whatsapp_template_name'],
+    };
+    var form = document.querySelector('.settings-form');
+    if (form) form.addEventListener('submit', function (e) {
+      var btn = e.submitter;
+      var card = btn && btn.name === 'messages_card' ? btn.value : null;
+      if (!card) return;
+      var ok = true;
+      (CARD_FIELDS[card] || []).forEach(function (name) {
+        var el = field(name);
+        if (el && !el.disabled && !validators[name](el)) ok = false;
+      });
+      if (card === 'sms' && !smsReadyError()) ok = false;
+      if (!ok) {
+        e.preventDefault();
+        var bad = panel.querySelector('[aria-invalid="true"]');
+        if (bad) { bad.focus(); if (bad.scrollIntoView) bad.scrollIntoView({ block: 'center' }); }
+      }
+    });
+    /* Connection + chat-login forms validate too. */
+    function guardForm(formId, names) {
+      var f = document.getElementById(formId);
+      if (!f) return;
+      f.addEventListener('submit', function (e) {
+        var ok = true;
+        names.forEach(function (name) {
+          var el = field(name);
+          if (el && !validators[name](el)) ok = false;
+        });
+        if (!ok) {
+          e.preventDefault();
+          var bad = panel.querySelector('[aria-invalid="true"]');
+          if (bad) { bad.focus(); if (bad.scrollIntoView) bad.scrollIntoView({ block: 'center' }); }
+        }
+      });
+    }
+    guardForm('chat-connection-form', ['chat_service_url']);
+    guardForm('chat-login-form',
+      ['chat_login_email', 'chat_login_password', 'chat_login_password_confirm']);
+
+    /* --- control source: disable/grey immediately, before save --- */
+    var radios = qa('input[name="control_source"]');
+    function applyControlSource() {
+      var chosen = radios.filter(function (r) { return r.checked; })[0];
+      var fromChat = chosen && chosen.value === 'chat';
+      qa('[data-control-target]').forEach(function (el) { el.disabled = !!fromChat; });
+      qa('[data-control-card]').forEach(function (card) {
+        card.classList.toggle('is-controlled-elsewhere', !!fromChat);
+      });
+      var note = q('[data-controlled-note]');
+      if (note) note.hidden = !fromChat;
+    }
+    radios.forEach(function (r) { r.addEventListener('change', applyControlSource); });
+    applyControlSource();
+
+    /* --- live pills + Unsaved labels --- */
+    var initial = {};
+    ['live_chat_enabled', 'whatsapp_float_enabled', 'whatsapp_number', 'control_source']
+      .forEach(function (name) {
+        var els = qa('[name="' + name + '"]');
+        initial[name] = els.map(function (el) {
+          return el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value;
+        }).join('|');
+      });
+    function changed(name) {
+      var els = qa('[name="' + name + '"]');
+      return els.map(function (el) {
+        return el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value;
+      }).join('|') !== initial[name];
+    }
+    function refreshPills() {
+      var lc = field('live_chat_enabled');
+      var pill = q('[data-msg-pill="livechat"]');
+      if (lc && pill) {
+        var conn = pill.getAttribute('data-lc-connected') === '1';
+        pill.textContent = 'Live Chat: ' + (!lc.checked ? 'Off'
+          : (conn ? 'On · Connected' : 'On · Not connected'))
+          + (changed('live_chat_enabled') ? ' · Unsaved' : '');
+        pill.classList.toggle('is-on', lc.checked && conn);
+        pill.classList.toggle('is-off', !(lc.checked && conn));
+      }
+      var wa = field('whatsapp_float_enabled');
+      var num = field('whatsapp_number');
+      var waPill = q('[data-msg-pill="whatsapp"]');
+      if (wa && waPill) {
+        var unsaved = changed('whatsapp_float_enabled') || changed('whatsapp_number');
+        waPill.textContent = 'WhatsApp Button: ' + (wa.checked ? 'On' : 'Off')
+          + (num && num.value.trim() ? ' · ' + num.value.trim() : '')
+          + (unsaved ? ' · Unsaved' : '');
+        waPill.classList.toggle('is-on', wa.checked);
+        waPill.classList.toggle('is-off', !wa.checked);
+      }
+      var map = {
+        control: ['control_source'],
+        whatsapp: ['whatsapp_number', 'whatsapp_float_enabled'],
+        livechat: ['live_chat_enabled'],
+      };
+      Object.keys(map).forEach(function (card) {
+        var tag = panel.querySelector('[data-unsaved-for="' + card + '"]');
+        if (tag) tag.hidden = !map[card].some(changed);
+      });
+    }
+    panel.addEventListener('input', refreshPills);
+    panel.addEventListener('change', refreshPills);
+    refreshPills();
+
+    /* --- template preview follows the typed name --- */
+    var tpl = field('whatsapp_template_name');
+    var preview = q('[data-template-preview]');
+    if (tpl && preview) tpl.addEventListener('input', function () {
+      preview.textContent = 'Template "' + (tpl.value.trim() || 'invoice_pdf')
+        + '" preview: "Hello, your Goince invoice is attached. Total: ৳990. Thank you!"';
+    });
+
+    /* --- remove chat login: in-page confirm modal --- */
+    var modal = document.querySelector('[data-remove-modal]');
+    var openBtn = panel.querySelector('[data-open-remove-modal]');
+    if (modal && openBtn) {
+      var lastFocus = null;
+      function openModal() {
+        lastFocus = document.activeElement;
+        modal.hidden = false;
+        var cancel = modal.querySelector('[data-close-remove-modal].btn-secondary');
+        if (cancel) cancel.focus();
+      }
+      function closeModal() {
+        modal.hidden = true;
+        if (lastFocus && lastFocus.focus) lastFocus.focus();
+      }
+      openBtn.addEventListener('click', openModal);
+      Array.prototype.slice.call(modal.querySelectorAll('[data-close-remove-modal]'))
+        .forEach(function (el) { el.addEventListener('click', closeModal); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.hidden) closeModal();
+      });
+    }
+  } catch (e) { /* progressive enhancement only */ }
+})();

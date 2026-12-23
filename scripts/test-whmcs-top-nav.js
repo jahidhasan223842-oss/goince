@@ -197,7 +197,7 @@ check('dropdown buttons carry aria-haspopup + aria-expanded',
   headerEjs.includes('data-topnav-btn aria-haspopup="true" aria-expanded="false"'),
   'aria attributes missing');
 check('Dashboard is a direct top nav link (not a dropdown)',
-  headerEjs.includes('class="admin-topnav-link') && headerEjs.includes('>🏠 Dashboard</a>'),
+  headerEjs.includes('class="admin-topnav-link') && headerEjs.includes('>Dashboard</a>'),
   'dashboard topnav link missing');
 check('top nav and drawer share one _navGroups array (no drift)',
   headerEjs.includes('const _navGroups = [') &&
@@ -217,7 +217,7 @@ check('drawer keeps the hamburger target ids (admin-sidebar + overlay)',
 check('View Site appears twice in the header source (globe icon on the bar + text link in the drawer)',
   // fix/whmcs-one-line-topbar: the bar has a 🌐 icon link (aria-label),
   // the drawer keeps the full "🌐 View Site" text link.
-  (headerEjs.match(/🌐 View Site/g) || []).length === 1 &&
+  (headerEjs.match(/>View Site<\/a>/g) || []).length === 1 &&
   headerEjs.includes('aria-label="View Site"'),
   'View Site not in both places');
 check('dropdown module wires the top nav dropdowns (click latch, focus-out close, shared Esc/outside-click)',
@@ -355,7 +355,7 @@ function navSlice(html, marker) {
   // the full text link in the drawer.
   check('View Site is on the top bar (globe icon) and in the drawer; Logout is only in the profile menu',
     dash.includes('admin-topbar-icon-link') && dash.includes('aria-label="View Site"') && !topnav.includes('/admin/logout') &&
-    drawer.includes('🌐 View Site') && !drawer.includes('/admin/logout') &&
+    drawer.includes('>View Site</a>') && !drawer.includes('/admin/logout') &&
     dash.includes('admin-profile-menu-link admin-profile-menu-logout'),
     'View Site missing from a nav, or a standalone Logout remains');
   check('top nav and drawer both list every link (Products…Roles, 22 links)',
