@@ -1,6 +1,6 @@
 const fs=require('fs');let p=0,f=0;const c=(n,ok)=>{ok?p++:(f++,console.log('FAIL',n))};
 const css=fs.readFileSync('public/css/style.css','utf8');
-const block=css.slice(css.indexOf('Profile Midnight Neon'));
+const _n=css.indexOf('Profile Midnight Neon');const _v=css.indexOf('fix/visual-fix');const block=css.slice(_n,_v>_n?_v:undefined);
 c('neon block',block.length>0);
 c('deep navy dark',block.includes('#0b1226')&&block.includes('#111c3a'));
 c('cyan violet gradient',block.includes('linear-gradient(135deg,#22d3ee,#a855f7)'));
