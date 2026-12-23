@@ -207,6 +207,31 @@ if(e.target.name==='checkout_guest_allowed'){var w=form.querySelector('[data-gue
 form.addEventListener('input',function(e){if(e.target.name==='gateway_store_id'||e.target.name==='gateway_store_password')gateway();});
 gateway();
 var g=form.querySelector('[name="checkout_guest_allowed"]'),w=form.querySelector('[data-guest-warn]');if(g&&w)w.hidden=g.checked;
+/* fix/checkout-pro: live checkout summary, pills and contradiction
+   warning (COD off but reassurance still promises COD). */
+function checkoutSummary(){
+var sum=form.querySelector('[data-co-summary]');if(!sum)return;
+var guest=form.querySelector('[name="checkout_guest_allowed"]'),cod=form.querySelector('[name="checkout_cod_allowed"]'),
+minEl=form.querySelector('[name="checkout_min_order_amount"]'),re=form.querySelector('[name="checkout_show_reassurance"]');
+var guestOn=!!(guest&&guest.checked),codOn=!!(cod&&cod.checked);
+var min=Math.max(0,parseInt(minEl&&minEl.value,10)||0);
+sum.textContent=(guestOn?'Anyone can order — no account needed. ':'Customers must create an account and sign in before ordering. ')
++(codOn?'Cash on Delivery is offered (products that turn COD off still hide it). ':'Cash on Delivery is hidden for every product. ')
++(min>0?'Orders under ৳'+min+' (product total, before delivery) cannot be placed.':'There is no minimum order amount.');
+function pill(sel,text,cls){var el=form.querySelector(sel);if(el){el.textContent=text;el.className='settings-pay-pill '+cls;}}
+pill('[data-co-pill-guest]','Guest checkout: '+(guestOn?'Allowed':'Off — account required'),guestOn?'is-on':'is-warn');
+pill('[data-co-pill-cod]','Cash on Delivery: '+(codOn?'Offered':'Hidden'),codOn?'is-on':'is-off');
+pill('[data-co-pill-min]','Minimum order: '+(min>0?'৳'+min:'None'),min>0?'is-warn':'is-off');
+var fields=[['Email','checkout_email_mode'],['Area / Thana','checkout_area_mode'],['House / Road / Landmark & Village','checkout_address_line_mode']];
+var req=fields.filter(function(f){var el=form.querySelector('[name="'+f[1]+'"]');return el&&el.value==='required';}).map(function(f){return f[0];});
+pill('[data-co-pill-required]','Also required: '+(req.length?req.join(', '):'nothing extra'),'is-off');
+var warn=form.querySelector('[data-co-warning]');
+if(warn){var msg=(!codOn&&re&&re.checked)?'Cash on Delivery is off, but the reassurance lines still say "Cash on Delivery available" — untick them below, or turn COD back on.':'';
+warn.textContent=msg;warn.hidden=!msg;}
+var gw=form.querySelector('[data-guest-warn]');if(gw)gw.hidden=guestOn;}
+form.addEventListener('change',function(e){if(/^checkout_/.test(e.target.name||''))checkoutSummary();});
+form.addEventListener('input',function(e){if(e.target.name==='checkout_min_order_amount')checkoutSummary();});
+checkoutSummary();
 var pw=document.getElementById('secret-new-password'),bar=document.getElementById('admin-pass-strength-bar'),txt=document.getElementById('admin-pass-strength-text');
 if(pw&&bar&&txt)pw.addEventListener('input',function(){var v=pw.value,sc=0;if(v.length>=6)sc++;if(v.length>=10)sc++;if(/[a-z]/.test(v)&&/[A-Z]/.test(v))sc++;if(/\d/.test(v))sc++;if(/[^A-Za-z0-9]/.test(v))sc++;
 var L=['Too weak','Weak','Fair','Good','Strong','Very strong'],C=['#dc2626','#dc2626','#f59e0b','#f59e0b','#16a34a','#16a34a'];

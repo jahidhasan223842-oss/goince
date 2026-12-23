@@ -183,7 +183,7 @@ const PANEL_MARKERS = {
   // Payments holds the gateway only now — checkout controls and the
   // delivery sections are their own tabs again.
   payments: ['name="payment_mode"', 'name="gateway_store_id"', 'Mobile Banking Numbers', '/admin/payment-methods'],
-  checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Fields, Sections',
+  checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout Fields',
     'name="checkout_show_order_summary"', 'name="checkout_cod_allowed"'],
   customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Loyalty, Referrals'],
   delivery: ['name="delivery_charge_inside"', 'name="delivery_charge_outside"', 'name="courier_provider"',
