@@ -166,6 +166,32 @@ const EXPECTED_NAMES = [
   'winback_discount_percent',
   'winback_enabled',
   'youtube_url',
+  // All messaging keys (Admin > Settings > Messages cards).
+  'chat_alert_email',
+  'chat_telegram_bot_token',
+  'chat_telegram_chat_id',
+  'chat_turn_api_token',
+  'chat_turn_enabled',
+  'chat_turn_key_id',
+  'chat_widget_api_secret',
+  'clear_chat_telegram_bot_token',
+  'clear_chat_turn_api_token',
+  'clear_chat_widget_api_secret',
+  'clear_email_pass',
+  'clear_instagram_access_token',
+  'clear_messenger_access_token',
+  'clear_sms_api_key',
+  'clear_vapid_private_key',
+  'clear_whatsapp_access_token',
+  'email_pass',
+  'email_smtp_host',
+  'email_smtp_port',
+  'email_user',
+  'instagram_access_token',
+  'instagram_username',
+  'line_id',
+  'messenger_access_token',
+  'messenger_page_id',
 ];
 
 const TABS = [
@@ -186,11 +212,11 @@ const PANEL_MARKERS = {
   payments: ['name="payment_mode"', 'name="gateway_store_id"', 'Mobile Banking Numbers', '/admin/payment-methods'],
   checkout: ['name="checkout_email_mode"', 'name="checkout_min_order_amount"', 'Checkout Fields',
     'name="checkout_show_order_summary"', 'name="checkout_cod_allowed"'],
-  customers: ['name="loyalty_enabled"', 'name="winback_days"', 'name="vapid_public_key"', 'Loyalty, Referrals'],
+  customers: ['name="loyalty_enabled"', 'name="winback_days"', 'Loyalty, Referrals'],
   delivery: ['name="delivery_charge_inside"', 'name="delivery_charge_outside"', 'name="courier_provider"',
     'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info',
     'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
-  messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Invoice Sending'],
+  messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Invoice Sending', 'name="vapid_public_key"', 'name="chat_turn_key_id"', 'name="email_pass"'],
   system: ['name="backup_retention_days"', 'Database Backups'],
 };
 
@@ -375,9 +401,10 @@ function runScenario(opts) {
 
   if (html) {
     const renderedNames = namesInSource(mainFormSlice(html)).concat(namesInSource(html.slice(html.indexOf('change-password'))));
+    // clear_* remove ticks render only when a secret is saved.
     check('render: every snapshot name renders in the page (main form + password form)',
-      EXPECTED_NAMES.every((n) => renderedNames.includes(n)),
-      'missing in render: ' + EXPECTED_NAMES.filter((n) => !renderedNames.includes(n)).join(', '));
+      EXPECTED_NAMES.filter((n) => !n.startsWith('clear_')).every((n) => renderedNames.includes(n)),
+      'missing in render: ' + EXPECTED_NAMES.filter((n) => !n.startsWith('clear_') && !renderedNames.includes(n)).join(', '));
     check('render: CSRF hidden field still renders in the main form',
       mainFormSlice(html).includes('name="_csrf" value="test-csrf"'));
     check('render: main form keeps its action, POST + multipart (logo uploads) untouched',
@@ -442,7 +469,7 @@ function runScenario(opts) {
     // ---------- 5. NO sticky save bar on Settings + hidden tab field + server active tab ----------
     const mainFormHtml = mainFormSlice(html);
     check('sticky: NO save bar; in-panel saves top+end per tab (fix/settings-fix4)',
-      !settingsEjs.includes('settings-save-bar') && (mainFormHtml.match(/data-settings-save=/g) || []).length === 6 && (mainFormHtml.match(/name="messages_card"/g) || []).length === 5);
+      !settingsEjs.includes('settings-save-bar') && (mainFormHtml.match(/data-settings-save=/g) || []).length === 6 && (mainFormHtml.match(/name="messages_card"/g) || []).length === 11);
     check('sticky: the "stays at the top while you scroll" wording is gone from the page intro',
       !html.includes('stays at the top while you scroll'));
     check('sticky: the hidden settings_tab field renders first in the form (default shop)',
@@ -461,7 +488,7 @@ function runScenario(opts) {
     check('one form: no save bar; each panel hard-coded own label x2 (fix/settings-fix4)',
       !html.includes('settings-save-bar') && TABS.filter((t) => t.id !== 'messages').every((t) =>
         (panelSlice(html, t.id).match(new RegExp('data-settings-save="' + t.id + '"', 'g')) || []).length === 1)
-        && (panelSlice(html, 'messages').match(/name="messages_card"/g) || []).length === 5);
+        && (panelSlice(html, 'messages').match(/name="messages_card"/g) || []).length === 11);
     check('one form: tab buttons are type="button" (clicking a tab never submits)',
       (html.match(/<button type="button" class="settings-tab"/g) || []).length === 7);
 

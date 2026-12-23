@@ -471,13 +471,13 @@ const adminBaseLocals = {
   check('permissions: campaigns.manage is registered (Communication group — role editor shows it, Owner gets it)',
     permissionsJs.includes("'campaigns.manage'"));
   check('email: config/email.js exports a generic sendMail used by retention',
-    emailJs.includes('async function sendMail(') && emailJs.includes('sendMail }'));
+    emailJs.includes('async function sendMail(') && emailJs.includes('sendMail,'));
 
   // ================= Wiring: views + nav =================
   check('nav: admin header has Campaigns (Communication) + Abandoned Carts (Sales) links, no new top-nav group',
     headerEjs.includes("'/admin/campaigns'") && headerEjs.includes("'/admin/abandoned-carts'") && !headerEjs.includes('Retention'));
   check('settings view: Retention section with loyalty / referral / win-back / notifications / campaigns / VAPID fields',
-    settingsEjs.includes('Retention — Loyalty Points') && settingsEjs.includes('name="loyalty_earn_per"') &&
+    settingsEjs.includes('Loyalty, Referrals') && settingsEjs.includes('name="loyalty_earn_per"') &&
     settingsEjs.includes('name="referral_reward_points"') && settingsEjs.includes('name="winback_days"') &&
     settingsEjs.includes('name="campaigns_enabled"') && settingsEjs.includes('name="vapid_public_key"') &&
     settingsEjs.includes('name="vapid_private_key"') && settingsEjs.includes('Gmail App Password'));
@@ -581,8 +581,8 @@ const adminBaseLocals = {
         products: [], message: null, pwMessage: null,
       }));
     check('render: admin Settings renders the Retention section (loyalty, win-back, campaigns, VAPID)',
-      setHtml.includes('Retention — Loyalty Points') && setHtml.includes('name="loyalty_earn_per"') &&
-      setHtml.includes('name="vapid_public_key"') && setHtml.includes('Save Settings'));
+      setHtml.includes('Loyalty, Referrals') && setHtml.includes('name="loyalty_earn_per"') &&
+      setHtml.includes('name="vapid_public_key"') && setHtml.includes('Save Push Notifications'));
   } catch (e) {
     check('render: admin Settings renders the Retention section', false, e.message);
   }

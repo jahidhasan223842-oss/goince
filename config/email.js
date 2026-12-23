@@ -1,24 +1,31 @@
 // Helper for sending order confirmation emails.
-// To make this work, set EMAIL_USER and EMAIL_PASS in the .env file.
-// If using Gmail: you'll need to create an "App Password" (a normal Gmail password won't work).
+// Email login is set in Admin > Settings > Messages > Email
+// (saved DB values win); EMAIL_USER / EMAIL_PASS in .env are only
+// the fallback. If using Gmail: you'll need an "App Password"
+// (a normal Gmail password won't work).
 // Guide: Google Account -> Security -> 2-Step Verification on -> App Passwords -> generate.
 
 const nodemailer = require('nodemailer');
+const { resolveEmailConfig } = require('../lib/messaging-keys');
 
-let transporter = null;
-
-// The transporter is only created if email config is provided; otherwise sending emails is skipped
-if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS
-    }
-  });
+// DB settings pushed in by the settings loader / save routes
+// (server.js site chrome + routes/admin.js), like the chat
+// connection. No restart needed after saving a new App Password.
+let dbSettings = {};
+let transportFactory = (opts) => nodemailer.createTransport(opts);
+function setEmailDbSettings(settings) { dbSettings = settings || {}; }
+function emailConfig() { return resolveEmailConfig(dbSettings, process.env); }
+function getTransporter() {
+  const cfg = emailConfig();
+  if (!cfg.configured) return null;
+  return transportFactory(cfg.host
+    ? { host: cfg.host, port: cfg.port, secure: cfg.port === 465, auth: { user: cfg.user, pass: cfg.pass } }
+    : { service: 'gmail', auth: { user: cfg.user, pass: cfg.pass } });
 }
+const NOT_CONFIGURED = 'Email is not set up yet — add the email address and App Password in Admin > Settings > Messages > Email first.';
 
 async function sendOrderConfirmation(toEmail, order) {
+  const transporter = getTransporter();
   if (!transporter || !toEmail) return; // Silently skip if email isn't configured or there's no customer email
 
   const logoUrl = `${order.siteUrl || ''}/icons/icon-512.png`;
@@ -133,7 +140,7 @@ We'll notify you once your order ships.
 
   try {
     await transporter.sendMail({
-      from: `"Goince" <${process.env.EMAIL_USER}>`,
+      from: `"Goince" <${emailConfig().user}>`,
       to: toEmail,
       subject: `Your Goince Order #${order.id} is Confirmed!`,
       text,
@@ -147,11 +154,12 @@ We'll notify you once your order ships.
 }
 
 async function sendPasswordResetEmail(toEmail, userName, resetLink) {
+  const transporter = getTransporter();
   if (!transporter || !toEmail) return false; // Return false if email isn't configured; the caller shows a fallback
 
   try {
     await transporter.sendMail({
-      from: `"Goince" <${process.env.EMAIL_USER}>`,
+      from: `"Goince" <${emailConfig().user}>`,
       to: toEmail,
       subject: 'Reset Your Goince Password',
       text: `Hi ${userName},
@@ -173,29 +181,26 @@ This link is valid for 1 hour. If you didn't request this, you can safely ignore
 }
 
 async function sendTestEmail(toEmail) {
-  // Used by the admin panel's "Test Email" button — the result is shown right on
-  // screen, so there's no need to dig through server logs
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    return { success: false, error: 'EMAIL_USER or EMAIL_PASS is empty in the .env file.' };
-  }
-  if (!transporter) {
-    return { success: false, error: 'Email transporter was not created (unknown reason).' };
-  }
+  // Used by the admin panel's test buttons — the result is shown
+  // right on screen, so there's no need to dig through server logs.
+  // The error never includes the password/App Password.
+  const transporter = getTransporter();
+  if (!transporter) return { success: false, error: NOT_CONFIGURED };
   try {
     await transporter.sendMail({
-      from: `"Goince" <${process.env.EMAIL_USER}>`,
+      from: `"Goince" <${emailConfig().user}>`,
       to: toEmail,
       subject: 'Goince Test Email',
-      text: `This is a test email. If you're reading this, Goince's email system is working correctly!`
+      text: 'This is a test email. If you are reading this, Goince email is working correctly!',
     });
     return { success: true };
   } catch (err) {
-    return { success: false, error: err.message, code: err.code, response: err.response };
+    return { success: false, error: err.message, code: err.code };
   }
 }
 
 function isEmailConfigured() {
-  return !!(process.env.EMAIL_USER && process.env.EMAIL_PASS);
+  return emailConfig().configured;
 }
 
 // Send an invoice email for an order, with the PDF attached.
@@ -205,9 +210,10 @@ function isEmailConfigured() {
 // Returns { ok: true } or { ok: false, error } — never throws.
 async function sendInvoiceEmail(toEmail, invoice) {
   if (!isEmailConfigured()) {
-    return { ok: false, error: 'Email is not configured yet — set EMAIL_USER and EMAIL_PASS in the .env file first.' };
+    return { ok: false, error: NOT_CONFIGURED };
   }
   if (!toEmail) return { ok: false, error: 'Customer email address is required.' };
+  const transporter = getTransporter();
   const order = invoice.order;
   const itemRows = invoice.items.map(item => {
     const lineTotal = (Number(item.price) * Number(item.quantity)).toFixed(2);
@@ -257,7 +263,7 @@ async function sendInvoiceEmail(toEmail, invoice) {
   </div>`;
   try {
     await transporter.sendMail({
-      from: `"Goince" <${process.env.EMAIL_USER}>`,
+      from: `"Goince" <${emailConfig().user}>`,
       to: toEmail,
       subject: `Your Goince Invoice ${invoice.invoiceNo} (Order #${order.id})`,
       text: `Hi ${order.customer_name},\n\nYour invoice ${invoice.invoiceNo} for order #${order.id} is attached as a PDF.\nTotal: ৳${Number(invoice.total).toFixed(2)} | Paid: ৳${Number(invoice.paid).toFixed(2)} | Due: ৳${Number(invoice.due).toFixed(2)}\n\n- Team Goince`,
@@ -276,18 +282,19 @@ async function sendInvoiceEmail(toEmail, invoice) {
 // referral / win-back / abandoned-cart / back-in-stock / order-status
 // / price-drop / campaign senders in lib/retention.js.
 // Returns { ok: true } or { ok: false, error } — NEVER throws, and
-// silently skips (ok: false, 'not-configured') when EMAIL_USER /
-// EMAIL_PASS are not set in .env yet, so no retention feature can
+// silently skips (ok: false, 'not-configured') when no email
+// login is saved yet, so no retention feature can
 // crash the shop or spam anyone before donal provides the Gmail App
 // Password. Callers log + skip on ok: false.
 async function sendMail(toEmail, subject, text, html) {
   if (!isEmailConfigured()) {
-    return { ok: false, error: 'Email is not configured yet — set EMAIL_USER and EMAIL_PASS in the .env file first.' };
+    return { ok: false, error: NOT_CONFIGURED };
   }
   if (!toEmail) return { ok: false, error: 'Recipient email address is required.' };
+  const transporter = getTransporter();
   try {
     await transporter.sendMail({
-      from: `"Goince" <${process.env.EMAIL_USER}>`,
+      from: `"Goince" <${emailConfig().user}>`,
       to: toEmail,
       subject,
       text: text || '',
@@ -300,4 +307,10 @@ async function sendMail(toEmail, subject, text, html) {
   }
 }
 
-module.exports = { sendOrderConfirmation, sendPasswordResetEmail, sendTestEmail, isEmailConfigured, sendInvoiceEmail, sendMail };
+module.exports = {
+  sendOrderConfirmation, sendPasswordResetEmail, sendTestEmail,
+  isEmailConfigured, sendInvoiceEmail, sendMail,
+  setEmailDbSettings, emailConfig,
+  // Tests only: swap the nodemailer transport factory (mocked SMTP).
+  _setTransportFactory: (fn) => { transportFactory = fn; },
+};

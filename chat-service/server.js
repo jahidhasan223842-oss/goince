@@ -5545,9 +5545,74 @@ function createApp(db, options) {
     }
   });
 
+  // Messaging-keys status for the shop admin Messages tab: which
+  // keys are saved here + the non-secret ids, so the shop cards
+  // show the real state. Secret VALUES never leave this service.
+  function messagingKeysStatus(cfg) {
+    return {
+      turnEnabled: cfg.turnEnabled === true,
+      turnKeyId: cfg.turnKeyId || '',
+      turnTokenSet: !!cfg.turnApiToken,
+      telegramTokenSet: !!cfg.telegramBotToken,
+      telegramChatId: cfg.telegramChatId || '',
+      alertEmail: cfg.alertEmail || '',
+      messengerPageId: cfg.messengerPageId || '',
+      messengerTokenSet: !!cfg.messengerAccessToken,
+      instagramUsername: cfg.instagramUsername || '',
+      instagramTokenSet: !!cfg.instagramAccessToken,
+      lineId: cfg.lineId || '',
+      widgetSecretSet: !!cfg.widgetApiSecret,
+    };
+  }
+  app.get('/api/admin/messaging-keys-status', requireServiceSecret, async (req, res) => {
+    try {
+      const cfg = await getConfig(true);
+      res.json({ success: true, keys: messagingKeysStatus(cfg) });
+    } catch (err) {
+      console.error('Chat service: messaging-keys-status error:', err && err.message);
+      res.status(500).json({ error: 'Could not read messaging keys status.' });
+    }
+  });
+  // Test a saved key from the shop admin (TURN / Telegram). Uses
+  // the values saved in THIS service's DB — exactly what calls and
+  // alerts will use. No secret is returned or logged.
+  app.post('/api/admin/messaging-keys/test', requireServiceSecret, async (req, res) => {
+    try {
+      const kind = String((req.body || {}).kind || '');
+      const cfg = await getConfig(true);
+      if (kind === 'turn') {
+        if (!cfg.turnKeyId || !cfg.turnApiToken) {
+          return res.json({ success: true, ok: false, reason: 'No Cloudflare TURN Key ID / Secret is saved yet.' });
+        }
+        const result = await turnClient.testConnection({ ...cfg, turnEnabled: true });
+        return res.json({ success: true, ok: !!result.ok,
+          reason: result.ok ? 'Cloudflare accepted the TURN key. Calls can use the relay on strict networks.'
+            : 'Cloudflare did not accept the TURN key. Check the Key ID and Secret, then test again.' });
+      }
+      if (kind === 'telegram') {
+        if (!cfg.telegramBotToken || !cfg.telegramChatId) {
+          return res.json({ success: true, ok: false, reason: 'Telegram Bot Token and Chat ID are both needed first.' });
+        }
+        const ok = await telegramNotify('Goince live chat: Telegram test message.');
+        return res.json({ success: true, ok: !!ok,
+          reason: ok ? 'Telegram works — a test message was sent.'
+            : 'Telegram test message could not be sent. Check the Bot Token and Chat ID.' });
+      }
+      return res.status(400).json({ error: 'Unknown test.' });
+    } catch (err) {
+      console.error('Chat service: messaging-keys test error:', err && err.message);
+      res.status(500).json({ error: 'The test could not run.' });
+    }
+  });
+
   // Shop-owned values pushed on Settings save: delivery charges +
   // shop name, so canned replies ({delivery_inside}) always show
   // the real current amounts. Secret-guarded like chat-login.
+  // Also every messaging key edited in shop Admin > Settings >
+  // Messages (TURN, Telegram, alert email, Messenger/Instagram,
+  // widget secret): saved into this service's DB config, which is
+  // what calls/alerts/channels actually read. A field that is not
+  // sent keeps its saved value; '' clears it.
   app.post('/api/admin/shop-config', requireServiceSecret, async (req, res) => {
     try {
       const body = req.body || {};
@@ -5565,8 +5630,23 @@ function createApp(db, options) {
       if (_shopControls && typeof body.liveChatEnabled === 'boolean') patch.propertyActive = body.liveChatEnabled;
       if (_shopControls && body.whatsappNumber !== undefined) patch.whatsappNumber = String(body.whatsappNumber || '');
       if (_shopControls && typeof body.whatsappButtonEnabled === 'boolean') patch.whatsappButtonEnabled = body.whatsappButtonEnabled;
+      // Messaging keys (sanitizeConfig cleans/clamps each one).
+      for (const key of ['turnEnabled', 'turnKeyId', 'turnApiToken',
+        'telegramBotToken', 'telegramChatId', 'alertEmail',
+        'messengerPageId', 'messengerAccessToken',
+        'instagramUsername', 'instagramAccessToken', 'lineId',
+        'widgetApiSecret']) {
+        if (body[key] !== undefined) patch[key] = body[key];
+      }
+      const before = await getConfig(true);
+      if (patch.telegramBotToken && !before.telegramWebhookSecret
+        && patch.telegramWebhookSecret === undefined) {
+        patch.telegramWebhookSecret = crypto.randomBytes(16).toString('hex');
+      }
       const cfg = await updateConfig(patch);
-      res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName, emailConfigured: cfg.emailConfigured });
+      if (patch.turnEnabled !== undefined || patch.turnKeyId !== undefined
+        || patch.turnApiToken !== undefined) turnClient.clearCache();
+      res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName, emailConfigured: cfg.emailConfigured, keys: messagingKeysStatus(cfg) });
     } catch (err) {
       console.error('Chat service: shop-config error:', err);
       res.status(500).json({ error: 'Could not save shop config.' });

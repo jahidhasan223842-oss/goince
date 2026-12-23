@@ -98,7 +98,7 @@
 
   <section data-settings-section="channels" data-settings-panel="channels">
     <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">📡</span><div><h2>Channels</h2>
-    <p class="hint">Telegram uses your bot token. Other channels need their provider credentials for live sync.</p></div></div>
+    <p class="hint">Telegram uses your bot token. Other channels need their provider credentials for live sync. These keys can also be edited in the shop Admin &gt; Settings &gt; Messages — both places save the same values here.</p></div></div>
     <% if (typeof telegramTest !== 'undefined' && telegramTest) { %><div class="chat-saved"><%= telegramTest === 'ok' ? 'Telegram test message sent ✅' : 'Telegram test failed — check token and chat ID.' %></div><% } %>
     <form method="POST" action="/admin/settings/channels">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -906,6 +906,7 @@
       <p class="hint"><b>Staying connected:</b> if the browser is closed, sound pauses until the person reopens the page — then the same call resumes.</p>
       <p class="hint">Calls are encrypted peer-to-peer (WebRTC DTLS-SRTP). That is not the WhatsApp/Signal end-to-end protocol, and there is no phone-number (PSTN) calling — both sides need this website/console open.</p>
       <h3 class="chat-settings-subhead">Cloudflare TURN relay (optional)</h3>
+      <p class="hint">These keys can also be edited in the shop Admin &gt; Settings &gt; Messages &gt; Call Relay card — both places save the same values here.</p>
       <% if (typeof isOwner !== 'undefined' && isOwner) { %>
       <input type="hidden" name="turn_present" value="1">
       <% if (typeof turnTest !== 'undefined' && turnTest) { %><div class="chat-saved"><%= turnTest === 'ok' ? 'TURN test passed ✅ — Cloudflare accepted your Key ID and API Token.' : turnTest === 'not-configured' ? 'TURN is not configured yet — add the Key ID and API Token below, then test again.' : 'TURN test failed — Cloudflare did not accept the Key ID / API Token. Check both values and test again. Calls still try a direct connection meanwhile.' %></div><% } %>
