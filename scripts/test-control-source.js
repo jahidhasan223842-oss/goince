@@ -1,0 +1,12 @@
+const fs=require('fs');let p=0,f=0;const c=(n,ok)=>{ok?p++:f++;console.log((ok?'PASS ':'FAIL ')+n)};
+const shop=fs.readFileSync('views/admin/settings.ejs','utf8'),admin=fs.readFileSync('routes/admin.js','utf8'),api=fs.readFileSync('lib/chat-shop-api.js','utf8'),chat=fs.readFileSync('chat-service/server.js','utf8'),cfg=fs.readFileSync('chat-service/lib/chat-config.js','utf8'),cui=fs.readFileSync('chat-service/views/settings.ejs','utf8'),save=fs.readFileSync('lib/settings-save.js','utf8');
+c('master radio both places',shop.includes('name="control_source" value="shop"')&&shop.includes('value="chat"')&&cui.includes('name="control_source" value="chat"')&&cui.includes('value="shop"'));
+c('shop disabled when chat',shop.includes("const _dis=_src==='chat'?'disabled':''")&&shop.includes('Controlled from Live Chat console'));
+c('chat disabled when shop',cui.includes("const _dis = _src === 'shop' ? 'disabled' : ''")&&cui.includes('Controlled from Goince Admin Panel'));
+c('shop preserves when chat',admin.includes('_shopControls ?')&&admin.includes('_csCur.live_chat_enabled'));
+c('chat strips when shop',chat.includes("if (_effSrc !== 'chat') { delete patch.propertyActive;"));
+c('sync shop->chat source',admin.includes('controlSource, ...(_shopControls')&&chat.includes('patch.controlSource'));
+c('sync chat->shop source',chat.includes('controlSource: cfg.controlSource')&&api.includes("writes.push(['control_source', _src])"));
+c('webhook values only chat',api.includes('_chatControls && typeof body.liveChatEnabled'));
+c('config default shop',cfg.includes("controlSource: 'shop'")&&save.includes("'control_source'"));
+console.log(p+'/'+(p+f));process.exit(f?1:0);

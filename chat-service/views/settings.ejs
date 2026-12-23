@@ -153,16 +153,21 @@
       <div class="chat-settings-head"><span class="chat-settings-icon" aria-hidden="true">🟢</span><div><h2>Live Chat &amp; WhatsApp on/off</h2>
       <p class="hint">One place for both buttons customers see on the shop, plus the opening-hours schedule below.</p></div></div>
       <input type="hidden" name="onoff_present" value="1">
+      <% const _src = cfg.controlSource === 'chat' ? 'chat' : 'shop'; const _dis = _src === 'shop' ? 'disabled' : ''; %>
+      <p class="hint"><strong>Control From — Choose One Place.</strong> Live Chat and WhatsApp are controlled from one place only.</p>
+      <label class="chat-check"><input type="radio" name="control_source" value="chat" <%= _src==='chat'?'checked':'' %>><span><strong>Live Chat Console</strong> (here) — control below. The Goince admin option will be off.</span></label>
+      <label class="chat-check"><input type="radio" name="control_source" value="shop" <%= _src==='shop'?'checked':'' %>><span><strong>Goince Admin Panel</strong> — control there. The options below will be off here.</span></label>
+      <% if (_src==='shop') { %><p class="hint"><strong>Controlled from Goince Admin Panel.</strong> The options below are off here. To control from here, choose Live Chat Console above and Save.</p><% } %>
       <label class="chat-check">
-        <input type="checkbox" name="property_active" value="1" <%= cfg.propertyActive !== false ? 'checked' : '' %>>
+        <input type="checkbox" name="property_active" <%= _dis %> value="1" <%= cfg.propertyActive !== false ? 'checked' : '' %>>
         <span>Live Chat on<small>Off hides the chat button and box on the website completely — customers cannot start a chat, send a message or call, and chat never shows Online (the schedule below is ignored while off). WhatsApp below is separate and keeps working.</small></span>
       </label>
       <label class="chat-check">
-        <input type="checkbox" name="whatsapp_button_enabled" value="1" <%= cfg.whatsappButtonEnabled !== false ? 'checked' : '' %>>
+        <input type="checkbox" name="whatsapp_button_enabled" <%= _dis %> value="1" <%= cfg.whatsappButtonEnabled !== false ? 'checked' : '' %>>
         <span>WhatsApp button on<small>Off hides the green WhatsApp button on the shop. It does not affect live chat.</small></span>
       </label>
       <label class="chat-field">WhatsApp number
-        <input type="text" name="whatsapp_number" value="<%= cfg.whatsappNumber || '' %>" maxlength="20" placeholder="e.g. +8801XXXXXXXXX">
+        <input type="text" name="whatsapp_number" <%= _dis %> value="<%= cfg.whatsappNumber || '' %>" maxlength="20" placeholder="e.g. +8801XXXXXXXXX">
         <small>The number the WhatsApp button opens, with country code. Leave blank to use the shop phone number from the shop admin Settings.</small>
       </label>
       <label class="chat-field">Shop Connection Secret (write-only)

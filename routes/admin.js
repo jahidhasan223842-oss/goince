@@ -3698,7 +3698,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
   const pwTab = req.query.pw && allowedTabs.includes('system') ? 'system' : null;
   const firstTab = pwTab || (allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop'));
   const [rows] = await db.query(
-    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'whatsapp_number', 'whatsapp_float_enabled', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'chat_service_url', 'chat_service_secret', 'chat_connection_status', 'chat_connection_status_at', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'whatsapp_number', 'whatsapp_float_enabled', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'control_source', 'chat_service_url', 'chat_service_secret', 'chat_connection_status', 'chat_connection_status_at', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
   );
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   let lastBackup = null; try { const [b] = await db.query('SELECT status, created_at FROM backups ORDER BY created_at DESC LIMIT 1'); lastBackup = b[0] || null; } catch (e) {}
@@ -3804,6 +3804,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     // fix/chat-subdomain-service: live-chat widget on/off (Messages
     // tab checkbox). Default ON.
     liveChatEnabled: get('live_chat_enabled', '1'),
+    controlSource: get('control_source', 'shop') === 'chat' ? 'chat' : 'shop',
     // feat/chat-login-admin-control: Chat Login card (Messages tab).
     // Only the email is stored in the shop (display); the password
     // hash lives on the chat service. The flash code comes back on
@@ -4346,7 +4347,7 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   // Shop tab, so this check only applies to a Shop-tab save — a
   // Delivery-only admin saving Delivery must not be blocked by a
   // Shop field they cannot even see.
-  const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : (activeTab === 'messages' && String(req.body.whatsapp_number || '').trim() && !isValidBdPhone(req.body.whatsapp_number) ? 'WhatsApp number is not a valid Bangladesh number. Use 01XXXXXXXXX or +8801XXXXXXXXX, or leave it blank to use the shop phone number.' : null);
+  const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : (activeTab === 'messages' && req.body.control_source !== 'chat' && String(req.body.whatsapp_number || '').trim() && !isValidBdPhone(req.body.whatsapp_number) ? 'WhatsApp number is not a valid Bangladesh number. Use 01XXXXXXXXX or +8801XXXXXXXXX, or leave it blank to use the shop phone number.' : null);
   // Logo upload: an uploaded file wins; otherwise the URL field value is used; if both are blank, the previous logo stays
   const logoFromFile = (req.files && req.files.logo_file && req.files.logo_file[0]) ? ('/uploads/' + req.files.logo_file[0].filename) : '';
   const faviconFromFile = (req.files && req.files.favicon_file && req.files.favicon_file[0]) ? ('/uploads/' + req.files.favicon_file[0].filename) : '';
@@ -4361,6 +4362,16 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   const safeInside = isNaN(deliveryChargeInside) ? 60 : deliveryChargeInside;
   const safeOutside = isNaN(deliveryChargeOutside) ? 120 : deliveryChargeOutside;
 
+  // feat/control-source: ONE control place. When source=chat the
+  // shop controls are disabled; preserve current values server-side
+  // too (disabled inputs are not submitted).
+  const _csRows = activeTab === 'messages' ? await db.query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('control_source','live_chat_enabled','whatsapp_number','whatsapp_float_enabled')").then(r=>r[0]).catch(()=>[]) : [];
+  const _csCur = {}; _csRows.forEach(r=>{_csCur[r.setting_key]=r.setting_value;});
+  const controlSource = req.body.control_source === 'chat' ? 'chat' : 'shop';
+  const _shopControls = controlSource === 'shop';
+  const _lcVal = _shopControls ? (req.body.live_chat_enabled === '1' ? '1' : '0') : (_csCur.live_chat_enabled ?? '1');
+  const _waNumVal = _shopControls ? formatBdPhoneIntl(req.body.whatsapp_number || '') : (_csCur.whatsapp_number || '');
+  const _waBtnVal = _shopControls ? (req.body.whatsapp_float_enabled === '1' ? '1' : '0') : (_csCur.whatsapp_float_enabled ?? '1');
   const settingsToSave = [
     ['shop_phone', shopPhone],
     ['delivery_charge_inside', String(safeInside)],
@@ -4415,9 +4426,10 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     // fix/chat-subdomain-service: live-chat widget on/off (Admin >
     // Settings > Messages). Unticked saves '0' and the widget does
     // not render on the shop; default ON.
-    ['live_chat_enabled', req.body.live_chat_enabled === '1' ? '1' : '0'],
-    ['whatsapp_number', formatBdPhoneIntl(req.body.whatsapp_number || '')],
-    ['whatsapp_float_enabled', req.body.whatsapp_float_enabled === '1' ? '1' : '0'],
+    ['control_source', controlSource],
+    ['live_chat_enabled', _lcVal],
+    ['whatsapp_number', _waNumVal],
+    ['whatsapp_float_enabled', _waBtnVal],
     ['sms_sender_id', (req.body.sms_sender_id || '').trim()],
     ['sms_endpoint', (req.body.sms_endpoint || '').trim()],
     ['sms_order_status_enabled', req.body.sms_order_status_enabled === '1' ? '1' : '0'],
@@ -4494,7 +4506,7 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
           emailConfigured: isEmailConfigured(),
           // Messages-tab live-chat tick = console card switch.
           ...(activeTab === 'messages'
-            ? { liveChatEnabled: req.body.live_chat_enabled === '1', whatsappNumber: formatBdPhoneIntl(req.body.whatsapp_number || ''), whatsappButtonEnabled: req.body.whatsapp_float_enabled === '1' } : {}),
+            ? { controlSource, ...(_shopControls ? { liveChatEnabled: _lcVal === '1', whatsappNumber: _waNumVal, whatsappButtonEnabled: _waBtnVal === '1' } : {}) } : {}),
         });
         if (!pushed.ok) console.error('Chat shop-config push failed:', pushed.reason);
       } catch (e) { console.error('Chat shop-config push error:', e && e.message); }
@@ -4578,7 +4590,8 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
       orderStatusEnabled: req.body.sms_order_status_enabled === '1' ? '1' : '0',
     },
     // fix/chat-subdomain-service: re-render the live-chat toggle just saved.
-    liveChatEnabled: req.body.live_chat_enabled === '1' ? '1' : '0',
+    liveChatEnabled: _lcVal,
+    controlSource,
     chatConnection: chatConn.publicChatConnection(chatService.chatConnection(), null),
     // feat/chat-login-admin-control: the Chat Login card re-renders
     // with the stored email (the main form never changes it).

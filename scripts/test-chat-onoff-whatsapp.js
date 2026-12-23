@@ -87,13 +87,13 @@ async function shopWebhook() {
   check('shop webhook: wrong secret writes nothing (401)',
     r.status === 401 && writes.length === 0);
   r = await run({ 'x-chat-service-secret': 'shop-secret' },
-    { liveChatEnabled: false, whatsappButtonEnabled: false, whatsappNumber: '01814697896', evil: 'x' });
+    { controlSource: 'chat', liveChatEnabled: false, whatsappButtonEnabled: false, whatsappNumber: '01814697896', evil: 'x' });
   const saved = Object.fromEntries(writes.map(([k, v]) => [k, v]));
   check('shop webhook: only the three keys saved, number normalized',
     r.status === 200 && saved.live_chat_enabled === '0'
     && saved.whatsapp_float_enabled === '0'
     && saved.whatsapp_number === '8801814697896'
-    && writes.length === 3, JSON.stringify(saved));
+    && saved.control_source === 'chat' && writes.length === 4, JSON.stringify(saved));
 }
 
 // ---------- live chat service: OFF end-to-end ----------
@@ -179,8 +179,8 @@ async function live() {
     r = await req('GET', '/admin/settings');
     check('live: settings renders the on/off card checked by default',
       r.status === 200 && r.text.includes('Live Chat &amp; WhatsApp on/off')
-      && /name="property_active" value="1" checked/.test(r.text)
-      && /name="whatsapp_button_enabled" value="1" checked/.test(r.text),
+      && /name="property_active"[^>]*checked/.test(r.text)
+      && /name="whatsapp_button_enabled"[^>]*checked/.test(r.text),
       'status ' + r.status);
     const csrf2 = (r.text.match(/name="_csrf" value="([^"]+)"/) || [])[1];
 
@@ -189,7 +189,7 @@ async function live() {
       _csrf: csrf2 || '', main_settings_present: '1',
       greeting: 'Hello', away_message: 'Away', expected_reply: 'soon',
       quick_chips: '', widget_language: 'en',
-      onoff_present: '1', whatsapp_number: '01814697896',
+      onoff_present: '1', control_source: 'chat', whatsapp_number: '01814697896',
       scheduler_enabled: '1',
       // property_active + whatsapp_button_enabled unticked = off
     });

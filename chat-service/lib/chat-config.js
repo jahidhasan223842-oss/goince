@@ -270,6 +270,7 @@ const DEFAULT_CONFIG = {
   // Shop WhatsApp float button on/off (console Settings >
   // Live Chat & WhatsApp card; synced to the shop on save).
   whatsappButtonEnabled: true,
+  controlSource: 'shop', // 'shop' | 'chat' — ONE control place
   messengerPageId: '',
   instagramUsername: '',
   smsNumber: '',
@@ -586,6 +587,7 @@ function sanitizeConfig(input) {
   if (src.whatsappNumber !== undefined) cfg.whatsappNumber = cleanWhatsAppNumber(src.whatsappNumber);
   if (src.shopConnectionSecret !== undefined) cfg.shopConnectionSecret = String(src.shopConnectionSecret || '').trim().slice(0, 256);
   if (src.whatsappButtonEnabled !== undefined) cfg.whatsappButtonEnabled = bool(src.whatsappButtonEnabled);
+  if (src.controlSource !== undefined) cfg.controlSource = src.controlSource === 'chat' ? 'chat' : 'shop';
   if (src.bookingDays !== undefined) {
     const days = (Array.isArray(src.bookingDays) ? src.bookingDays : String(src.bookingDays).split(','))
       .map((d) => String(d).trim().toLowerCase()).filter((d) => DAYS.includes(d));

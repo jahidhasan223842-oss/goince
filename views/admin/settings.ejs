@@ -439,14 +439,22 @@
 </div>
 <p class="field-hint">Each card below has its own Save button — it saves only that card. The last button at the bottom saves Live Chat on/off, SMS and WhatsApp Invoice.</p>
     </section>
+    <% const _src=(typeof controlSource!=='undefined'&&controlSource==='chat')?'chat':'shop'; const _dis=_src==='chat'?'disabled':''; %>
+    <section class="settings-card msg-control-source">
+<h3>Control From — Choose One Place</h3>
+<p class="field-hint">Live Chat and WhatsApp are controlled from <strong>one place only</strong>. Choose where:</p>
+<label><input type="radio" name="control_source" value="shop" <%= _src==='shop'?'checked':'' %>> <strong>Goince Admin Panel</strong> (here) — control Live Chat + WhatsApp below. The chat console option will be off.</label>
+<label><input type="radio" name="control_source" value="chat" <%= _src==='chat'?'checked':'' %>> <strong>Live Chat Console</strong> (expert.goince.com) — control there. The options below will be off here.</label>
+<% if(_src==='chat'){ %><p class="field-hint"><strong>Controlled from Live Chat console.</strong> The Live Chat and WhatsApp options below are off here. To control from here, choose Goince Admin Panel above and Save.</p><% } %>
+    </section>
     <section class="settings-card msg-whatsapp-number">
 <h3>WhatsApp Number — Change It Here</h3>
 <p class="field-hint">This is the number customers reach when they tap the green <strong>WhatsApp button</strong> on the shop.</p>
 <p class="msg-current-number"><strong>Current WhatsApp number:</strong> <%= _waNum || (typeof shopPhone!=='undefined'&&shopPhone?shopPhone+' (shop phone number)':'shop phone number') %></p>
 <label for="whatsapp-number">WhatsApp Number</label>
-<input type="tel" id="whatsapp-number" name="whatsapp_number" value="<%= _waNum %>" placeholder="Example: 01814697896" autocomplete="off">
+<input type="tel" id="whatsapp-number" name="whatsapp_number" <%= _dis %> value="<%= _waNum %>" placeholder="Example: 01814697896" autocomplete="off">
 <p class="field-hint">Type the number here and press Save Messages Settings below. Bangladesh number: 01XXXXXXXXX or +8801XXXXXXXXX. Leave blank to use the shop phone number. This also updates the chat console.</p>
-<label><input type="checkbox" name="whatsapp_float_enabled" value="1" <%= _waBtn ? 'checked' : '' %>> Show WhatsApp button on the shop</label>
+<label><input type="checkbox" name="whatsapp_float_enabled" <%= _dis %> value="1" <%= _waBtn ? 'checked' : '' %>> Show WhatsApp button on the shop</label>
 <p class="field-hint">You can also change it in the <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">chat console (Settings → Live Chat &amp; WhatsApp)</a> — both places stay in sync.</p>
 <p class="field-hint">Note: “WhatsApp Phone Number ID” in the WhatsApp Invoice card below is <strong>not</strong> your phone number — it is a Meta code for invoice sending. Do not type your number there.</p>
     </section>
@@ -454,7 +462,7 @@
 <h3>Live Chat</h3>
     <p class="field-hint">The chat box on the shop (bottom-right). Customers write there and you answer them on <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">expert.goince.com</a> — replies are NOT given from this admin panel.</p>
     <% const _liveChat = (typeof liveChatEnabled !== 'undefined' && liveChatEnabled) ? liveChatEnabled : '1'; %>
-    <label><input type="checkbox" name="live_chat_enabled" value="1" <%= _liveChat === '1' ? 'checked' : '' %>> Enable live chat on the shop</label>
+    <label><input type="checkbox" name="live_chat_enabled" <%= _dis %> value="1" <%= _liveChat === '1' ? 'checked' : '' %>> Enable live chat on the shop</label>
     <p class="field-hint">Greeting, away message, quick replies, hours and auto-close are edited in the <a href="https://expert.goince.com/admin/settings" target="_blank" rel="noopener">chat console <strong>Settings</strong></a>.</p>
     <p class="field-hint">There is ONE live-chat switch, shown in two places that stay in sync: this tick and <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">expert.goince.com → Settings → Live Chat &amp; WhatsApp</a>. Untick to hide the chat box.</p>
       </section>
