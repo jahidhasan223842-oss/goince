@@ -159,7 +159,7 @@ const EXPECTED_NAMES = [
   'vapid_public_key',
   'whatsapp_access_token',
   'whatsapp_phone_number_id',
-  'whatsapp_template_name',
+  'whatsapp_template_name', 'whatsapp_number', 'whatsapp_float_enabled',
   'live_chat_enabled', 'chat_service_url', 'chat_service_secret',
   'winback_days',
   'winback_discount_percent',

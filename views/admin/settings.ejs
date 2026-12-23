@@ -443,8 +443,11 @@
 <h3>WhatsApp Number — Change It Here</h3>
 <p class="field-hint">This is the number customers reach when they tap the green <strong>WhatsApp button</strong> on the shop.</p>
 <p class="msg-current-number"><strong>Current WhatsApp number:</strong> <%= _waNum || (typeof shopPhone!=='undefined'&&shopPhone?shopPhone+' (shop phone number)':'shop phone number') %></p>
-<p class="field-hint"><strong>To change the WhatsApp number:</strong> open the chat console → <strong>Settings → Live Chat &amp; WhatsApp</strong> card → type the new number → Save. That is the ONE place — it updates this shop automatically. The WhatsApp button on/off switch is in the same card.</p>
-<p><a class="btn-primary msg-wa-link" href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">Open Live Chat &amp; WhatsApp Settings</a></p>
+<label for="whatsapp-number">WhatsApp Number</label>
+<input type="tel" id="whatsapp-number" name="whatsapp_number" value="<%= _waNum %>" placeholder="Example: 01814697896" autocomplete="off">
+<p class="field-hint">Type the number here and press Save Messages Settings below. Bangladesh number: 01XXXXXXXXX or +8801XXXXXXXXX. Leave blank to use the shop phone number. This also updates the chat console.</p>
+<label><input type="checkbox" name="whatsapp_float_enabled" value="1" <%= _waBtn ? 'checked' : '' %>> Show WhatsApp button on the shop</label>
+<p class="field-hint">You can also change it in the chat console (Settings → Live Chat &amp; WhatsApp) — both places stay in sync.</p>
 <p class="field-hint">Note: “WhatsApp Phone Number ID” in the WhatsApp Invoice card below is <strong>not</strong> your phone number — it is a Meta code for invoice sending. Do not type your number there.</p>
     </section>
     <section class="settings-card">
