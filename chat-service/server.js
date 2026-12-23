@@ -5548,6 +5548,8 @@ function createApp(db, options) {
       // Shop admin Messages tick is the same switch as the
       // console Live Chat & WhatsApp card — keep them in step.
       if (typeof body.liveChatEnabled === 'boolean') patch.propertyActive = body.liveChatEnabled;
+      if (body.whatsappNumber !== undefined) patch.whatsappNumber = String(body.whatsappNumber || '');
+      if (typeof body.whatsappButtonEnabled === 'boolean') patch.whatsappButtonEnabled = body.whatsappButtonEnabled;
       const cfg = await updateConfig(patch);
       res.json({ success: true, deliveryInside: cfg.deliveryInside, deliveryOutside: cfg.deliveryOutside, shopName: cfg.shopName, emailConfigured: cfg.emailConfigured });
     } catch (err) {

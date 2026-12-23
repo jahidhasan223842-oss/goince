@@ -30,7 +30,7 @@ const chatLogin = require('../lib/chat-login');
 const chatConn = require('../lib/chat-connection');
 const processControl = require('../lib/process-control');
 const dupGuard = require('../lib/duplicate-guard');
-const { normalizeBdPhone, formatBdPhoneIntl } = require('../lib/bd-phone');
+const { normalizeBdPhone, formatBdPhoneIntl, isValidBdPhone } = require('../lib/bd-phone');
 
 // Rich-text descriptions (fix/product-rich-text-editor): the long
 // Description and the Short Description are edited as HTML and the
@@ -4299,7 +4299,7 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   // Shop tab, so this check only applies to a Shop-tab save — a
   // Delivery-only admin saving Delivery must not be blocked by a
   // Shop field they cannot even see.
-  const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : null;
+  const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : (activeTab === 'messages' && String(req.body.whatsapp_number || '').trim() && !isValidBdPhone(req.body.whatsapp_number) ? 'WhatsApp number is not a valid Bangladesh number. Use 01XXXXXXXXX or +8801XXXXXXXXX, or leave it blank to use the shop phone number.' : null);
   // Logo upload: an uploaded file wins; otherwise the URL field value is used; if both are blank, the previous logo stays
   const logoFromFile = (req.files && req.files.logo_file && req.files.logo_file[0]) ? ('/uploads/' + req.files.logo_file[0].filename) : '';
   const faviconFromFile = (req.files && req.files.favicon_file && req.files.favicon_file[0]) ? ('/uploads/' + req.files.favicon_file[0].filename) : '';
@@ -4369,6 +4369,8 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     // Settings > Messages). Unticked saves '0' and the widget does
     // not render on the shop; default ON.
     ['live_chat_enabled', req.body.live_chat_enabled === '1' ? '1' : '0'],
+    ['whatsapp_number', formatBdPhoneIntl(req.body.whatsapp_number || '')],
+    ['whatsapp_float_enabled', req.body.whatsapp_float_enabled === '1' ? '1' : '0'],
     ['sms_sender_id', (req.body.sms_sender_id || '').trim()],
     ['sms_endpoint', (req.body.sms_endpoint || '').trim()],
     ['sms_order_status_enabled', req.body.sms_order_status_enabled === '1' ? '1' : '0'],
@@ -4445,7 +4447,7 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
           emailConfigured: isEmailConfigured(),
           // Messages-tab live-chat tick = console card switch.
           ...(activeTab === 'messages'
-            ? { liveChatEnabled: req.body.live_chat_enabled === '1' } : {}),
+            ? { liveChatEnabled: req.body.live_chat_enabled === '1', whatsappNumber: formatBdPhoneIntl(req.body.whatsapp_number || ''), whatsappButtonEnabled: req.body.whatsapp_float_enabled === '1' } : {}),
         });
         if (!pushed.ok) console.error('Chat shop-config push failed:', pushed.reason);
       } catch (e) { console.error('Chat shop-config push error:', e && e.message); }
@@ -4548,7 +4550,7 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     // the tab the save came from; a good save names the tab saved.
     // fix/staff-role-control: the re-render hides the tabs the admin
     // lacks, same as the GET route.
-    activeTab: phoneError ? 'shop' : activeTab,
+    activeTab: phoneError && activeTab === 'shop' ? 'shop' : activeTab,
     allowedTabs: saveSettings.allowedSettingsTabs(getPermissions(req)),
     message: phoneError ? null : saveSettings.tabSavedMessage(activeTab),
     error: phoneError,

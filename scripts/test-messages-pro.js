@@ -19,7 +19,7 @@ const panel=h=>{const a=h.indexOf('data-settings-panel="messages"');return h.sli
 let p=panel(await renderFile(path.join(root,'views/admin/settings.ejs'),base));
 check('status summary pills',p.includes('Message Status')&&p.includes('Live Chat: On')&&p.includes('WhatsApp Button: On')&&p.includes('SMS: Not configured')&&p.includes('WhatsApp Invoice: Not configured'));
 check('whatsapp number card: current = shop phone fallback',p.includes('WhatsApp Number — Change It Here')&&p.includes('+8801814697896 (shop phone number)'));
-check('exact change place + link',p.includes('Settings → Live Chat &amp; WhatsApp')&&p.includes('https://expert.goince.com/admin/settings#live-chat-whatsapp')&&p.includes('ONE place'));
+check('editable in admin + sync note',p.includes('name="whatsapp_number"')&&p.includes('both places stay in sync'));
 check('phone number ID is not number warning',p.includes('not</strong> your phone number')&&p.includes('Meta code — not your phone number'));
 check('each card own save explained',p.includes('Each card below has its own Save button'));
 check('secret pills not set', (p.match(/Not set yet/g)||[]).length>=3);
