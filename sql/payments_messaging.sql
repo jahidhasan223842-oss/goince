@@ -11,7 +11,7 @@
 -- gateway_status on orders hold the validated references of a
 -- PAID gateway order — NULL until validation succeeds.
 --
--- I12 — automated daily backups: the backups table records every
+-- I12 — manual backups only (automatic removed 2026-12-24): the backups table records every
 -- run (manual or daily); the .sql files themselves live in
 -- <app>/backups/ on the server, never in the repo, never public.
 

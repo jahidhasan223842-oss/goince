@@ -10,7 +10,7 @@
 //   I2  Real SMS provider interface + Settings screen; stays
 //       "not configured" until donal pastes provider keys, and
 //       an order-status SMS path behind the admin toggle.
-//   I12 Automated daily backups: mysqldump on a daily schedule
+//   I12 Manual backups only (automatic removed 2026-12-24)
 //       + admin list / run / download page (admin-only).
 //
 //   I13 (suppliers / purchase orders / cost history) is NOT in
@@ -538,12 +538,10 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
     runNoDb.ok === false && /Database connection details are missing/.test(runNoDb.error));
   fs.rmSync(tmpDir, { recursive: true, force: true });
 
-  // Schedule: returns handles, never throws, no backup spam at import.
-  const sched = backups.scheduleDailyBackups({ appRoot: os.tmpdir(), retentionDays: 14 });
-  check('I12 lib: scheduleDailyBackups returns a timer + runOnce without starting a backup immediately',
-    sched && typeof sched.runOnce === 'function' && sched.timer && sched.bootTimer);
-  clearInterval(sched.timer);
-  clearTimeout(sched.bootTimer);
+  // Automatic backup removed (owner 2026-12-24): no scheduler exported.
+  check('I12 lib: no automatic backup scheduler (manual runBackup only)',
+    backups.scheduleDailyBackups === undefined && backups.claimSchedulerLock === undefined
+    && typeof backups.runBackup === 'function');
 
   // ================= I12 — routes + view + nav =================
   check('I12 route: backups list / run / download / delete routes exist, all admin-only + backups.manage',
@@ -555,15 +553,15 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
     /if \(!backups\.isSafeBackupFileName\(file\)\) return res\.status\(400\)/.test(adminRoutes)
     && /if \(!fs\.existsSync\(fullPath\)\) return res\.status\(404\)/.test(adminRoutes)
     && /await audit\(req, 'backup\.run'/.test(adminRoutes));
-  check('I12 route: server.js schedules the daily backup (boot check + 24h timer via lib/backups)',
-    /scheduleDailyBackups\(\{ appRoot: __dirname, db, retentionDays \}\)/.test(serverJs));
+  check('I12 route: server.js starts NO automatic backup timer',
+    !serverJs.includes('scheduleDailyBackups') && !serverJs.includes('Daily backup schedule'));
   check('I12 perm: backups.manage is registered in the System group (Owner auto-gains it, donal can grant it per role)',
     ALL_PERMISSIONS.includes('backups.manage')
     && PERMISSION_GROUPS.find((g) => g.group === 'System').items.some((i) => i.id === 'backups.manage'));
   check('I12 nav: Backups is in the admin System nav + breadcrumb (admin-only link, permission-guarded)',
     adminHeaderEjs.includes("['/admin/backups', 'System', 'Backups']")
     && adminHeaderEjs.includes("{ href: '/admin/backups', label: '💾 Backups', perm: 'backups.manage' }"));
-  check('I12 settings: backup retention option removed from Settings (daily backup + Backups page keep reading the saved value)',
+  check('I12 settings: backup retention option removed from Settings (manual Backups page keeps reading the saved value)',
     !adminRoutes.includes('req.body.backup_retention_days')
     && !settingsEjs.includes('name="backup_retention_days"')
     && adminRoutes.includes("setting_key = 'backup_retention_days'"));
@@ -571,13 +569,14 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
     const html = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'backups.ejs'),
       Object.assign({}, adminBaseLocals, {
         files: [{ filename: 'goince-backup-2026-11-28-120000.sql', size: 12345, mtime: new Date(2026, 10, 28, 12, 0, 0) }],
-        rows: [{ created_at: new Date(2026, 10, 28, 12, 0, 0), filename: 'goince-backup-2026-11-28-120000.sql', triggered_by: 'daily', status: 'ok', error: null, size_bytes: 12345 }],
+        rows: [{ created_at: new Date(2026, 10, 28, 12, 0, 0), filename: 'goince-backup-2026-11-28-120000.sql', triggered_by: 'manual', status: 'ok', error: null, size_bytes: 12345 }],
         backupMsg: null, backupErr: null,
       }));
     check('render: Backups page lists the file (size + date) with Download + Delete, and the run history',
       html.includes('goince-backup-2026-11-28-120000.sql') && html.includes('12.1 KB')
       && html.includes('/admin/backups/download/goince-backup-2026-11-28-120000.sql')
-      && html.includes('Run Backup Now') && html.includes('daily'));
+      && html.includes('Run Backup Now') && html.includes('manual')
+      && html.includes('no automatic backup') && !html.includes('automatically once a day'));
   } catch (e) { check('render: Backups page renders', false, e.message); }
   try {
     const htmlEmpty = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'backups.ejs'),

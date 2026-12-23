@@ -3878,8 +3878,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
       configured: chatService.isChatLoginConfigured(),
       flash: chatLogin.chatLoginFlash(req.query.chatlogin),
     },
-    // I12 (feat/payments-messaging): how many days of daily
-    // backups to keep (older files are deleted automatically).
+    // I12: manual backups only (no automatic backup).
     products,
     // fix/settings-save-simplify: the tab to show. ?tab=payments (or
     // ?tab=checkout / ?tab=delivery — both real tabs again) opens that
