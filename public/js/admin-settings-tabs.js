@@ -165,10 +165,27 @@
 var form=document.querySelector('.settings-form');if(!form)return;
 var dirty={};
 function panelOf(el){var p=el.closest?el.closest('[data-settings-panel]'):null;return p?p.getAttribute('data-settings-panel'):null;}
-form.addEventListener('input',function(e){var id=panelOf(e.target);if(!id)return;dirty[id]=true;
+/* fix/messages-fix2: dirty = differs from the value the page
+   loaded with, so reverting a change clears the indicator
+   (before, any keystroke marked the panel dirty forever). */
+function fieldValue(el){
+if(el.type==='checkbox'||el.type==='radio')return el.checked?'1':'0';
+if(el.type==='file')return el.files&&el.files.length?el.files[0].name:'';
+return el.value==null?'':String(el.value);}
+var initial={};
+form.querySelectorAll('[data-settings-panel] input,[data-settings-panel] select,[data-settings-panel] textarea').forEach(function(el){
+var id=panelOf(el);if(!id)return;
+(initial[id]=initial[id]||[]).push({el:el,value:fieldValue(el)});});
+function refreshDirty(id){
+var list=initial[id]||[],changed=false;
+for(var i=0;i<list.length;i++){if(fieldValue(list[i].el)!==list[i].value){changed=true;break;}}
+if(changed)dirty[id]=true;else delete dirty[id];
 var p=document.querySelector('[data-settings-panel="'+id+'"]');if(!p)return;
 var d=p.querySelector('.settings-dirty'),c=p.querySelector('.settings-clean');
-if(d)d.hidden=false;if(c)c.hidden=true;});
+if(d)d.hidden=!changed;if(c)c.hidden=changed;}
+function onFieldEvent(e){var id=panelOf(e.target);if(id)refreshDirty(id);}
+form.addEventListener('input',onFieldEvent);
+form.addEventListener('change',onFieldEvent);
 form.addEventListener('submit',function(){dirty={};});
 window.addEventListener('beforeunload',function(e){if(Object.keys(dirty).length){e.preventDefault();e.returnValue='';}});
 document.querySelectorAll('[data-settings-tab]').forEach(function(t){
@@ -239,4 +256,6 @@ bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password
 }catch(e){}})();
 
 /* fix/messages-pro: live-chat toggle updates Message Status pill */
-(function(){if(typeof document==='undefined'||!document.querySelector)return;var t=document.querySelector('input[name="live_chat_enabled"]'),p=document.querySelector('[data-msg-pill="livechat"]');if(!t||!p)return;t.addEventListener('change',function(){p.textContent='Live Chat: '+(t.checked?'On':'Off');p.classList.toggle('is-on',t.checked);p.classList.toggle('is-off',!t.checked);});})();
+(function(){if(typeof document==='undefined'||!document.querySelector)return;var t=document.querySelector('input[name="live_chat_enabled"]'),p=document.querySelector('[data-msg-pill="livechat"]');if(!t||!p)return;t.addEventListener('change',function(){var conn=p.getAttribute('data-lc-connected')==='1';
+p.textContent='Live Chat: '+(!t.checked?'Off':(conn?'On · Connected':'On · Not connected'));
+p.classList.toggle('is-on',t.checked&&conn);p.classList.toggle('is-off',!(t.checked&&conn));});})();

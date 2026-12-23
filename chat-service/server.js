@@ -2008,7 +2008,7 @@ function createApp(db, options) {
     let country = prev ? prev.country : null;
     let countryCode = prev ? prev.countryCode : null;
     let customerName = prev ? prev.customerName : null;
-    const tokenPayload = phase2.verifyContextToken(b.contextToken, opts.serviceSecret);
+    const tokenPayload = phase2.verifyContextToken(b.contextToken, effectiveServiceSecret());
     if (tokenPayload) {
       const shop = phase2.cleanShopContext(tokenPayload);
       if (shop) {
@@ -2232,7 +2232,7 @@ function createApp(db, options) {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-          'X-Chat-Service-Secret': opts.serviceSecret || '',
+          'X-Chat-Service-Secret': effectiveServiceSecret(),
         },
         body: JSON.stringify({
           liveChatEnabled: cfg.propertyActive !== false,
@@ -2257,7 +2257,7 @@ function createApp(db, options) {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-          'X-Chat-Service-Secret': opts.serviceSecret || '',
+          'X-Chat-Service-Secret': effectiveServiceSecret(),
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
@@ -2597,7 +2597,7 @@ function createApp(db, options) {
             headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
-              'X-Chat-Service-Secret': opts.serviceSecret || '',
+              'X-Chat-Service-Secret': effectiveServiceSecret(),
             },
             body: '{}',
             signal: controller.signal,
@@ -2630,7 +2630,7 @@ function createApp(db, options) {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-          'X-Chat-Service-Secret': opts.serviceSecret || '',
+          'X-Chat-Service-Secret': effectiveServiceSecret(),
         },
         body: JSON.stringify({ orderNumber, phone }),
         signal: controller.signal,
@@ -2659,7 +2659,7 @@ function createApp(db, options) {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-          'X-Chat-Service-Secret': opts.serviceSecret || '',
+          'X-Chat-Service-Secret': effectiveServiceSecret(),
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
@@ -2994,7 +2994,7 @@ function createApp(db, options) {
       } catch (e) { /* column not migrated yet */ }
     }
     let shop = null;
-    const tokenPayload = phase2.verifyContextToken(b.contextToken, opts.serviceSecret);
+    const tokenPayload = phase2.verifyContextToken(b.contextToken, effectiveServiceSecret());
     if (tokenPayload) shop = phase2.cleanShopContext(tokenPayload);
     try {
       await db.query(
@@ -4142,8 +4142,18 @@ function createApp(db, options) {
       uploaded,
     };
   }
+  // Effective shop<->chat secret: the owner-set console secret wins
+  // for outbound calls; inbound accepts EITHER it or the env secret
+  // so a mismatch can always be repaired from either side.
+  function effectiveServiceSecret() {
+    return (configCache && configCache.shopConnectionSecret) || opts.serviceSecret || '';
+  }
+  function serviceSecretOk(provided) {
+    return secretsMatch(provided, opts.serviceSecret)
+      || (!!configCache.shopConnectionSecret && secretsMatch(provided, configCache.shopConnectionSecret));
+  }
   function requireServiceSecret(req, res, next) {
-    if (secretsMatch(req.headers['x-chat-service-secret'], opts.serviceSecret)) return next();
+    if (serviceSecretOk(req.headers['x-chat-service-secret'])) return next();
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
@@ -8762,7 +8772,7 @@ function createApp(db, options) {
   // service secret; creates a ticket.
   app.post('/api/email-to-ticket', async (req, res) => {
     try {
-      if (!opts.serviceSecret || req.headers['x-chat-service-secret'] !== opts.serviceSecret) {
+      if (!serviceSecretOk(req.headers['x-chat-service-secret'])) {
         return res.status(401).json({ ok: false, error: 'Unauthorized' });
       }
       const subject = String(req.body.subject || 'Email enquiry').trim().slice(0, 255);
@@ -11261,6 +11271,8 @@ function createApp(db, options) {
         patch.whatsappButtonEnabled = body.whatsapp_button_enabled === '1';
         patch.whatsappNumber = body.whatsapp_number;
         patch.schedulerEnabled = body.scheduler_enabled === '1';
+        if (body.shop_connection_secret) patch.shopConnectionSecret = body.shop_connection_secret;
+        if (body.clear_shop_connection_secret === '1') patch.shopConnectionSecret = '';
       }
       if (body.widget_content_present === '1') {
         patch.onlineText = body.online_text; patch.awayText = body.away_text;

@@ -262,6 +262,11 @@ const DEFAULT_CONFIG = {
   telegramChatId: '',
   telegramWebhookSecret: '',
   whatsappNumber: '',
+  // Shop Connection Secret (fix/messages-fix2): owner-set in console
+  // Settings > Live Chat & WhatsApp, write-only. When set it is the
+  // secret the shop must present (env secret still accepted too, so
+  // setting this can never lock the shop out). '' = env only.
+  shopConnectionSecret: '',
   // Shop WhatsApp float button on/off (console Settings >
   // Live Chat & WhatsApp card; synced to the shop on save).
   whatsappButtonEnabled: true,
@@ -579,6 +584,7 @@ function sanitizeConfig(input) {
     if (src[key] !== undefined) cfg[key] = cleanText(src[key], 300);
   }
   if (src.whatsappNumber !== undefined) cfg.whatsappNumber = cleanWhatsAppNumber(src.whatsappNumber);
+  if (src.shopConnectionSecret !== undefined) cfg.shopConnectionSecret = String(src.shopConnectionSecret || '').trim().slice(0, 256);
   if (src.whatsappButtonEnabled !== undefined) cfg.whatsappButtonEnabled = bool(src.whatsappButtonEnabled);
   if (src.bookingDays !== undefined) {
     const days = (Array.isArray(src.bookingDays) ? src.bookingDays : String(src.bookingDays).split(','))
