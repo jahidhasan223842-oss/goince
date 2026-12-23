@@ -463,8 +463,8 @@ const adminBaseLocals = {
         retention: { loyalty_enabled: '1', loyalty_earn_per: '100', loyalty_redeem_points: '100', loyalty_redeem_taka: '10', loyalty_max_redeem_taka: '500', referral_enabled: '1', referral_reward_points: '200', winback_enabled: '1', winback_days: '60', winback_discount_percent: '10', order_status_email_enabled: '1', back_in_stock_enabled: '1', price_drop_enabled: '1', abandoned_cart_email_enabled: '1', abandoned_cart_cooldown_hours: '24', campaigns_enabled: '0', campaign_max_recipients: '200', push_enabled: '0', vapid_public_key: '', vapidPrivateKeySet: false },
         products: [], message: null, pwMessage: null,
       }));
-    check('render: Settings System panel still shows Database Backups and has NO lockout section',
-      html.includes('Database Backups') && !html.includes('Customer Login Lockout') && !html.includes('login_lockout'));
+    check('render: Settings System panel has NO Database Backups card (owner removed it) and NO lockout section',
+      !html.includes('Database Backups') && !html.includes('name="backup_retention_days"') && !html.includes('Customer Login Lockout') && !html.includes('login_lockout'));
   } catch (e) { check('render: Settings lockout section', false, e.message); }
   try {
     const html = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'invoices.ejs'),

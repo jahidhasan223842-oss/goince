@@ -3,7 +3,7 @@ const root=path.join(__dirname,'..');const read=p=>fs.readFileSync(path.join(roo
 const src=read('views/admin/settings.ejs'),css=read('public/css/style.css'),js=read('public/js/admin-settings-tabs.js');
 let pass=0,fail=0;const check=(n,ok)=>{console.log((ok?'PASS ':'FAIL ')+n);ok?pass++:fail++;};
 check('one breadcrumb (no settings breadcrumb)',!src.includes('settings-breadcrumb'));
-check('one save per tab (7)',(src.match(/data-settings-save=/g)||[]).length===6&&(src.match(/name="messages_card"/g)||[]).length===5&&!src.includes('settings-panel-save--top'));
+check('one save per savable tab (system has none)',(src.match(/data-settings-save=/g)||[]).length===5&&(src.match(/name="messages_card"/g)||[]).length===11&&!src.includes('settings-panel-save--top'));
 check('dirty indicator + warn',src.includes('settings-dirty')&&js.includes('beforeunload')&&js.includes('unsaved changes'));
 check('no emoji headings',!/<h[23][^>]*>[^<]*[\u{1F300}-\u{1FAFF}]/u.test(src));
 check('no dev leaks',!src.includes('NODE_OPTIONS')&&!src.includes('cPanel')&&!src.includes('Gmail App Password'));
@@ -16,6 +16,6 @@ check('guest warn',src.includes('data-guest-warn'));
 check('customers example',src.includes('spend ৳1,000'));
 check('delivery precedence',src.includes('Which charge wins'));
 check('messages not configured',src.includes('Not configured')&&src.includes('data-template-preview'));
-check('system backup+strength',src.includes('lastBackup')&&src.includes('admin-pass-strength'));
+check('system no-backup-card+strength',!src.includes('Database Backups')&&!src.includes('backup_retention_days')&&src.includes('admin-pass-strength'));
 check('mobile 360 css',css.includes('@media (max-width:480px)'));
 console.log(pass+' pass, '+fail+' fail');process.exit(fail?1:0);

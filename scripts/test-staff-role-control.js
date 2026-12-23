@@ -117,7 +117,7 @@ const EXPECTED_TAB_KEYS = {
   // feat/chat-login-admin-control: chat_login_email (display only,
   // written by its own route after the chat service confirms).
   messages: ['sms_provider', 'sms_enabled', 'sms_sender_id', 'sms_endpoint', 'sms_api_key', 'sms_order_status_enabled', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'live_chat_enabled', 'chat_login_email'],
-  system: ['backup_retention_days'],
+  system: [],
 };
 let keyMapOk = true;
 let keyMapDetail = '';
@@ -826,7 +826,6 @@ async function waitForServer(tries = 50) {
     logoUrl: '/icons/icon-192.png', faviconUrl: '/icons/icon-192.png', ogImageUrl: '/icons/icon-512.png',
     retention: { loyalty_enabled: '1', loyalty_earn_per: '100', loyalty_redeem_points: '100', loyalty_redeem_taka: '10', loyalty_max_redeem_taka: '500', referral_enabled: '1', referral_reward_points: '200', winback_enabled: '1', winback_days: '60', winback_discount_percent: '10', order_status_email_enabled: '1', back_in_stock_enabled: '1', price_drop_enabled: '1', abandoned_cart_email_enabled: '1', abandoned_cart_cooldown_hours: '24', campaigns_enabled: '0', campaign_max_recipients: '200', push_enabled: '0', vapid_public_key: '', vapidPrivateKeySet: false },
     sms: { provider: 'none', enabled: '0', apiKeySet: false, senderId: '', endpoint: '', orderStatusEnabled: '0' },
-    backupRetentionDays: '14',
     checkout: {}, productDelivery: {},
     products: [], message: null, error: null, pwMessage: null,
     activeTab: 'delivery', allowedTabs: ['delivery'],

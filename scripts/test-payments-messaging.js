@@ -453,15 +453,14 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
   try {
     const htmlOld = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals));
-    check('render: Settings with OLD locals (no sms / backup keys) still renders the SMS + Backups sections (typeof guards)',
+    check('render: Settings with OLD locals still renders SMS and has NO Database Backups card (owner removed it)',
       htmlOld.includes('SMS Notifications') && htmlOld.includes('name="sms_provider"')
-      && htmlOld.includes('Database Backups') && htmlOld.includes('name="backup_retention_days"'));
+      && !htmlOld.includes('Database Backups') && !htmlOld.includes('name="backup_retention_days"'));
   } catch (e) { check('render: Settings with old locals renders', false, e.message); }
   try {
     const htmlNew = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals, {
         sms: { provider: 'generic', enabled: '1', apiKeySet: true, senderId: 'GOINCE', endpoint: 'https://sms.example.com/send', orderStatusEnabled: '1' },
-        backupRetentionDays: '14',
       }));
     check('render: Settings with SMS saved shows the provider selected + key-set note, never the key itself',
       htmlNew.includes('<option value="generic" selected>') && htmlNew.includes('one is already saved')
@@ -564,9 +563,10 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
   check('I12 nav: Backups is in the admin System nav + breadcrumb (admin-only link, permission-guarded)',
     adminHeaderEjs.includes("['/admin/backups', 'System', 'Backups']")
     && adminHeaderEjs.includes("{ href: '/admin/backups', label: '💾 Backups', perm: 'backups.manage' }"));
-  check('I12 settings: backup retention days is a setting (default 14, clamped 1–90)',
-    adminRoutes.includes("['backup_retention_days', String(Math.min(90, Math.max(1, parseInt(req.body.backup_retention_days, 10) || 14)))]")
-    && settingsEjs.includes('name="backup_retention_days"'));
+  check('I12 settings: backup retention option removed from Settings (daily backup + Backups page keep reading the saved value)',
+    !adminRoutes.includes('req.body.backup_retention_days')
+    && !settingsEjs.includes('name="backup_retention_days"')
+    && adminRoutes.includes("setting_key = 'backup_retention_days'"));
   try {
     const html = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'backups.ejs'),
       Object.assign({}, adminBaseLocals, {

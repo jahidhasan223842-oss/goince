@@ -70,7 +70,6 @@ const EXPECTED_NAMES = [
   'abandoned_cart_email_enabled',
   'announcement_text',
   'back_in_stock_enabled',
-  'backup_retention_days',
   'campaign_max_recipients',
   'campaigns_enabled',
   'checkout_address_line_mode',
@@ -201,7 +200,7 @@ const TABS = [
   { id: 'customers', label: 'Customers', desc: 'Loyalty points, referrals, win-back offers and customer emails.' },
   { id: 'delivery', label: 'Delivery', desc: 'Delivery charges, courier booking and the product page delivery box.' },
   { id: 'messages', label: 'Messages', desc: 'Live chat, WhatsApp button, SMS and WhatsApp invoices. Each card saves only itself.' },
-  { id: 'system', label: 'System', desc: 'Database backups and the server process.' },
+  { id: 'system', label: 'System', desc: 'The server process and your admin password.' },
 ];
 
 // Distinctive markers that must sit inside the named panel.
@@ -217,7 +216,7 @@ const PANEL_MARKERS = {
     'name="steadfast_api_key"', '/admin/delivery-zones', 'Courier API', 'Product Page Delivery Info',
     'name="product_delivery_inside_min"', 'name="product_delivery_show_picker"'],
   messages: ['name="sms_provider"', 'name="whatsapp_phone_number_id"', 'SMS Notifications', 'WhatsApp Invoice Sending', 'name="vapid_public_key"', 'name="chat_turn_key_id"', 'name="email_pass"'],
-  system: ['name="backup_retention_days"', 'Database Backups'],
+  system: ['Server / Process', 'Change Admin Password'],
 };
 
 const adminBaseLocals = {
@@ -384,7 +383,6 @@ function runScenario(opts) {
     html = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals, {
         sms: { provider: 'generic', enabled: '1', apiKeySet: true, senderId: 'GOINCE', endpoint: 'https://sms.example.com/send', orderStatusEnabled: '1' },
-        backupRetentionDays: '14',
         productDelivery: { product_delivery_inside_min: '1', product_delivery_inside_max: '2', product_delivery_outside_min: '3', product_delivery_outside_max: '5', product_delivery_cutoff_hour: '17', product_delivery_show_box: '1', product_delivery_show_charge: '1', product_delivery_show_estimate: '1', product_delivery_show_countdown: '1', product_delivery_show_picker: '1' },
       }));
     check('render: settings page renders with full locals', true);
@@ -394,9 +392,9 @@ function runScenario(opts) {
   try {
     htmlOld = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals));
-    check('render: settings page still renders with OLD locals (no sms / backup keys — typeof guards intact)',
+    check('render: settings page still renders with OLD locals and has NO Database Backups card (owner removed it)',
       htmlOld.includes('SMS Notifications') && htmlOld.includes('name="sms_provider"')
-      && htmlOld.includes('Database Backups') && htmlOld.includes('name="backup_retention_days"'));
+      && !htmlOld.includes('Database Backups') && !htmlOld.includes('name="backup_retention_days"'));
   } catch (e) { check('render: settings page still renders with OLD locals', false, String(e && e.message)); }
 
   if (html) {
@@ -469,7 +467,7 @@ function runScenario(opts) {
     // ---------- 5. NO sticky save bar on Settings + hidden tab field + server active tab ----------
     const mainFormHtml = mainFormSlice(html);
     check('sticky: NO save bar; in-panel saves top+end per tab (fix/settings-fix4)',
-      !settingsEjs.includes('settings-save-bar') && (mainFormHtml.match(/data-settings-save=/g) || []).length === 6 && (mainFormHtml.match(/name="messages_card"/g) || []).length === 11);
+      !settingsEjs.includes('settings-save-bar') && (mainFormHtml.match(/data-settings-save=/g) || []).length === 5 && (mainFormHtml.match(/name="messages_card"/g) || []).length === 11);
     check('sticky: the "stays at the top while you scroll" wording is gone from the page intro',
       !html.includes('stays at the top while you scroll'));
     check('sticky: the hidden settings_tab field renders first in the form (default shop)',
@@ -486,7 +484,7 @@ function runScenario(opts) {
       (html.match(/<form action="\/admin\/settings[?"]/g) || []).length === 1
       && TABS.every((t) => mainForm.includes(`data-settings-panel="${t.id}"`)));
     check('one form: no save bar; each panel hard-coded own label x2 (fix/settings-fix4)',
-      !html.includes('settings-save-bar') && TABS.filter((t) => t.id !== 'messages').every((t) =>
+      !html.includes('settings-save-bar') && TABS.filter((t) => t.id !== 'messages' && t.id !== 'system').every((t) =>
         (panelSlice(html, t.id).match(new RegExp('data-settings-save="' + t.id + '"', 'g')) || []).length === 1)
         && (panelSlice(html, 'messages').match(/name="messages_card"/g) || []).length === 11);
     check('one form: tab buttons are type="button" (clicking a tab never submits)',

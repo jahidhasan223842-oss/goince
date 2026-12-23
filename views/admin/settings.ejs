@@ -704,19 +704,7 @@
 <% } %>
 <% if (_tabVisible('system')) { %>    <section class="settings-panel<%= _activeTab === 'system' ? ' is-active' : '' %>" id="settings-panel-system" role="tabpanel" aria-labelledby="settings-tab-system" data-settings-panel="system" tabindex="0"<%- _activeTab === 'system' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">System</h2>
-      <p class="settings-panel-desc">Database backups and the server process.</p>
-    <section class="settings-card">
-<h3>Database Backups</h3>
-    <p class="field-hint">A full database backup runs automatically once a day. Running a backup by hand, downloading and deleting files happen in ONE place — the <a href="/admin/backups">Backups page</a> (Admin &gt; System &gt; Backups); they are never public. This tab only sets how many days of backups are kept.</p>
-    <% if (typeof lastBackup!=="undefined"&&lastBackup) { %><p class="field-hint"><strong>Last backup:</strong> <%= lastBackup.created_at %> — <%= lastBackup.status %></p><% } else { %><p class="field-hint">No backup recorded yet. See the Backups page.</p><% } %><label>Keep Backups For (days)</label>
-    <input type="number" name="backup_retention_days" value="<%= (typeof backupRetentionDays !== 'undefined' && backupRetentionDays) ? backupRetentionDays : '14' %>" min="1" max="90">
-    <p class="field-hint">Advanced — how many days old backup files are kept, in days.</p>
-    <% /* Customer login lockout used to be configured here (fixed
-         attempts + minutes, Admin Ops I15) — REMOVED
-         (fix/customer-login-progressive-lockout): donal's ladder is
-         fixed (3 wrong passwords → 2 min, then 5 min, 1 hour,
-         24 hours; see lib/customer-lockout.js), not a setting. */ %>
-      </section>
+      <p class="settings-panel-desc">The server process and your admin password.</p>
 <section class="settings-card settings-card--danger">
 <h3>Server / Process</h3>
     <p class="field-hint">This shop app running on the server right now. Restart it if it feels stuck, or stop helper jobs this app started (video generation, database backup) if one hangs.</p>
@@ -763,7 +751,6 @@
   <button type="submit" form="change-admin-password-form" class="btn-primary">Change Password</button>
       </section>
     </div>
-      <div class="settings-panel-save settings-panel-save--bottom"><span class="settings-dirty" hidden>Unsaved changes in this section.</span><span class="settings-clean">No unsaved changes.</span><button type="submit" class="btn-primary settings-panel-save-btn" data-settings-save="system">Save System Settings</button></div>
     </section>
 <% } %>
 
