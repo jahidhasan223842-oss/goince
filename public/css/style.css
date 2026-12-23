@@ -7127,3 +7127,14 @@ html[data-theme="dark"] .settings-pay-pill.is-warn{border-color:#fbbf24;color:#f
 @media(max-width:768px){
   #settings-panel-checkout select{max-width:100%}
 }
+
+/* fix/messages-pro: Messages tab status + WhatsApp number clarity */
+.msg-pills{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.msg-pill{display:inline-block;padding:5px 12px;border-radius:999px;font-size:.85rem;font-weight:600;border:1px solid var(--border,#d1d5db)}
+.msg-pill.is-on{background:#dcfce7;color:#166534;border-color:#86efac}
+.msg-pill.is-off{background:#f3f4f6;color:#4b5563}
+[data-theme="dark"] .msg-pill.is-on{background:#052e16;color:#86efac;border-color:#166534}
+[data-theme="dark"] .msg-pill.is-off{background:#1f2937;color:#d1d5db;border-color:#374151}
+.msg-current-number{font-size:1.05rem;margin:10px 0}
+.msg-wa-link{display:inline-block;text-decoration:none}
+@media(max-width:560px){.msg-pill{width:100%;text-align:center;box-sizing:border-box}.msg-wa-link{display:block;text-align:center}}

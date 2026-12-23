@@ -237,3 +237,6 @@ if(pw&&bar&&txt)pw.addEventListener('input',function(){var v=pw.value,sc=0;if(v.
 var L=['Too weak','Weak','Fair','Good','Strong','Very strong'],C=['#dc2626','#dc2626','#f59e0b','#f59e0b','#16a34a','#16a34a'];
 bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password strength: '+(v?L[sc]:'—');});
 }catch(e){}})();
+
+/* fix/messages-pro: live-chat toggle updates Message Status pill */
+(function(){if(typeof document==='undefined'||!document.querySelector)return;var t=document.querySelector('input[name="live_chat_enabled"]'),p=document.querySelector('[data-msg-pill="livechat"]');if(!t||!p)return;t.addEventListener('change',function(){p.textContent='Live Chat: '+(t.checked?'On':'Off');p.classList.toggle('is-on',t.checked);p.classList.toggle('is-off',!t.checked);});})();

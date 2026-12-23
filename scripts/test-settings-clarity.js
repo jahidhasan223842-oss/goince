@@ -449,7 +449,9 @@ function fieldHint(html, field, positions) {
       'settings-pay-summary', 'settings-pay-summary-text', 'settings-pay-pills',
       'settings-pay-pill', 'is-on', 'is-warn', 'is-off', 'settings-check-note',
       // fix/checkout-pro: checkout summary card.
-      'settings-co-summary', 'settings-co-summary-text']);
+      'settings-co-summary', 'settings-co-summary-text',
+      // fix/messages-pro: message status + WhatsApp number card.
+      'msg-summary', 'msg-pills', 'msg-pill', 'msg-whatsapp-number', 'msg-current-number', 'msg-wa-link']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: only known admin classes are used (fix/admin-fix2 classes allowed)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');
