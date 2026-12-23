@@ -428,6 +428,25 @@
 <% if (_tabVisible('messages')) { %>    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0"<%- _activeTab === 'messages' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">Messages</h2>
       <p class="settings-panel-desc">Live chat, SMS notifications and WhatsApp messages.</p>
+    <% const _waNum=(typeof whatsappButtonNumber!=='undefined'&&whatsappButtonNumber)?whatsappButtonNumber:''; const _waBtn=(typeof whatsappButtonEnabled==='undefined'||whatsappButtonEnabled!=='0'); const _lcOn=((typeof liveChatEnabled!=='undefined'&&liveChatEnabled)?liveChatEnabled:'1')==='1'; const _smsS=(typeof sms!=='undefined'&&sms)?sms:{}; const _smsOk=_smsS.provider&&_smsS.provider!=='none'&&_smsS.apiKeySet&&_smsS.endpoint; const _waInvOk=whatsappPhoneNumberId&&whatsappTokenSet&&whatsappTemplateName; %>
+    <section class="settings-card msg-summary" data-msg-summary>
+<h3>Message Status</h3>
+<div class="msg-pills">
+<span class="msg-pill <%= _lcOn?'is-on':'is-off' %>" data-msg-pill="livechat">Live Chat: <%= _lcOn?'On':'Off' %></span>
+<span class="msg-pill <%= _waBtn?'is-on':'is-off' %>">WhatsApp Button: <%= _waBtn?'On':'Off' %><%= _waNum?' · '+_waNum:' · shop phone number' %></span>
+<span class="msg-pill <%= _smsOk?'is-on':'is-off' %>">SMS: <%= _smsOk?'Configured':'Not configured' %></span>
+<span class="msg-pill <%= _waInvOk?'is-on':'is-off' %>">WhatsApp Invoice: <%= _waInvOk?'Configured':'Not configured' %></span>
+</div>
+<p class="field-hint">Each card below has its own Save button — it saves only that card. The last button at the bottom saves Live Chat on/off, SMS and WhatsApp Invoice.</p>
+    </section>
+    <section class="settings-card msg-whatsapp-number">
+<h3>WhatsApp Number — Change It Here</h3>
+<p class="field-hint">This is the number customers reach when they tap the green <strong>WhatsApp button</strong> on the shop.</p>
+<p class="msg-current-number"><strong>Current WhatsApp number:</strong> <%= _waNum || (typeof shopPhone!=='undefined'&&shopPhone?shopPhone+' (shop phone number)':'shop phone number') %></p>
+<p class="field-hint"><strong>To change the WhatsApp number:</strong> open the chat console → <strong>Settings → Live Chat &amp; WhatsApp</strong> card → type the new number → Save. That is the ONE place — it updates this shop automatically. The WhatsApp button on/off switch is in the same card.</p>
+<p><a class="btn-primary msg-wa-link" href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">Open Live Chat &amp; WhatsApp Settings</a></p>
+<p class="field-hint">Note: “WhatsApp Phone Number ID” in the WhatsApp Invoice card below is <strong>not</strong> your phone number — it is a Meta code for invoice sending. Do not type your number there.</p>
+    </section>
     <section class="settings-card">
 <h3>Live Chat</h3>
     <p class="field-hint">The chat box on the shop (bottom-right). Customers write there and you answer them on expert.goince.com — replies are NOT given from this admin panel.</p>
@@ -448,10 +467,10 @@
       <% if (_cc.status === 'connected') { %><strong class="settings-status settings-status--ok">● Connected</strong><% } else if (_cc.status === 'not-tested') { %><strong class="settings-status settings-status--warn">● Not tested yet</strong><% } else { %><strong class="settings-status settings-status--bad">● Not connected</strong><% } %>
       — <%= _cc.reason %><% if (_cc.statusAt) { %> <span>(last test: <%= _cc.statusAt %>)</span><% } %>
     </p>
-    <label>Chat Service URL</label>
-    <input type="url" name="chat_service_url" data-cc="chat_service_url" form="chat-connection-form" value="<%= _cc.url %>" placeholder="Example: https://expert.goince.com" autocomplete="off">
+    <label for="chat-service-url">Chat Service URL</label>
+    <input type="url" id="chat-service-url" name="chat_service_url" data-cc="chat_service_url" form="chat-connection-form" value="<%= _cc.url %>" placeholder="Example: https://expert.goince.com" autocomplete="off">
     <p class="field-hint">The web address of your live chat server, e.g. https://expert.goince.com</p>
-    <label>Connection Secret <%= _cc.secretSet ? '(one is already saved — leave blank to keep it)' : '(not set yet)' %></label>
+    <label for="secret-chat-service-secret">Connection Secret</label> <span class="msg-pill <%= _cc.secretSet?'is-on':'is-off' %>"><%= _cc.secretSet?'Saved':'Not set yet' %></span>
     <div class="secret-field-row"><input id="secret-chat-service-secret" type="password" name="chat_service_secret" data-cc="chat_service_secret" form="chat-connection-form" placeholder="leave blank to keep the current one" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-chat-service-secret" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
     <p class="field-hint">Secret — must match the chat server. Blank keeps the saved one.</p>
     <p class="field-hint">On/off is the <strong>Enable live chat on the shop</strong> tick at the top of this tab (synced with the chat console) — this card is only the connection address + secret.</p>
@@ -477,8 +496,8 @@
     <p class="field-hint">The chat service is not connected yet, so the chat login cannot be changed from here. Once the chat service is connected, this card will let you set the chat email and password.</p>
     <% } else { %>
     <% if (_chatLogin.email) { %><p class="field-hint">A chat login is set for <strong><%= _chatLogin.email %></strong>. Save below to change the email, the password, or both.</p><% } else { %><p class="field-hint">No chat login is set yet — the chat accepts shop admin sign-in only. Set one below if you want a separate chat email and password.</p><% } %>
-    <label>Chat Login Email</label>
-    <input type="email" name="chat_login_email" form="chat-login-form" value="<%= _chatLogin.email %>" placeholder="Example: you@example.com" autocomplete="off">
+    <label for="chat-login-email">Chat Login Email</label>
+    <input type="email" id="chat-login-email" name="chat_login_email" form="chat-login-form" value="<%= _chatLogin.email %>" placeholder="Example: you@example.com" autocomplete="off">
     <p class="field-hint">The email you will type on the chat sign-in page, e.g. you@example.com.</p>
     <label>New Chat Password (at least 8 characters)</label>
     <div class="secret-field-row"><input type="password" id="chat-login-password" name="chat_login_password" form="chat-login-form" placeholder="type the new chat password" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="chat-login-password" aria-pressed="false">Show</button></div>
@@ -495,41 +514,41 @@
     <% } %>
       </section>
 <section class="settings-card">
-<h3>SMS Notifications</h3><% const _sms0=(typeof sms!=="undefined"&&sms)?sms:{}; %><p class="field-hint"><strong>Status: <%= (_sms0.provider&&_sms0.provider!=="none"&&_sms0.apiKeySet)?"Configured":"Not configured" %></strong></p>
+<h3>SMS Notifications</h3><% const _sms0=(typeof sms!=="undefined"&&sms)?sms:{}; const _smsCfg=_sms0.provider&&_sms0.provider!=="none"&&_sms0.apiKeySet&&_sms0.endpoint; %><p><span class="msg-pill <%= _smsCfg?"is-on":"is-off" %>"><%= _smsCfg?"Configured":"Not configured" %></span></p><% if(_sms0.enabled==="1"&&!_smsCfg){ %><p class="error-msg">SMS is switched ON but not configured — no text will be sent until provider, web address and API key are filled in and saved.</p><% } %>
     <p class="field-hint">Order updates by SMS (for example when an order's status changes).</p>
     <% const _sms = (typeof sms !== 'undefined' && sms) ? sms : { provider: 'none', enabled: '0', apiKeySet: false, senderId: '', endpoint: '', orderStatusEnabled: '0' }; %>
-    <label>SMS Provider</label>
-    <select name="sms_provider">
+    <label for="sms-provider">SMS Provider</label>
+    <select id="sms-provider" name="sms_provider">
       <option value="none" <%= _sms.provider === 'none' ? 'selected' : '' %>>— No SMS provider —</option>
       <option value="generic" <%= _sms.provider === 'generic' ? 'selected' : '' %>>Generic SMS service (web address + key)</option>
     </select>
     <p class="field-hint">Advanced — which SMS company sends the texts.</p>
     <label><input type="checkbox" name="sms_enabled" value="1" <%= _sms.enabled === '1' ? 'checked' : '' %>> Enable SMS</label>
     <p class="field-hint">Tick to switch SMS on. Untick and no text is ever sent. The shop works fine with this off.</p>
-    <label>SMS Provider Web Address (URL)</label>
-    <input type="text" name="sms_endpoint" value="<%= _sms.endpoint %>" placeholder="Example: https://...">
+    <label for="sms-endpoint">SMS Provider Web Address (URL)</label>
+    <input type="text" id="sms-endpoint" name="sms_endpoint" value="<%= _sms.endpoint %>" placeholder="Example: https://...">
     <p class="field-hint">Advanced — the web address (URL) your SMS company gave you for sending texts, e.g. https://api.your-sms-provider.com/send. Leave empty until you have it.</p>
-    <label>API Key <%= _sms.apiKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
+    <label for="secret-sms-api-key">API Key</label> <span class="msg-pill <%= _sms.apiKeySet?'is-on':'is-off' %>"><%= _sms.apiKeySet?'Saved':'Not set yet' %></span>
     <div class="secret-field-row"><input id="secret-sms-api-key" type="password" name="sms_api_key" placeholder="leave blank to keep the current one" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-sms-api-key" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
     <p class="field-hint">Secret — from your SMS company. Blank keeps the saved one; no text is sent without it.</p>
-    <label>Sender ID (optional)</label>
-    <input type="text" name="sms_sender_id" value="<%= _sms.senderId %>" placeholder="Example: e.g. GOINCE">
+    <label for="sms-sender-id">Sender ID (optional)</label>
+    <input type="text" id="sms-sender-id" name="sms_sender_id" value="<%= _sms.senderId %>" placeholder="Example: e.g. GOINCE">
     <p class="field-hint">The name or number customers see when the text arrives, e.g. GOINCE. Only used if your SMS company supports it — leave blank to use their default.</p>
     <label><input type="checkbox" name="sms_order_status_enabled" value="1" <%= _sms.orderStatusEnabled === '1' ? 'checked' : '' %>> Send SMS when an order's status changes</label>
     <p class="field-hint">Tick to send a text whenever an order's status changes. Only does anything once SMS is switched on above. The "Send SMS update" button on an order page works the same way.</p>
     <p class="field-hint">Advanced — the shop sends each text to your provider's web address using the key above.</p>
       </section>
 <section class="settings-card">
-<h3>WhatsApp Invoice Sending</h3><p class="field-hint"><strong>Status: <%= (whatsappPhoneNumberId&&whatsappTokenSet)?"Configured":"Not configured" %></strong></p>
+<h3>WhatsApp Invoice Sending (Advanced)</h3><% const _waCfg=whatsappPhoneNumberId&&whatsappTokenSet&&whatsappTemplateName; %><p><span class="msg-pill <%= _waCfg?"is-on":"is-off" %>"><%= _waCfg?"Configured":"Not configured" %></span></p><% if((whatsappPhoneNumberId||whatsappTokenSet)&&!_waCfg){ %><p class="error-msg">WhatsApp invoice sending is incomplete — Phone Number ID, Access Token and Template Name are all needed.</p><% } %>
     <p class="field-hint">Direct WhatsApp invoice sending needs a WhatsApp Business account and an approved Meta template. Meta charges per message. The free wa.me link on orders still works without this.</p>
-    <label>WhatsApp Phone Number ID</label>
-    <input type="text" name="whatsapp_phone_number_id" value="<%= whatsappPhoneNumberId %>" placeholder="Example: e.g. 123456789012345">
+    <label for="whatsapp-phone-number-id">WhatsApp Phone Number ID (Meta code — not your phone number)</label>
+    <input id="whatsapp-phone-number-id" type="text" name="whatsapp_phone_number_id" value="<%= whatsappPhoneNumberId %>" placeholder="Example: e.g. 123456789012345">
     <p class="field-hint">Advanced — the Phone Number ID from Meta Business Manager (WhatsApp › API Setup), e.g. 123456789012345. Leave empty until you have it (free wa.me link keeps working).</p>
-    <label>WhatsApp Access Token <%= whatsappTokenSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
+    <label for="secret-whatsapp-access-token">WhatsApp Access Token</label> <span class="msg-pill <%= whatsappTokenSet?'is-on':'is-off' %>"><%= whatsappTokenSet?'Saved':'Not set yet' %></span>
     <div class="secret-field-row"><input id="secret-whatsapp-access-token" type="password" name="whatsapp_access_token" placeholder="leave blank to keep the current one" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-whatsapp-access-token" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
     <p class="field-hint">Secret — from Meta Business Manager. Blank keeps the saved one.</p>
-    <p class="field-hint settings-example">Template preview example: "Hello, your Goince invoice is attached. Total: ৳990. Thank you!"</p><label>Invoice Template Name</label>
-    <input type="text" name="whatsapp_template_name" value="<%= whatsappTemplateName %>" placeholder="Example: invoice_pdf">
+    <p class="field-hint settings-example">Template preview example: "Hello, your Goince invoice is attached. Total: ৳990. Thank you!"</p><label for="whatsapp-template-name">Invoice Template Name</label>
+    <input type="text" id="whatsapp-template-name" name="whatsapp_template_name" value="<%= whatsappTemplateName %>" placeholder="Example: invoice_pdf">
     <p class="field-hint">Advanced — the name of your invoice template in Meta Business Manager, e.g. invoice_pdf. Meta must approve the template first, or the PDF cannot be sent. Leave empty until you have it.</p>
       </section>
       <div class="settings-panel-save settings-panel-save--bottom"><span class="settings-dirty" hidden>Unsaved changes in this section.</span><span class="settings-clean">No unsaved changes.</span><button type="submit" class="btn-primary settings-panel-save-btn" data-settings-save="messages">Save Message Settings</button></div>
