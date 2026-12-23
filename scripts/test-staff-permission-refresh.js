@@ -92,8 +92,8 @@ const STALE_OWNER_PERMS = ALL_PERMISSIONS.filter((p) => !PR148_ENTRIES.includes(
 
 // ---------- unit: refreshAdminSession + effectiveRolePermissions ----------
 console.log('Unit (refreshAdminSession + effectiveRolePermissions)');
-check('stale Owner row really holds only 27 of 37 permissions',
-  STALE_OWNER_PERMS.length === 27 && ALL_PERMISSIONS.length === 37,
+check('stale Owner row really holds only 26 of 36 permissions',
+  STALE_OWNER_PERMS.length === 26 && ALL_PERMISSIONS.length === 36,
   `${STALE_OWNER_PERMS.length} stale / ${ALL_PERMISSIONS.length} live`);
 
 const unitRoles = [
@@ -163,7 +163,7 @@ const throwingDb = { query: async () => { throw new Error('boom'); } };
     && JSON.stringify(errReq.session.adminPermissions) === JSON.stringify(['orders.view']));
 
   const effOwner = callEffective(unitRoles[0]);
-  check('effectiveRolePermissions returns all 37 for the Owner row',
+  check('effectiveRolePermissions returns all 36 for the Owner row',
     Array.isArray(effOwner) && JSON.stringify(effOwner.slice().sort())
     === JSON.stringify(ALL_PERMISSIONS.slice().sort()),
     Array.isArray(effOwner) ? '' : 'effectiveRolePermissions not exported');
@@ -451,18 +451,18 @@ const throwingDb = { query: async () => { throw new Error('boom'); } };
     'got ' + analyticsAfterDelete.status + ' -> ' + analyticsAfterDelete.headers.get('location'));
 
   // ---------- (4) Duplicate Owner with a STALE stored row ----------
-  check('(4) stored Owner row still holds only 27 permissions (production shape)',
-    parsePermissions(roleByName('Owner').permissions).length === 27);
+  check('(4) stored Owner row still holds only 26 permissions (production shape)',
+    parsePermissions(roleByName('Owner').permissions).length === 26);
   const rolesBeforeDup = rolesStore.length;
   const dupOwnerPage = await owner.get('/admin/roles/duplicate/1');
   check('(4) duplicating the Owner opens the form (200)',
     dupOwnerPage.status === 200, 'got ' + dupOwnerPage.status);
-  check('(4) Duplicate Owner pre-ticks ALL 37 permissions (incl. the 10 PR #148 entries)',
+  check('(4) Duplicate Owner pre-ticks ALL 36 permissions (incl. the 10 PR #148 entries)',
     ALL_PERMISSIONS.every((id) => has(dupOwnerPage.text, `value="${id}" checked`)),
     'a permission is not pre-ticked — the stale stored row leaked through');
   check('(4) duplicating the Owner created nothing', rolesStore.length === rolesBeforeDup);
 
-  // ---------- (5) roles list shows the Owner with all 37 permissions ----------
+  // ---------- (5) roles list shows the Owner with all 36 permissions ----------
   const rolesList = await owner.get('/admin/roles');
   check('(5) roles list renders (200)', rolesList.status === 200, 'got ' + rolesList.status);
   check('(5) roles list shows the Owner as "All permissions"',
@@ -470,7 +470,7 @@ const throwingDb = { query: async () => { throw new Error('boom'); } };
   // The list view hardcodes "All permissions" for the Owner, so the
   // countable evidence is the Owner view page (same effective list):
   const ownerViewPage = await owner.get('/admin/roles/edit/1');
-  check('(5) Owner view page pre-ticks ALL 37 permissions despite the stale stored row',
+  check('(5) Owner view page pre-ticks ALL 36 permissions despite the stale stored row',
     ownerViewPage.status === 200
     && ALL_PERMISSIONS.every((id) => has(ownerViewPage.text, `value="${id}" checked`)),
     'got ' + ownerViewPage.status);

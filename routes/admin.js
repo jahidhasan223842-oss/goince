@@ -4,7 +4,6 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getCourierConfig, createConsignment, getTrackingStatus } = require('../lib/courier');
 const { sendSms, sendOrderStatusSms, getSmsSettings, SMS_NOT_CONFIGURED } = require('../lib/sms');
-const backups = require('../lib/backups');
 const { invoiceNo, paidAmount, dueAmount } = require('../lib/invoice');
 const { buildInvoicePdf } = require('../lib/invoice-pdf');
 const { getWhatsAppConfig, sendInvoiceDocument, NOT_CONFIGURED: WHATSAPP_NOT_CONFIGURED } = require('../lib/whatsapp');
@@ -3878,7 +3877,6 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
       configured: chatService.isChatLoginConfigured(),
       flash: chatLogin.chatLoginFlash(req.query.chatlogin),
     },
-    // I12: manual backups only (no automatic backup).
     products,
     // fix/settings-save-simplify: the tab to show. ?tab=payments (or
     // ?tab=checkout / ?tab=delivery — both real tabs again) opens that
@@ -4769,60 +4767,6 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   return res.redirect('/admin/settings?tab=' + activeTab + '&saved=1'
     + (messagesCard ? '&card=' + messagesCard : '')
     + (req._keyPushFailed ? '&keywarn=chatpush' : '') + cardAnchor);
-});
-
-// ==================== DATABASE BACKUPS (I12, feat/payments-messaging) ====================
-// Daily mysqldump (scheduled in server.js) + manual runs + admin-only
-// downloads. Files live in <app>/backups/ and are NEVER served
-// publicly — the only way out is the download route below, guarded
-// by requireAdmin + backups.manage, with a strict filename check
-// (lib/backups.js isSafeBackupFileName — no slashes, no "..").
-router.get('/backups', requireAdmin, requirePermission('backups.manage'), async (req, res) => {
-  const dir = backups.backupDir(path.join(__dirname, '..'));
-  const files = backups.listBackupFiles(dir);
-  let rows = [];
-  try {
-    [rows] = await db.query('SELECT * FROM backups ORDER BY created_at DESC LIMIT 50');
-  } catch (e) { rows = []; }
-  res.render('admin/backups', {
-    files, rows,
-    backupMsg: req.query.msg === 'ok' ? 'Backup finished.' : req.query.msg === 'deleted' ? 'Backup deleted.' : null,
-    backupErr: req.query.err === 'failed' ? (req.query.reason || 'Backup failed.') : null,
-    siteName: 'Goince',
-  });
-});
-
-router.post('/backups/run', requireAdmin, requirePermission('backups.manage'), async (req, res) => {
-  let retentionDays = 14;
-  try {
-    const [[row]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'backup_retention_days'");
-    retentionDays = parseInt(row && row.setting_value, 10) || 14;
-  } catch (e) { /* default 14 days */ }
-  const result = await backups.runBackup({ appRoot: path.join(__dirname, '..'), db, triggeredBy: 'manual', retentionDays });
-  await audit(req, 'backup.run', 'backup', result.filename || null, { ok: result.ok });
-  if (!result.ok) {
-    await backups.recordBackupFailure(db, null, 'manual', result.error);
-    return res.redirect('/admin/backups?err=failed&reason=' + encodeURIComponent(result.error));
-  }
-  res.redirect('/admin/backups?msg=ok');
-});
-
-router.get('/backups/download/:file', requireAdmin, requirePermission('backups.manage'), async (req, res) => {
-  const file = req.params.file;
-  if (!backups.isSafeBackupFileName(file)) return res.status(400).send('Invalid backup file name.');
-  const fullPath = path.join(backups.backupDir(path.join(__dirname, '..')), file);
-  if (!fs.existsSync(fullPath)) return res.status(404).send('Backup file not found.');
-  await audit(req, 'backup.download', 'backup', file, {});
-  res.download(fullPath, file);
-});
-
-router.post('/backups/delete/:file', requireAdmin, requirePermission('backups.manage'), async (req, res) => {
-  const file = req.params.file;
-  if (!backups.isSafeBackupFileName(file)) return res.redirect('/admin/backups');
-  try { fs.unlinkSync(path.join(backups.backupDir(path.join(__dirname, '..')), file)); } catch (e) { /* already gone */ }
-  try { await db.query('DELETE FROM backups WHERE filename = ?', [file]); } catch (e) { /* the table row is a bonus */ }
-  await audit(req, 'backup.delete', 'backup', file, {});
-  res.redirect('/admin/backups?msg=deleted');
 });
 
 // ==================== HOMEPAGE BANNERS ====================
