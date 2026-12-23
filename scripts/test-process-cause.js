@@ -8,7 +8,7 @@
 //  3. DB pools: bounded queue + idle release (shop + chat)
 //  4. boot migrations: one worker per server.js version claims,
 //     others skip; deploy/24h/force re-runs; fs failure open
-//  5. daily backup scheduler: single runner across workers
+//  5. no automatic backup scheduler (owner removed it 2026-12-24)
 //  6. chat session touch throttled (rolling expiry kept)
 //  7. process-control reports this worker's thread count
 'use strict';
@@ -150,31 +150,17 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
   check('boot: all 14 boot blocks gated (13 early-return + 1 gated try)',
     (serverJs.match(/if \(!RUN_BOOT_MIGRATIONS\) return;/g) || []).length === 13
     && serverJs.includes('if (RUN_BOOT_MIGRATIONS) try {'));
-  check('boot: backup schedule still attempted in every worker',
-    serverJs.includes('backups.scheduleDailyBackups({ appRoot: __dirname, db, retentionDays })'));
+  check('boot: no automatic backup schedule in any worker',
+    !serverJs.includes('scheduleDailyBackups'));
   check('server: stuck-request timeouts set (120s request / 60s headers)',
     serverJs.includes('server.requestTimeout = 120000')
     && serverJs.includes('server.headersTimeout = 60000'));
 
-  // ---- 5. backup scheduler single runner ----
+  // ---- 5. automatic backup removed: manual only ----
   const backups = require('../lib/backups');
-  const bkRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'goince-bk-'));
-  try {
-    const dir = backups.backupDir(bkRoot);
-    check('backup lock: first worker claims',
-      backups.claimSchedulerLock(dir, { pid: 1111, isAlive: () => true }) === true);
-    check('backup lock: second live worker is refused',
-      backups.claimSchedulerLock(dir, { pid: 2222, isAlive: () => true }) === false);
-    check('backup lock: dead holder is taken over',
-      backups.claimSchedulerLock(dir, { pid: 2222, isAlive: () => false }) === true);
-    const sched = backups.scheduleDailyBackups({
-      appRoot: bkRoot, retentionDays: 14,
-      lockOpts: { pid: 3333, isAlive: () => true },
-    });
-    // Lock now held by pid 2222 (alive per stub) -> skipped.
-    check('backup schedule: skipped when another live worker holds it',
-      sched.skipped === true && sched.timer === null && typeof sched.runOnce === 'function');
-  } finally { fs.rmSync(bkRoot, { recursive: true, force: true }); }
+  check('backup: scheduler + lock exports gone, manual runBackup kept',
+    backups.scheduleDailyBackups === undefined && backups.claimSchedulerLock === undefined
+    && typeof backups.runBackup === 'function' && typeof backups.listBackupFiles === 'function');
 
   // ---- 6. chat session touch throttle ----
   const { MysqlSessionStore } = require('../chat-service/lib/session-store');

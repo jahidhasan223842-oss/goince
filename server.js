@@ -915,13 +915,11 @@ const RUN_BOOT_MIGRATIONS = (() => {
 // until validation succeeds); I12 backups (run history). Same
 // pattern as the batches above: CREATE TABLE IF NOT EXISTS on
 // every start, guarded column adds — the documented source is
-// sql/payments_messaging.sql. The daily backup timer starts here
-// too (lib/backups.js scheduleDailyBackups): one backup shortly
-// after boot when today has none yet, then every 24h.
+// sql/payments_messaging.sql. Backups are MANUAL only (owner
+// removed automatic backup 2026-12-24): no timer runs here;
+// Admin > System > Backups runs one by hand.
 (async () => {
-  // Migrations gated (see RUN_BOOT_MIGRATIONS above); the backup
-  // schedule below still runs in every worker — its own lock
-  // picks the single runner.
+  // Migrations gated (see RUN_BOOT_MIGRATIONS above).
   if (RUN_BOOT_MIGRATIONS) try {
     const db = require('./config/db');
     await db.query(`CREATE TABLE IF NOT EXISTS gateway_payment_attempts (
@@ -956,18 +954,6 @@ const RUN_BOOT_MIGRATIONS = (() => {
     ]) if (!oNames.has(col)) await db.query(`ALTER TABLE orders ADD COLUMN ${col} ${def}`);
   } catch (err) {
     console.error('Payments & messaging tables skip holo:', err.message);
-  }
-  try {
-    const db = require('./config/db');
-    const backups = require('./lib/backups');
-    let retentionDays = 14;
-    try {
-      const [[row]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'backup_retention_days'");
-      retentionDays = parseInt(row && row.setting_value, 10) || 14;
-    } catch (e) { /* default 14 days */ }
-    backups.scheduleDailyBackups({ appRoot: __dirname, db, retentionDays });
-  } catch (err) {
-    console.error('Daily backup schedule skip holo:', err.message);
   }
 })();
 
