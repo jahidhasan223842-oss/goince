@@ -48,9 +48,9 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
     (html.match(/class="settings-preview"/g) || []).length === 3 &&
     html.includes('alt="Current main logo"') && html.includes('alt="Current social share image"'));
   check('render: no duplicate breadcrumb', !html.includes('settings-breadcrumb'));
-  const LABELS = {shop:'Save Shop Settings',payments:'Save Payment Settings',checkout:'Save Checkout Settings',customers:'Save Customer Settings',delivery:'Save Delivery Settings',system:'Save System Settings'};
+  const LABELS = {shop:'Save Shop Settings',payments:'Save Payment Settings',checkout:'Save Checkout Settings',customers:'Save Customer Settings',delivery:'Save Delivery Settings'};
   check('render: NO save bar; 14 in-panel save buttons (top+end x 7 panels)',
-    !html.includes('settings-save-bar') && (html.match(/data-settings-save=/g)||[]).length===6 && (html.match(/name="messages_card"/g)||[]).length===5 && !html.includes('Save Message Settings'));
+    !html.includes('settings-save-bar') && (html.match(/data-settings-save=/g)||[]).length===5 && (html.match(/name="messages_card"/g)||[]).length===11 && !html.includes('Save Message Settings'));
   check('render: every panel carries ONLY its own label, twice',
     Object.entries(LABELS).every(([tab,label]) => {
       const start = html.indexOf('data-settings-panel="'+tab+'"');
@@ -70,7 +70,7 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); ok ?
   doc.querySelector('[data-settings-tab="shop"]').click();
   check('jsdom: shop saves visible, system hidden', visibleLabels().every(l=>l.includes('Save Shop Settings')) && visibleLabels().length===1 && !doc.getElementById('settings-panel-shop').hidden && doc.getElementById('settings-panel-system').hidden);
   doc.querySelector('[data-settings-tab="system"]').click();
-  check('jsdom: system label only on system', visibleLabels().every(l=>l.includes('Save System Settings')) && visibleLabels().length===1);
+  check('jsdom: system has no save button (no savable settings; password/process have their own)', visibleLabels().length===0 && !doc.getElementById('settings-panel-system').hidden);
   doc.querySelector('[data-settings-tab="payments"]').click();
   check('jsdom: back to payments, no save bar in DOM', visibleLabels().every(l=>l.includes('Save Payment Settings')) && doc.querySelectorAll('.settings-save-bar').length===0);
   console.log(`\n${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);

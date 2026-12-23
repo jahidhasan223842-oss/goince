@@ -82,7 +82,6 @@ const settingsLocals = {
   retention: { loyalty_enabled: '1', loyalty_earn_per: '100', loyalty_redeem_points: '100', loyalty_redeem_taka: '10', loyalty_max_redeem_taka: '500', referral_enabled: '1', referral_reward_points: '200', winback_enabled: '1', winback_days: '60', winback_discount_percent: '10', order_status_email_enabled: '1', back_in_stock_enabled: '1', price_drop_enabled: '1', abandoned_cart_email_enabled: '1', abandoned_cart_cooldown_hours: '24', campaigns_enabled: '0', campaign_max_recipients: '200', push_enabled: '0', vapid_public_key: '', vapidPrivateKeySet: false },
   products: [], message: null, pwMessage: null,
   sms: { provider: 'generic', enabled: '1', apiKeySet: true, senderId: 'GOINCE', endpoint: 'https://sms.example.com/send', orderStatusEnabled: '1' },
-  backupRetentionDays: '14',
   productDelivery: { product_delivery_inside_min: '1', product_delivery_inside_max: '2', product_delivery_outside_min: '3', product_delivery_outside_max: '5', product_delivery_cutoff_hour: '17', product_delivery_show_box: '1', product_delivery_show_charge: '1', product_delivery_show_estimate: '1', product_delivery_show_countdown: '1', product_delivery_show_picker: '1' },
 };
 
@@ -246,7 +245,7 @@ const settingsLocals = {
   check('sticky: the Settings intro no longer promises a button at the top while scrolling',
     !settingsEjs.includes('stays at the top while you scroll'));
   check('sticky: Settings has in-panel Save buttons top+end per panel (7 panels, 14 buttons, fix/settings-fix4)',
-    (settingsEjs.match(/Save \w+ Settings/g) || []).length === 6 && (settingsEjs.match(/name="messages_card"/g) || []).length === 5);
+    (settingsEjs.match(/Save \w+ Settings/g) || []).length === 5 && (settingsEjs.match(/name="messages_card"/g) || []).length === 11);
   check('sticky: Add/Edit Product has the same bar as the first child of the main form',
     addProductEjs.indexOf('sticky-save-bar') > addProductEjs.indexOf('id="product-main-form"')
     && addProductEjs.slice(addProductEjs.indexOf('id="product-main-form"'), addProductEjs.indexOf('sticky-save-bar')).indexOf('collapsible-section') === -1);

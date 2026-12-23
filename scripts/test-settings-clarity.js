@@ -68,7 +68,6 @@ const EXPECTED_NAMES = [
   'abandoned_cart_email_enabled',
   'announcement_text',
   'back_in_stock_enabled',
-  'backup_retention_days',
   'campaign_max_recipients',
   'campaigns_enabled',
   'checkout_address_line_mode',
@@ -203,7 +202,6 @@ const ADVANCED_FIELDS = [
   'sms_provider', 'sms_endpoint', 'sms_api_key',
   'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name',
   'vapid_public_key', 'vapid_private_key',
-  'backup_retention_days',
 ];
 
 const TABS = ['shop', 'payments', 'checkout', 'customers', 'delivery', 'messages', 'system'];
@@ -301,7 +299,6 @@ function fieldHint(html, field, positions) {
     html = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals, {
         sms: { provider: 'generic', enabled: '1', apiKeySet: true, senderId: 'GOINCE', endpoint: 'https://sms.example.com/send', orderStatusEnabled: '1' },
-        backupRetentionDays: '14',
         productDelivery: { product_delivery_inside_min: '1', product_delivery_inside_max: '2', product_delivery_outside_min: '3', product_delivery_outside_max: '5', product_delivery_cutoff_hour: '17', product_delivery_show_box: '1', product_delivery_show_charge: '1', product_delivery_show_estimate: '1', product_delivery_show_countdown: '1', product_delivery_show_picker: '1' },
       }));
     check('render: settings page renders with full locals', true);
@@ -311,9 +308,9 @@ function fieldHint(html, field, positions) {
   try {
     htmlOld = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'settings.ejs'),
       Object.assign({}, adminBaseLocals, settingsLocals));
-    check('render: settings page still renders with OLD locals (no sms / backup keys — typeof guards intact)',
+    check('render: settings page still renders with OLD locals and has NO Database Backups card (owner removed it)',
       htmlOld.includes('SMS Notifications') && htmlOld.includes('name="sms_provider"')
-      && htmlOld.includes('Database Backups') && htmlOld.includes('name="backup_retention_days"'));
+      && !htmlOld.includes('Database Backups') && !htmlOld.includes('name="backup_retention_days"'));
   } catch (e) { check('render: settings page still renders with OLD locals', false, String(e && e.message)); }
 
   if (html) {
