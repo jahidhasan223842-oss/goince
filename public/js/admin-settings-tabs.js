@@ -345,6 +345,51 @@ bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password
         return setError('chat_login_password', el.value.length >= 8 ? '' :
           'At least 8 characters.');
       },
+      chat_turn_key_id: function (el) {
+        var v = el.value.trim();
+        return setError('chat_turn_key_id', (!v || /^[A-Za-z0-9_-]{8,128}$/.test(v)) ? '' :
+          'Copy the Key ID (uid) from Cloudflare exactly, with no spaces.');
+      },
+      chat_telegram_chat_id: function (el) {
+        var v = el.value.trim();
+        return setError('chat_telegram_chat_id', (!v || /^-?\d+$/.test(v)) ? '' :
+          'Numbers only (a group ID can start with a minus sign).');
+      },
+      email_user: function (el) {
+        var v = el.value.trim();
+        return setError('email_user', (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) ? '' :
+          'Type the full Gmail address, like you@gmail.com.');
+      },
+      chat_alert_email: function (el) {
+        var v = el.value.trim();
+        return setError('chat_alert_email', (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) ? '' :
+          'Type a full email address, like you@example.com, or leave blank.');
+      },
+      email_smtp_host: function (el) {
+        var v = el.value.trim();
+        return setError('email_smtp_host', (!v || (/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(v) && v.indexOf('.') > 0)) ? '' :
+          'Plain server name only, like smtp.gmail.com — or leave blank for Gmail.');
+      },
+      email_smtp_port: function (el) {
+        var v = el.value.trim();
+        return setError('email_smtp_port', (!v || (/^\d+$/.test(v) && +v >= 1 && +v <= 65535)) ? '' :
+          'A number between 1 and 65535, like 465 — or leave blank for Gmail.');
+      },
+      vapid_public_key: function (el) {
+        var v = el.value.trim();
+        return setError('vapid_public_key', (!v || /^[A-Za-z0-9_-]{20,200}$/.test(v)) ? '' :
+          'Paste the whole key with no spaces, or press Generate New Push Keys.');
+      },
+      messenger_page_id: function (el) {
+        var v = el.value.trim();
+        return setError('messenger_page_id', (!v || /^\d+$/.test(v)) ? '' :
+          'Numbers only — the Meta Page code, not the Page name.');
+      },
+      instagram_username: function (el) {
+        var v = el.value.trim().replace(/^@/, '');
+        return setError('instagram_username', (!v || /^[A-Za-z0-9._]{1,30}$/.test(v)) ? '' :
+          'Letters, numbers, dot and underscore only, like goince.shop.');
+      },
       chat_login_password_confirm: function (el) {
         var pw = field('chat_login_password');
         return setError('chat_login_password_confirm',
@@ -387,6 +432,11 @@ bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password
       whatsapp: ['whatsapp_number'],
       sms: ['sms_endpoint'],
       invoice: ['whatsapp_phone_number_id', 'whatsapp_template_name'],
+      turn: ['chat_turn_key_id'],
+      telegram: ['chat_telegram_chat_id'],
+      email: ['email_user', 'chat_alert_email', 'email_smtp_host', 'email_smtp_port'],
+      push: ['vapid_public_key'],
+      social: ['messenger_page_id', 'instagram_username'],
     };
     var form = document.querySelector('.settings-form');
     if (form) form.addEventListener('submit', function (e) {
@@ -443,7 +493,16 @@ bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password
 
     /* --- live pills + Unsaved labels --- */
     var initial = {};
-    ['live_chat_enabled', 'whatsapp_float_enabled', 'whatsapp_number', 'control_source']
+    ['live_chat_enabled', 'whatsapp_float_enabled', 'whatsapp_number', 'control_source',
+     'chat_turn_enabled', 'chat_turn_key_id', 'chat_turn_api_token', 'clear_chat_turn_api_token',
+     'chat_telegram_bot_token', 'chat_telegram_chat_id', 'clear_chat_telegram_bot_token',
+     'email_user', 'email_pass', 'clear_email_pass', 'chat_alert_email', 'email_smtp_host', 'email_smtp_port',
+     'push_enabled', 'vapid_public_key', 'vapid_private_key', 'clear_vapid_private_key',
+     'messenger_page_id', 'messenger_access_token', 'clear_messenger_access_token',
+     'instagram_username', 'instagram_access_token', 'clear_instagram_access_token', 'line_id',
+     'chat_widget_api_secret', 'clear_chat_widget_api_secret',
+     'sms_provider', 'sms_enabled', 'sms_endpoint', 'sms_api_key', 'sms_sender_id', 'sms_order_status_enabled', 'clear_sms_api_key',
+     'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'clear_whatsapp_access_token']
       .forEach(function (name) {
         var els = qa('[name="' + name + '"]');
         initial[name] = els.map(function (el) {
@@ -482,6 +541,14 @@ bar.style.width=(sc*20)+'%';bar.style.background=C[sc];txt.textContent='Password
         control: ['control_source'],
         whatsapp: ['whatsapp_number', 'whatsapp_float_enabled'],
         livechat: ['live_chat_enabled'],
+        turn: ['chat_turn_enabled', 'chat_turn_key_id', 'chat_turn_api_token', 'clear_chat_turn_api_token'],
+        telegram: ['chat_telegram_bot_token', 'chat_telegram_chat_id', 'clear_chat_telegram_bot_token'],
+        email: ['email_user', 'email_pass', 'clear_email_pass', 'chat_alert_email', 'email_smtp_host', 'email_smtp_port'],
+        push: ['push_enabled', 'vapid_public_key', 'vapid_private_key', 'clear_vapid_private_key'],
+        social: ['messenger_page_id', 'messenger_access_token', 'clear_messenger_access_token', 'instagram_username', 'instagram_access_token', 'clear_instagram_access_token', 'line_id'],
+        widget: ['chat_widget_api_secret', 'clear_chat_widget_api_secret'],
+        sms: ['sms_provider', 'sms_enabled', 'sms_endpoint', 'sms_api_key', 'sms_sender_id', 'sms_order_status_enabled', 'clear_sms_api_key'],
+        invoice: ['whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'clear_whatsapp_access_token'],
       };
       Object.keys(map).forEach(function (card) {
         var tag = panel.querySelector('[data-unsaved-for="' + card + '"]');

@@ -273,6 +273,14 @@ const DEFAULT_CONFIG = {
   controlSource: 'shop', // 'shop' | 'chat' — ONE control place
   messengerPageId: '',
   instagramUsername: '',
+  // Messenger / Instagram access tokens (shop Admin > Settings >
+  // Messages > Messenger / Instagram, pushed via shop-config).
+  // Stored server-side, write-only, never rendered back. NOTE:
+  // two-way Messenger/Instagram sync is NOT built yet — saving a
+  // token here does not connect the inbox; Meta app review +
+  // webhook work is still needed. The shop card says so plainly.
+  messengerAccessToken: '',
+  instagramAccessToken: '',
   smsNumber: '',
   lineId: '',
   bookingEnabled: false,
@@ -583,6 +591,9 @@ function sanitizeConfig(input) {
   for (const key of ['telegramBotToken','telegramChatId','telegramWebhookSecret',
     'messengerPageId','instagramUsername','smsNumber','lineId']) {
     if (src[key] !== undefined) cfg[key] = cleanText(src[key], 300);
+  }
+  for (const key of ['messengerAccessToken', 'instagramAccessToken']) {
+    if (src[key] !== undefined) cfg[key] = String(src[key] || '').trim().slice(0, 1000);
   }
   if (src.whatsappNumber !== undefined) cfg.whatsappNumber = cleanWhatsAppNumber(src.whatsappNumber);
   if (src.shopConnectionSecret !== undefined) cfg.shopConnectionSecret = String(src.shopConnectionSecret || '').trim().slice(0, 256);

@@ -29,6 +29,9 @@ const chatService = require('../lib/chat-service');
 const chatLogin = require('../lib/chat-login');
 const chatConn = require('../lib/chat-connection');
 const msgSettings = require('../lib/messages-settings');
+const messagingKeys = require('../lib/messaging-keys');
+const emailModule = require('../config/email');
+const pushModule = require('../config/push');
 const processControl = require('../lib/process-control');
 const dupGuard = require('../lib/duplicate-guard');
 const { normalizeBdPhone, formatBdPhoneIntl, isValidBdPhone } = require('../lib/bd-phone');
@@ -2724,7 +2727,7 @@ router.get('/orders/:id', requireAdmin, requirePermission('orders.view'), async 
     req.query.msg === 'advance-saved' ? 'Advance payment recorded.' :
     req.query.msg === 'email-sent' ? 'Invoice emailed to the customer.' :
     req.query.msg === 'whatsapp-sent' ? 'Invoice sent on WhatsApp.' :
-    req.query.msg === 'email-not-configured' ? 'Email is not configured yet — set EMAIL_USER and EMAIL_PASS in the .env file first.' :
+    req.query.msg === 'email-not-configured' ? 'Email is not set up yet — add it in Settings > Messages > Email first.' :
     req.query.msg === 'whatsapp-not-connected' ? WHATSAPP_NOT_CONFIGURED :
     req.query.msg === 'bulk-updated' ? 'Selected orders updated.' :
     req.query.msg === 'call-logged' ? 'Call logged.' :
@@ -2797,7 +2800,7 @@ router.post('/orders/:id/email-invoice', requireAdmin, requirePermission('orders
   const inv = await loadInvoiceData(req.params.id);
   if (!inv) return res.redirect('/admin/orders');
   if (!isEmailConfigured()) {
-    await logInvoiceSend(req.params.id, 'email', toEmail, false, 'Email not configured (EMAIL_USER/EMAIL_PASS missing).', req.session.adminEmail);
+    await logInvoiceSend(req.params.id, 'email', toEmail, false, 'Email not set up (Settings > Messages > Email).', req.session.adminEmail);
     return res.redirect('/admin/orders/' + req.params.id + '?msg=email-not-configured');
   }
   const [[phoneRow]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'shop_phone'");
@@ -3699,7 +3702,7 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
   const pwTab = req.query.pw && allowedTabs.includes('system') ? 'system' : null;
   const firstTab = pwTab || (allowedTabs.includes(requestedTab) ? requestedTab : (allowedTabs[0] || 'shop'));
   const [rows] = await db.query(
-    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'whatsapp_number', 'whatsapp_float_enabled', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'control_source', 'chat_service_url', 'chat_service_secret', 'chat_connection_status', 'chat_connection_status_at', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker')"
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('shop_phone', 'delivery_charge_inside', 'delivery_charge_outside', 'hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_store_password', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'courier_provider', 'courier_enabled', 'courier_mode', 'steadfast_api_key', 'steadfast_secret_key', 'pathao_client_id', 'pathao_client_secret', 'pathao_username', 'pathao_password', 'pathao_store_id', 'whatsapp_phone_number_id', 'whatsapp_access_token', 'whatsapp_template_name', 'whatsapp_number', 'whatsapp_float_enabled', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'sms_provider', 'sms_enabled', 'sms_api_key', 'sms_sender_id', 'sms_endpoint', 'sms_order_status_enabled', 'live_chat_enabled', 'control_source', 'chat_service_url', 'chat_service_secret', 'chat_connection_status', 'chat_connection_status_at', 'chat_login_email', 'backup_retention_days', 'checkout_email_mode', 'checkout_village_mode', 'checkout_area_mode', 'checkout_address_line_mode', 'checkout_loyalty_visible', 'checkout_show_order_summary', 'checkout_show_reassurance', 'checkout_show_review', 'checkout_show_prefill_note', 'checkout_guest_allowed', 'checkout_cod_allowed', 'checkout_min_order_amount', 'checkout_order_notes_enabled', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker', 'chat_turn_enabled', 'chat_turn_key_id', 'chat_turn_api_token', 'chat_telegram_bot_token', 'chat_telegram_chat_id', 'email_user', 'email_pass', 'email_smtp_host', 'email_smtp_port', 'chat_alert_email', 'messenger_page_id', 'messenger_access_token', 'instagram_username', 'instagram_access_token', 'line_id', 'chat_widget_api_secret')"
   );
   const [products] = await db.query('SELECT id, name FROM products ORDER BY created_at DESC');
   let lastBackup = null; try { const [b] = await db.query('SELECT status, created_at FROM backups ORDER BY created_at DESC LIMIT 1'); lastBackup = b[0] || null; } catch (e) {}
@@ -3743,12 +3746,74 @@ router.get('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SETT
     pub.flash = req.query.chatconn || '';
     return pub;
   })();
+  // All messaging keys (Messages tab cards). Shop DB mirror merged
+  // with the chat service's own saved state (secret-guarded status
+  // call, booleans + non-secret ids only) so a key saved in the
+  // chat console still shows as Saved here, and saving a card with
+  // a blank secret never wipes it. Secret values never reach the
+  // view. Email/VAPID fall back to .env when nothing is saved.
+  const _settingsMap = {}; rows.forEach(r => { _settingsMap[r.setting_key] = r.setting_value || ''; });
+  emailModule.setEmailDbSettings(_settingsMap);
+  pushModule.setPushDbSettings(_settingsMap);
+  let _chatKeys = null;
+  if (allowedTabs.includes('messages') && chatService.isChatServiceConfigured()) {
+    try {
+      const status = await chatService.chatServiceFetch('/api/admin/messaging-keys-status');
+      if (status && status.keys) _chatKeys = status.keys;
+    } catch (e) { _chatKeys = null; }
+  }
+  const _emailCfg = emailModule.emailConfig();
+  const _vapidCfg = pushModule.pushConfig();
+  const _keyFlash = (req.session && req.session.keyTestFlash) || null;
+  if (req.session) delete req.session.keyTestFlash;
+  const messagingKeysView = {
+    chatReachable: !!_chatKeys,
+    flash: _keyFlash,
+    warn: req.query.keywarn === 'chatpush'
+      ? 'Saved here, but the live chat server could not be reached, so the chat is still using its old keys. Check the Live Chat Connection, then press Save on this card again.'
+      : null,
+    turn: {
+      enabled: _chatKeys ? _chatKeys.turnEnabled : get('chat_turn_enabled', '0') === '1',
+      keyId: (_chatKeys && _chatKeys.turnKeyId) || get('chat_turn_key_id', ''),
+      tokenSet: !!get('chat_turn_api_token', '') || !!(_chatKeys && _chatKeys.turnTokenSet),
+    },
+    telegram: {
+      tokenSet: !!get('chat_telegram_bot_token', '') || !!(_chatKeys && _chatKeys.telegramTokenSet),
+      chatId: (_chatKeys && _chatKeys.telegramChatId) || get('chat_telegram_chat_id', ''),
+    },
+    email: {
+      user: get('email_user', '') || (process.env.EMAIL_USER || ''),
+      passSet: _emailCfg.passSet,
+      passFromEnv: _emailCfg.passSource === 'env',
+      smtpHost: get('email_smtp_host', ''),
+      smtpPort: get('email_smtp_port', ''),
+      alertEmail: (_chatKeys && _chatKeys.alertEmail) || get('chat_alert_email', ''),
+      configured: _emailCfg.configured,
+    },
+    push: {
+      enabled: get('push_enabled', '0') === '1',
+      publicKey: get('vapid_public_key', '') || (process.env.VAPID_PUBLIC_KEY || ''),
+      privateSet: !!get('vapid_private_key', '') || _vapidCfg.configured,
+      configured: _vapidCfg.configured,
+    },
+    social: {
+      messengerPageId: (_chatKeys && _chatKeys.messengerPageId) || get('messenger_page_id', ''),
+      messengerTokenSet: !!get('messenger_access_token', '') || !!(_chatKeys && _chatKeys.messengerTokenSet),
+      instagramUsername: (_chatKeys && _chatKeys.instagramUsername) || get('instagram_username', ''),
+      instagramTokenSet: !!get('instagram_access_token', '') || !!(_chatKeys && _chatKeys.instagramTokenSet),
+      lineId: (_chatKeys && _chatKeys.lineId) || get('line_id', ''),
+    },
+    widget: {
+      secretSet: !!get('chat_widget_api_secret', '') || !!(_chatKeys && _chatKeys.widgetSecretSet),
+    },
+  };
   res.render('admin/settings', {
     lastBackup,
     processStatus: processControl.appStatus(),
     processFlash: req.query.process || '',
     isOwnerAdmin: processControl.isOwnerSession(req),
     chatConnection,
+    messagingKeys: messagingKeysView,
     shopPhone: formatBdPhoneIntl(get('shop_phone', '')),
     deliveryChargeInside: get('delivery_charge_inside', '60'),
     deliveryChargeOutside: get('delivery_charge_outside', '120'),
@@ -4313,6 +4378,115 @@ router.post('/settings/chat-login/remove', requireAdmin, requireOwner,
     return chatLoginDone(res, 'removed');
   });
 
+
+// ---------- MESSAGING KEYS: TEST + GENERATE (Messages tab) ----------
+// Test buttons check the SAVED key (press Save on the card first).
+// Results come back as a flash on the same card; no secret value is
+// ever put in the URL, the flash, or a log.
+const KEY_TEST_ANCHORS = {
+  turn: 'turn', telegram: 'telegram', email: 'email', push: 'push',
+  whatsapp: 'invoice', messenger: 'social', instagram: 'social', sms: 'sms',
+};
+async function savedSetting(key) {
+  try {
+    const [[r]] = await db.query('SELECT setting_value FROM settings WHERE setting_key = ?', [key]);
+    return r ? String(r.setting_value || '') : '';
+  } catch (e) { return ''; }
+}
+router.post('/settings/messages-test/:kind', requireAdmin,
+  requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
+    const kind = String(req.params.kind || '');
+    const anchor = KEY_TEST_ANCHORS[kind] || 'connection';
+    let result = { ok: false, reason: 'Unknown test.' };
+    try {
+      if (kind === 'turn' || kind === 'telegram') {
+        // The chat service tests the key saved in ITS database —
+        // exactly what calls/alerts will use.
+        await chatService.refreshChatConnection(db);
+        const data = await chatService.chatServiceFetch('/api/admin/messaging-keys/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind }),
+        });
+        result = data && typeof data.ok === 'boolean'
+          ? { ok: data.ok, reason: String(data.reason || '') }
+          : { ok: false, reason: 'The live chat server could not be reached. Check the Live Chat Connection card, then test again.' };
+      } else if (kind === 'email') {
+        const [rows] = await db.query(
+          "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('email_user','email_pass','email_smtp_host','email_smtp_port','chat_alert_email','shop_email')");
+        const map = {}; rows.forEach(r => { map[r.setting_key] = r.setting_value || ''; });
+        emailModule.setEmailDbSettings(map);
+        const to = map.chat_alert_email || map.shop_email || req.session.adminEmail || '';
+        if (!emailModule.isEmailConfigured()) {
+          result = { ok: false, reason: 'Email is not set up yet — save the email address and App Password first.' };
+        } else if (!to) {
+          result = { ok: false, reason: 'Add an Alert Email above first — the test email is sent there.' };
+        } else {
+          const sent = await emailModule.sendTestEmail(to);
+          result = sent.success
+            ? { ok: true, reason: 'Test email sent to ' + to + '. Check that inbox (and spam folder).' }
+            : { ok: false, reason: 'Email could not be sent: ' + String(sent.error || 'unknown error').slice(0, 200) };
+        }
+      } else if (kind === 'whatsapp') {
+        result = await messagingKeys.testWhatsApp(
+          await savedSetting('whatsapp_phone_number_id'),
+          await savedSetting('whatsapp_access_token'));
+      } else if (kind === 'messenger' || kind === 'instagram') {
+        result = await messagingKeys.testMetaToken(
+          await savedSetting(kind + '_access_token'),
+          kind === 'messenger' ? 'Messenger Access Token' : 'Instagram Access Token');
+      } else if (kind === 'push') {
+        const [rows] = await db.query(
+          "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('vapid_public_key','vapid_private_key','push_enabled')");
+        const map = {}; rows.forEach(r => { map[r.setting_key] = r.setting_value || ''; });
+        pushModule.setPushDbSettings(map);
+        result = pushModule.isConfigured()
+          ? { ok: true, reason: 'Push keys are saved and ready.' + (map.push_enabled === '1' ? '' : ' Push is still switched OFF above — tick Enable, then Save.') }
+          : { ok: false, reason: 'Push keys are not complete yet — press Generate New Push Keys, or paste both keys and Save.' };
+      } else if (kind === 'sms') {
+        const [rows] = await db.query(
+          "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('sms_provider','sms_enabled','sms_endpoint','sms_api_key')");
+        const map = {}; rows.forEach(r => { map[r.setting_key] = r.setting_value || ''; });
+        const ready = map.sms_provider === 'generic' && /^https:\/\//.test(map.sms_endpoint || '') && !!map.sms_api_key;
+        result = ready
+          ? { ok: true, reason: 'SMS settings are complete. No test text was sent (a real text would cost money).' + (map.sms_enabled === '1' ? '' : ' SMS is still switched OFF above.') }
+          : { ok: false, reason: 'SMS is not complete yet — provider, https web address and API key are all needed. No test text was sent.' };
+      }
+    } catch (e) {
+      result = { ok: false, reason: 'The test could not run. Try again in a minute.' };
+    }
+    if (req.session) req.session.keyTestFlash = { kind, ok: !!result.ok, reason: result.reason };
+    await audit(req, 'settings.messages-key-test', 'settings', null, { kind, ok: !!result.ok });
+    return res.redirect('/admin/settings?tab=messages&card=' + anchor + '#msg-card-' + anchor);
+  });
+
+// Generate a fresh web-push key pair on the server — the owner
+// never has to find keys anywhere. Replacing a pair stops old
+// browser subscriptions working until visitors subscribe again;
+// the button warns about that before it runs.
+router.post('/settings/vapid-generate', requireAdmin,
+  requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
+    try {
+      const pair = require('web-push').generateVAPIDKeys();
+      for (const [k, v] of [['vapid_public_key', pair.publicKey], ['vapid_private_key', pair.privateKey]]) {
+        await db.query(
+          'INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?',
+          [k, v, v]);
+      }
+      pushModule.setPushDbSettings({ vapid_public_key: pair.publicKey, vapid_private_key: pair.privateKey });
+      if (req.session) {
+        req.session.keyTestFlash = { kind: 'push', ok: true,
+          reason: 'New push keys created and saved. Tick Enable push notifications above, then press Save Push Notifications.' };
+      }
+      await audit(req, 'settings.vapid-generate', 'settings', null, {});
+    } catch (e) {
+      if (req.session) {
+        req.session.keyTestFlash = { kind: 'push', ok: false, reason: 'Push keys could not be created. Try again.' };
+      }
+    }
+    return res.redirect('/admin/settings?tab=messages&card=push#msg-card-push');
+  });
+
 // ---------- SERVER / PROCESS (owner only) ----------
 // Settings > System > Server / Process: app status, Restart App,
 // and kill ONLY child processes this app spawned (registered in
@@ -4363,11 +4537,39 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   // only that card, so one card never blocks or resets another.
   const messagesCard = activeTab === 'messages' ? msgSettings.cardFrom(req.body.messages_card) : null;
   let _smsKeySet = false;
-  if (activeTab === 'messages' && (!messagesCard || messagesCard === 'sms')) {
-    try { const [[r]] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'sms_api_key'"); _smsKeySet = !!(r && r.setting_value); } catch (e) {}
+  const _savedKeys = {};
+  if (activeTab === 'messages') {
+    try {
+      const [krows] = await db.query(
+        "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('sms_api_key','chat_turn_api_token','chat_telegram_bot_token','email_pass','vapid_private_key','messenger_access_token','instagram_access_token','chat_widget_api_secret')");
+      const kmap = {}; krows.forEach(r => { kmap[r.setting_key] = !!(r.setting_value); });
+      _smsKeySet = !!kmap.sms_api_key;
+      _savedKeys.turnTokenSet = !!kmap.chat_turn_api_token;
+      _savedKeys.telegramTokenSet = !!kmap.chat_telegram_bot_token;
+      _savedKeys.emailPassSet = !!kmap.email_pass;
+      _savedKeys.vapidPrivateSet = !!kmap.vapid_private_key || pushModule.pushConfig().configured;
+      _savedKeys.messengerTokenSet = !!kmap.messenger_access_token;
+      _savedKeys.instagramTokenSet = !!kmap.instagram_access_token;
+      _savedKeys.widgetSecretSet = !!kmap.chat_widget_api_secret;
+    } catch (e) {}
+    // A secret saved only in the chat console still counts as saved
+    // (blank field keeps it) — ask the chat service, best-effort.
+    if (!messagesCard || messagingKeys.CHAT_CARDS.includes(messagesCard)) {
+      try {
+        await chatService.refreshChatConnection(db);
+        const status = await chatService.chatServiceFetch('/api/admin/messaging-keys-status');
+        if (status && status.keys) {
+          _savedKeys.turnTokenSet = _savedKeys.turnTokenSet || !!status.keys.turnTokenSet;
+          _savedKeys.telegramTokenSet = _savedKeys.telegramTokenSet || !!status.keys.telegramTokenSet;
+          _savedKeys.messengerTokenSet = _savedKeys.messengerTokenSet || !!status.keys.messengerTokenSet;
+          _savedKeys.instagramTokenSet = _savedKeys.instagramTokenSet || !!status.keys.instagramTokenSet;
+          _savedKeys.widgetSecretSet = _savedKeys.widgetSecretSet || !!status.keys.widgetSecretSet;
+        }
+      } catch (e) {}
+    }
   }
   const msgError = activeTab === 'messages'
-    ? msgSettings.validateMessages(req.body, { card: messagesCard, controlSource: req.body.control_source, smsKeySet: _smsKeySet }) : null;
+    ? msgSettings.validateMessages(req.body, { card: messagesCard, controlSource: req.body.control_source, smsKeySet: _smsKeySet, savedKeys: _savedKeys }) : null;
   const phoneError = activeTab === 'shop' ? saveSettings.shopPhoneError(req.body.shop_phone) : (msgError ? msgError.message : null);
   const errorCode = activeTab === 'shop' && phoneError ? 'phone' : (msgError ? msgError.code : null);
   // Logo upload: an uploaded file wins; otherwise the URL field value is used; if both are blank, the previous logo stays
@@ -4458,8 +4660,6 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     // I12 (feat/payments-messaging): backup retention in days.
     ['backup_retention_days', String(Math.min(90, Math.max(1, parseInt(req.body.backup_retention_days, 10) || 14)))],
     ['campaign_max_recipients', String(Math.min(500, Math.max(1, parseInt(req.body.campaign_max_recipients, 10) || 200)))],
-    ['push_enabled', req.body.push_enabled === '1' ? '1' : '0'],
-    ['vapid_public_key', (req.body.vapid_public_key || '').trim()],
     // Checkout (feat/checkout-admin-controls): every toggle/rate
     // is an admin setting, never hardcoded. Modes are validated
     // and the minimum clamped in lib/checkout-settings.js; a key
@@ -4474,10 +4674,9 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
     ['favicon_url', faviconUrl || '/icons/icon-192.png'],
     ['og_image_url', ogImageUrl || '/icons/icon-512.png']
   ];
-  // VAPID private key: blank keeps the saved one (never shown in the form)
-  if ((req.body.vapid_private_key || '').trim()) {
-    settingsToSave.push(['vapid_private_key', (req.body.vapid_private_key || '').trim()]);
-  }
+  // All messaging keys (TURN/Telegram/email/push/social/widget):
+  // blank secret keeps the saved one, clear tick removes it.
+  settingsToSave.push(...messagingKeys.shopSavePairs(req.body, messagesCard));
   // If the gateway password is left blank, the previous one stays (it is never shown in the form)
   if ((req.body.gateway_store_password || '').trim()) {
     settingsToSave.push(['gateway_store_password', (req.body.gateway_store_password || '').trim()]);
@@ -4489,8 +4688,10 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
   if ((req.body.pathao_password || '').trim()) settingsToSave.push(['pathao_password', (req.body.pathao_password || '').trim()]);
   // WhatsApp Business API token: blank keeps the saved one (never shown in the form)
   if ((req.body.whatsapp_access_token || '').trim()) settingsToSave.push(['whatsapp_access_token', (req.body.whatsapp_access_token || '').trim()]);
+  else if (req.body.clear_whatsapp_access_token === '1') settingsToSave.push(['whatsapp_access_token', '']);
   // SMS API key: blank keeps the saved one (never shown in the form)
   if ((req.body.sms_api_key || '').trim()) settingsToSave.push(['sms_api_key', (req.body.sms_api_key || '').trim()]);
+  else if (req.body.clear_sms_api_key === '1') settingsToSave.push(['sms_api_key', '']);
 
   // A blank phone saves nothing at all (the visible error below
   // explains why) — no half-saved settings, no audit line for a
@@ -4508,6 +4709,15 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
       );
     }
     await audit(req, 'settings.save', 'settings', null, { keys: toSave.length, tab: activeTab });
+    // Messaging keys take effect without a restart: refresh the
+    // mailer + push config from the just-saved DB values.
+    try {
+      const [mrows] = await db.query(
+        "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('email_user','email_pass','email_smtp_host','email_smtp_port','vapid_public_key','vapid_private_key')");
+      const mmap = {}; mrows.forEach(r => { mmap[r.setting_key] = r.setting_value || ''; });
+      emailModule.setEmailDbSettings(mmap);
+      pushModule.setPushDbSettings(mmap);
+    } catch (e) {}
     // Resource fix: drop the 3s settings/menu cache so the change
     // is visible on the very next page, exactly as before caching.
     if (req.app && req.app.locals.invalidateSiteChrome) req.app.locals.invalidateSiteChrome();
@@ -4524,9 +4734,13 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
           deliveryOutside: outsideRow ? Number(outsideRow.setting_value) : safeOutside,
           shopName: 'Goince',
           // Phase 3: so the chat console Settings can show the
-          // honest "email not configured" notice until EMAIL_USER /
-          // EMAIL_PASS are set in the shop .env.
+          // honest "email not configured" notice until the email
+          // login is saved in Settings > Messages > Email.
           emailConfigured: isEmailConfigured(),
+          // All messaging keys for this card (TURN, Telegram, alert
+          // email, Messenger/Instagram, widget secret) — the chat
+          // saves them in its own DB and uses them from there.
+          ...(activeTab === 'messages' ? messagingKeys.chatPushPayload(req.body, messagesCard) : {}),
           // Messages-tab live-chat tick = console card switch.
           ...(activeTab === 'messages' && (!messagesCard || ['control', 'whatsapp', 'livechat'].includes(messagesCard))
             ? { controlSource, ...(_shopControls ? {
@@ -4535,7 +4749,14 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
                 whatsappButtonEnabled: (!messagesCard || messagesCard !== 'livechat' ? _waBtnVal : (_csCur.whatsapp_float_enabled ?? '1')) === '1',
               } : {}) } : {}),
         });
-        if (!pushed.ok) console.error('Chat shop-config push failed:', pushed.reason);
+        if (!pushed.ok) {
+          console.error('Chat shop-config push failed:', pushed.reason);
+          // A keys card that could not reach the chat must say so —
+          // never claim the chat is using the new keys when it is not.
+          if (activeTab === 'messages' && (!messagesCard || messagingKeys.CHAT_CARDS.includes(messagesCard))) {
+            req._keyPushFailed = true;
+          }
+        }
       } catch (e) { console.error('Chat shop-config push error:', e && e.message); }
     }
   }
@@ -4552,7 +4773,8 @@ router.post('/settings', requireAdmin, requirePermission(...saveSettings.ALL_SET
       + (messagesCard ? '&card=' + messagesCard : '') + cardAnchor);
   }
   return res.redirect('/admin/settings?tab=' + activeTab + '&saved=1'
-    + (messagesCard ? '&card=' + messagesCard : '') + cardAnchor);
+    + (messagesCard ? '&card=' + messagesCard : '')
+    + (req._keyPushFailed ? '&keywarn=chatpush' : '') + cardAnchor);
 });
 
 // ==================== DATABASE BACKUPS (I12, feat/payments-messaging) ====================
@@ -5564,9 +5786,15 @@ router.get('/invoices/export', requireAdmin, requirePermission('orders.view'), a
 // Admin panel-ke phone-e "App"-er moto install kore, notun Order asle
 // push notification pete ei 3ta route lage.
 
-router.get('/vapid-public-key', requireAdmin, (req, res) => {
+router.get('/vapid-public-key', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-  res.json({ key: process.env.VAPID_PUBLIC_KEY || null, configured: isPushConfigured() });
+  try {
+    const [rows] = await db.query(
+      "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('vapid_public_key','vapid_private_key')");
+    const map = {}; rows.forEach(r => { map[r.setting_key] = r.setting_value || ''; });
+    pushModule.setPushDbSettings(map);
+  } catch (e) {}
+  res.json({ key: pushModule.publicKey(), configured: isPushConfigured() });
 });
 
 router.post('/push-subscribe', requireAdmin, async (req, res) => {

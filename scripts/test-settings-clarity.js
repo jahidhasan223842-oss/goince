@@ -163,6 +163,32 @@ const EXPECTED_NAMES = [
   'winback_discount_percent',
   'winback_enabled',
   'youtube_url',
+  // All messaging keys (Admin > Settings > Messages cards).
+  'chat_alert_email',
+  'chat_telegram_bot_token',
+  'chat_telegram_chat_id',
+  'chat_turn_api_token',
+  'chat_turn_enabled',
+  'chat_turn_key_id',
+  'chat_widget_api_secret',
+  'clear_chat_telegram_bot_token',
+  'clear_chat_turn_api_token',
+  'clear_chat_widget_api_secret',
+  'clear_email_pass',
+  'clear_instagram_access_token',
+  'clear_messenger_access_token',
+  'clear_sms_api_key',
+  'clear_vapid_private_key',
+  'clear_whatsapp_access_token',
+  'email_pass',
+  'email_smtp_host',
+  'email_smtp_port',
+  'email_user',
+  'instagram_access_token',
+  'instagram_username',
+  'line_id',
+  'messenger_access_token',
+  'messenger_page_id',
 ];
 
 // Fields whose help line must start with "Advanced" — the technical /
@@ -297,11 +323,11 @@ function fieldHint(html, field, positions) {
     // ---------- 3. Every field has a help line (rendered HTML) ----------
     const positions = namePositions(html).filter((p) => p.name !== '_csrf');
     const renderedNames = positions.map((p) => p.name);
-    const missingRendered = EXPECTED_NAMES.filter((n) => !renderedNames.includes(n));
+    const missingRendered = EXPECTED_NAMES.filter((n) => !n.startsWith('clear_') && !renderedNames.includes(n)); // clear_* ticks render only when a secret is saved
     check('render: every remaining field name renders in the page',
       missingRendered.length === 0, missingRendered.length ? 'missing: ' + missingRendered.join(', ') : '');
     const noHint = EXPECTED_NAMES.filter((n) => {
-      if (n === 'settings_tab' || n === 'control_source' || n === 'messages_card') return false; // hidden / radio group / save buttons — hint sits after the group
+      if (n === 'settings_tab' || n === 'control_source' || n === 'messages_card' || n.startsWith('clear_')) return false; // hidden / radio group / save buttons — hint sits after the group
       const h = fieldHint(html, n, positions);
       return h === null || h.length < 10;
     });

@@ -54,7 +54,7 @@ const { createStaticMiddleware } = require('./lib/static');
 
 // Site settings (Admin > Settings theke bodlano jay): hero, announcement,
 // address, Facebook link — kono code change chara-i homepage/footer bodle jabe.
-const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'vapid_private_key', 'live_chat_enabled', 'chat_service_url', 'whatsapp_float_enabled', 'whatsapp_number'];
+const SITE_SETTING_KEYS = ['hero_title', 'hero_subtitle', 'announcement_text', 'shop_address', 'facebook_url', 'hero_product_id', 'footer_about', 'shop_email', 'footer_hours', 'youtube_url', 'instagram_url', 'payment_mode', 'gateway_provider', 'gateway_enabled', 'gateway_store_id', 'gateway_mode', 'logo_url', 'favicon_url', 'og_image_url', 'delivery_charge_inside', 'delivery_charge_outside', 'product_delivery_inside_min', 'product_delivery_inside_max', 'product_delivery_outside_min', 'product_delivery_outside_max', 'product_delivery_cutoff_hour', 'product_delivery_show_box', 'product_delivery_show_charge', 'product_delivery_show_estimate', 'product_delivery_show_countdown', 'product_delivery_show_picker', 'loyalty_enabled', 'loyalty_earn_per', 'loyalty_redeem_points', 'loyalty_redeem_taka', 'loyalty_max_redeem_taka', 'referral_enabled', 'referral_reward_points', 'winback_enabled', 'winback_days', 'winback_discount_percent', 'order_status_email_enabled', 'back_in_stock_enabled', 'price_drop_enabled', 'abandoned_cart_email_enabled', 'abandoned_cart_cooldown_hours', 'campaigns_enabled', 'campaign_max_recipients', 'push_enabled', 'vapid_public_key', 'live_chat_enabled', 'chat_service_url', 'whatsapp_float_enabled', 'whatsapp_number'];
 const SITE_SETTING_DEFAULTS = {
   hero_title: 'Best Products, Cash on Delivery',
   hero_subtitle: 'Delivery in 1–2 days inside Dhaka, 3–5 days outside Dhaka. Every order is confirmed by phone before dispatch.',
@@ -1222,10 +1222,15 @@ const loadSiteChrome = createCachedLoader(async () => {
   let chatServiceUrl = '';
   try {
     const [crows] = await db.query(
-      "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('chat_service_url','chat_service_secret','live_chat_enabled')");
+      "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('chat_service_url','chat_service_secret','live_chat_enabled','email_user','email_pass','email_smtp_host','email_smtp_port','vapid_public_key','vapid_private_key')");
     const cmap = {}; crows.forEach(r => { cmap[r.setting_key] = r.setting_value || ''; });
     const cs = require('./lib/chat-service');
     cs.setChatDbSettings(cmap);
+    // Messaging keys saved in Admin > Settings > Messages win over
+    // .env for the mailer + admin push. Server-side only — these
+    // values never enter siteSettings/views.
+    require('./config/email').setEmailDbSettings(cmap);
+    require('./config/push').setPushDbSettings(cmap);
     chatServiceUrl = cs.chatServiceBaseUrl() || '';
   } catch (e) { chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || ''; }
   return { shopPhone, siteSettings, menuCategories, menuById, chatServiceUrl };

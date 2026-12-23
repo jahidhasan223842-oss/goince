@@ -314,16 +314,7 @@
     <p class="field-hint">The most customers one campaign email can go to. Type a number only — 200 means at most 200 people per send. It can never be above 500.</p>
 
     <h4>Customer Web Push Notifications</h4>
-    <p class="field-hint">Small pop-up messages in the customer's browser (e.g. when an order ships). Customers must agree to receive them first.</p>
-    <label><input type="checkbox" name="push_enabled" value="1" <%= _rv('push_enabled', '0') === '1' ? 'checked' : '' %>> Enable customer web push notifications</label>
-    <p class="field-hint">Tick to switch customer web push notifications on. Until the keys below are saved, customers never see a subscribe prompt and nothing breaks.</p>
-    <label>VAPID Public Key (customers subscribe with this — safe to show)</label>
-    <input type="text" name="vapid_public_key" value="<%= _rv('vapid_public_key', '') %>" placeholder="Example: e.g. BNDx…">
-    <p class="field-hint">Advanced — the public key of the pair used for push messages. This one is safe to show. Leave empty until you have a key pair — the shop works without it.</p>
-    <label>VAPID Private Key <%= _r.vapidPrivateKeySet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
-    <div class="secret-field-row"><input id="secret-vapid-private-key" type="password" name="vapid_private_key" placeholder="leave blank to keep the current one" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-vapid-private-key" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
-    <p class="field-hint">Secret — masked, never shown again after saving. Blank keeps the saved one.</p>
-    <p class="field-hint">Paste the public key above and the private key here. Until BOTH keys are saved and push is enabled, the customer subscribe prompt stays off and never errors. </p>
+    <p class="field-hint">Push notification keys are in the <strong>Messages</strong> tab now (Push Notifications card) — all messaging keys are in one place.</p>
       </section>
       <div class="settings-panel-save settings-panel-save--bottom"><span class="settings-dirty" hidden>Unsaved changes in this section.</span><span class="settings-clean">No unsaved changes.</span><button type="submit" class="btn-primary settings-panel-save-btn" data-settings-save="customers">Save Customer Settings</button></div>
     </section>
@@ -437,7 +428,13 @@
 <span class="msg-pill <%= _waBtn?'is-on':'is-off' %>" data-msg-pill="whatsapp">WhatsApp Button: <%= _waBtn?'On':'Off' %><%= _waShown?' · '+_waShown:'' %></span>
 <span class="msg-pill <%= _smsOk?'is-on':'is-off' %>">SMS: <%= _smsOk?'Configured':'Not configured' %></span>
 <span class="msg-pill <%= _waInvOk?'is-on':'is-off' %>">WhatsApp Invoice: <%= _waInvOk?'Configured':'Not configured' %></span>
+<% const _mk=(typeof messagingKeys!=='undefined'&&messagingKeys)?messagingKeys:{}; const _mkTurn=_mk.turn||{}; const _mkTg=_mk.telegram||{}; const _mkEm=_mk.email||{}; const _mkPush=_mk.push||{}; %>
+<span class="msg-pill <%= (_mkTurn.enabled&&_mkTurn.keyId&&_mkTurn.tokenSet)?'is-on':'is-off' %>">Call Relay: <%= (_mkTurn.enabled&&_mkTurn.keyId&&_mkTurn.tokenSet)?'On':'Off' %></span>
+<span class="msg-pill <%= (_mkTg.tokenSet&&_mkTg.chatId)?'is-on':'is-off' %>">Telegram: <%= (_mkTg.tokenSet&&_mkTg.chatId)?'Ready':'Not set up' %></span>
+<span class="msg-pill <%= _mkEm.configured?'is-on':'is-off' %>">Email: <%= _mkEm.configured?'Ready':'Not set up' %></span>
+<span class="msg-pill <%= (_mkPush.enabled&&_mkPush.configured)?'is-on':'is-off' %>">Push: <%= (_mkPush.enabled&&_mkPush.configured)?'On':'Off' %></span>
 </div>
+<p class="field-hint">All keys are below — each card saves only itself. Secret boxes are always blank: blank keeps the saved secret.</p>
     </section>
     <section class="settings-card msg-control-source" id="msg-card-control">
 <h3>Control From — Choose One Place</h3>
@@ -549,7 +546,9 @@
     <p class="field-hint">Name customers see when the text arrives. Blank uses the provider default.</p>
     <label><input type="checkbox" name="sms_order_status_enabled" value="1" <%= _sms.orderStatusEnabled === '1' ? 'checked' : '' %>> Send SMS when an order's status changes</label>
     <p class="field-hint">Only works once SMS above is on and configured.</p>
-<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="sms" hidden>Unsaved</span><button type="submit" name="messages_card" value="sms" class="btn-primary">Save SMS</button></div>
+<% if (_sms.apiKeySet) { %><label><input type="checkbox" name="clear_sms_api_key" value="1"> Remove saved API Key</label><p class="field-hint">Tick and Save to delete the saved key. Typing a new key above wins over this tick.</p><% } %>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="sms" hidden>Unsaved</span><button type="submit" name="messages_card" value="sms" class="btn-primary">Save SMS</button><button type="submit" form="messages-test-sms-form" class="btn-secondary">Check Saved SMS Settings</button></div>
+<% if (_mk.flash && _mk.flash.kind==='sms') { %><p class="<%= _mk.flash.ok?'success-msg':'error-msg' %>"><%= _mk.flash.reason %></p><% } %>
       </section>
 <section class="settings-card" id="msg-card-invoice">
 <h3>WhatsApp Invoice Sending (Advanced) <span class="msg-pill msg-pill--inline <%= _waInvOk?'is-on':'is-off' %>"><%= _waInvOk?'Configured':'Not configured' %></span></h3>
@@ -567,7 +566,125 @@
     <p class="field-error" data-error-for="whatsapp_template_name" hidden></p>
     <p class="field-hint">Advanced — your Meta-approved template name, like invoice_pdf.</p>
     <p class="field-hint settings-example" data-template-preview>Template "<%= whatsappTemplateName || 'invoice_pdf' %>" preview: "Hello, your Goince invoice is attached. Total: ৳990. Thank you!"</p>
-<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="invoice" hidden>Unsaved</span><button type="submit" name="messages_card" value="invoice" class="btn-primary">Save WhatsApp Invoice</button></div>
+<% if (whatsappTokenSet) { %><label><input type="checkbox" name="clear_whatsapp_access_token" value="1"> Remove saved Access Token</label><p class="field-hint">Tick and Save to delete the saved token. Typing a new token above wins over this tick.</p><% } %>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="invoice" hidden>Unsaved</span><button type="submit" name="messages_card" value="invoice" class="btn-primary">Save WhatsApp Invoice</button><button type="submit" form="messages-test-whatsapp-form" class="btn-secondary">Test Saved WhatsApp Key</button></div>
+<% if (_mk.flash && _mk.flash.kind==='whatsapp') { %><p class="<%= _mk.flash.ok?'success-msg':'error-msg' %>"><%= _mk.flash.reason %></p><% } %>
+      </section>
+
+<section class="settings-card" id="msg-card-turn">
+<h3>Call Relay — Cloudflare TURN (Advanced) <span class="msg-pill msg-pill--inline <%= (_mkTurn.enabled&&_mkTurn.keyId&&_mkTurn.tokenSet)?'is-on':'is-off' %>"><%= (_mkTurn.enabled&&_mkTurn.keyId&&_mkTurn.tokenSet)?'On':'Off' %></span></h3>
+    <p class="field-hint">Helps voice/video calls work on strict mobile networks. Without it, calls still try a direct connection.</p>
+    <p class="field-hint"><strong>Where to get it:</strong> free Cloudflare account → Realtime → TURN → create a key, then copy the Key ID and Secret here. Do not move your domain to Cloudflare.</p>
+    <% if (_mk.warn) { %><p class="error-msg"><%= _mk.warn %></p><% } %>
+    <% if (_mk.flash && _mk.flash.kind==='turn') { %><p class="<%= _mk.flash.ok?'success-msg':'error-msg' %>"><%= _mk.flash.reason %></p><% } %>
+    <label><input type="checkbox" name="chat_turn_enabled" value="1" <%= _mkTurn.enabled ? 'checked' : '' %>> Use Cloudflare TURN relay for calls</label>
+    <p class="field-hint">Tick only after the Key ID and Secret below are saved.</p>
+    <label for="chat-turn-key-id">Cloudflare TURN Key ID</label>
+    <input type="text" id="chat-turn-key-id" name="chat_turn_key_id" value="<%= _mkTurn.keyId || '' %>" placeholder="Example: paste the Key ID (uid)" autocomplete="off">
+    <p class="field-error" data-error-for="chat_turn_key_id" hidden></p>
+    <p class="field-hint">The Key ID (uid) Cloudflare shows for your TURN key. This one is safe to show.</p>
+    <label for="secret-chat-turn-token">Cloudflare TURN Secret <span class="msg-pill msg-pill--inline <%= _mkTurn.tokenSet?'is-on':'is-off' %>"><%= _mkTurn.tokenSet?'Saved':'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-chat-turn-token" type="password" name="chat_turn_api_token" placeholder="<%= _mkTurn.tokenSet ? 'Saved — leave blank to keep' : 'Paste the TURN Secret' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-chat-turn-token" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — blank keeps the saved one.</p>
+    <% if (_mkTurn.tokenSet) { %><label><input type="checkbox" name="clear_chat_turn_api_token" value="1"> Remove saved TURN Secret</label><p class="field-hint">Tick and Save to delete it. Typing a new secret above wins over this tick.</p><% } %>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="turn" hidden>Unsaved</span><button type="submit" name="messages_card" value="turn" class="btn-primary">Save Call Relay</button><button type="submit" form="messages-test-turn-form" class="btn-secondary">Test Saved TURN Key</button></div>
+      </section>
+<section class="settings-card" id="msg-card-telegram">
+<h3>Telegram Alerts <span class="msg-pill msg-pill--inline <%= (_mkTg.tokenSet&&_mkTg.chatId)?'is-on':'is-off' %>"><%= (_mkTg.tokenSet&&_mkTg.chatId)?'Ready':'Not set up' %></span></h3>
+    <p class="field-hint">Get a Telegram message when a customer needs you. Telegram messages to the bot also become tickets.</p>
+    <p class="field-hint"><strong>Where to get it:</strong> in Telegram, talk to @BotFather → /newbot → copy the Bot Token. Chat ID: message your bot, then open api.telegram.org/bot&lt;token&gt;/getUpdates and copy the chat id number.</p>
+    <% if (_mk.flash && _mk.flash.kind==='telegram') { %><p class="<%= _mk.flash.ok?'success-msg':'error-msg' %>"><%= _mk.flash.reason %></p><% } %>
+    <label for="secret-telegram-token">Telegram Bot Token <span class="msg-pill msg-pill--inline <%= _mkTg.tokenSet?'is-on':'is-off' %>"><%= _mkTg.tokenSet?'Saved':'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-telegram-token" type="password" name="chat_telegram_bot_token" placeholder="<%= _mkTg.tokenSet ? 'Saved — leave blank to keep' : 'Example: 123456789:ABC...' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-telegram-token" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — blank keeps the saved one.</p>
+    <% if (_mkTg.tokenSet) { %><label><input type="checkbox" name="clear_chat_telegram_bot_token" value="1"> Remove saved Bot Token</label><p class="field-hint">Tick and Save to delete it. Typing a new token above wins over this tick.</p><% } %>
+    <label for="telegram-chat-id">Telegram Chat ID</label>
+    <input type="text" id="telegram-chat-id" name="chat_telegram_chat_id" value="<%= _mkTg.chatId || '' %>" placeholder="Example: 123456789" autocomplete="off" inputmode="numeric">
+    <p class="field-error" data-error-for="chat_telegram_chat_id" hidden></p>
+    <p class="field-hint">The number of the chat that should receive alerts. Press Start on your bot first.</p>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="telegram" hidden>Unsaved</span><button type="submit" name="messages_card" value="telegram" class="btn-primary">Save Telegram</button><button type="submit" form="messages-test-telegram-form" class="btn-secondary">Send Telegram Test</button></div>
+      </section>
+<section class="settings-card" id="msg-card-email">
+<h3>Email — Gmail / SMTP <span class="msg-pill msg-pill--inline <%= _mkEm.configured?'is-on':'is-off' %>"><%= _mkEm.configured?'Ready':'Not set up' %></span></h3>
+    <p class="field-hint">Sends order emails, password-reset emails and live-chat away alerts. Nothing sends until this is set up.</p>
+    <p class="field-hint"><strong>Where to get it:</strong> Google Account → Security → turn on 2-Step Verification → App Passwords → create one and paste it below. Your normal Gmail password will not work.</p>
+    <% if (_mk.flash && _mk.flash.kind==='email') { %><p class="<%= _mk.flash.ok?'success-msg':'error-msg' %>"><%= _mk.flash.reason %></p><% } %>
+    <label for="email-user">Email Address (Gmail)</label>
+    <input type="email" id="email-user" name="email_user" value="<%= _mkEm.user || '' %>" placeholder="Example: you@gmail.com" autocomplete="off">
+    <p class="field-error" data-error-for="email_user" hidden></p>
+    <p class="field-hint">The Gmail address emails are sent from.</p>
+    <label for="secret-email-pass">Gmail App Password <span class="msg-pill msg-pill--inline <%= _mkEm.passSet?'is-on':'is-off' %>"><%= _mkEm.passSet?'Saved':'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-email-pass" type="password" name="email_pass" placeholder="<%= _mkEm.passSet ? 'Saved — leave blank to keep' : 'Paste the 16-letter App Password' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-email-pass" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — blank keeps the saved one.<% if (_mkEm.passFromEnv) { %> One is set on the server; saving here replaces it.<% } %></p>
+    <% if (_mkEm.passSet) { %><label><input type="checkbox" name="clear_email_pass" value="1"> Remove saved App Password</label><p class="field-hint">Tick and Save to delete it — emails will stop sending. Typing a new one above wins over this tick.</p><% } %>
+    <label for="chat-alert-email">Alert Email (live-chat away alerts)</label>
+    <input type="email" id="chat-alert-email" name="chat_alert_email" value="<%= _mkEm.alertEmail || '' %>" placeholder="Example: you@example.com" autocomplete="off">
+    <p class="field-error" data-error-for="chat_alert_email" hidden></p>
+    <p class="field-hint">Where away alerts go when a customer writes and nobody is in the chat console. Blank = no away alerts.</p>
+    <label for="email-smtp-host">SMTP Server (Advanced — leave blank for Gmail)</label>
+    <input type="text" id="email-smtp-host" name="email_smtp_host" value="<%= _mkEm.smtpHost || '' %>" placeholder="Example: smtp.gmail.com" autocomplete="off">
+    <p class="field-error" data-error-for="email_smtp_host" hidden></p>
+    <p class="field-hint">Only for a non-Gmail mail server. Blank uses Gmail.</p>
+    <label for="email-smtp-port">SMTP Port (Advanced — leave blank for Gmail)</label>
+    <input type="text" id="email-smtp-port" name="email_smtp_port" value="<%= _mkEm.smtpPort || '' %>" placeholder="Example: 465" autocomplete="off" inputmode="numeric">
+    <p class="field-error" data-error-for="email_smtp_port" hidden></p>
+    <p class="field-hint">Usually 465 or 587. Blank uses Gmail.</p>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="email" hidden>Unsaved</span><button type="submit" name="messages_card" value="email" class="btn-primary">Save Email</button><button type="submit" form="messages-test-email-form" class="btn-secondary">Send Test Email</button></div>
+      </section>
+<section class="settings-card" id="msg-card-push">
+<h3>Push Notifications <span class="msg-pill msg-pill--inline <%= (_mkPush.enabled&&_mkPush.configured)?'is-on':'is-off' %>"><%= (_mkPush.enabled&&_mkPush.configured)?'On':'Off' %></span></h3>
+    <p class="field-hint">Small pop-up messages in the browser — for you (new orders) and for customers who agree (order updates). No external account is needed.</p>
+    <p class="field-hint"><strong>Where to get the keys:</strong> nowhere — press Generate New Push Keys and the shop makes them for you.</p>
+    <% if (_mk.flash && _mk.flash.kind==='push') { %><p class="<%= _mk.flash.ok?'success-msg':'error-msg' %>"><%= _mk.flash.reason %></p><% } %>
+    <label><input type="checkbox" name="push_enabled" value="1" <%= _mkPush.enabled ? 'checked' : '' %>> Enable push notifications</label>
+    <p class="field-hint">Until both keys below are saved, nobody sees a subscribe prompt and nothing breaks.</p>
+    <label for="vapid-public-key">VAPID Public Key (customers subscribe with this — safe to show)</label>
+    <input type="text" id="vapid-public-key" name="vapid_public_key" value="<%= _mkPush.publicKey || '' %>" placeholder="Press Generate New Push Keys, or paste a key" autocomplete="off">
+    <p class="field-error" data-error-for="vapid_public_key" hidden></p>
+    <p class="field-hint">Advanced — browsers subscribe with this key. It is safe to show.</p>
+    <label for="secret-vapid-private-key">Push Private Key <span class="msg-pill msg-pill--inline <%= _mkPush.privateSet?'is-on':'is-off' %>"><%= _mkPush.privateSet?'Saved':'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-vapid-private-key" type="password" name="vapid_private_key" placeholder="<%= _mkPush.privateSet ? 'Saved — leave blank to keep' : 'Paste the private key, or generate a pair' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-vapid-private-key" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — blank keeps the saved one.</p>
+    <% if (_mkPush.privateSet) { %><label><input type="checkbox" name="clear_vapid_private_key" value="1"> Remove saved Private Key</label><p class="field-hint">Tick and Save to delete it — push will stop. Typing a new key above wins over this tick.</p><% } %>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="push" hidden>Unsaved</span><button type="submit" name="messages_card" value="push" class="btn-primary">Save Push Notifications</button><button type="submit" form="messages-test-push-form" class="btn-secondary">Check Saved Push Keys</button><button type="submit" form="vapid-generate-form" class="btn-secondary" onclick="return confirm('Create new push keys? Browsers that already subscribed will stop receiving push until they subscribe again.');">Generate New Push Keys</button></div>
+      </section>
+<section class="settings-card" id="msg-card-social">
+<% const _mkSoc=_mk.social||{}; %>
+<h3>Messenger / Instagram (Advanced) <span class="msg-pill msg-pill--inline <%= (_mkSoc.messengerTokenSet||_mkSoc.instagramTokenSet)?'is-on':'is-off' %>"><%= (_mkSoc.messengerTokenSet||_mkSoc.instagramTokenSet)?'Token saved':'Not set up' %></span></h3>
+    <p class="field-hint"><strong>Honest limit:</strong> saving these does not connect Messenger/Instagram messages yet — Meta app review and webhook work is still needed. This card keeps the keys ready in one place.</p>
+    <p class="field-hint"><strong>Where to get it:</strong> Meta for Developers → your app → Messenger / Instagram settings → Page ID and access token.</p>
+    <% if (_mk.flash && (_mk.flash.kind==='messenger'||_mk.flash.kind==='instagram')) { %><p class="<%= _mk.flash.ok?'success-msg':'error-msg' %>"><%= _mk.flash.reason %></p><% } %>
+    <label for="messenger-page-id">Messenger Page ID (Meta code — numbers only)</label>
+    <input type="text" id="messenger-page-id" name="messenger_page_id" value="<%= _mkSoc.messengerPageId || '' %>" placeholder="Example: 123456789012345" autocomplete="off" inputmode="numeric">
+    <p class="field-error" data-error-for="messenger_page_id" hidden></p>
+    <p class="field-hint">Advanced — your Facebook Page's ID number from Meta.</p>
+    <label for="secret-messenger-token">Messenger Access Token <span class="msg-pill msg-pill--inline <%= _mkSoc.messengerTokenSet?'is-on':'is-off' %>"><%= _mkSoc.messengerTokenSet?'Saved':'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-messenger-token" type="password" name="messenger_access_token" placeholder="<%= _mkSoc.messengerTokenSet ? 'Saved — leave blank to keep' : 'Paste the Messenger token' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-messenger-token" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — blank keeps the saved one.</p>
+    <% if (_mkSoc.messengerTokenSet) { %><label><input type="checkbox" name="clear_messenger_access_token" value="1"> Remove saved Messenger Token</label><p class="field-hint">Tick and Save to delete it. Typing a new token above wins over this tick.</p><% } %>
+    <label for="instagram-username">Instagram Username</label>
+    <input type="text" id="instagram-username" name="instagram_username" value="<%= _mkSoc.instagramUsername || '' %>" placeholder="Example: goince.shop" autocomplete="off">
+    <p class="field-error" data-error-for="instagram_username" hidden></p>
+    <p class="field-hint">Your Instagram username, without the @ sign.</p>
+    <label for="secret-instagram-token">Instagram Access Token <span class="msg-pill msg-pill--inline <%= _mkSoc.instagramTokenSet?'is-on':'is-off' %>"><%= _mkSoc.instagramTokenSet?'Saved':'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-instagram-token" type="password" name="instagram_access_token" placeholder="<%= _mkSoc.instagramTokenSet ? 'Saved — leave blank to keep' : 'Paste the Instagram token' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-instagram-token" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — blank keeps the saved one.</p>
+    <% if (_mkSoc.instagramTokenSet) { %><label><input type="checkbox" name="clear_instagram_access_token" value="1"> Remove saved Instagram Token</label><p class="field-hint">Tick and Save to delete it. Typing a new token above wins over this tick.</p><% } %>
+    <label for="line-id">LINE ID (optional)</label>
+    <input type="text" id="line-id" name="line_id" value="<%= _mkSoc.lineId || '' %>" placeholder="Example: @goince" autocomplete="off">
+    <p class="field-hint">Only if you use LINE. Saving it does not connect LINE messages yet.</p>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="social" hidden>Unsaved</span><button type="submit" name="messages_card" value="social" class="btn-primary">Save Messenger / Instagram</button><button type="submit" form="messages-test-messenger-form" class="btn-secondary">Test Messenger Token</button><button type="submit" form="messages-test-instagram-form" class="btn-secondary">Test Instagram Token</button></div>
+      </section>
+<section class="settings-card" id="msg-card-widget">
+<% const _mkWidget=_mk.widget||{}; %>
+<h3>Widget Security Secret (Advanced) <span class="msg-pill msg-pill--inline <%= _mkWidget.secretSet?'is-on':'is-off' %>"><%= _mkWidget.secretSet?'Saved':'Not set yet' %></span></h3>
+    <p class="field-hint">Extra protection for signed-in customer identity in the chat widget. Leave it empty unless you set up signed identity — chat works without it.</p>
+    <p class="field-hint"><strong>Where to get it:</strong> you make it up — a long random text with no spaces, kept only here and in your signing code.</p>
+    <label for="secret-widget-secret">Widget Security Secret <span class="msg-pill msg-pill--inline <%= _mkWidget.secretSet?'is-on':'is-off' %>"><%= _mkWidget.secretSet?'Saved':'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-widget-secret" type="password" name="chat_widget_api_secret" placeholder="<%= _mkWidget.secretSet ? 'Saved — leave blank to keep' : 'Paste or type a long random secret' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-widget-secret" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — blank keeps the saved one.</p>
+    <% if (_mkWidget.secretSet) { %><label><input type="checkbox" name="clear_chat_widget_api_secret" value="1"> Remove saved Widget Secret</label><p class="field-hint">Tick and Save to delete it. Typing a new secret above wins over this tick.</p><% } %>
+<div class="msg-card-save"><span class="msg-unsaved" data-unsaved-for="widget" hidden>Unsaved</span><button type="submit" name="messages_card" value="widget" class="btn-primary">Save Widget Secret</button></div>
       </section>
     </section>
 
@@ -682,6 +799,8 @@ dst.value=src?src.value:'';});});})();
 <form id="chat-connection-repair-form" action="/admin/settings/chat-connection/repair" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-login-form" action="/admin/settings/chat-login" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-login-remove-form" action="/admin/settings/chat-login/remove" method="POST"><%- include('../partials/csrf-field') %></form>
+<% ['turn','telegram','email','push','whatsapp','messenger','instagram','sms'].forEach(function(k){ %><form id="messages-test-<%= k %>-form" action="/admin/settings/messages-test/<%= k %>" method="POST"><%- include('../partials/csrf-field') %></form><% }); %>
+<form id="vapid-generate-form" action="/admin/settings/vapid-generate" method="POST"><%- include('../partials/csrf-field') %></form>
 <% /* fix/admin-fix2: Change Admin Password card sits inside the System panel; its real form lives here (forms cannot nest), inputs point at it with form="...". */ %>
 <form id="change-admin-password-form" action="/admin/settings/change-password" method="POST"><%- include('../partials/csrf-field') %></form>
 
