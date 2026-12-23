@@ -188,50 +188,60 @@
 <% if (_tabVisible('checkout')) { %>    <section class="settings-panel<%= _activeTab === 'checkout' ? ' is-active' : '' %>" id="settings-panel-checkout" role="tabpanel" aria-labelledby="settings-tab-checkout" data-settings-panel="checkout" tabindex="0"<%- _activeTab === 'checkout' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">Checkout</h2>
       <p class="settings-panel-desc">What the checkout page shows, asks for and requires.</p>
-    <section class="settings-card">
-<h3>Fields, Sections &amp; Rules</h3>
-    <p class="field-hint">Choose what checkout shows and asks for. Name, phone, district, delivery area, payment method and Transaction ID are always required.</p>
     <% const _c = (typeof checkout !== 'undefined' && checkout) || {}; %>
     <% const _cv = (k, fb) => (_c[k] !== undefined && _c[k] !== '' ? _c[k] : fb); %>
     <% const _cm = (k, fb) => ['required', 'optional', 'hidden'].includes(_cv(k, fb)) ? _cv(k, fb) : fb; %>
     <% const _copt = (k, fb) => ['required', 'optional', 'hidden'].map((m) => `<option value="${m}"${_cm(k, fb) === m ? ' selected' : ''}>${m.charAt(0).toUpperCase() + m.slice(1)}</option>`).join(''); %>
-    <h4>Checkout Fields — Required / Optional / Hidden</h4>
-    <p class="field-hint">For each box on the checkout page, choose: Required — the customer must fill it in; Optional — they may leave it blank; Hidden — it is not shown at all.</p>
-    <label>Email</label>
-    <select name="checkout_email_mode"><%- _copt('checkout_email_mode', 'optional') %></select>
-    <p class="field-hint">The customer's email box. If they type one, it must look like a real email address.</p>
-    <label>Area / Thana</label>
-    <select name="checkout_area_mode"><%- _copt('checkout_area_mode', 'required') %></select>
-    <p class="field-hint">The Area / Thana picker, shown after the customer chooses a district.</p>
-    <label>House / Road / Landmark &amp; Village</label>
-    <select name="checkout_address_line_mode"><%- _copt('checkout_address_line_mode', 'required') %></select>
-    <p class="field-hint">The one address box — house, road, landmark and village, e.g. "House 12, Road 5, Rampura Village".</p>
-    <p class="field-hint">Hidden fields are never required, even for customers without JavaScript.</p>
-
-    <h4>Checkout Sections — Show / Hide</h4>
-    <p class="field-hint">Tick a box to show that part of the checkout page; untick it to hide it. Hiding a part never deletes any order information.</p>
-    <label><input type="checkbox" name="checkout_show_order_summary" value="1" <%= _cv('checkout_show_order_summary', '1') === '1' ? 'checked' : '' %>> Show the Order Summary box (items, subtotal, delivery charge, total)</label>
-    <p class="field-hint">Shows the box with the items, subtotal, delivery charge and total, so the customer can check the price before paying.</p>
-    <label><input type="checkbox" name="checkout_show_reassurance" value="1" <%= _cv('checkout_show_reassurance', '1') === '1' ? 'checked' : '' %>> Show the reassurance lines (Cash on Delivery available / fast delivery / 24h return)</label>
-    <p class="field-hint">Shows the short trust lines under the order — Cash on Delivery available, fast delivery, 24-hour return.</p>
-    <label><input type="checkbox" name="checkout_show_review" value="1" <%= _cv('checkout_show_review', '1') === '1' ? 'checked' : '' %>> Show the "Review Your Order" section (step 5)</label>
-    <p class="field-hint">Shows step 5, "Review Your Order", where the customer checks everything once more before placing the order.</p>
-    <label><input type="checkbox" name="checkout_show_prefill_note" value="1" <%= _cv('checkout_show_prefill_note', '1') === '1' ? 'checked' : '' %>> Show the "Signed in as…" note for logged-in customers</label>
-    <p class="field-hint">Shows the "Signed in as…" line for customers who are already logged in, so they know their saved details are being used.</p>
-    <label><input type="checkbox" name="checkout_loyalty_visible" value="1" <%= _cv('checkout_loyalty_visible', '1') === '1' ? 'checked' : '' %>> Show the Loyalty Points redeem box at checkout (logged-in customers with points; the points rules are under Customers)</label>
-    <p class="field-hint">Shows the Loyalty Points box at checkout for logged-in customers who have points. The points rules themselves are set under the Customers tab.</p>
-
-    <h4>Checkout Rules</h4><p class="field-hint settings-warn" data-guest-warn hidden>Guest checkout is off: customers must create an account and sign in before ordering.</p>
-    <p class="field-hint">Rules that decide who can check out and what they must spend. These apply to every order.</p>
-    <label><input type="checkbox" name="checkout_guest_allowed" value="1" <%= _cv('checkout_guest_allowed', '1') === '1' ? 'checked' : '' %>> Allow guest checkout (when OFF, guests reaching checkout are sent to the login page)</label>
-    <p class="field-hint">Tick to let customers order without creating an account. Untick and guests are sent to the login page first.</p>
-    <label><input type="checkbox" name="checkout_cod_allowed" value="1" <%= _cv('checkout_cod_allowed', '1') === '1' ? 'checked' : '' %>> Allow Cash on Delivery (when OFF, COD is hidden even for products that allow it — per-product COD still applies when this is ON)</label>
-    <p class="field-hint">Tick to offer Cash on Delivery. Untick and COD is hidden for every product — even products that allow it. Products that do not allow COD never show it, even when this is on.</p>
-    <label>Minimum Order Amount (৳)</label>
-    <input type="number" name="checkout_min_order_amount" min="0" max="1000000" value="<%= _cv('checkout_min_order_amount', '0') %>">
-    <p class="field-hint">Minimum order in taka (৳). 0 means no minimum.</p>
-    <label><input type="checkbox" name="checkout_order_notes_enabled" value="1" <%= _cv('checkout_order_notes_enabled', '0') === '1' ? 'checked' : '' %>> Show an Order Notes field at checkout (optional for the customer; the note is stored with the order and shown on the admin order page)</label>
-    <p class="field-hint">Tick to show an "Order Notes" box where the customer can leave a message with their order. The note is saved with the order and shown on the admin order page.</p>
+    <% const _guest = _cv('checkout_guest_allowed', '1') === '1'; %>
+    <% const _cod = _cv('checkout_cod_allowed', '1') === '1'; %>
+    <% const _min = Math.max(0, parseInt(_cv('checkout_min_order_amount', '0'), 10) || 0); %>
+    <% const _reqExtra = [['Email', _cm('checkout_email_mode', 'optional')], ['Area / Thana', _cm('checkout_area_mode', 'required')], ['House / Road / Landmark & Village', _cm('checkout_address_line_mode', 'required')]].filter((f) => f[1] === 'required').map((f) => f[0]); %>
+    <% const _coSummary = (_guest ? 'Anyone can order — no account needed. ' : 'Customers must create an account and sign in before ordering. ') + (_cod ? 'Cash on Delivery is offered (products that turn COD off still hide it). ' : 'Cash on Delivery is hidden for every product. ') + (_min > 0 ? `Orders under ৳${_min} (product total, before delivery) cannot be placed.` : 'There is no minimum order amount.'); %>
+    <% const _coWarn = (!_cod && _cv('checkout_show_reassurance', '1') === '1') ? 'Cash on Delivery is off, but the reassurance lines still say "Cash on Delivery available" — untick them below, or turn COD back on.' : ''; %>
+  <section class="settings-card settings-co-summary">
+<h3>What Customers See at Checkout</h3>
+    <p class="field-hint">The result of the choices below, after you save. Name, phone, district, delivery area, payment method and Transaction ID are always required.</p>
+    <p class="settings-co-summary-text" data-co-summary><%= _coSummary %></p>
+    <div class="settings-pay-pills">
+      <span class="settings-pay-pill <%= _guest ? 'is-on' : 'is-warn' %>" data-co-pill-guest>Guest checkout: <%= _guest ? 'Allowed' : 'Off — account required' %></span>
+      <span class="settings-pay-pill <%= _cod ? 'is-on' : 'is-off' %>" data-co-pill-cod>Cash on Delivery: <%= _cod ? 'Offered' : 'Hidden' %></span>
+      <span class="settings-pay-pill <%= _min > 0 ? 'is-warn' : 'is-off' %>" data-co-pill-min>Minimum order: <%= _min > 0 ? '৳' + _min : 'None' %></span>
+      <span class="settings-pay-pill is-off" data-co-pill-required>Also required: <%= _reqExtra.length ? _reqExtra.join(', ') : 'nothing extra' %></span>
+    </div>
+    <p class="field-hint settings-warn" data-co-warning<%= _coWarn ? '' : ' hidden' %>><%= _coWarn %></p>
+      </section>
+  <section class="settings-card">
+<h3>Checkout Fields</h3>
+    <p class="field-hint">Required — the customer must fill it in. Optional — they may leave it blank. Hidden — it is not shown and never required.</p>
+    <label for="checkout-email-mode">Email</label>
+    <select id="checkout-email-mode" name="checkout_email_mode"><%- _copt('checkout_email_mode', 'optional') %></select>
+    <p class="field-hint">If typed, it must look like a real email address.</p>
+    <label for="checkout-area-mode">Area / Thana</label>
+    <select id="checkout-area-mode" name="checkout_area_mode"><%- _copt('checkout_area_mode', 'required') %></select>
+    <p class="field-hint">Shown after the customer chooses a district.</p>
+    <label for="checkout-address-mode">House / Road / Landmark &amp; Village</label>
+    <select id="checkout-address-mode" name="checkout_address_line_mode"><%- _copt('checkout_address_line_mode', 'required') %></select>
+    <p class="field-hint">One address box, e.g. "House 12, Road 5, Rampura Village". Hiding it can make delivery harder.</p>
+      </section>
+  <section class="settings-card">
+<h3>Checkout Sections</h3>
+    <p class="field-hint">Tick to show that part of the checkout page. Hiding a part never deletes order information.</p>
+    <label><input type="checkbox" name="checkout_show_order_summary" value="1" <%= _cv('checkout_show_order_summary', '1') === '1' ? 'checked' : '' %>> Order Summary box <span class="settings-check-note">Items, subtotal, delivery charge and total — so the customer can check the price.</span></label>
+    <label><input type="checkbox" name="checkout_show_reassurance" value="1" <%= _cv('checkout_show_reassurance', '1') === '1' ? 'checked' : '' %>> Reassurance lines <span class="settings-check-note">Cash on Delivery available / fast delivery / 24-hour return.</span></label>
+    <label><input type="checkbox" name="checkout_show_review" value="1" <%= _cv('checkout_show_review', '1') === '1' ? 'checked' : '' %>> "Review Your Order" section <span class="settings-check-note">Step 5 — the customer checks everything once more before ordering.</span></label>
+    <label><input type="checkbox" name="checkout_show_prefill_note" value="1" <%= _cv('checkout_show_prefill_note', '1') === '1' ? 'checked' : '' %>> "Signed in as…" note <span class="settings-check-note">For logged-in customers, so they know their saved details are being used.</span></label>
+    <label><input type="checkbox" name="checkout_loyalty_visible" value="1" <%= _cv('checkout_loyalty_visible', '1') === '1' ? 'checked' : '' %>> Loyalty Points redeem box <span class="settings-check-note">Logged-in customers with points. The points rules are in the <a href="/admin/settings#tab=customers">Customers tab</a>.</span></label>
+      </section>
+  <section class="settings-card">
+<h3>Checkout Rules</h3>
+    <p class="field-hint">Who can check out, and what they must spend. These apply to every order.</p>
+    <label><input type="checkbox" name="checkout_guest_allowed" value="1" <%= _guest ? 'checked' : '' %>> Allow guest checkout <span class="settings-check-note">Untick and guests are sent to the login page first — fewer orders, but every customer has an account.</span></label>
+    <p class="field-hint settings-warn" data-guest-warn<%= _guest ? ' hidden' : '' %>>Guest checkout is off: customers must create an account and sign in before ordering.</p>
+    <label><input type="checkbox" name="checkout_cod_allowed" value="1" <%= _cod ? 'checked' : '' %>> Allow Cash on Delivery <span class="settings-check-note">Untick and COD is hidden for every product. A product with COD off never shows it, even when this is on. Payment choices are in the <a href="/admin/settings#tab=payments">Payments tab</a>.</span></label>
+    <label for="checkout-min-order">Minimum Order Amount (৳)</label>
+    <input id="checkout-min-order" type="number" name="checkout_min_order_amount" min="0" max="1000000" step="1" inputmode="numeric" value="<%= _min %>">
+    <p class="field-hint">Product total in taka (৳) before delivery charge. 0 means no minimum. Example: 500 means a ৳399 product alone cannot be ordered.</p>
+    <label><input type="checkbox" name="checkout_order_notes_enabled" value="1" <%= _cv('checkout_order_notes_enabled', '0') === '1' ? 'checked' : '' %>> Order Notes field <span class="settings-check-note">Optional message from the customer, saved with the order and shown on the admin order page.</span></label>
       </section>
       <div class="settings-panel-save settings-panel-save--bottom"><span class="settings-dirty" hidden>Unsaved changes in this section.</span><span class="settings-clean">No unsaved changes.</span><button type="submit" class="btn-primary settings-panel-save-btn" data-settings-save="checkout">Save Checkout Settings</button></div>
     </section>

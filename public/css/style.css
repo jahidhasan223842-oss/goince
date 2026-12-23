@@ -7117,3 +7117,13 @@ html[data-theme="dark"] .settings-pay-pill.is-warn{border-color:#fbbf24;color:#f
   .settings-pay-pill{flex:1 1 auto;justify-content:center;text-align:center}
   #settings-panel-payments label .settings-pay-pill{flex:0 0 auto}
 }
+
+/* fix/checkout-pro: Checkout tab professional audit. Summary card,
+   split cards, sensible widths, check notes. Theme variables only. */
+#settings-panel-checkout .settings-co-summary-text{margin:2px 0 4px;font-size:15.5px;font-weight:700;line-height:1.55;color:var(--text)}
+#settings-panel-checkout select{max-width:640px}
+#settings-panel-checkout .settings-check-note{display:block;font-weight:500;color:var(--text-muted);font-size:13px;line-height:1.5;margin-top:2px}
+#settings-panel-checkout [data-co-warning][hidden],#settings-panel-checkout [data-guest-warn][hidden]{display:none!important}
+@media(max-width:768px){
+  #settings-panel-checkout select{max-width:100%}
+}

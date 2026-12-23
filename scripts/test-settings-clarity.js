@@ -212,7 +212,7 @@ function stripTags(s) {
 // All <p class="field-hint" …>…</p> blocks in a slice, with plain text.
 function hintsIn(slice) {
   const out = [];
-  const re = /<p class="field-hint"[^>]*>([\s\S]*?)<\/p>/g;
+  const re = /<(?:p class="field-hint"|span class="settings-check-note")[^>]*>([\s\S]*?)<\/(?:p|span)>/g;
   let m;
   while ((m = re.exec(slice)) !== null) out.push(stripTags(m[1]));
   return out;
@@ -447,7 +447,9 @@ function fieldHint(html, field, positions) {
       'settings-breadcrumb', 'settings-preview',
       // fix/payments-pro: checkout summary + status pills.
       'settings-pay-summary', 'settings-pay-summary-text', 'settings-pay-pills',
-      'settings-pay-pill', 'is-on', 'is-warn', 'is-off', 'settings-check-note']);
+      'settings-pay-pill', 'is-on', 'is-warn', 'is-off', 'settings-check-note',
+      // fix/checkout-pro: checkout summary card.
+      'settings-co-summary', 'settings-co-summary-text']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: only known admin classes are used (fix/admin-fix2 classes allowed)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');
