@@ -707,7 +707,7 @@
       <p class="settings-panel-desc">The server process and your admin password.</p>
 <section class="settings-card settings-card--danger">
 <h3>Server / Process</h3>
-    <p class="field-hint">This shop app running on the server right now. Restart it if it feels stuck, or stop helper jobs this app started (video generation, database backup) if one hangs.</p>
+    <p class="field-hint">This shop app running on the server right now. Restart it if it feels stuck, or stop helper jobs this app started (video generation) if one hangs.</p>
     <% const _ps = (typeof processStatus !== 'undefined' && processStatus) ? processStatus : { pid:'—', nodeVersion:'—', uptimeText:'—', memoryMb:'—', heapUsedMb:'—', children:[] }; %>
     <% const _pf = (typeof processFlash !== 'undefined' && processFlash) ? processFlash : ''; %>
     <% if (_pf === 'restarting') { %><p class="success-msg">Restarting the app — wait a few seconds, then reload this page. The uptime below will start again from zero.</p><% } %>
@@ -727,7 +727,7 @@
     <% if (typeof isOwnerAdmin !== 'undefined' && isOwnerAdmin) { %>
     <div class="settings-actions">
       <button type="submit" form="process-restart-form" class="btn-primary" onclick="return confirm('Restart the shop app now? The shop will be unavailable for a few seconds while it starts again.');">Restart App</button>
-      <button type="submit" form="process-kill-form" class="btn-secondary" onclick="return confirm('Stop helper jobs started by this app (video generation, database backup)? A job stopped halfway will not finish.');">Stop Helper Jobs</button>
+      <button type="submit" form="process-kill-form" class="btn-secondary" onclick="return confirm('Stop helper jobs started by this app (video generation)? A job stopped halfway will not finish.');">Stop Helper Jobs</button>
     </div>
     <% } else { %>
     <p class="field-hint">Only the Owner can restart the app or stop helper jobs.</p>

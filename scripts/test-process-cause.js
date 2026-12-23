@@ -8,7 +8,7 @@
 //  3. DB pools: bounded queue + idle release (shop + chat)
 //  4. boot migrations: one worker per server.js version claims,
 //     others skip; deploy/24h/force re-runs; fs failure open
-//  5. no automatic backup scheduler (owner removed it 2026-12-24)
+//  5. backup feature removed entirely (owner 2026-12-24)
 //  6. chat session touch throttled (rolling expiry kept)
 //  7. process-control reports this worker's thread count
 'use strict';
@@ -150,17 +150,16 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
   check('boot: all 14 boot blocks gated (13 early-return + 1 gated try)',
     (serverJs.match(/if \(!RUN_BOOT_MIGRATIONS\) return;/g) || []).length === 13
     && serverJs.includes('if (RUN_BOOT_MIGRATIONS) try {'));
-  check('boot: no automatic backup schedule in any worker',
-    !serverJs.includes('scheduleDailyBackups'));
+  check('boot: no backup schedule/table in any worker (feature removed)',
+    !serverJs.includes('scheduleDailyBackups') && !serverJs.includes('CREATE TABLE IF NOT EXISTS backups'));
   check('server: stuck-request timeouts set (120s request / 60s headers)',
     serverJs.includes('server.requestTimeout = 120000')
     && serverJs.includes('server.headersTimeout = 60000'));
 
-  // ---- 5. automatic backup removed: manual only ----
-  const backups = require('../lib/backups');
-  check('backup: scheduler + lock exports gone, manual runBackup kept',
-    backups.scheduleDailyBackups === undefined && backups.claimSchedulerLock === undefined
-    && typeof backups.runBackup === 'function' && typeof backups.listBackupFiles === 'function');
+  // ---- 5. backup feature removed entirely (owner 2026-12-24) ----
+  check('backup: lib/backups.js gone, no backup routes in admin',
+    !fs.existsSync(path.join(__dirname, '..', 'lib', 'backups.js'))
+    && !read('routes/admin.js').includes('/backups'));
 
   // ---- 6. chat session touch throttle ----
   const { MysqlSessionStore } = require('../chat-service/lib/session-store');

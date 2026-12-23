@@ -10,15 +10,15 @@
 //   I2  Real SMS provider interface + Settings screen; stays
 //       "not configured" until donal pastes provider keys, and
 //       an order-status SMS path behind the admin toggle.
-//   I12 Manual backups only (automatic removed 2026-12-24)
-//       + admin list / run / download page (admin-only).
+//   I12 Backup feature REMOVED entirely (owner 2026-12-24):
+//       no page, routes, permission or lib — checks assert absence.
 //
 //   I13 (suppliers / purchase orders / cost history) is NOT in
 //   this batch — it is a full batch of its own; see the PR body.
 //
 // No live MySQL, gateway or SMS provider needed: pure-function
-// checks + the REAL lib/sslcommerz.js, lib/sms.js and
-// lib/backups.js on stubbed fetch / execFile / DB + direct EJS
+// checks + the REAL lib/sslcommerz.js and lib/sms.js on stubbed
+// fetch / DB + direct EJS
 // renders of the touched views + source checks that every route,
 // setting, toggle and nav link is wired.
 //
@@ -39,7 +39,6 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 const renderFile = util.promisify(ejs.renderFile);
 const ssl = require('../lib/sslcommerz');
 const sms = require('../lib/sms');
-const backups = require('../lib/backups');
 const { PERMISSION_GROUPS, ALL_PERMISSIONS } = require('../lib/permissions');
 
 const failures = [];
@@ -252,14 +251,14 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
     !/UPDATE products SET price/.test(shopRoutes)
     && !/WELCOME10/.test(read(path.join(__dirname, '..', 'views', 'index.ejs')))
     && (checkoutEjs.match(/24h return/g) || []).length >= 2);
-  check('E1 db: boot creates gateway_payment_attempts + backups tables and the orders gateway_* columns',
-    serverJs.includes('gateway_payment_attempts') && serverJs.includes('CREATE TABLE IF NOT EXISTS backups')
+  check('E1 db: boot creates gateway_payment_attempts table and the orders gateway_* columns (no backups table — feature removed)',
+    serverJs.includes('gateway_payment_attempts') && !serverJs.includes('CREATE TABLE IF NOT EXISTS backups')
     && serverJs.includes('gateway_tran_id') && serverJs.includes('gateway_val_id') && serverJs.includes('gateway_status'));
   check('E1 db: sql/payments_messaging.sql documents the new tables + columns + settings keys',
     (() => {
       const s = read(path.join(__dirname, '..', 'sql', 'payments_messaging.sql'));
-      return s.includes('gateway_payment_attempts') && s.includes('CREATE TABLE IF NOT EXISTS backups')
-        && s.includes('gateway_tran_id') && s.includes('sms_provider') && s.includes('backup_retention_days');
+      return s.includes('gateway_payment_attempts') && !s.includes('CREATE TABLE IF NOT EXISTS backups')
+        && s.includes('gateway_tran_id') && s.includes('sms_provider') && !s.includes('backup_retention_days');
     })());
 
   // ================= E6 — express checkout =================
@@ -467,123 +466,22 @@ const URLS = { success: 'http://x/payment/success', fail: 'http://x/payment/fail
       && !htmlNew.includes('key123') && htmlNew.includes('value="https://sms.example.com/send"'));
   } catch (e) { check('render: Settings with sms locals renders', false, e.message); }
 
-  // ================= I12 — lib/backups.js =================
-  check('I12 lib: backup filename is goince-backup-YYYY-MM-DD-HHMMSS.sql (sortable, one per run)',
-    backups.backupFileName(new Date(2026, 10, 28, 18, 30, 5)) === 'goince-backup-2026-11-28-183005.sql');
-  check('I12 lib: only a plain backup filename is safe — traversal / absolute / wrong names are rejected',
-    backups.isSafeBackupFileName('goince-backup-2026-11-28-183005.sql') === true
-    && backups.isSafeBackupFileName('../server.js') === false
-    && backups.isSafeBackupFileName('/etc/passwd') === false
-    && backups.isSafeBackupFileName('goince-backup-2026-11-28-183005.sql/../../x') === false
-    && backups.isSafeBackupFileName('backup.sql') === false && backups.isSafeBackupFileName('') === false);
-  check('I12 lib: retention prunes only files older than the window (14 days keeps a 5-day file, drops a 20-day one)',
-    (() => {
-      const now = new Date(2026, 10, 28);
-      const files = [
-        { filename: 'goince-backup-2026-11-23-000000.sql', mtime: new Date(2026, 10, 23) },
-        { filename: 'goince-backup-2026-11-08-000000.sql', mtime: new Date(2026, 10, 8) },
-      ];
-      const pruned = backups.filesToPrune(files, 14, now).map((f) => f.filename);
-      return pruned.length === 1 && pruned[0].includes('2026-11-08');
-    })());
-  check('I12 lib: db config comes from the environment (never hardcoded credentials)',
-    (() => {
-      const c = backups.dbConfigFromEnv({ DB_HOST: 'h', DB_PORT: '3307', DB_USER: 'u', DB_PASSWORD: 'p', DB_NAME: 'd' });
-      return c.host === 'h' && c.port === '3307' && c.user === 'u' && c.password === 'p' && c.database === 'd';
-    })());
-
-  // runBackup with a stubbed mysqldump (writes a fake dump to stdout).
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'goince-backup-test-'));
-  const appRoot = tmpDir;
-  function stubDumpOk() {
-    const child = new EventEmitter();
-    child.stdout = Readable.from(['-- fake mysqldump\nCREATE TABLE x (id INT);\n']);
-    child.stderr = new EventEmitter();
-    setTimeout(() => child.emit('close', 0), 10);
-    return child;
-  }
-  const runOk = await backups.runBackup({
-    appRoot, dbConfig: { host: 'localhost', port: '3306', user: 'u', password: 'p', database: 'd' },
-    triggeredBy: 'manual', retentionDays: 14, execFileImpl: stubDumpOk,
-    now: new Date(2026, 10, 28, 12, 0, 0),
-  });
-  check('I12 lib: runBackup with a working mysqldump writes the .sql file and reports ok + filename',
-    runOk.ok === true && runOk.filename === 'goince-backup-2026-11-28-120000.sql'
-    && fs.existsSync(path.join(tmpDir, 'backups', runOk.filename))
-    && fs.readFileSync(path.join(tmpDir, 'backups', runOk.filename), 'utf8').includes('fake mysqldump'));
-  check('I12 lib: listBackupFiles lists the written file newest-first with its size',
-    (() => {
-      const list = backups.listBackupFiles(path.join(tmpDir, 'backups'));
-      return list.length === 1 && list[0].filename === runOk.filename && list[0].size > 0;
-    })());
-  function stubDumpMissing() {
-    const child = new EventEmitter();
-    child.stdout = null;
-    child.stderr = new EventEmitter();
-    setTimeout(() => child.emit('error', new Error('spawn mysqldump ENOENT')), 10);
-    return child;
-  }
-  const runMissing = await backups.runBackup({
-    appRoot, dbConfig: { host: 'localhost', port: '3306', user: 'u', password: 'p', database: 'd' },
-    triggeredBy: 'manual', execFileImpl: stubDumpMissing,
-  });
-  check('I12 lib: runBackup without mysqldump installed returns a clear ok:false (no crash, no half-file)',
-    runMissing.ok === false && /mysqldump was not found/.test(runMissing.error)
-    && !fs.existsSync(path.join(tmpDir, 'backups', runMissing.filename || 'nope')));
-  const runNoDb = await backups.runBackup({
-    appRoot, dbConfig: { host: 'localhost', port: '3306', user: '', password: '', database: '' },
-    triggeredBy: 'manual', execFileImpl: stubDumpOk,
-  });
-  check('I12 lib: runBackup with missing DB details refuses before starting mysqldump',
-    runNoDb.ok === false && /Database connection details are missing/.test(runNoDb.error));
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-
-  // Automatic backup removed (owner 2026-12-24): no scheduler exported.
-  check('I12 lib: no automatic backup scheduler (manual runBackup only)',
-    backups.scheduleDailyBackups === undefined && backups.claimSchedulerLock === undefined
-    && typeof backups.runBackup === 'function');
-
-  // ================= I12 — routes + view + nav =================
-  check('I12 route: backups list / run / download / delete routes exist, all admin-only + backups.manage',
-    /router\.get\('\/backups', requireAdmin, requirePermission\('backups\.manage'\)/.test(adminRoutes)
-    && /router\.post\('\/backups\/run', requireAdmin, requirePermission\('backups\.manage'\)/.test(adminRoutes)
-    && /router\.get\('\/backups\/download\/:file', requireAdmin, requirePermission\('backups\.manage'\)/.test(adminRoutes)
-    && /router\.post\('\/backups\/delete\/:file', requireAdmin, requirePermission\('backups\.manage'\)/.test(adminRoutes));
-  check('I12 route: download validates the filename (no traversal) and 404s a missing file; run records the audit',
-    /if \(!backups\.isSafeBackupFileName\(file\)\) return res\.status\(400\)/.test(adminRoutes)
-    && /if \(!fs\.existsSync\(fullPath\)\) return res\.status\(404\)/.test(adminRoutes)
-    && /await audit\(req, 'backup\.run'/.test(adminRoutes));
-  check('I12 route: server.js starts NO automatic backup timer',
-    !serverJs.includes('scheduleDailyBackups') && !serverJs.includes('Daily backup schedule'));
-  check('I12 perm: backups.manage is registered in the System group (Owner auto-gains it, donal can grant it per role)',
-    ALL_PERMISSIONS.includes('backups.manage')
-    && PERMISSION_GROUPS.find((g) => g.group === 'System').items.some((i) => i.id === 'backups.manage'));
-  check('I12 nav: Backups is in the admin System nav + breadcrumb (admin-only link, permission-guarded)',
-    adminHeaderEjs.includes("['/admin/backups', 'System', 'Backups']")
-    && adminHeaderEjs.includes("{ href: '/admin/backups', label: '💾 Backups', perm: 'backups.manage' }"));
-  check('I12 settings: backup retention option removed from Settings (manual Backups page keeps reading the saved value)',
-    !adminRoutes.includes('req.body.backup_retention_days')
-    && !settingsEjs.includes('name="backup_retention_days"')
-    && adminRoutes.includes("setting_key = 'backup_retention_days'"));
-  try {
-    const html = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'backups.ejs'),
-      Object.assign({}, adminBaseLocals, {
-        files: [{ filename: 'goince-backup-2026-11-28-120000.sql', size: 12345, mtime: new Date(2026, 10, 28, 12, 0, 0) }],
-        rows: [{ created_at: new Date(2026, 10, 28, 12, 0, 0), filename: 'goince-backup-2026-11-28-120000.sql', triggered_by: 'manual', status: 'ok', error: null, size_bytes: 12345 }],
-        backupMsg: null, backupErr: null,
-      }));
-    check('render: Backups page lists the file (size + date) with Download + Delete, and the run history',
-      html.includes('goince-backup-2026-11-28-120000.sql') && html.includes('12.1 KB')
-      && html.includes('/admin/backups/download/goince-backup-2026-11-28-120000.sql')
-      && html.includes('Run Backup Now') && html.includes('manual')
-      && html.includes('no automatic backup') && !html.includes('automatically once a day'));
-  } catch (e) { check('render: Backups page renders', false, e.message); }
-  try {
-    const htmlEmpty = await renderFile(path.join(__dirname, '..', 'views', 'admin', 'backups.ejs'),
-      Object.assign({}, adminBaseLocals, { files: [], rows: [], backupMsg: null, backupErr: null }));
-    check('render: Backups page with no backups yet says so instead of showing an empty table',
-      htmlEmpty.includes('No backups yet'));
-  } catch (e) { check('render: Backups empty page renders', false, e.message); }
+  // ================= I12 — backup feature removed (owner 2026-12-24) =================
+  check('I12 removed: lib/backups.js and views/admin/backups.ejs are gone',
+    !fs.existsSync(path.join(__dirname, '..', 'lib', 'backups.js'))
+    && !fs.existsSync(path.join(__dirname, '..', 'views', 'admin', 'backups.ejs')));
+  check('I12 removed: no backup routes or lib require in admin routes',
+    !adminRoutes.includes("require('../lib/backups')")
+    && !adminRoutes.includes("'/backups'") && !adminRoutes.includes('/backups/run')
+    && !adminRoutes.includes('/backups/download') && !adminRoutes.includes('/backups/delete'));
+  check('I12 removed: server.js starts no backup timer and creates no backups table',
+    !serverJs.includes('scheduleDailyBackups') && !serverJs.includes('CREATE TABLE IF NOT EXISTS backups'));
+  check('I12 removed: backups.manage permission is not registered',
+    !ALL_PERMISSIONS.includes('backups.manage'));
+  check('I12 removed: no Backups nav link or breadcrumb in admin header',
+    !adminHeaderEjs.includes('/admin/backups') && !adminHeaderEjs.includes('backups.manage'));
+  check('I12 removed: no backup_retention_days anywhere in routes/settings',
+    !adminRoutes.includes('backup_retention_days') && !settingsEjs.includes('backup_retention_days'));
 
   // ================= Guards (nothing else moved) =================
   check('guard: WhatsApp float + side-cart tab untouched (their markup is still in the footer)',

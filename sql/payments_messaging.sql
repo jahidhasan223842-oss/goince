@@ -11,9 +11,6 @@
 -- gateway_status on orders hold the validated references of a
 -- PAID gateway order — NULL until validation succeeds.
 --
--- I12 — manual backups only (automatic removed 2026-12-24): the backups table records every
--- run (manual or daily); the .sql files themselves live in
--- <app>/backups/ on the server, never in the repo, never public.
 
 CREATE TABLE IF NOT EXISTS gateway_payment_attempts (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -29,17 +26,6 @@ CREATE TABLE IF NOT EXISTS gateway_payment_attempts (
   INDEX idx_gpa_tran (tran_id)
 );
 
-CREATE TABLE IF NOT EXISTS backups (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  filename VARCHAR(255) DEFAULT NULL,
-  size_bytes BIGINT NOT NULL DEFAULT 0,
-  triggered_by VARCHAR(20) DEFAULT NULL,
-  status VARCHAR(20) NOT NULL DEFAULT 'ok',
-  error VARCHAR(500) DEFAULT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_backups_created (created_at)
-);
-
 -- Orders: gateway references (NULL until a payment is validated).
 -- Guarded in the boot code — run only when the column is missing.
 -- ALTER TABLE orders ADD COLUMN gateway_tran_id VARCHAR(100) DEFAULT NULL;
@@ -52,4 +38,3 @@ CREATE TABLE IF NOT EXISTS backups (
 --   password; gateway stays inactive until BOTH are saved)
 --   sms_provider, sms_enabled, sms_api_key, sms_sender_id,
 --   sms_endpoint, sms_order_status_enabled (I2)
---   backup_retention_days (I12 — default 14)

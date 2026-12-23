@@ -294,14 +294,15 @@ function rulesWith(source, selector) {
   const rendered = await renderFile(headerPath, { siteName: 'Goince' });
   const topnavHrefs = [...rendered.matchAll(/<a href="([^"]+)" class="admin-topnav-menu-link/g)].map((m) => m[1]);
   const expectedHrefs = [
-    '/admin/products', '/admin/products/import', '/admin/attributes', '/admin/stock-alerts',
-    '/admin/categories', '/admin/banners', '/admin/flash-offers', '/admin/inventory',
-    '/admin/invoices', '/admin/activity', '/admin/reports', '/admin/analytics', '/admin/customers',
-    '/admin/coupons', '/admin/abandoned-carts', '/admin/payment-methods', '/admin/delivery-zones',
-    '/admin/chats', '/admin/messages', '/admin/reviews', '/admin/campaigns',
-    '/admin/audit-log', '/admin/backups', '/admin/settings', '/admin/test-email', '/admin/staff', '/admin/roles',
+    '/admin/products','/admin/products/import','/admin/attributes','/admin/inventory',
+    '/admin/stock-alerts','/admin/categories','/admin/banners','/admin/flash-offers',
+    '/admin/coupons','/admin/payment-methods','/admin/delivery-zones','/admin/invoices',
+    '/admin/activity','/admin/customers','/admin/abandoned-carts','/admin/reports',
+    '/admin/analytics','/admin/chats','/admin/messages','/admin/reviews',
+    '/admin/campaigns','/admin/settings','/admin/staff','/admin/audit-log',
+    '/admin/test-email',
   ];
-  check('rendered top-nav menus still contain the same 27 links in the same order (26 + Backups, feat/payments-messaging)',
+  check('rendered top-nav menus still contain the same 25 links in the same order (Backups removed 2026-12-24)',
     JSON.stringify(topnavHrefs) === JSON.stringify(expectedHrefs),
     `got ${JSON.stringify(topnavHrefs)}`);
   check('rendered header still has the bell menu, profile menu, search panel and Dashboard link',

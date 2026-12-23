@@ -153,8 +153,8 @@ async function main() {
     (panel('delivery').match(/Delivery Zones page/g) || []).length <= 2);
   check('messages tab: one synced live-chat switch',
     panel('messages').includes('ONE live-chat switch') && panel('messages').includes('stay in sync'));
-  check('system tab: backups one home, retention only here',
-    panel('system').includes('happen in ONE place'));
+  check('system tab: no backup option (feature removed 2026-12-24)',
+    !panel('system').includes('Database Backups') && !panel('system').includes('backup_retention_days'));
   check('zone charge wins in getDeliveryCharges (product/cart/checkout agree)',
     shopJs.includes("slug IN ('inside_dhaka', 'outside_dhaka')") && shopJs.includes('ONE source of truth'));
   check('COD precedence in code comment', shopJs.includes('COD precedence (fix/admin-fix2'));
@@ -162,8 +162,8 @@ async function main() {
     shopJs.includes('const gatewayOnly = gateway.configured') && shopJs.includes('? [gatewayMethodName]'));
   check('payment-methods page names one home + precedence',
     read('views/admin/payment-methods.ejs').includes('ONE place for the manual numbers'));
-  check('backups page links Settings System tab',
-    read('views/admin/backups.ejs').includes('/admin/settings?tab=system'));
+  check('backups page removed (feature removed 2026-12-24)',
+    !require('fs').existsSync('views/admin/backups.ejs'));
 
   // ---------- 5. Truncation / widths / headings / breadcrumb / status ----------
   check('catbar + low-stock text wraps (no ellipsis)',

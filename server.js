@@ -912,12 +912,9 @@ const RUN_BOOT_MIGRATIONS = (() => {
 // E1 gateway_payment_attempts (every init + callback, so a gateway
 // order's payment story is visible) + orders.gateway_* columns
 // (the validated tran/val ids of a PAID gateway order — NULL
-// until validation succeeds); I12 backups (run history). Same
-// pattern as the batches above: CREATE TABLE IF NOT EXISTS on
-// every start, guarded column adds — the documented source is
-// sql/payments_messaging.sql. Backups are MANUAL only (owner
-// removed automatic backup 2026-12-24): no timer runs here;
-// Admin > System > Backups runs one by hand.
+// until validation succeeds). Same pattern as the batches above:
+// CREATE TABLE IF NOT EXISTS on every start, guarded column adds —
+// the documented source is sql/payments_messaging.sql.
 (async () => {
   // Migrations gated (see RUN_BOOT_MIGRATIONS above).
   if (RUN_BOOT_MIGRATIONS) try {
@@ -934,16 +931,6 @@ const RUN_BOOT_MIGRATIONS = (() => {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_gpa_order (order_id),
       INDEX idx_gpa_tran (tran_id)
-    )`);
-    await db.query(`CREATE TABLE IF NOT EXISTS backups (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      filename VARCHAR(255) DEFAULT NULL,
-      size_bytes BIGINT NOT NULL DEFAULT 0,
-      triggered_by VARCHAR(20) DEFAULT NULL,
-      status VARCHAR(20) NOT NULL DEFAULT 'ok',
-      error VARCHAR(500) DEFAULT NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_backups_created (created_at)
     )`);
     const [oCols] = await db.query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders'");
     const oNames = new Set((oCols || []).map(c => c.COLUMN_NAME));

@@ -89,7 +89,6 @@
     ['/admin/reports', 'Reports', 'Sales Reports'],
     ['/admin/analytics', 'Reports', 'Visitor Analytics'],
     ['/admin/audit-log', 'System', 'Audit Log'],
-    ['/admin/backups', 'System', 'Backups'],
     ['/admin/flash-offers', 'Shop', 'Flash Offers'],
     ['/admin/customers', 'Sales', 'Customers'],
     ['/admin/coupons', 'Shop', 'Coupons'],
@@ -157,10 +156,9 @@
       { href: '/admin/reviews', label: 'Product Reviews', perm: 'reviews.manage', badge: 'pendingReviews' },
       { href: '/admin/campaigns', label: 'Email Campaigns', perm: 'campaigns.manage' },
     ] },
-    { key: 'system', label: 'System', perms: ['settings.manage', 'settings.shop', 'settings.payments', 'settings.checkout', 'settings.customers', 'settings.delivery', 'settings.messages', 'settings.system', 'test-email.send', 'staff.manage', 'audit.view', 'backups.manage'], links: [
+    { key: 'system', label: 'System', perms: ['settings.manage', 'settings.shop', 'settings.payments', 'settings.checkout', 'settings.customers', 'settings.delivery', 'settings.messages', 'settings.system', 'test-email.send', 'staff.manage', 'audit.view'], links: [
       { href: '/admin/settings', label: 'Settings', perms: ['settings.manage', 'settings.shop', 'settings.payments', 'settings.checkout', 'settings.customers', 'settings.delivery', 'settings.messages', 'settings.system'] },
       { href: '/admin/staff', label: 'Staff & Roles', perm: 'staff.manage' },
-      { href: '/admin/backups', label: 'Backups', perm: 'backups.manage' },
       { href: '/admin/audit-log', label: 'Audit Log', perm: 'audit.view' },
       { href: '/admin/test-email', label: 'Test Email', perm: 'test-email.send' },
     ] },
