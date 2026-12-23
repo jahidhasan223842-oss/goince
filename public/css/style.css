@@ -7007,3 +7007,26 @@ html[data-theme="dark"] .admin-profile-nav a{color:#cbd5e1}
 html[data-theme="dark"] .admin-profile-nav a.is-active{background:linear-gradient(90deg,rgba(34,211,238,.22),rgba(168,85,247,.22));color:#fff;border-color:rgba(34,211,238,.55)}
 html[data-theme="dark"] .admin-profile-card .admin-form input{background:#0b1226;border-color:rgba(148,163,184,.45);color:#f1f5f9}
 html[data-theme="dark"] .two-factor-codes-box{background:#0b1226;border-color:rgba(168,85,247,.45);color:#e5e7eb}
+
+/* fix/visual-fix: live screenshot faults (Profile + Settings Shop).
+   UI/layout unchanged — alignment and width consistency only. */
+/* "MEMBER SINCE" wrapped in the 96px label column and misaligned the
+   date; widen the column and keep labels on one line. */
+.admin-profile-label{width:132px;white-space:nowrap}
+.admin-profile-field{align-items:center}
+.admin-profile-field>span:last-child{min-width:0;overflow-wrap:anywhere}
+/* Hero note started under the avatar; align it with the details
+   column (84px avatar + 16px gap). */
+.admin-profile-hero-note{margin-left:100px}
+/* Details/other profile forms were capped at 560px inside a ~776px
+   card, leaving the right side empty; use the card width. */
+.admin-profile-card .admin-form{max-width:720px}
+/* Settings Shop: text/file/select fields were capped at 560px (about
+   half the card) while the logo preview row is full width. Shop tab
+   fields now match the card width; short number fields stay narrow. */
+#settings-panel-shop input[type="text"],#settings-panel-shop input[type="url"],#settings-panel-shop input[type="email"],#settings-panel-shop input[type="file"],#settings-panel-shop select,#settings-panel-shop textarea{max-width:none}
+@media(max-width:768px){
+  .admin-profile-hero-note{margin-left:0}
+  .admin-profile-label{width:118px}
+  .admin-profile-card .admin-form{max-width:none}
+}
