@@ -428,11 +428,11 @@
 <% if (_tabVisible('messages')) { %>    <section class="settings-panel<%= _activeTab === 'messages' ? ' is-active' : '' %>" id="settings-panel-messages" role="tabpanel" aria-labelledby="settings-tab-messages" data-settings-panel="messages" tabindex="0"<%- _activeTab === 'messages' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">Messages</h2>
       <p class="settings-panel-desc">Live chat, SMS notifications and WhatsApp messages.</p>
-    <% const _waNum=(typeof whatsappButtonNumber!=='undefined'&&whatsappButtonNumber)?whatsappButtonNumber:''; const _waBtn=(typeof whatsappButtonEnabled==='undefined'||whatsappButtonEnabled!=='0'); const _lcOn=((typeof liveChatEnabled!=='undefined'&&liveChatEnabled)?liveChatEnabled:'1')==='1'; const _smsS=(typeof sms!=='undefined'&&sms)?sms:{}; const _smsOk=_smsS.provider&&_smsS.provider!=='none'&&_smsS.apiKeySet&&_smsS.endpoint; const _waInvOk=whatsappPhoneNumberId&&whatsappTokenSet&&whatsappTemplateName; %>
+    <% const _waNum=(typeof whatsappButtonNumber!=='undefined'&&whatsappButtonNumber)?whatsappButtonNumber:''; const _waBtn=(typeof whatsappButtonEnabled==='undefined'||whatsappButtonEnabled!=='0'); const _lcOn=((typeof liveChatEnabled!=='undefined'&&liveChatEnabled)?liveChatEnabled:'1')==='1'; const _smsS=(typeof sms!=='undefined'&&sms)?sms:{}; const _smsOk=_smsS.provider&&_smsS.provider!=='none'&&_smsS.apiKeySet&&_smsS.endpoint; const _waInvOk=whatsappPhoneNumberId&&whatsappTokenSet&&whatsappTemplateName; const _ccS=(typeof chatConnection!=='undefined'&&chatConnection)?chatConnection:{status:'not-connected'}; const _lcConn=_ccS.status==='connected'; %>
     <section class="settings-card msg-summary" data-msg-summary>
 <h3>Message Status</h3>
 <div class="msg-pills">
-<span class="msg-pill <%= _lcOn?'is-on':'is-off' %>" data-msg-pill="livechat">Live Chat: <%= _lcOn?'On':'Off' %></span>
+<span class="msg-pill <%= (_lcOn&&_lcConn)?'is-on':'is-off' %>" data-msg-pill="livechat" data-lc-connected="<%= _lcConn?'1':'0' %>">Live Chat: <%= !_lcOn?'Off':(_lcConn?'On · Connected':'On · Not connected') %></span>
 <span class="msg-pill <%= _waBtn?'is-on':'is-off' %>">WhatsApp Button: <%= _waBtn?'On':'Off' %><%= _waNum?' · '+_waNum:' · shop phone number' %></span>
 <span class="msg-pill <%= _smsOk?'is-on':'is-off' %>">SMS: <%= _smsOk?'Configured':'Not configured' %></span>
 <span class="msg-pill <%= _waInvOk?'is-on':'is-off' %>">WhatsApp Invoice: <%= _waInvOk?'Configured':'Not configured' %></span>
@@ -447,16 +447,16 @@
 <input type="tel" id="whatsapp-number" name="whatsapp_number" value="<%= _waNum %>" placeholder="Example: 01814697896" autocomplete="off">
 <p class="field-hint">Type the number here and press Save Messages Settings below. Bangladesh number: 01XXXXXXXXX or +8801XXXXXXXXX. Leave blank to use the shop phone number. This also updates the chat console.</p>
 <label><input type="checkbox" name="whatsapp_float_enabled" value="1" <%= _waBtn ? 'checked' : '' %>> Show WhatsApp button on the shop</label>
-<p class="field-hint">You can also change it in the chat console (Settings → Live Chat &amp; WhatsApp) — both places stay in sync.</p>
+<p class="field-hint">You can also change it in the <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">chat console (Settings → Live Chat &amp; WhatsApp)</a> — both places stay in sync.</p>
 <p class="field-hint">Note: “WhatsApp Phone Number ID” in the WhatsApp Invoice card below is <strong>not</strong> your phone number — it is a Meta code for invoice sending. Do not type your number there.</p>
     </section>
     <section class="settings-card">
 <h3>Live Chat</h3>
-    <p class="field-hint">The chat box on the shop (bottom-right). Customers write there and you answer them on expert.goince.com — replies are NOT given from this admin panel.</p>
+    <p class="field-hint">The chat box on the shop (bottom-right). Customers write there and you answer them on <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">expert.goince.com</a> — replies are NOT given from this admin panel.</p>
     <% const _liveChat = (typeof liveChatEnabled !== 'undefined' && liveChatEnabled) ? liveChatEnabled : '1'; %>
     <label><input type="checkbox" name="live_chat_enabled" value="1" <%= _liveChat === '1' ? 'checked' : '' %>> Enable live chat on the shop</label>
-    <p class="field-hint">Greeting, away message, quick replies, hours and auto-close are edited in the chat console <strong>Settings</strong>.</p>
-    <p class="field-hint">There is ONE live-chat switch, shown in two places that stay in sync: this tick and expert.goince.com → Settings → Live Chat &amp; WhatsApp. Untick to hide the chat box.</p>
+    <p class="field-hint">Greeting, away message, quick replies, hours and auto-close are edited in the <a href="https://expert.goince.com/admin/settings" target="_blank" rel="noopener">chat console <strong>Settings</strong></a>.</p>
+    <p class="field-hint">There is ONE live-chat switch, shown in two places that stay in sync: this tick and <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">expert.goince.com → Settings → Live Chat &amp; WhatsApp</a>. Untick to hide the chat box.</p>
       </section>
 <section class="settings-card">
 <h3>Live Chat Connection</h3>
@@ -465,6 +465,9 @@
     <% if (_cc.flash === 'saved') { %><p class="success-msg">Live Chat connection saved. It is already active — no restart needed. Press Test Connection to verify.</p><% } %>
     <% if (_cc.flash === 'connected') { %><p class="success-msg">Connected — the shop and live chat can talk to each other.</p><% } %>
     <% if (_cc.flash === 'failed') { %><p class="error-msg">Not connected — see the reason below.</p><% } %>
+    <% if (_cc.flash === 'repaired') { %><p class="success-msg">Repaired — the wrong saved secret was removed and the shop reconnected.</p><% } %>
+    <% if (_cc.flash === 'wrongsecret') { %><p class="error-msg">That secret was NOT saved — the chat server rejected it. Paste the same secret that is set in the <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">chat console (Settings → Live Chat &amp; WhatsApp → Shop Connection Secret)</a>, or press Repair Connection.</p><% } %>
+    <% if (_cc.flash === 'repairfailed') { %><p class="error-msg">Repair could not reconnect automatically. Set the same secret in both places: here, and in the <a href="https://expert.goince.com/admin/settings#live-chat-whatsapp" target="_blank" rel="noopener">chat console (Settings → Live Chat &amp; WhatsApp → Shop Connection Secret)</a> — then press Test Connection.</p><% } %>
     <% if (_cc.flash === 'badurl') { %><p class="error-msg">That chat address does not look right. Use a full address like https://expert.goince.com</p><% } %>
     <p class="field-hint">
       <% if (_cc.status === 'connected') { %><strong class="settings-status settings-status--ok">● Connected</strong><% } else if (_cc.status === 'not-tested') { %><strong class="settings-status settings-status--warn">● Not tested yet</strong><% } else { %><strong class="settings-status settings-status--bad">● Not connected</strong><% } %>
@@ -480,6 +483,7 @@
     <div class="settings-actions">
       <button type="submit" form="chat-connection-form" class="btn-primary">Save Connection</button>
       <button type="submit" form="chat-connection-test-form" class="btn-secondary">Test Connection</button>
+      <% if (_cc.status !== 'connected') { %><button type="submit" form="chat-connection-repair-form" class="btn-secondary">Repair Connection</button><% } %>
     </div>
     <p class="field-hint">Save first, then Test Connection checks the saved connection.</p>
       </section>
@@ -651,6 +655,7 @@ dst.value=src?src.value:'';});});})();
 <form id="process-kill-form" action="/admin/settings/process/kill-children" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-connection-form" action="/admin/settings/chat-connection" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-connection-test-form" action="/admin/settings/chat-connection/test" method="POST"><%- include('../partials/csrf-field') %></form>
+<form id="chat-connection-repair-form" action="/admin/settings/chat-connection/repair" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-login-form" action="/admin/settings/chat-login" method="POST"><%- include('../partials/csrf-field') %></form>
 <form id="chat-login-remove-form" action="/admin/settings/chat-login/remove" method="POST"><%- include('../partials/csrf-field') %></form>
 <% /* fix/admin-fix2: Change Admin Password card sits inside the System panel; its real form lives here (forms cannot nest), inputs point at it with form="...". */ %>

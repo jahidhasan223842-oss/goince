@@ -165,6 +165,11 @@
         <input type="text" name="whatsapp_number" value="<%= cfg.whatsappNumber || '' %>" maxlength="20" placeholder="e.g. +8801XXXXXXXXX">
         <small>The number the WhatsApp button opens, with country code. Leave blank to use the shop phone number from the shop admin Settings.</small>
       </label>
+      <label class="chat-field">Shop Connection Secret (write-only)
+        <input type="password" name="shop_connection_secret" autocomplete="new-password" placeholder="<%= cfg.shopConnectionSecret ? 'Saved — leave blank to keep' : 'Paste the same secret as shop admin Settings > Messages > Live Chat Connection' %>">
+        <small>The secret the shop website uses to talk to this chat server. It must match the Connection Secret in the shop admin (Settings → Messages → Live Chat Connection). Leave blank to keep the current one.</small>
+      </label>
+      <label class="chat-check"><input type="checkbox" name="clear_shop_connection_secret" value="1"><span>Clear Shop Connection Secret<small>Go back to the server secret only.</small></span></label>
       <label class="chat-check">
         <input type="checkbox" name="scheduler_enabled" value="1" <%= cfg.schedulerEnabled ? 'checked' : '' %>>
         <span>Schedule (opening hours) on<small>On: chat shows Online only inside the opening hours below (Asia/Dhaka). Off: opening hours are ignored and console presence decides. Either way, Live Chat off above wins.</small></span>

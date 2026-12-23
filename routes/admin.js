@@ -4186,18 +4186,51 @@ async function saveChatConnStatus(db, result) {
   await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ('chat_connection_status', ?) ON DUPLICATE KEY UPDATE setting_value = ?", [val, val]);
   await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ('chat_connection_status_at', ?) ON DUPLICATE KEY UPDATE setting_value = ?", [at, at]);
 }
+// Self-heal (fix/messages-fix2): a wrong secret saved in the DB
+// overrides the working server .env secret and breaks the signed
+// shop<->chat calls while the tab still said "On". When a test
+// fails with secret-mismatch and the .env secret differs, try the
+// .env secret; if the chat server accepts it, drop the wrong saved
+// secret so the working one is used again. Returns the repaired
+// result, or null when repair is not possible.
+async function tryRepairChatConnection(url, saved) {
+  if (!saved || !saved.dbSecret || !saved.envSecret || saved.dbSecret === saved.envSecret) return null;
+  const envTest = await chatConn.testChatConnection({ url: url || saved.url, secret: saved.envSecret, enabled: true });
+  if (!envTest.ok) return null;
+  await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ('chat_service_secret', '') ON DUPLICATE KEY UPDATE setting_value = ''");
+  await chatService.refreshChatConnection(db, true);
+  return { ok: true, status: 'connected', repaired: true,
+    reason: 'Repaired — the wrong saved secret was removed and the shop reconnected with the server secret.' };
+}
 router.post('/settings/chat-connection', requireAdmin,
   requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
     const url = chatConn.normalizeChatUrl(req.body.chat_service_url);
     if (url === null) return chatConnDone(res, 'badurl');
+    await chatService.refreshChatConnection(db, true);
+    const saved = chatService.chatConnection();
+    const secret = String(req.body.chat_service_secret || '').trim();
+    // Validate a typed secret BEFORE saving it: saving a wrong one
+    // is exactly how the connection broke. Only a definite
+    // secret-mismatch blocks the save; an unreachable chat server
+    // still saves (it may simply be restarting).
+    if (secret && url) {
+      const probe = await chatConn.testChatConnection({ url, secret, enabled: true });
+      if (!probe.ok && probe.code === 'secret-mismatch') {
+        const repaired = await tryRepairChatConnection(url, saved);
+        if (repaired) {
+          await saveChatConnStatus(db, repaired);
+          await audit(req, 'settings.chat-connection.repair', 'settings', null, { url });
+          return chatConnDone(res, 'repaired');
+        }
+        await saveChatConnStatus(db, probe);
+        return chatConnDone(res, 'wrongsecret');
+      }
+      if (probe.ok) await saveChatConnStatus(db, probe);
+    }
     const pairs = [['chat_service_url', url]];
-    // On/off lives in ONE place (the Messages tab tick). Only change it
-    // here when a caller actually sends the field — saving the
-    // connection must never silently switch live chat off.
     if (req.body.live_chat_enabled !== undefined) {
       pairs.push(['live_chat_enabled', req.body.live_chat_enabled === '1' ? '1' : '0']);
     }
-    const secret = String(req.body.chat_service_secret || '').trim();
     if (secret) pairs.push(['chat_service_secret', secret]);
     for (const [k, v] of pairs) {
       await db.query("INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?", [k, v, v]);
@@ -4210,22 +4243,36 @@ router.post('/settings/chat-connection', requireAdmin,
   });
 router.post('/settings/chat-connection/test', requireAdmin,
   requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
-    // Test what is typed (unsaved) when given, else saved config.
-    // Blank secret field = keep saved secret.
     await chatService.refreshChatConnection(db, true);
     const saved = chatService.chatConnection();
     const typedUrl = chatConn.normalizeChatUrl(req.body.chat_service_url);
     if (typedUrl === null) return chatConnDone(res, 'badurl');
-    const cfg = {
-      url: typedUrl || saved.url,
-      secret: String(req.body.chat_service_secret || '').trim() || saved.secret,
-      enabled: true,
-    };
-    const result = await chatConn.testChatConnection(cfg);
+    const typedSecret = String(req.body.chat_service_secret || '').trim();
+    const cfg = { url: typedUrl || saved.url, secret: typedSecret || saved.secret, enabled: true };
+    let result = await chatConn.testChatConnection(cfg);
+    let flash = result.ok ? 'connected' : 'failed';
+    if (!result.ok && result.code === 'secret-mismatch' && !typedSecret) {
+      const repaired = await tryRepairChatConnection(cfg.url, saved);
+      if (repaired) { result = repaired; flash = 'repaired'; }
+    }
     await saveChatConnStatus(db, result);
     await audit(req, 'settings.chat-connection.test', 'settings', null,
-      { url: cfg.url, ok: result.ok, status: result.status });
-    return chatConnDone(res, result.ok ? 'connected' : 'failed');
+      { url: cfg.url, ok: result.ok, status: result.status, repaired: !!result.repaired });
+    return chatConnDone(res, flash);
+  });
+router.post('/settings/chat-connection/repair', requireAdmin,
+  requirePermission('settings.messages', 'settings.manage'), async (req, res) => {
+    await chatService.refreshChatConnection(db, true);
+    const saved = chatService.chatConnection();
+    const repaired = await tryRepairChatConnection(saved.url, saved);
+    if (repaired) {
+      await saveChatConnStatus(db, repaired);
+      await audit(req, 'settings.chat-connection.repair', 'settings', null, { url: saved.url });
+      return chatConnDone(res, 'repaired');
+    }
+    const result = await chatConn.testChatConnection(saved);
+    await saveChatConnStatus(db, result);
+    return chatConnDone(res, result.ok ? 'connected' : 'repairfailed');
   });
 
 router.post('/settings/chat-login', requireAdmin, requireOwner,
