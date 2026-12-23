@@ -169,7 +169,7 @@ const EXPECTED_NAMES = [
 
 const TABS = [
   { id: 'shop', label: 'Shop', desc: 'Logo, shop details and homepage hero.' },
-  { id: 'payments', label: 'Payments', desc: 'Payment methods and online payment gateway.' },
+  { id: 'payments', label: 'Payments', desc: 'How customers pay: Cash on Delivery, mobile banking numbers, and the online gateway.' },
   { id: 'checkout', label: 'Checkout', desc: 'What the checkout page shows, asks for and requires.' },
   { id: 'customers', label: 'Customers', desc: 'Loyalty points, referrals, win-back offers and customer emails.' },
   { id: 'delivery', label: 'Delivery', desc: 'Delivery charges, courier booking and the product page delivery box.' },

@@ -122,47 +122,65 @@
 <% } %>
 <% if (_tabVisible('payments')) { %>    <section class="settings-panel<%= _activeTab === 'payments' ? ' is-active' : '' %>" id="settings-panel-payments" role="tabpanel" aria-labelledby="settings-tab-payments" data-settings-panel="payments" tabindex="0"<%- _activeTab === 'payments' ? '' : ' hidden' %>>
       <h2 class="settings-panel-title">Payments</h2>
-      <p class="settings-panel-desc">Payment methods and online payment gateway.</p>
+      <p class="settings-panel-desc">How customers pay: Cash on Delivery, mobile banking numbers, and the online gateway.</p>
+      <% const _gwConfigured = gatewayProvider === 'sslcommerz' && gatewayEnabled === '1' && String(gatewayStoreId || '').trim().length > 0 && !!gatewayPasswordSet; %>
+      <% const _gwOnly = _gwConfigured && paymentMode === 'gateway'; %>
+      <% const _gwShown = _gwConfigured && (paymentMode === 'gateway' || paymentMode === 'both'); %>
+      <% const _codSwitch = (typeof checkout !== 'undefined' && checkout && checkout.checkout_cod_allowed !== undefined) ? checkout.checkout_cod_allowed : '1'; %>
+      <% const _gwStatus = _gwShown ? (gatewayMode === 'live' ? 'Online gateway: Live' : 'Online gateway: Test mode') : (gatewayEnabled === '1' || gatewayProvider !== 'none' ? 'Online gateway: Not ready' : 'Online gateway: Off'); %>
+      <% const _paySummary = _gwOnly ? 'Checkout shows: Online Payment (SSLCommerz) only. Cash on Delivery and mobile banking numbers are hidden.' : (_gwShown ? 'Checkout shows: Cash on Delivery, mobile banking numbers, and Online Payment (SSLCommerz).' : 'Checkout shows: Cash on Delivery and mobile banking numbers. Online payment is not shown.'); %>
+      <% const _payWarn = (paymentMode !== 'manual' && !_gwConfigured) ? 'You picked a gateway mode, but the gateway is not ready yet — checkout will keep showing Cash on Delivery and mobile banking until the provider is SSLCommerz, the gateway is enabled, and both the Store ID and Store Password are saved.' : ((gatewayProvider === 'shurjopay' || gatewayProvider === 'bkash') ? 'This provider is not available yet — checkout will not show online payment. Choose SSLCommerz to accept online payments.' : ''); %>
+  <section class="settings-card settings-pay-summary">
+<h3>What Customers See at Checkout</h3>
+    <p class="field-hint">This is the result of the choices below, after you save. Nothing here changes until you save this section.</p>
+    <p class="settings-pay-summary-text" data-pay-summary><%= _paySummary %></p>
+    <div class="settings-pay-pills">
+      <span class="settings-pay-pill <%= _gwOnly ? 'is-off' : 'is-on' %>" data-pay-pill-manual>Cash on Delivery &amp; mobile banking: <%= _gwOnly ? 'Hidden' : 'Shown' %></span>
+      <span class="settings-pay-pill <%= _gwShown ? (gatewayMode === 'live' ? 'is-on' : 'is-warn') : 'is-off' %>" data-pay-pill-gateway><%= _gwStatus %></span>
+    </div>
+    <p class="field-hint settings-warn" data-pay-warning<%= _payWarn ? '' : ' hidden' %>><%= _payWarn %></p>
+      </section>
   <section class="settings-card settings-link-card">
-<h3>Mobile Banking Numbers</h3>
-    <p class="field-hint">
-      bKash, Nagad and Rocket numbers are managed in ONE place only — on the <a href="/admin/payment-methods">Payment Methods page</a> only. This tab controls the online gateway.
-      <br><strong>Cash on Delivery precedence:</strong> gateway-only mode hides COD; otherwise the Checkout tab switch can turn it off for all products; otherwise a product with COD off hides it.
-    </p>
+<h3>Cash on Delivery &amp; Mobile Banking Numbers</h3>
+    <p class="field-hint">bKash, Nagad and Rocket numbers are managed in ONE place only — the <a href="/admin/payment-methods">Payment Methods page</a>. Numbers saved there are shown to customers at checkout, so use only numbers you want published.</p>
+    <div class="settings-actions"><a class="btn-secondary" href="/admin/payment-methods">Open Payment Methods</a></div>
+    <h4>Cash on Delivery — which switch wins</h4>
+    <p class="field-hint">In order: <strong>1.</strong> Gateway-only mode (below, once the gateway is ready) hides Cash on Delivery. <strong>2.</strong> The Cash on Delivery switch in the <a href="/admin/settings#tab=checkout">Checkout tab</a> (currently <%= _codSwitch === '1' ? 'ON' : 'OFF' %>) turns it off for every product. <strong>3.</strong> A product with Cash on Delivery off never shows it.</p>
       </section>
 <section class="settings-card">
 <h3>Online Payment Gateway</h3>
-    <p class="field-hint">Choose manual payment, online gateway, or both. If the gateway is off, customers will not see it.</p>
-    <label>Payment Mode</label>
-    <select name="payment_mode">
-      <option value="manual" <%= paymentMode === 'manual' ? 'selected' : '' %>>Manual only (COD + bKash/Nagad number)</option>
-      <option value="gateway" <%= paymentMode === 'gateway' ? 'selected' : '' %>>Gateway only (online payment)</option>
-      <option value="both" <%= paymentMode === 'both' ? 'selected' : '' %>>Both (manual + gateway)</option>
+    <p class="field-hint">Optional. Leave this off until you have an SSLCommerz merchant account — Cash on Delivery and mobile banking keep working without it.</p>
+    <label for="payment-mode">Payment Mode</label>
+    <select id="payment-mode" name="payment_mode">
+      <option value="manual" <%= paymentMode === 'manual' ? 'selected' : '' %>>Manual only — Cash on Delivery + mobile banking</option>
+      <option value="both" <%= paymentMode === 'both' ? 'selected' : '' %>>Both — manual + online gateway</option>
+      <option value="gateway" <%= paymentMode === 'gateway' ? 'selected' : '' %>>Gateway only — online payment, hides Cash on Delivery</option>
     </select>
-    <p class="field-hint">Gateway only hides COD and the manual numbers at checkout (see the precedence note above). Manual only is how the shop works now.</p>
-    <label>Gateway Provider</label>
-    <select name="gateway_provider">
+    <p class="field-hint">Manual only is how the shop works now. The other two take effect only when the gateway below is ready.</p>
+    <label for="gateway-provider">Gateway Provider</label>
+    <select id="gateway-provider" name="gateway_provider">
       <option value="none" <%= gatewayProvider === 'none' ? 'selected' : '' %>>— No gateway —</option>
       <option value="sslcommerz" <%= gatewayProvider === 'sslcommerz' ? 'selected' : '' %>>SSLCommerz</option>
-      <option value="shurjopay" <%= gatewayProvider === 'shurjopay' ? 'selected' : '' %>>ShurjoPay</option>
-      <option value="bkash" <%= gatewayProvider === 'bkash' ? 'selected' : '' %>>bKash PGW</option>
+      <option value="shurjopay" <%= gatewayProvider === 'shurjopay' ? 'selected' : '' %> disabled>ShurjoPay (not available yet)</option>
+      <option value="bkash" <%= gatewayProvider === 'bkash' ? 'selected' : '' %> disabled>bKash PGW (not available yet)</option>
     </select>
-    <p class="field-hint">Which online payment company to use. Leave it on "— No gateway —" until you have a merchant account with one of them. Only SSLCommerz has a working payment flow right now — the others show no payment option yet.</p>
-    <label><input type="checkbox" name="gateway_enabled" value="1" <%= gatewayEnabled === '1' ? 'checked' : '' %>> Enable gateway</label>
-    <p class="field-hint">Tick to switch the online payment option on. Untick to hide it everywhere — customers then only see the manual choices. The shop works fine with this off.</p>
-    <div data-gateway-fields><label>Gateway Mode</label>
-    <select name="gateway_mode">
-      <option value="sandbox" <%= gatewayMode === 'sandbox' ? 'selected' : '' %>>Sandbox (test)</option>
+    <p class="field-hint">Only SSLCommerz can take payments today. ShurjoPay and bKash PGW are listed so you can see they are planned, but they cannot be chosen yet.</p>
+    <label><input type="checkbox" name="gateway_enabled" value="1" <%= gatewayEnabled === '1' ? 'checked' : '' %>> Enable gateway <span class="settings-check-note">Show online payment at checkout once the Store ID and Store Password below are saved.</span></label>
+    <p class="field-hint">Untick to hide online payment everywhere. Your saved Store ID and password stay saved.</p>
+    <div data-gateway-fields<%= gatewayProvider === 'none' ? ' hidden' : '' %>><label for="gateway-mode">Gateway Mode</label>
+    <select id="gateway-mode" name="gateway_mode">
+      <option value="sandbox" <%= gatewayMode === 'sandbox' ? 'selected' : '' %>>Sandbox (test — no real money)</option>
       <option value="live" <%= gatewayMode === 'live' ? 'selected' : '' %>>Live (real money)</option>
     </select>
-    <p class="field-hint">Advanced — Test mode: no real money moves. Live mode: real payments.</p>
-    <label>Store ID / Merchant ID</label>
-    <input type="text" name="gateway_store_id" value="<%= gatewayStoreId %>" placeholder="Example: e.g. goince001">
-    <p class="field-hint">Advanced — your shop's ID from your payment company account (SSLCommerz calls it the Store ID). Paste it here; leave empty until you have it — the shop works without it.</p>
-    <label>Store Password / API Key <%= gatewayPasswordSet ? '(one is already saved — enter a new one to change it, or leave blank to keep it)' : '(not set yet)' %></label>
-    <div class="secret-field-row"><input id="secret-gateway-store-password" type="password" name="gateway_store_password" placeholder="leave blank to keep the current one" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-gateway-store-password" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
-    <p class="field-hint">Secret — masked, never shown again after saving. Blank keeps the saved one.</p>
-    <p class="field-hint">To accept real payments, you need a merchant account with SSLCommerz and its Store ID + Store Password saved here. Only SSLCommerz has a live payment flow — ShurjoPay / bKash PGW show no payment option until their flow is built. When a customer pays, the order stays <strong>Unpaid</strong> until SSLCommerz itself confirms the payment (server-side validation) — a callback alone never marks an order paid. Use <strong>Sandbox (test)</strong> with SSLCommerz's test credentials to try the flow without real money; switch to <strong>Live</strong> only with your real merchant credentials.</p></div>
+    <p class="field-hint">Advanced — Test mode: no real money moves. Live mode: real payments. Switch to Live only with your real merchant credentials.</p>
+    <label for="gateway-store-id">Store ID / Merchant ID</label>
+    <input id="gateway-store-id" type="text" name="gateway_store_id" value="<%= gatewayStoreId %>" placeholder="Example: goince001" autocomplete="off" spellcheck="false">
+    <p class="field-hint">Advanced — Paste it here from your SSLCommerz merchant account. Leave empty until you have it — the shop works without it.</p>
+    <label for="secret-gateway-store-password">Store Password / API Key <span class="settings-pay-pill <%= gatewayPasswordSet ? 'is-on' : 'is-off' %>" data-pay-pill-secret><%= gatewayPasswordSet ? 'Saved' : 'Not set yet' %></span></label>
+    <div class="secret-field-row"><input id="secret-gateway-store-password" type="password" name="gateway_store_password" placeholder="<%= gatewayPasswordSet ? 'Leave blank to keep the saved password' : 'Paste the Store Password' %>" autocomplete="new-password"><button type="button" class="btn-secondary secret-toggle-btn" data-show-pass="secret-gateway-store-password" aria-pressed="false" aria-label="Show or hide this secret">Show</button></div>
+    <p class="field-hint">Secret — masked and never shown again after saving. Blank keeps the saved one.</p>
+    <details class="settings-details"><summary>How online payment works</summary>
+    <p class="field-hint">Only SSLCommerz has a live payment flow. You need an SSLCommerz merchant account; save its Store ID and Store Password above, enable the gateway, then choose Both or Gateway only and save. Use Sandbox with SSLCommerz test credentials first. An order stays <strong>Unpaid</strong> until SSLCommerz itself confirms the payment (server-side validation) — a browser callback alone never marks an order paid.</p></details></div>
       </section>
       <div class="settings-panel-save settings-panel-save--bottom"><span class="settings-dirty" hidden>Unsaved changes in this section.</span><span class="settings-clean">No unsaved changes.</span><button type="submit" class="btn-primary settings-panel-save-btn" data-settings-save="payments">Save Payment Settings</button></div>
     </section>

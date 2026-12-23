@@ -444,7 +444,10 @@ function fieldHint(html, field, positions) {
       'settings-status', 'settings-status--ok', 'settings-status--warn', 'settings-status--bad',
       'settings-stat-grid', 'settings-stat', 'settings-stat-label',
       // fix/settings-sticky-save: breadcrumb + preview row.
-      'settings-breadcrumb', 'settings-preview']);
+      'settings-breadcrumb', 'settings-preview',
+      // fix/payments-pro: checkout summary + status pills.
+      'settings-pay-summary', 'settings-pay-summary-text', 'settings-pay-pills',
+      'settings-pay-pill', 'is-on', 'is-warn', 'is-off', 'settings-check-note']);
     const newClasses = Array.from(usedClasses).filter((c) => !allowedClasses.has(c));
     check('css: only known admin classes are used (fix/admin-fix2 classes allowed)',
       newClasses.length === 0, newClasses.length ? 'new classes: ' + newClasses.join(', ') : '');

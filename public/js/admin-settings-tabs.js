@@ -177,10 +177,34 @@ var cur=document.querySelector('.settings-panel.is-active');
 var id=cur?cur.getAttribute('data-settings-panel'):null;
 if(id&&dirty[id]&&t.getAttribute('data-settings-tab')!==id){
 if(!window.confirm('You have unsaved changes in this section. Switch tab anyway? Your changes stay typed but are not saved.')){e.stopImmediatePropagation();e.preventDefault();}}},true);});
+/* fix/payments-pro: gateway fields show once a provider is chosen
+   (credentials can be typed before enabling), and the checkout
+   summary + warning update live so contradictory choices (gateway
+   mode picked but gateway not ready) are obvious before saving. */
 function gateway(){var prov=form.querySelector('[name="gateway_provider"]'),en=form.querySelector('[name="gateway_enabled"]'),box=form.querySelector('[data-gateway-fields]');
-if(!box)return;var show=prov&&prov.value!=='none'&&en&&en.checked;box.hidden=!show;}
-form.addEventListener('change',function(e){if(e.target.name==='gateway_provider'||e.target.name==='gateway_enabled')gateway();
+if(box)box.hidden=!(prov&&prov.value!=='none');
+var mode=form.querySelector('[name="payment_mode"]'),gmode=form.querySelector('[name="gateway_mode"]'),
+sid=form.querySelector('[name="gateway_store_id"]'),spw=form.querySelector('[name="gateway_store_password"]'),
+sum=form.querySelector('[data-pay-summary]'),warn=form.querySelector('[data-pay-warning]'),
+pillM=form.querySelector('[data-pay-pill-manual]'),pillG=form.querySelector('[data-pay-pill-gateway]');
+if(!mode||!sum)return;
+var pwSet=!!(spw&&spw.value.trim())||!!form.querySelector('[data-pay-pill-secret].is-on');
+var ready=prov&&prov.value==='sslcommerz'&&en&&en.checked&&sid&&sid.value.trim().length>0&&pwSet;
+var only=ready&&mode.value==='gateway',shown=ready&&(mode.value==='gateway'||mode.value==='both');
+sum.textContent=only?'Checkout shows: Online Payment (SSLCommerz) only. Cash on Delivery and mobile banking numbers are hidden.'
+:shown?'Checkout shows: Cash on Delivery, mobile banking numbers, and Online Payment (SSLCommerz).'
+:'Checkout shows: Cash on Delivery and mobile banking numbers. Online payment is not shown.';
+if(pillM){pillM.textContent='Cash on Delivery & mobile banking: '+(only?'Hidden':'Shown');pillM.className='settings-pay-pill '+(only?'is-off':'is-on');}
+if(pillG){var live=gmode&&gmode.value==='live';
+pillG.textContent=shown?(live?'Online gateway: Live':'Online gateway: Test mode'):((en&&en.checked)||(prov&&prov.value!=='none')?'Online gateway: Not ready':'Online gateway: Off');
+pillG.className='settings-pay-pill '+(shown?(live?'is-on':'is-warn'):'is-off');}
+if(warn){var msg='';
+if(mode.value!=='manual'&&!ready)msg='You picked a gateway mode, but the gateway is not ready yet — checkout will keep showing Cash on Delivery and mobile banking until the provider is SSLCommerz, the gateway is enabled, and both the Store ID and Store Password are saved.';
+else if(prov&&(prov.value==='shurjopay'||prov.value==='bkash'))msg='This provider is not available yet — checkout will not show online payment. Choose SSLCommerz to accept online payments.';
+warn.textContent=msg;warn.hidden=!msg;}}
+form.addEventListener('change',function(e){if(['gateway_provider','gateway_enabled','payment_mode','gateway_mode'].indexOf(e.target.name)>=0)gateway();
 if(e.target.name==='checkout_guest_allowed'){var w=form.querySelector('[data-guest-warn]');if(w)w.hidden=e.target.checked;}});
+form.addEventListener('input',function(e){if(e.target.name==='gateway_store_id'||e.target.name==='gateway_store_password')gateway();});
 gateway();
 var g=form.querySelector('[name="checkout_guest_allowed"]'),w=form.querySelector('[data-guest-warn]');if(g&&w)w.hidden=g.checked;
 var pw=document.getElementById('secret-new-password'),bar=document.getElementById('admin-pass-strength-bar'),txt=document.getElementById('admin-pass-strength-text');

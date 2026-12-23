@@ -7092,3 +7092,28 @@ html[data-theme="dark"] .admin-profile-recovery-sql{background:#0b1226;color:#cb
   .settings-stat-grid{grid-template-columns:1fr 1fr}
   .settings-preview .admin-image-preview--social{width:96px}
 }
+
+/* fix/payments-pro: Payments tab professional audit. Checkout
+   summary + status pills, sensible field width (selects were full
+   card width), clear secret saved state. Theme variables only, so
+   light stays soft and dark keeps its character. */
+#settings-panel-payments .settings-pay-summary-text{margin:2px 0 4px;font-size:15.5px;font-weight:700;line-height:1.55;color:var(--text)}
+.settings-pay-pills{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}
+.settings-pay-pill{display:inline-flex;align-items:center;min-height:30px;padding:5px 12px;border:1px solid var(--border);border-radius:999px;background:var(--bg);color:var(--text-muted);font-size:12.5px;font-weight:700;line-height:1.35;vertical-align:middle}
+.settings-pay-pill.is-on{border-color:#1a7f37;color:#1a7f37}
+.settings-pay-pill.is-warn{border-color:#b26a00;color:#b26a00}
+.settings-pay-pill.is-off{color:var(--text-muted)}
+html[data-theme="dark"] .settings-pay-pill.is-on{border-color:#4ade80;color:#4ade80}
+html[data-theme="dark"] .settings-pay-pill.is-warn{border-color:#fbbf24;color:#fbbf24}
+#settings-panel-payments label .settings-pay-pill{margin-left:8px}
+#settings-panel-payments select,#settings-panel-payments input[type="text"],#settings-panel-payments .secret-field-row{max-width:640px}
+#settings-panel-payments .settings-check-note{display:block;font-weight:500;color:var(--text-muted);font-size:13px;line-height:1.5;margin-top:2px}
+#settings-panel-payments .settings-actions .btn-secondary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#settings-panel-payments [data-gateway-fields][hidden]{display:none!important}
+#settings-panel-payments [data-pay-warning][hidden]{display:none!important}
+@media(max-width:768px){
+  #settings-panel-payments select,#settings-panel-payments input[type="text"],#settings-panel-payments .secret-field-row{max-width:100%}
+  #settings-panel-payments .settings-actions .btn-secondary{width:100%}
+  .settings-pay-pill{flex:1 1 auto;justify-content:center;text-align:center}
+  #settings-panel-payments label .settings-pay-pill{flex:0 0 auto}
+}
