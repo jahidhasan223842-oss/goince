@@ -1089,6 +1089,14 @@ app.use(createRateLimiter({
 }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
+// Domain-adaptive robots.txt: registered BEFORE the static
+// middleware so it always wins. The Sitemap line is built from
+// the request host/protocol (trust proxy is on), so the site
+// advertises its own sitemap on whatever domain it runs on.
+app.get('/robots.txt', (req, res) => {
+  const { buildRobotsTxt } = require('./lib/robots');
+  res.type('text/plain').send(buildRobotsTxt(req.protocol + '://' + req.get('host')));
+});
 app.use(createStaticMiddleware(path.join(__dirname, 'public')));
 app.use(cookieParser());
 
@@ -1175,6 +1183,14 @@ const loadSiteChrome = createCachedLoader(async () => {
   if (!siteSettings.og_image_url) siteSettings.og_image_url = SITE_SETTING_DEFAULTS.og_image_url;
   if (!siteSettings.hero_title) siteSettings.hero_title = SITE_SETTING_DEFAULTS.hero_title;
   if (!siteSettings.hero_subtitle) siteSettings.hero_subtitle = SITE_SETTING_DEFAULTS.hero_subtitle;
+  // CHAT_WIDGET_ENABLED=0 in .env is an explicit kill switch: it
+  // overrides the Admin/DB live_chat_enabled setting so a restored
+  // or test copy of the site never shows the chat button (the DB
+  // copy carries live_chat_enabled=1 from the live shop). Unset or
+  // '1' leaves the Admin setting in control, exactly as before.
+  if (String(process.env.CHAT_WIDGET_ENABLED || '') === '0') {
+    siteSettings.live_chat_enabled = '0';
+  }
   let menuCategories = [];
   let menuById = {};
   try {
@@ -1327,6 +1343,9 @@ app.use(async (req, res, next) => {
   } catch (err) {
     res.locals.shopPhone = process.env.SHOP_PHONE || '+8801XXXXXXXXX';
     res.locals.siteSettings = { ...SITE_SETTING_DEFAULTS };
+    if (String(process.env.CHAT_WIDGET_ENABLED || '') === '0') {
+      res.locals.siteSettings.live_chat_enabled = '0';
+    }
     res.locals.menuCategories = [];
     res.locals.menuById = {};
     res.locals.chatServiceUrl = require('./lib/chat-service').chatServiceBaseUrl() || '';
